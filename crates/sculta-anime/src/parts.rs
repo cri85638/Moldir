@@ -43,8 +43,8 @@ pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
     ("prop", &[], &[]),
 ];
 
-const GARMENTS: [&str; 20] = [
-    "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "bow", "tie", "scarf",
+const GARMENTS: [&str; 21] = [
+    "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow",
 ];
 
@@ -422,6 +422,11 @@ impl Character {
                     (o.shoes, o.shoe_color) = (shoes, c);
                 }
                 paint("color", &mut o.shoe_color)
+            }
+            "barefoot" => {
+                only(&[])?;
+                (o.shoes, o.socks) = (Shoes::None, 0.0);
+                Ok(())
             }
             "bow" | "tie" | "scarf" | "no_neckwear" => {
                 only(if name == "bow" { &["color", "size"] } else { &["color"] })?;

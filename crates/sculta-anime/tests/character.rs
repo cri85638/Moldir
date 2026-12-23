@@ -129,6 +129,10 @@ fn bodies_have_human_anatomy() {
         let hips = (0..=90).map(|d| f.torso(0.0).at(f64::from(d).to_radians() * 2.0, f.y(0.600)).x).fold(0.0, f64::max);
         let least = if who == "man" || who == "boy" { 1.15 } else { 1.02 };
         assert!(shoulders / hips > least, "{who}: shoulders to hips {:.2}", shoulders / hips);
+        // With shoes off the same feet show below trousers.
+        let bare = design(who, &["wear pants", "wear barefoot"]).build();
+        assert!(!bare.parts.iter().any(|p| ["shoes", "soles", "feet", "socks"].contains(&p.name)), "{who}: still in shoes");
+        assert!(piece(&bare, "body").pos.iter().any(|p| p.z > at("leftFoot").z + 0.08 * h && p.y < 0.03 * h), "{who}: no toes");
         // Bare feet stand flat on the ground, heel behind the ankle and toes well ahead of it.
         let low = skin.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
         let foot: Vec<_> = skin.pos.iter().filter(|p| p.y < low + 0.03 * h && p.x > 0.0).collect();
@@ -429,6 +433,27 @@ fn a_skirt_covers_the_fullest_hips() {
         assert!(outer.len() > 40, "{body}: {} points", outer.len());
         let out = outer.iter().filter(|p| !covered(skirt, **p)).count();
         assert!(out == 0, "{body}: {out} of {} points of the hips come through the skirt", outer.len());
+    }
+}
+
+/// Boots and long socks end inside long trousers and do not come through at the calf.
+#[test]
+fn trousers_cover_boots_and_socks() {
+    for who in BASES {
+        let m = design(who, &["wear pants", "wear boots", "wear socks height=knee"]).build();
+        let trousers = piece(&m, "trousers");
+        let hem = trousers.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        for name in ["shoe_tops", "socks"] {
+            let g = piece(&m, name);
+            let mid = |x: f64| if x > 0.0 { bone(&m, "leftLowerLeg") } else { bone(&m, "rightLowerLeg") };
+            for p in g.pos.iter().filter(|p| p.y > hem + 0.02) {
+                // Seen from the middle of the shin.
+                let c = mid(p.x);
+                let near = trousers.pos.iter().filter(|q| q.x * p.x > 0.0 && (q.y - p.y).abs() < 0.03 && ((q.x - c[0]) * (p.x - c[0]) + (q.z - c[2]) * (p.z - c[2])) > 0.95 * (q.x - c[0]).hypot(q.z - c[2]) * (p.x - c[0]).hypot(p.z - c[2]));
+                let out = near.map(|q| (q.x - c[0]).hypot(q.z - c[2])).fold(0.0, f64::max);
+                assert!(out == 0.0 || (p.x - c[0]).hypot(p.z - c[2]) < out, "{who}: the {name} come through the trousers at {p:?}");
+            }
+        }
     }
 }
 

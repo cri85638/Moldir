@@ -49,6 +49,7 @@ def show(n):
         fr=np.cross(ax,up); fr*=np.sign(fr[2]); s=''
         for t in ts:
             c=J[a]+(J[b]-J[a])*t; p=cut(T,ax,c@ax); d=p-c; q=d[np.linalg.norm(d,axis=1)<.055]
+            if not len(q): continue
             s+=' %.2f:%.3fx%.3f(up%+.3f fr%+.3f)'%(t,np.ptp(q@up),np.ptp(q@fr),((q@up).max()+(q@up).min())/2,((q@fr).max()+(q@fr).min())/2)
         print('  '+lab+s)
     print('  torso  y: halfw front..back | front z at x=.02 .035 .05')

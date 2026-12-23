@@ -30,38 +30,39 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 Lo «circulado» era el cuello del modelo profesional A: una sola sombra suave que sigue la curva de la mandíbula.
 
-El usuario **aún no ha visto** el resultado de la ronda 2.
+**Ronda 3 (hecha, a falta de la opinión del usuario):**
 
-## 3. Estado de la ronda 2
+> «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo»
 
-| Petición | Estado |
+Al final de este turno se le enseñaron un antes/después de los maniquíes y el reparto completo.
+
+## 3. Estado
+
+| Tema | Estado |
 |---|---|
-| Sombra del cuello | Una sola sombra pintada y suave. La luz ya no dibuja una segunda franja con corte recto. Queda una mancha pequeña en la garganta a 60–75° (ver 5) |
-| Caras con pico | Barbilla y mejilla redondeadas. A 45°, con la mejilla entre los modelos profesionales medidos |
-| Pecho y glúteos | `bust=0..3`, `glutes=0..3`, con ropa que cae bien. El glúteo ya es redondo de lado y la cadera entra en el muslo sin escalón |
-| Hombres | `muscle=0..2`: pectorales planos, torso en V, hombro redondo, y bíceps, tríceps y codo dibujados. Postura `stand` con el peso en una pierna y posturas nuevas `casual` y `strong` |
-| Postura de lado | El cuello se inclina hacia delante desde una espalda alta redondeada y la cabeza queda sobre los hombros |
+| Proporciones | Muslo y espinilla iguales, codo en el 54 % del brazo, la punta de los dedos a medio muslo, hombros más anchos que la cadera. Tablas `LEG` y `ARM` medidas en cuatro direcciones sobre un cuerpo adulto de MakeHuman (CC0) y estilizadas un 15-20 % |
+| Pies | Pie descalzo completo con tobillo, talón y cinco dedos (`foot_mesh`). `wear("barefoot")` lo muestra; `wear("socks")` detrás da solo calcetines |
+| Marcas de anatomía | Clavículas, columna, omóplatos, rodillas; pectorales, abdomen y gemelos con `muscle`. Se ven en `show="body"` y en la piel descubierta |
+| Hombros y glúteo | `round_shoulder` y `round_seat` suavizan piel y ropa: ya no hay esquinas |
+| Cuello y mandíbula | La sombra termina en un anillo propio de la malla (`Head::under`): un solo borde limpio de 0° a 90° y desde abajo |
+| Posturas | `hips` apoya las manos en la cadera, `walk` balancea el brazo contrario, `peace` apoya los dos pies, puño cerrado. Ojo: en `UpperArm` el giro X solo tuerce el brazo; para adelantarlo o atrasarlo se usa Y |
+| Ropa | Pantalón recto sin esquina en rodilla o gemelo, camiseta de cuello cerrado, shorts, cuello marinero, jersey sobre cadera grande |
 
-También: cuello y ribete de la camiseta, forro de la manga, puntas del pelo largo sin corte en sierra, y dos ejemplos nuevos, `kai` (hombre fuerte) y `rei` (mujer de figura más llena).
+**Comprobado:** 24/24 pruebas de `sculta-anime`, 7/7 de personajes en `sculta-lang`, clippy sin avisos en `sculta-anime`, `npm test` correcto con el WASM recompilado. No se volvió a abrir el editor web ni se pasó la suite completa del repositorio. El comparador revisó la versión anterior a la última tanda de arreglos: de sus 12 defectos se corrigieron todos menos los de la sección 5.
 
-**Comprobado sobre el código actual:** 22/22 pruebas de `sculta-anime` y 7/7 de personajes en `sculta-lang`; clippy sin avisos en `sculta-anime`; `npm test` correcto con el WASM recompilado (3 000 009 bytes, límite 3 200 000). El editor compila y abre sin errores, con los siete personajes (`EDITOR_DEPS=S/deps node extras/anime-editor/build.mjs S/editor.html` y luego `node S/tools/editor.mjs`).
-
-**Fallan 5 pruebas que no son de este trabajo:** `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Todas fallan igual en el commit original `a589048`.
-
-**Sin comprobar:** el comparador revisó una versión anterior a los últimos arreglos y no ha visto la actual. Tampoco se han revisado expresiones, física del pelo ni otros visores.
+**Fallan 5 pruebas que no son de este trabajo**, igual que en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`.
 
 ## 4. Decisión que se mantiene
 
-Las tallas grandes de pecho y glúteos son **solo para figuras adultas**. `Figure::fullest()` permite hasta 3 si la base es `woman` o `man` y tiene proporciones adultas (al menos 6,8 cabezas y 1,50 m). En `girl` y `boy` el tope es 0,70 aunque se pida más, y se avisa. Hay una prueba que lo vigila (`full_figures_are_for_grown_women`). No la quites. Aoi, Yuki, Mio y Ryu son adolescentes; Sora, Rei y Kai son adultos. Todo va vestido y sin tono sexual. El usuario todavía no sabe de este límite: explícaselo en una frase.
+Las tallas grandes de pecho y glúteos son **solo para figuras adultas**. `Figure::fullest()` permite hasta 3 si la base es `woman` o `man` y tiene proporciones adultas (al menos 6,8 cabezas y 1,50 m). En `girl` y `boy` el tope es 0,70 aunque se pida más, y se avisa. Hay una prueba que lo vigila (`full_figures_are_for_grown_women`). No la quites. Aoi, Yuki, Mio y Ryu son adolescentes; Sora, Rei y Kai son adultos. Todo va vestido y sin tono sexual. Se le explicó al usuario en el mensaje final de la ronda 3.
 
 ## 5. Pendiente, por orden
 
-1. Mancha oscura pequeña donde la barbilla se une a la garganta a 60–75°, en Kai y Ryu. Está en `character.rs`, bloque `"neck"`: los pesos `chin` y `jaw` de las normales. A Ryu le sale además una mancha clara en la punta de la nariz a 75°.
-2. Cuello marinero de Mio: borde blanco y verde dentado sobre los hombros, visto de frente. La blusa y el cuello se cruzan (`cloth.rs`, `Top::Sailor`, tabla `outer`).
-3. Defectos que señaló el comparador y no se han tocado: lóbulos de las orejas en punta; contorno de la mandíbula roto en un lado de frente (Kai); cinturilla separada de la camisa vista desde arriba con tallas grandes; pantorrilla con una esquina de lado.
-4. Pasar otra vez el comparador sobre la versión actual, con las cinco peticiones de la ronda 2.
-5. Rehacer `assets/readme_anime.png`: es de la ronda 1. Escena en `handoff/lineup.sculta`. Convendría incluir a Kai y Rei y actualizar el texto alternativo de `README.md` («Five anime characters…»).
-6. Enseñar imágenes al usuario y pedir su opinión.
+1. Recoger la opinión del usuario sobre la ronda 3 y seguir por ahí.
+2. Detalles pequeños que quedan: rayas del cuello marinero algo revueltas en lo alto del hombro, vistas de frente; la boca de la manga corta se ve poligonal con el brazo levantado (`strong`); un punto claro entre el pelo corto por detrás (Kai a 135°); a 75° asoma una raya de la pestaña del ojo lejano sin flequillo.
+3. El editor web (`extras/anime-editor/app.js`) aún no ofrece «Descalzo».
+4. `check_budgets.py --native target/release/sculta` falla en CI: 7,49 MB frente a un límite de 4,5 MB. Ya fallaba antes de la ronda 3 (7,39 MB). El WASM sí cabe (3 029 710 bytes de 3 200 000).
+5. Sin revisar: expresiones, física del pelo, los once peinados y otros visores.
 
 Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:wasm`, con `wasm-opt` en el PATH; viene en `S/deps/node_modules/.bin`).
 
@@ -89,6 +90,8 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 ```
 
 - Vistas: `face`, `bald` (sin pelo), `body` (maniquí), `full`, `bust`, `arm`, `hand`, `eye`. Ángulo `45^-20` = 45° visto desde abajo.
+- Maniquí: vistas `foot`, `knee`, `hip` (con `MAN=1` también `arm`, `bust`, `hand` sin ropa). `CAST=poses.txt` son todas las posturas.
+- Anatomía: `OBJ=1 CAST=bodies.txt S/tools/go.sh body 330 "woman man" body 0` y luego `python3 S/tools/anat.py S/body mhF woman mhM man` (articulaciones y secciones frente al cuerpo real) o `sect.py` (secciones en ocho direcciones).
 - `CAST=figs.txt` cambia de reparto. Archivos en `S/lab`: `cast` (los siete personajes), `figs` y `seat` (tallas), `m` y `men` (hombres), `hairs`, `faces`, `tops`, `bodies`.
 - `S/tools/ed.py`: edición por reemplazos que solo escribe si encajan todos.
 - `node S/tools/dump.mjs X.vrm S/dump/z_X.json` y después `python3 S/tools/contour.py z_X` (contorno de la cara) o `seatprof.py X` (perfil del glúteo).

@@ -1,0 +1,3 @@
+t1 woman | body bust=3 glutes=3 waist=0.85 | wear shirt | wear pants color=#39435c
+t2 woman | body bust=2 glutes=2 | wear shirt | wear skirt
+t3 woman | body bust=3 glutes=3 | wear tshirt | wear pants

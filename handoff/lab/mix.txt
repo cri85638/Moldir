@@ -1,0 +1,6 @@
+rei woman pose=hips | body bust=2.0 glutes=2.0 waist=0.95 height=1.70 | hair long color=#3a2a3a tips=#8a4a6a | wear sweater color=#b8485a | wear no_neckwear | wear pants color=#2c2c38 | wear loafers
+g3 woman | body glutes=3 bust=3 | wear sweater | wear skirt color=#8e3a44 pattern=plaid
+g2 woman | body glutes=3 bust=3 | wear shirt | wear pants color=#5a6478
+p1 man pose=stand | wear tshirt color=#f2f2f4
+p3 man pose=strong | body muscle=2 | wear tshirt color=#c8d8e8
+kai man pose=casual | body muscle=1.5 height=1.84 | hair short color=#5a3a28 | wear tshirt color=#2c3444 trim=#c8843a | wear pants color=#6a5a48 | wear sneakers color=#e8e4dc

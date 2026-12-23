@@ -67,7 +67,7 @@ const TORSO: [[[f64; 5]; 16]; 2] = [
 /// middle and how high it is fullest, how wide it is, and how far it runs up and down from there.
 const BUST: [f64; 6] = [0.0225, 0.0380, 0.8240, 0.0310, 0.0400, 0.0250];
 /// The chest muscles of a trained man and the seat of a grown woman, the same way.
-const PECS: [f64; 6] = [0.0085, 0.0455, 0.8480, 0.0470, 0.0360, 0.0150];
+const PECS: [f64; 6] = [0.0080, 0.0440, 0.8480, 0.0480, 0.0600, 0.0210];
 const SEAT: [f64; 6] = [0.0125, 0.0450, 0.5830, 0.0430, 0.0600, 0.0540];
 
 /// Leg from the ankle up, measured from the straight line between the joints:
@@ -90,11 +90,11 @@ const LEG: [[f64; 7]; 20] = [
     [0.392, 0.0278, 0.0318, 0.0378, 0.0290, -0.0074, 0.0439],
     [0.416, 0.0300, 0.0322, 0.0430, 0.0290, -0.0078, 0.0452],
     [0.441, 0.0330, 0.0338, 0.0485, 0.0300, -0.0082, 0.0466],
-    [0.465, 0.0362, 0.0362, 0.0530, 0.0308, -0.0086, 0.0479],
-    [0.490, 0.0402, 0.0395, 0.0560, 0.0332, -0.0090, 0.0493],
-    [0.514, 0.0428, 0.0432, 0.0568, 0.0375, -0.0094, 0.0506],
-    [0.539, 0.0452, 0.0465, 0.0560, 0.0450, -0.0098, 0.0520],
-    [0.565, 0.0480, 0.0485, 0.0535, 0.0560, -0.0102, 0.0534],
+    [0.465, 0.0362, 0.0386, 0.0530, 0.0308, -0.0086, 0.0479],
+    [0.490, 0.0402, 0.0424, 0.0560, 0.0332, -0.0090, 0.0493],
+    [0.514, 0.0428, 0.0456, 0.0568, 0.0375, -0.0094, 0.0506],
+    [0.539, 0.0452, 0.0480, 0.0560, 0.0450, -0.0098, 0.0520],
+    [0.565, 0.0480, 0.0492, 0.0535, 0.0560, -0.0102, 0.0534],
 ];
 
 /// Sideways place of the foot.
@@ -526,7 +526,7 @@ impl Figure {
         let len = [0.0485, 0.0540, 0.0500, 0.0385][f];
         let start = [0.0500, 0.0515, 0.0495, 0.0455][f];
         // Relaxed fingers bend a little down and fan out a little.
-        wrist + v((start + len * t) * h, (0.001 - (0.005 + 0.002 * f as f64) * t * t) * h, (z * (1.0 + 0.44 * t) + 0.0012 * t) * h)
+        wrist + v((start + len * t) * h, (0.001 - (0.005 + 0.002 * f as f64) * t * t) * h, (z * (1.0 + 0.24 * t) + 0.0012 * t) * h)
     }
 
     fn thumb(&self, t: f64) -> Vec3 {
@@ -743,7 +743,7 @@ impl Figure {
     /// The bare foot grown from the last ring of the leg: rings that swing from level at the ankle
     /// round the heel to upright at the instep, run forward to the ball and split into five toes.
     fn foot_mesh(&self, m: &mut Mesh, shin: &[u32]) {
-        let k = self.girth * mix(1.0, 1.08, self.male) * self.shape.feet;
+        let k = self.girth * mix(1.08, 1.19, self.male) * self.shape.feet;
         let floor = self.sole();
         let c = shin.iter().fold(Vec3::ZERO, |a, i| a + m.pos[*i as usize]) / LIMB as f64;
         let at = |x: f64, y: f64, z: f64| v(c.x + x * k, floor + y * k, c.z + z * k);

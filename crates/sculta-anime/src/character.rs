@@ -68,7 +68,7 @@ impl Character {
         let skin_shade = [0.965, 0.810, 0.785];
 
         // Skin of the body, without what the clothes hide.
-        let mut body = fig.skin(&m.bones, false, |p| tailor.shows_skin(p));
+        let mut body = fig.skin(&m.bones, tailor.barefoot(), |p| tailor.shows_skin(p));
         body.smooth_normals();
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
@@ -139,19 +139,21 @@ impl Character {
                     // One clean shadow on the face; behind the cheeks the head is itself again.
                     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
                         let nose = ramp(0.075, 0.035, p.x.abs()) * ramp(0.15, 0.19, p.y) * ramp(0.36, 0.30, p.y);
-                        *n = n.lerp(egg_normal(*p).normalized(), mix(0.75, 0.97, nose) * ramp(-0.26, -0.12, p.z)).normalized();
+                        // Along the jaw it runs on below the seam without a step.
+                        let low = ramp(0.16, 0.09, p.y) * ramp(-0.02, -0.06, p.z);
+                        *n = n.lerp(egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized(), mix(0.75, 0.97, nose).max(low) * ramp(-0.26, -0.12, p.z).max(low * ramp(-0.40, -0.30, p.z))).normalized();
                     }
                 }
                 "neck" => {
                     g.nrm = whole.nrm[cut..].to_vec();
                     // Above the drawn edge of the jaw it is still face and turns dark with the cheek.
-                    for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                        let edge = head::jaw_edge(self.face.jaw, p.z);
-                        // Under it the shadow is painted, also below the chin: no second one on top.
-                        let jaw = ramp(edge - 0.012, edge - 0.002, p.y) * ramp(-0.40, -0.30, p.z);
+                    for ((n, p), uv) in g.nrm.iter_mut().zip(&g.pos).zip(&g.uv) {
+                        let above = head::jaw_edge(self.face.jaw, p.z) + 0.5 * head::ABOVE;
+                        // Below that edge the shadow is painted: no second one on top.
+                        let jaw = if f64::from(uv[1]) - 0.6 > above { ramp(-0.40, -0.30, p.z) } else { 0.0 };
                         let cheek = egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized();
                         *n = n.lerp(head::neck_normal(*n).normalized(), ramp(0.32, 0.18, p.y) * (1.0 - jaw)).normalized();
-                        *n = n.lerp(cheek, 0.9 * jaw).normalized();
+                        *n = n.lerp(cheek, jaw).normalized();
                     }
                 }
                 _ => g.smooth_normals(),

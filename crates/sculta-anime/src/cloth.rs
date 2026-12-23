@@ -30,6 +30,8 @@ pub enum Shoes {
     Loafers,
     Sneakers,
     Boots,
+    /// Bare feet, or socks alone.
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,7 +261,9 @@ impl Tailor<'_> {
             if share < 0.862 {
                 r[1] = mix(r[1], r[1].max(chest[1] * 0.985), loose);
                 r[2] = mix(r[2], r[2].max(chest[2] * 0.97), loose);
-                r[3] = mix(r[3], r[3].min(chest[3] * 0.98), loose);
+                // Over a full seat the back of the cloth spans the hollow above it.
+                let span = 0.35 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).clamp(0.0, 1.0) * c.loose;
+                r[3] = mix(r[3], r[3].min(chest[3] * 0.98), (loose + span).min(1.0));
             }
             if share < band && self.outfit.bottom != Bottom::Skirt {
                 let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
@@ -438,10 +442,14 @@ impl Tailor<'_> {
         }
         let covered = match o.bottom {
             Bottom::Skirt => 0.575,
-            Bottom::Pants => 0.0,
+            Bottom::Pants => if self.barefoot() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
         };
-        share < covered && share > o.socks - 0.02 && share > 0.02
+        share < covered && share > o.socks - 0.02 && (share > 0.02 || self.barefoot())
+    }
+
+    pub fn barefoot(&self) -> bool {
+        self.outfit.shoes == Shoes::None && self.outfit.socks <= 0.02
     }
 
     fn upper(&self, out: &mut Vec<Piece>) {
@@ -508,7 +516,7 @@ impl Tailor<'_> {
                 }));
                 let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.926], [80.0, 0.9475], [100.0, 0.9465], [118.0, 0.926], [128.0, 0.886], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
                 let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
-                let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + (0.0055 * (PI * i).sin().powi(2) + 0.0095 * (-((i - 0.50) / 0.13).powi(2)).exp()) * (1.0 - 0.7 * j));
+                let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + (0.0055 * (PI * i).sin().powi(2) + 0.0125 * (-((i - 0.50) / 0.15).powi(2)).exp()) * (1.0 - 0.6 * j));
                 push(out, "collar", collar, Image::paint(64, 256, |_, w| {
                     let mut p = o.trim;
                     for k in [0.13, 0.22] {
@@ -913,15 +921,20 @@ impl Tailor<'_> {
         let ys = f.torso_rows(0.575, band);
         let uv = |s: f64, k: f64| [(0.5 + 0.5 * k) as f32, (s / 0.80) as f32];
         let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |a, y| uv(f.share(y), a / PI * 0.8));
-        let mut shares: Vec<f64> = [0.542, 0.532, 0.518, 0.50, 0.482, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
+        let mut shares: Vec<f64> = [0.542, 0.532, 0.518, 0.50, 0.482, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.330, 0.31, 0.29, 0.27, 0.25, 0.23, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
-        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0060 + f.g(mix(0.0, mix(0.0068, 0.0115, f.male) * o.flare, ramp(0.50, 0.14, s))) + f.g(0.0015) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
+        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ((0.570 - s) / (0.570 - hem)).clamp(0.0, 1.0) } else { 0.0060 + f.g(mix(0.0, mix(0.0068, 0.0115, f.male) * o.flare, ramp(0.50, 0.14, s))) + f.g(0.0015) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
+        // Shorts stand away from the thigh outside and in front, not between the legs.
+        let wide = |s: f64, k: f64, less: f64| f.leg(f.y(s), k, mix(0.0040, grow(s), if shorts { ramp(-0.95, 0.0, (-54.0 + k * 360.0 / LIMB as f64).to_radians().sin()) } else { 1.0 }) - less);
         // Cloth goes straight from the thigh to the hem where the leg is thinner than that: it bridges
         // the hollows above and below the knee, and only the calf still shows a little.
         let straight = |s: f64, k: f64| {
+            if shorts {
+                return wide(s, k, 0.0);
+            }
             let p = f.leg(f.y(s), k, grow(s));
-            if shorts || s > 0.505 {
+            if s > 0.505 {
                 return p;
             }
             let (a, b) = (f.leg(f.y(0.505), k, grow(0.505)), f.leg(f.y(hem), k, grow(hem)));
@@ -931,12 +944,16 @@ impl Tailor<'_> {
             let c = mid(s);
             // The further of the two, eased.
             let (dp, dq) = ((p - c).len(), (q - c).len());
-            p.lerp(q, mix(0.8, 1.0, ramp(-0.2, 0.4, (p - c).z / dp)) * ramp(-0.004, 0.004, dq - dp))
+            if dp > dq {
+                // Of what stands out beyond that line, the calf, the cloth shows half.
+                return p.lerp(q, 0.5 * ramp(0.0, 0.004, dp - dq));
+            }
+            p.lerp(q, mix(0.8, 1.0, ramp(-0.2, 0.4, (p - c).z / dp)) * ramp(0.0, 0.004, dq - dp))
         };
         let end = f.legs_as(&mut m, &rows[0], &shares, straight, uv);
         let mut high = end;
         for (dy, less) in [(0.003, 0.004), (0.05, 0.006)] {
-            let low: Vec<u32> = (0..LIMB).map(|k| m.vert(f.leg(f.y(hem) + dy, k as f64, grow(hem) - less), uv(hem, k as f64 / LIMB as f64))).collect();
+            let low: Vec<u32> = (0..LIMB).map(|k| { let mut p = wide(hem, k as f64, if shorts { 0.003_f64.min(less) } else { less }); p.y += dy; m.vert(p, uv(hem, k as f64 / LIMB as f64)) }).collect();
             m.stitch(&low, &high, true);
             high = low;
         }
@@ -1087,7 +1104,8 @@ impl Tailor<'_> {
         if o.socks <= 0.02 {
             return;
         }
-        let top = o.socks.min(0.56);
+        // Long trousers hide the rest, and a full calf would push it through them.
+        let top = o.socks.min(if o.bottom == Bottom::Pants { 0.12 } else { 0.56 });
         let mut m = Mesh::default();
         let mut shares: Vec<f64> = [0.03, 0.055, 0.09, 0.13, 0.17, 0.21, 0.25, 0.29, 0.325, 0.348, 0.365, 0.382, 0.40, 0.43, 0.465, 0.50, 0.53].into_iter().filter(|s| *s < top - 0.026).collect();
         let band = top < 0.55;
@@ -1125,6 +1143,9 @@ impl Tailor<'_> {
 
     fn feet(&self, out: &mut Vec<Piece>) {
         let (f, o) = (self.fig, self.outfit);
+        if self.barefoot() {
+            return;
+        }
         let c = o.shoe_color;
         let boots = o.shoes == Shoes::Boots;
         let sneakers = o.shoes == Shoes::Sneakers;
@@ -1184,6 +1205,9 @@ impl Tailor<'_> {
         // The foot itself, in sock or skin, fills the opening.
         let foot = if o.socks > 0.02 { o.sock_color } else { self.skin };
         out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
+        if o.shoes == Shoes::None {
+            return;
+        }
         let upper = build(0.0, None, loafers);
         let (dark, ink, white) = (shade_of(c), times(c, 0.45), [0.97; 3]);
         // `u` runs heel to toe, `w` round the section from the outer side over the top.
@@ -1216,6 +1240,7 @@ impl Tailor<'_> {
                         if top < 0.50 { p = mix3(p, white, edge(d, 0.008)); }
                     }
                 }
+                Shoes::None => {}
                 Shoes::Boots => {
                     p = mix3(p, ink, 0.8 * edge((u - 0.74 - 0.05 * top).abs() - 0.004, 0.006));
                     if (0.42..0.72).contains(&u) && top > 0.60 {
@@ -1241,7 +1266,7 @@ impl Tailor<'_> {
             vec![(0.034, 0.0040), (0.046, 0.0046), (0.0485, 0.0036), (0.045, 0.0022)]
         };
         let mut low: Option<Vec<u32>> = None;
-        for (s, grow) in &shares {
+        for (s, grow) in shares.iter().filter(|s| s.0 < 0.13 || o.bottom != Bottom::Pants) {
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
                     let p = f.leg(f.y(*s), k as f64, *grow + fat * 0.4);

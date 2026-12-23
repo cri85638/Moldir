@@ -100,12 +100,13 @@ pub fn named(name: &str) -> Option<Pose> {
         "strong" => {
             both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperLeg", [0.0, 3.0, 5.0]), ("Foot", [0.0, 9.0, -5.0])]);
             for (b, r) in [
-                ("leftUpperArm", [0.0, -14.0, 2.0]),
+                ("leftShoulder", [0.0, 0.0, 7.0]),
+                ("leftUpperArm", [0.0, -14.0, -5.0]),
                 ("leftLowerArm", [90.0, 0.0, 118.0]),
                 ("leftHand", [0.0, 0.0, 12.0]),
-                ("rightUpperArm", [0.0, -28.0, 48.0]),
-                ("rightLowerArm", [0.0, 30.0, 88.0]),
-                ("rightHand", [0.0, 0.0, -28.0]),
+                ("rightUpperArm", [0.0, -24.0, 42.0]),
+                ("rightLowerArm", [0.0, 24.0, 110.0]),
+                ("rightHand", [0.0, 30.0, -24.0]),
                 ("spine", [-2.0, 0.0, -3.0]),
                 ("head", [0.0, 12.0, 4.0]),
             ] {
@@ -152,7 +153,7 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "hips" => {
-            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 2.5, 4.0]), ("Foot", [0.0, 8.0, -4.0])]);
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 24.0, -42.0]), ("LowerArm", [0.0, -24.0, -110.0]), ("Hand", [0.0, -30.0, 24.0]), ("UpperLeg", [0.0, 2.5, 4.0]), ("Foot", [0.0, 8.0, -4.0])]);
             curl(&mut both, 14.0);
             out.push(("head".into(), [0.0, 0.0, -3.0]));
         }
@@ -171,24 +172,29 @@ pub fn named(name: &str) -> Option<Pose> {
                 ("leftThumbProximal", [0.0, 40.0, 0.0]),
                 ("leftIndexProximal", [0.0, -9.0, 4.0]),
                 ("leftMiddleProximal", [0.0, 7.0, 4.0]),
-                ("spine", [0.0, 0.0, 3.0]),
+                ("spine", [0.0, 0.0, 5.0]),
                 ("head", [0.0, -4.0, -8.0]),
-                ("leftUpperLeg", [-8.0, 4.0, 3.0]),
-                ("leftLowerLeg", [16.0, 0.0, 0.0]),
-                ("rightUpperLeg", [0.0, -5.0, -1.0]),
+                ("hips", [0.0, 0.0, -2.5]),
+                ("rightUpperLeg", [0.0, -4.0, 1.0]),
+                ("rightFoot", [0.0, -5.0, 1.5]),
+                ("leftUpperLeg", [-7.0, 5.0, 5.5]),
+                ("leftLowerLeg", [11.0, 0.0, 0.0]),
+                ("leftFoot", [-4.0, 12.0, -3.0]),
             ] {
                 out.push((b.into(), r));
             }
         }
         "walk" => {
             for (b, r) in [
-                ("leftUpperArm", [34.0, 0.0, -68.0]),
-                ("leftLowerArm", [0.0, -14.0, -6.0]),
-                ("rightUpperArm", [-30.0, 0.0, 68.0]),
-                ("rightLowerArm", [0.0, 34.0, 6.0]),
+                ("leftShoulder", [0.0, 0.0, -7.0]),
+                ("rightShoulder", [0.0, 0.0, 7.0]),
+                ("leftUpperArm", [4.0, 24.0, -70.0]),
+                ("leftLowerArm", [0.0, -16.0, -4.0]),
+                ("rightUpperArm", [2.0, 20.0, 72.0]),
+                ("rightLowerArm", [0.0, 28.0, 6.0]),
                 ("leftUpperLeg", [-18.0, 0.0, 1.0]),
                 ("leftLowerLeg", [8.0, 0.0, 0.0]),
-                ("leftFoot", [6.0, 0.0, 0.0]),
+                ("leftFoot", [9.0, 0.0, 0.0]),
                 ("rightUpperLeg", [15.0, 0.0, -1.0]),
                 ("rightLowerLeg", [26.0, 0.0, 0.0]),
                 ("rightFoot", [16.0, 0.0, 0.0]),
@@ -209,7 +215,7 @@ pub fn grip(p: &mut Pose, side: &str) {
     let fingers = ["Index", "Middle", "Ring", "Little", "Thumb"];
     p.retain(|(n, _)| !(n.starts_with(side) && fingers.iter().any(|f| n[side.len()..].starts_with(f))));
     for f in &fingers[..4] {
-        for (j, a) in [("Proximal", 62.0), ("Intermediate", 84.0), ("Distal", 40.0)] {
+        for (j, a) in [("Proximal", 76.0), ("Intermediate", 98.0), ("Distal", 62.0)] {
             p.push((format!("{side}{f}{j}"), [0.0, 0.0, -a * s]));
         }
     }

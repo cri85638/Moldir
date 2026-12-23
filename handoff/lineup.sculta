@@ -11,7 +11,7 @@ yuki = character("girl", [
   eyes("gentle", color="#7a58c8", height=0.92),
   hair("hime", color="#2f3558", tips="#5a66a8"), brows(tilt=-3, size=0.8),
   wear("blazer"), wear("skirt", color="#8e3a44", pattern="plaid"), wear("socks", height="thigh", color="#26262e"),
-], at=(0.82,0,0), rot=-32)
+], at=(0.70,0,0), rot=-14)
 _sword = rot(union([
   box(0.036,0.008,0.74, z0=0.11) | mat("steel", color=(0.86,0.90,0.96)),
   box(0.15,0.026,0.022, at=(0,0,0.10)) | mat("gold", color=(0.80,0.64,0.32)),
@@ -22,15 +22,27 @@ ryu = character("boy", [
   hair("spiky", color="#d9d6e4", tips="#9fb0ee"), brows(tilt=8, size=2.1, y=-0.8),
   wear("hoodie", color="#343a52", trim="#c8423a"), wear("pants", color="#23252f"),
   wear("scarf", color="#c23546"), wear("boots"), prop("hand_r", _sword),
-], pose="stand", face="angry", at=(1.98,0,0), rot=-34)
+], pose="stand", face="angry", at=(1.72,0,0), rot=-20)
 mio = character("girl", [
   head(jaw=1.05, cheeks=1.02, chin=0.96), nose(y=0.4), mouth(width=1.1),
   eyes("round", color="#c98a35", gap=1.03),
   hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"), brows(size=1.5, tilt=2, y=0.3),
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
-], pose="walk", at=(2.98,0,0), rot=-38)
+], pose="walk", at=(2.52,0,0), rot=-34)
 sora = character("woman", [
   head(width=0.98, jaw=0.97, chin=1.14, point=0.62, cheeks=0.95), nose(size=1.15), mouth(width=1.2, y=-0.3),
   hair("wavy", color="#a86a4a", tips="#cf9a6c"), brows(tilt=-1, y=0.4), eyes("sleepy", color="#4a8a6a", lid=0.2),
   wear("shirt", color="#dfe8f4", sleeves=0.55), wear("pants", color="#4a4640"), wear("glasses"),
-], pose="hips", at=(3.82,0,0), rot=-30)
+], pose="hips", at=(3.28,0,0), rot=-16)
+kai = character("man", [
+  body(height=1.84, muscle=1.5), head(jaw=1.14, chin=1.18),
+  eyes("sharp", color="#5a7a3a"),
+  hair("short", color="#5a3a28", tips="#8a5a3a"), bangs("parted"), brows(size=2.6, tilt=8),
+  wear("tshirt", color="#2c3444", trim="#c8843a"), wear("pants", color="#6a5a48"), wear("sneakers", color="#e8e4dc"),
+], pose="casual", at=(4.10,0,0), rot=-10)
+rei = character("woman", [
+  body(height=1.70, bust=2, glutes=2, waist=0.95), head(width=0.98, chin=1.08, point=0.6), mouth(width=1.2),
+  eyes("gentle", color="#a8586a"),
+  hair("long", color="#3a2a3a", tips="#8a4a6a"), brows(tilt=-2),
+  wear("sweater", color="#b8485a", trim="#f2e6d8"), wear("no_neckwear"), wear("pants", color="#2c2c38"),
+], pose="hips", at=(4.90,0,0), rot=-24)

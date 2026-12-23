@@ -343,13 +343,42 @@ impl Head<'_> {
 
     /// The underside of the jaw and the neck, down into the body.
     fn under(&self) -> Mesh {
-        const ROWS: [f64; 11] = [0.0, 1.0, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, JAW];
         let around = Self::columns();
         let mut m = Mesh::default();
+        // The loop where the drawn edge of the jaw runs: below it lies the shadow, above it still
+        // the face. It is there twice, once for each side.
+        let edge: Vec<f64> = around
+            .iter()
+            .map(|a| {
+                let (mut lo, mut hi) = (2.35, JAW - 0.12);
+                for _ in 0..24 {
+                    let r = 0.5 * (lo + hi);
+                    let p = self.at(*a, r);
+                    if p.y < jaw_edge(self.face.jaw, p.z) { lo = r } else { hi = r }
+                }
+                0.5 * (lo + hi)
+            })
+            .collect();
+        let mut rows: Vec<Vec<f64>> = [0.0, 1.0, 1.4, 1.75, 2.0].iter().map(|r| vec![*r; around.len()]).collect();
+        for t in [0.25, 0.5, 0.75, 1.0] {
+            rows.push(edge.iter().map(|e| mix(2.0, *e, t)).collect());
+        }
+        for t in [0.0, 0.5, 1.0] {
+            rows.push(edge.iter().map(|e| mix(*e, JAW, t)).collect());
+        }
         let mut low: Option<Vec<u32>> = None;
-        for r in ROWS {
-            let row: Vec<u32> = around.iter().map(|a| { let p = self.at(*a, r); m.vert(p, neck_uv(p)) }).collect();
-            if let Some(l) = low {
+        for (j, r) in rows.iter().enumerate() {
+            let row: Vec<u32> = around
+                .iter()
+                .zip(r)
+                .map(|(a, r)| {
+                    let p = self.at(*a, *r);
+                    let at = jaw_edge(self.face.jaw, p.z);
+                    let shown = if j > 8 { p.y.max(at + ABOVE) } else { p.y.min(at) };
+                    m.vert(p, neck_uv(v(p.x, shown, p.z)))
+                })
+                .collect();
+            if let Some(l) = low.filter(|_| j != 9) {
                 m.stitch(&l, &row, true);
             }
             low = Some(row);
@@ -707,14 +736,14 @@ fn inner_corner(h: &Head, e: &Expression, f: f64) -> [f64; 2] {
 
 /// The edge of the jaw seen from the side: how far behind the chin, and how high over it for a
 /// woman and for a strong man. It hangs almost level under the chin, then rises to the ear lobe.
-const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0.024, 0.044], [0.20, 0.054, 0.080], [0.25, 0.093, 0.124], [0.30, 0.138, 0.186], [0.335, 0.176, 0.234], [0.365, 0.200, 0.262], [0.60, 0.210, 0.275]];
+const JAW_EDGE: [[f64; 3]; 10] = [[0.0, 0.016, 0.016], [0.05, 0.018, 0.020], [0.10, 0.024, 0.031], [0.15, 0.036, 0.052], [0.20, 0.060, 0.083], [0.25, 0.095, 0.125], [0.30, 0.138, 0.186], [0.335, 0.176, 0.234], [0.365, 0.200, 0.262], [0.60, 0.210, 0.275]];
 
 /// The neck in a side view: skin above the edge of the jaw, below it the shadow the head throws,
 /// which ends on a curve that rises to the ear, and a fine line between them. `back` is the
 /// distance behind the chin, `h` the height over it, both in head heights.
 fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
     let [_, soft, strong] = lookup(&JAW_EDGE, back);
-    let edge_at = mix(soft, strong, jaw) + under_chin(back);
+    let edge_at = mix(soft, strong, jaw);
     // The whole neck lies in it, softer and softer towards the collar bones and behind the ear.
     let soft = ramp(-0.46, -0.12, h) * (1.0 - ramp(0.37, 0.52, back)) * (1.0 - ramp(0.295, 0.420, back) * ramp(-0.06, 0.16, h));
     let c = mix3(skin, tint(skin, [0.965, 0.845, 0.818]), edge(h - edge_at, 0.005) * soft);
@@ -722,16 +751,13 @@ fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
     mix3(c, tint(skin, [0.66, 0.42, 0.42]), 0.90 * edge(line, 0.0022) * ramp(0.18, 0.22, back) * ramp(0.375, 0.34, back))
 }
 
+/// How far over the drawn edge the picture shows plain skin.
+pub const ABOVE: f64 = 0.008;
+
 /// Height of the drawn edge of the jaw at depth `z`, in the head's own coordinates.
 pub fn jaw_edge(jaw: f64, z: f64) -> f64 {
     let [_, soft, strong] = lookup(&JAW_EDGE, 0.034 - z);
-    mix(soft, strong, ((jaw - 1.0) / 0.12).clamp(0.0, 1.0)) + under_chin(0.034 - z)
-}
-
-/// Under the chin the seam to the face lies higher than the drawn edge: all of the underside is in
-/// shadow there.
-fn under_chin(back: f64) -> f64 {
-    0.040 * ramp(0.20, 0.13, back)
+    mix(soft, strong, ((jaw - 1.0) / 0.12).clamp(0.0, 1.0))
 }
 
 /// Skin of the neck below the head.
