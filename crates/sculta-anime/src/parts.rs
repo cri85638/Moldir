@@ -193,12 +193,16 @@ impl Character {
             "eyes" => {
                 if let Some(w) = name {
                     (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size, f.flick) = match w {
-                        "round" => (1.02, 1.12, 0.0, 0.0, 1.0, 0.10),
+                        "round" => (1.00, 1.05, 0.0, 0.0, 1.0, 0.10),
                         "gentle" => (1.03, 1.02, -5.0, 0.05, 0.95, -0.28),
                         "sharp" => (1.07, 0.80, 5.5, 0.08, 1.0, 0.22),
                         "sleepy" => (1.05, 0.94, -4.0, 0.28, 1.05, -0.16),
                         _ => (1.05, 0.98, 7.5, 0.0, 1.15, 0.45),
                     };
+                }
+                if name.is_some() && s.male > 0.5 {
+                    // The same shape on a man is lower, and his lashes are plain.
+                    (f.eye_height, f.lash_size, f.flick) = (0.90 * f.eye_height, 0.78 * f.lash_size, 0.6 * f.flick);
                 }
                 numbers(part, &mut [
                     ("width", &mut f.eye_width, 0.6, 1.5),

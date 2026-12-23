@@ -3,7 +3,6 @@
 
 use crate::mesh::{lookup, mix, ramp, v, Mesh, Skin};
 use crate::model::Bone;
-use crate::paint::{Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -263,11 +262,6 @@ impl Figure {
         [w / self.head, z(front), z(back)]
     }
 
-    /// Skin of the body with the shadow of the head on the neck.
-    pub fn paint(skin: Rgb) -> Image {
-        Image::paint(256, 512, |round, h| crate::head::neck_shade(skin, round, h - 0.5))
-    }
-
     /// The torso, `grow` larger all round.
     pub fn torso(&self, grow: f64) -> Form {
         let sh = self.shape;
@@ -419,7 +413,7 @@ impl Figure {
             // Under the arm the cloth stays with the ribs, on top it follows the shoulder.
             let reach = 0.030 * g * (1.0 - ramp(self.y(0.872), self.y(0.935), p.y));
             // A wide step makes a round shoulder when the arm hangs.
-            let arm = ramp(s.x - 0.030 * g + reach, s.x + 0.046 * g + reach, x);
+            let arm = ramp(s.x - 0.034 * g + reach, s.x + 0.058 * g + reach, x);
             let clav = 0.7 * ramp(s.x - 0.060 * g, s.x - 0.005 * g, x) * ramp(self.y(0.86), self.y(0.92), p.y);
             w.iter_mut().for_each(|e| e.1 *= (1.0 - clav) * (1.0 - arm));
             w.push((limb("Shoulder"), clav * (1.0 - arm)));
@@ -501,16 +495,19 @@ impl Figure {
     /// The skin: one mesh from the neck to fingertips and ankles. `keep` drops what clothes hide.
     pub fn skin(&self, bones: &[Bone], keep: impl Fn(Vec3) -> bool) -> Mesh {
         let mut m = Mesh::default();
-        let flat = |_: f64, _: f64| [0.25, 0.02];
+        let flat = |_: f64, _: f64| [0.02, 0.02];
         // It ends inside the jaw, where the head brings its own neck; the top carries its shadow.
         let ys = self.torso_rows(0.575, 0.982);
-        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| crate::head::neck_uv(a, (y - self.chin) / self.head));
+        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| {
+            let p = self.torso(0.0).at(a, y);
+            crate::head::neck_uv(v(0.0, (y - self.chin) / self.head, (p.z - self.g(-0.009)) / self.head - NECK_Z))
+        });
         const LEGS: [f64; 17] = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09, 0.055, 0.03];
         self.legs_half(&mut m, &rows[0], &LEGS, |_| 0.0, flat);
         // Arm and hand.
         let mut low = rim;
-        for t in [0.03, 0.10, 0.20, 0.31, 0.41, 0.46, 0.50, 0.54, 0.60, 0.70, 0.80, 0.90, 0.97] {
-            let ring: Vec<u32> = (0..LIMB).map(|k| m.vert(self.arm(t, k as f64, 0.0), [0.25, 0.02])).collect();
+        for t in [0.03, 0.065, 0.10, 0.15, 0.21, 0.31, 0.41, 0.46, 0.50, 0.54, 0.60, 0.70, 0.80, 0.90, 0.97] {
+            let ring: Vec<u32> = (0..LIMB).map(|k| m.vert(self.arm(t, k as f64, 0.0), [0.02, 0.02])).collect();
             m.stitch(&low, &ring, true);
             low = ring;
         }
@@ -583,7 +580,7 @@ impl Figure {
                     if x > 0.043 {
                         p.x -= 0.26 * (p.z - at.z - 0.002 * h).powi(2) / (0.02 * h);
                     }
-                    m.vert(p, [0.25, 0.02])
+                    m.vert(p, [0.02, 0.02])
                 })
                 .collect();
             rows.push(ring.clone());
@@ -607,7 +604,7 @@ impl Figure {
         let mids: Vec<u32> = (1..4)
             .map(|i| {
                 let (a, b) = (m.pos[low[16 - 2 * i] as usize], m.pos[low[(18 + 2 * i) % LIMB] as usize]);
-                m.vert(a.lerp(b, 0.5) + Vec3::X * (0.001 * h), [0.25, 0.02])
+                m.vert(a.lerp(b, 0.5) + Vec3::X * (0.001 * h), [0.02, 0.02])
             })
             .collect();
         for f in 0..4 {
@@ -634,13 +631,13 @@ impl Figure {
             let ring: Vec<u32> = (0..8)
                 .map(|i| {
                     let a = f64::from(i) * PI / 4.0;
-                    m.vert(line(*t) + side * (a.cos() * k) + up * (a.sin() * k), [0.25, 0.02])
+                    m.vert(line(*t) + side * (a.cos() * k) + up * (a.sin() * k), [0.02, 0.02])
                 })
                 .collect();
             m.stitch(&low, &ring, true);
             low = ring;
         }
-        m.cap(&low, [0.25, 0.02]);
+        m.cap(&low, [0.02, 0.02]);
     }
 
     fn finger_skin(&self, bones: &[Bone], m: &Mesh, from: usize, skins: &mut [Skin]) {

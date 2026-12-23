@@ -199,6 +199,11 @@ pub struct Tailor<'a> {
 }
 
 impl Tailor<'_> {
+    /// Upper edge of skirts and trousers: at the waist on women, on the hips of men.
+    fn band(&self) -> f64 {
+        mix(0.722, 0.688, self.fig.male)
+    }
+
     /// A shirt goes into the waistband unless it is given a hem of its own.
     fn tucked(&self) -> bool {
         self.outfit.top == Top::Shirt && self.outfit.top_hem == 0.0
@@ -207,10 +212,12 @@ impl Tailor<'_> {
     fn cut(&self) -> Cut {
         let s = self.outfit.sleeve;
         let o = self.outfit;
-        let c = |hem, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }, neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
+        let tucked = self.tucked();
+        // Every top reaches over the waistband.
+        let c = |hem: f64, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }.min(self.band() - if tucked { 0.0 } else { 0.018 }), neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
         match self.outfit.top {
             Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
-            Top::Shirt => c(if self.tucked() { 0.735 } else { 0.700 }, 0.974, 0.0060, 0.45, 0.0070, 0.005),
+            Top::Shirt => c(if tucked { self.band() - 0.030 } else { 0.690 }, 0.974, 0.0060, 0.45, 0.0070, 0.005),
             Top::TShirt => c(0.655, 0.964, 0.0080, 0.75, 0.0120, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
             Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
@@ -232,14 +239,15 @@ impl Tailor<'_> {
         // Women's tops are cut to the waist.
         let loose = c.loose * mix(0.36, 1.0, f.male);
         let chest = lookup(&form.0, f.y(0.862));
-        let tucked = self.tucked() && c.hem < 0.7351;
+        let band = self.band();
+        let tucked = self.tucked() && c.hem < band - 0.029;
         let body = f.torso(0.0);
         for r in &mut form.0 {
             let share = f.share(r[0]);
-            if tucked && share < 0.80 {
+            if tucked && share < band + 0.040 {
                 // A little full above the waistband, close below it.
                 let [_, w, zf, zb, _] = lookup(&body.0, r[0]);
-                let ease = mix(0.0025, 0.0110 * self.outfit.fit, ramp(0.768, 0.800, share));
+                let ease = mix(0.0025, 0.0110 * self.outfit.fit, ramp(band + 0.006, band + 0.040, share));
                 (r[1], r[2], r[3]) = (w + ease, zf + ease, zb - ease);
                 continue;
             }
@@ -248,22 +256,23 @@ impl Tailor<'_> {
                 r[2] = mix(r[2], r[2].max(chest[2] * 0.97), loose);
                 r[3] = mix(r[3], r[3].min(chest[3] * 0.98), loose);
             }
-            if share < 0.768 && self.outfit.bottom != Bottom::Skirt {
+            if share < band && self.outfit.bottom != Bottom::Skirt {
                 let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
                 let gap = 0.0125;
                 r[1] = r[1].max(w + gap);
                 r[2] = r[2].max(zf + gap);
                 r[3] = r[3].min(zb - gap);
             }
-            if share < 0.768 && self.outfit.bottom == Bottom::Skirt {
-                // Hang over the skirt, not through it.
+            if share < band && self.outfit.bottom == Bottom::Skirt {
+                // Hang over the skirt, not through it. At its band it is as narrow as the body.
                 let [_, w, zf, zb] = lookup(&SKIRT, share);
+                let ([_, bw, bf, bb, _], snug) = (lookup(&body.0, r[0]), ramp(band - 0.050, band, share));
                 let wide = mix(1.0, 1.10, f.male) * 1.05 * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, share));
                 let gap = 0.007;
-                r[1] = r[1].max(f.g(w * wide) + gap);
-                r[2] = r[2].max(f.g(zf * wide) + gap);
-                r[3] = r[3].min(f.g(zb * wide) - gap);
-                r[4] = r[4].min(2.1);
+                r[1] = r[1].max(mix(f.g(w * wide), bw + 0.0055, snug) + gap);
+                r[2] = r[2].max(mix(f.g(zf * wide), bf + 0.0055, snug) + gap);
+                r[3] = r[3].min(mix(f.g(zb * wide), bb - 0.0055, snug) - gap);
+                r[4] = mix(r[4].min(2.1), r[4], snug);
             }
             if share > 0.945 {
                 // Close to the neck the cloth lies on the shoulders.
@@ -320,7 +329,7 @@ impl Tailor<'_> {
         let mut ring = rim;
         let end = c.sleeve;
         let long = end > 0.75;
-        let mut ts: Vec<f64> = [0.03, 0.09, 0.17, 0.26, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03).collect();
+        let mut ts: Vec<f64> = [0.03, 0.06, 0.09, 0.13, 0.18, 0.26, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03).collect();
         if long {
             ts.extend([end - 0.085, end - 0.045, end - 0.040]);
         }
@@ -473,7 +482,7 @@ impl Tailor<'_> {
                 }));
                 let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.918], [80.0, 0.934], [100.0, 0.930], [118.0, 0.912], [128.0, 0.880], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
                 let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
-                let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + 0.0055 * (PI * i).sin().powi(2) * (1.0 - j));
+                let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + (0.0055 * (PI * i).sin().powi(2) + 0.0095 * (-((i - 0.50) / 0.13).powi(2)).exp()) * (1.0 - 0.7 * j));
                 push(out, "collar", collar, Image::paint(64, 256, |_, w| {
                     let mut p = o.trim;
                     for k in [0.13, 0.22] {
@@ -873,7 +882,8 @@ impl Tailor<'_> {
         let mut form = f.torso(0.0062);
         // Room at the seat, none at the waist.
         form.0.iter_mut().for_each(|r| r[1] += 0.002);
-        let ys = f.torso_rows(0.575, 0.762);
+        let band = self.band();
+        let ys = f.torso_rows(0.575, band);
         let uv = |s: f64, k: f64| [(0.5 + 0.5 * k) as f32, (s / 0.80) as f32];
         let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |a, y| uv(f.share(y), a / PI * 0.8));
         let mut shares: Vec<f64> = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
@@ -912,12 +922,12 @@ impl Tailor<'_> {
             }
             p = mix3(p, dark, 0.7 * edge((k - 0.40).abs() * 0.3 - 0.0007, 0.0014));
             p = mix3(p, dark, 0.9 * edge((s - hem - 0.016).abs() - 0.0007, 0.0012));
-            if s > 0.738 {
-                p = mix3(times(c, 0.92), ink, edge((s - 0.739).abs() - 0.0008, 0.0012));
+            if s > band - 0.024 {
+                p = mix3(times(c, 0.92), ink, edge((s - band + 0.023).abs() - 0.0008, 0.0012));
             }
             if s > 0.575 {
                 p = mix3(p, ink, 0.8 * edge((k * 0.3 - 0.0).abs() - 0.0006, 0.0012));
-                p = mix3(p, ink, 0.7 * edge(stroke(q, &[[0.052, 0.735, 0.0008], [0.085, 0.690, 0.0008]]), 0.0012));
+                p = mix3(p, ink, 0.7 * edge(stroke(q, &[[0.052, band - 0.027, 0.0008], [0.085, band - 0.072, 0.0008]]), 0.0012));
             }
             p
         });
@@ -930,20 +940,21 @@ impl Tailor<'_> {
         let pleats = 24;
         let rows = 9;
         let body = f.torso(0.0055);
+        let band = self.band();
         let point = |a: f64, s: f64, step: f64| {
             let wide = mix(1.0, 1.10, f.male) * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, s));
             let [_, w, zf, zb] = lookup(&SKIRT, s);
             let (sn, cs) = a.sin_cos();
             let mid = 0.5 * (zf + zb);
-            let open = ramp(0.75, o.hem, s);
+            let open = ramp(band - 0.018, o.hem, s);
             let k = 1.0 + (step - 0.5) * 0.125 * open;
             let p = v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)));
             // The waistband fits whoever wears it.
             let q = body.at(a, p.y);
             let wider = if q.x.hypot(q.z) > p.x.hypot(p.z) && s > 0.62 { q } else { p };
-            wider.lerp(q, ramp(0.715, 0.755, s))
+            wider.lerp(q, ramp(band - 0.050, band - 0.012, s))
         };
-        let share = |j: usize| mix(o.hem, 0.768, j as f64 / rows as f64);
+        let share = |j: usize| mix(o.hem, band, j as f64 / rows as f64);
         let mut m = Mesh::default();
         let strip = |m: &mut Mesh, a: [f64; 2], step: [f64; 2], n: usize, us: [f64; 2]| {
             let mut last: Option<Vec<u32>> = None;
@@ -954,7 +965,7 @@ impl Tailor<'_> {
                     {
                         let p = point(mix(a[0], a[1], t), s, mix(step[0], step[1], t));
                         // The pattern stays level where a pleat hangs higher.
-                        let rise = (f.share(p.y) - s) / (0.768 - o.hem);
+                        let rise = (f.share(p.y) - s) / (band - o.hem);
                         (p, [mix(us[0], us[1], t) as f32, (j as f64 / rows as f64 + rise) as f32])
                     }
                 }).collect::<Vec<_>>());
@@ -988,12 +999,12 @@ impl Tailor<'_> {
             let over = ramp(0.0, 0.045, p.x.abs() / f.girth);
             let leg = mix(0.78, 0.86, over) * (1.0 - ramp(0.535, 0.655, s));
             let l = ramp(-0.075, 0.075, p.x / f.girth);
-            let up = 0.5 * ramp(0.70, 0.77, s);
+            let up = 0.5 * ramp(band - 0.065, band + 0.005, s);
             crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
         });
         let c = o.bottom_color;
         let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.75));
-        let tall = 0.768 - o.hem;
+        let tall = band - o.hem;
         let image = Image::paint(64, 512, |u, w| {
             let y = w * tall;
             let mut p = c;

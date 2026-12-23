@@ -70,7 +70,7 @@ impl Character {
         // Skin of the body, without what the clothes hide.
         let mut body = fig.skin(&m.bones, |p| tailor.shows_skin(p));
         body.smooth_normals();
-        let body_paint = Figure::paint(self.face.skin);
+        let body_paint = head::paint_body(self.face.skin, self.face.jaw);
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
@@ -91,7 +91,7 @@ impl Character {
         let line = 0.0042 * fig.head.min(0.30);
         let mut body = fig.skin(&m.bones, |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: Figure::paint(hex(0xd5dae6)), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
         m
     }
@@ -138,7 +138,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
                 "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "neck" => (Figure::paint(f.skin), shade, line, None),
+                "neck" => (head::paint_body(f.skin, f.jaw), shade, line, None),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
@@ -148,17 +148,17 @@ impl Character {
             };
             self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
         }
-        let e = |eyes, joy, mouth, smile, brow, brow_slant| Expression { eyes, joy, mouth, smile, brow, brow_slant };
+        let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant };
         for (name, x) in [
-            ("happy", e(0.0, 1.0, 0.75, 1.0, 0.5, 0.0)),
-            ("angry", e(0.82, 0.0, 0.0, -0.9, -0.7, 1.0)),
-            ("sad", e(0.70, 0.0, 0.0, -0.7, 0.4, -1.0)),
-            ("relaxed", e(0.62, 0.0, 0.0, 0.9, 0.2, -0.2)),
-            ("surprised", e(1.12, 0.0, 0.55, 0.0, 1.0, 0.0)),
-            ("blink", e(0.0, 0.0, 0.0, 0.35, 0.0, 0.0)),
-            ("aa", e(1.0, 0.0, 1.0, 0.35, 0.0, 0.0)),
-            ("oh", e(1.0, 0.0, 0.70, -0.2, 0.0, 0.0)),
-            ("ih", e(1.0, 0.0, 0.30, 0.8, 0.0, 0.0)),
+            ("happy", e(0.0, 1.0, [0.75, 0.0], 1.0, 0.5, 0.0)),
+            ("angry", e(0.82, 0.0, [0.0; 2], -0.9, -0.7, 1.0)),
+            ("sad", e(0.74, 0.0, [0.0; 2], -1.0, 0.5, -1.35)),
+            ("relaxed", e(0.50, 0.25, [0.0; 2], 1.1, 0.1, 0.0)),
+            ("surprised", e(1.10, 0.0, [0.62, 1.0], 0.0, 1.1, -0.15)),
+            ("blink", e(0.0, 0.0, [0.0; 2], 0.35, 0.0, 0.0)),
+            ("aa", e(1.0, 0.0, [1.0, 0.0], 0.35, 0.0, 0.0)),
+            ("oh", e(1.0, 0.0, [0.75, 0.85], 0.0, 0.0, 0.0)),
+            ("ih", e(1.0, 0.0, [0.30, 0.0], 0.8, 0.0, 0.0)),
         ] {
             let moves = build(&x)
                 .iter()

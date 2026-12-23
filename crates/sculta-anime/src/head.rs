@@ -87,6 +87,8 @@ pub struct Expression {
     pub joy: f64,
     /// 0 closed mouth, 1 wide open.
     pub mouth: f64,
+    /// 0 a wide mouth, 1 a small round one.
+    pub round: f64,
     /// Corners of the mouth, -1 down to 1 up.
     pub smile: f64,
     /// Brows, -1 lowered to 1 raised, and their slant, -1 worried to 1 angry.
@@ -95,7 +97,7 @@ pub struct Expression {
 }
 
 impl Expression {
-    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0 };
+    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0 };
 }
 
 /// Every feature on its own: sizes are 1 for the usual one, shifts are 0.
@@ -209,7 +211,7 @@ pub struct HeadParts {
     pub iris: Mesh,
     pub lash: Mesh,
     pub brow: Mesh,
-    /// Thin lines on the skin: the fold of the lid and the edge of the jaw.
+    /// Thin lines on the skin: the fold of the lid.
     pub line: Mesh,
     pub mouth: Mesh,
 }
@@ -256,6 +258,8 @@ impl Head<'_> {
 
     /// Point of the skull at angle `a` (0 front, positive to the left) on loop `r`.
     pub fn at(&self, a: f64, r: f64) -> Vec3 {
+        // Any turn: past the back the right side begins.
+        let a = (a + PI).rem_euclid(2.0 * PI) - PI;
         if a.cos() > 0.0 {
             return self.front(a.sin(), r);
         }
@@ -324,7 +328,6 @@ impl Head<'_> {
             line.append(&lower);
             line.append(&self.fold(side, e));
             brow.append(&self.brow(side, e));
-            line.append(&self.jaw_line(side));
         }
         HeadParts { skin: self.skull(e), neck: self.under(), white, iris, lash, brow, line, mouth: self.mouth(e) }
     }
@@ -344,36 +347,11 @@ impl Head<'_> {
         let mut m = Mesh::default();
         let mut low: Option<Vec<u32>> = None;
         for r in ROWS {
-            let row: Vec<u32> = around.iter().map(|a| { let p = self.at(*a, r); m.vert(p, neck_uv(*a, p.y)) }).collect();
+            let row: Vec<u32> = around.iter().map(|a| { let p = self.at(*a, r); m.vert(p, neck_uv(p)) }).collect();
             if let Some(l) = low {
                 m.stitch(&l, &row, true);
             }
             low = Some(row);
-        }
-        m
-    }
-
-    /// A drawn line along the edge of the jaw, from beside the chin to below the ear.
-    fn jaw_line(&self, side: f64) -> Mesh {
-        const N: usize = 26;
-        let rows: Vec<Vec<Vec3>> = [-1.0, 1.0]
-            .iter()
-            .map(|k| {
-                (0..=N)
-                    .map(|i| {
-                        let t = i as f64 / N as f64;
-                        let a = mix(0.36, 1.66, t) * side;
-                        let (p, e) = (self.at(a, JAW), 0.02);
-                        let (da, dr) = (self.at(a + e, JAW) - self.at(a - e, JAW), self.at(a, JAW + e) - self.at(a, JAW - e));
-                        let thick = 0.0024 * (PI * mix(0.06, 0.94, t)).sin().powf(0.6);
-                        p + dr.normalized() * (thick * k) + da.cross(dr).normalized() * 0.0022
-                    })
-                    .collect()
-            })
-            .collect();
-        let mut m = Mesh::grid(&rows, |_, _| [0.5, 0.5]);
-        if side < 0.0 {
-            m.quads.iter_mut().for_each(|q| q.reverse());
         }
         m
     }
@@ -676,26 +654,39 @@ impl Head<'_> {
     fn mouth(&self, e: &Expression) -> Mesh {
         const N: usize = 16;
         let f = self.face;
-        let wide = mix(0.046, 0.050, e.mouth) * f.mouth;
+        let wide = mix(0.046, 0.050, e.mouth) * f.mouth * (1.0 - 0.52 * e.round * e.mouth.min(1.0));
         let (y0, open) = (0.139 + 0.01 * f.mouth_y, 0.062 * e.mouth * f.mouth);
         let mut rows: Vec<Vec<[f64; 2]>> = Vec::new();
+        let lip = |x: f64| {
+            let bow = (1.0 - x * x).max(0.0);
+            let line = 0.0038 * bow.powf(0.5) + 0.0004;
+            let corner = 0.013 * e.smile * (x * x - 0.40);
+            let top = y0 + corner + line * 0.5 + (0.007 * bow.powf(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
+            [y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55), top]
+        };
         for j in 0..=4 {
             let g = f64::from(j) / 4.0;
             rows.push(
                 (0..=N)
                     .map(|i| {
                         let x = mix(-1.0, 1.0, i as f64 / N as f64);
-                        let bow = (1.0 - x * x).max(0.0);
-                        let line = 0.0038 * bow.powf(0.5) + 0.0004;
-                        let corner = 0.013 * e.smile * (x * x - 0.40);
-                        let top = y0 + corner + line * 0.5 + 0.004 * e.mouth * bow;
-                        let low = y0 + corner - line * 0.5 - open * bow.powf(0.55);
+                        let [low, top] = lip(x);
                         [x * wide, mix(low, top, g)]
                     })
                     .collect(),
             );
         }
-        self.patch(&rows, |_, _| 0.0056, 1.0)
+        let mut m = self.patch(&rows, |_, _| 0.0056, 1.0);
+        // The upper teeth show when it is open, a band that follows the lip.
+        let teeth: Vec<Vec<[f64; 2]>> = [0.30, 0.10]
+            .iter()
+            .map(|g| (0..=N).map(|i| { let x = mix(-0.80, 0.80, i as f64 / N as f64); let [low, top] = lip(x); [x * wide, mix(top, low, g * e.mouth.min(1.0) * ramp(0.25, 0.6, e.mouth)) - 0.002 * g] }).collect())
+            .collect();
+        // Behind the line of the lips while they are shut.
+        let mut band = self.patch(&teeth, |_, _| mix(-0.004, 0.0066, ramp(0.10, 0.30, e.mouth)), 1.0);
+        band.uv.iter_mut().for_each(|u| *u = [0.004, 0.004]);
+        m.append(&band);
+        m
     }
 }
 
@@ -713,18 +704,31 @@ fn inner_corner(h: &Head, e: &Expression, f: f64) -> [f64; 2] {
     if f < 0.5 { up } else { low }
 }
 
-/// The shadow the head throws on the neck, which is what makes a jaw readable: `round` runs from
-/// the throat (0) to the nape (1), `h` is the height over the chin in head heights. It ends on a
-/// curve that rises to the ear.
-pub fn neck_shade(skin: Rgb, round: f64, h: f64) -> Rgb {
-    let low = -0.085 - 0.035 * (2.6 * PI * round).cos() + 0.36 * ramp(0.36, 0.66, round);
-    mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(low - h, 0.012 + 0.030 * ramp(0.36, 0.46, round)))
+/// The edge of the jaw seen from the side: how far behind the chin, and how high over it for a
+/// woman and for a strong man. It hangs almost level under the chin, then rises to the ear lobe.
+const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0.024, 0.044], [0.20, 0.054, 0.080], [0.25, 0.093, 0.124], [0.30, 0.138, 0.186], [0.34, 0.180, 0.240], [0.38, 0.226, 0.290], [0.60, 0.300, 0.360]];
+
+/// The neck in a side view: skin above the edge of the jaw, below it the shadow the head throws,
+/// which ends on a curve that rises to the ear, and a fine line between them. `back` is the
+/// distance behind the chin, `h` the height over it, both in head heights.
+fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
+    let [_, soft, strong] = lookup(&JAW_EDGE, back);
+    let edge_at = mix(soft, strong, jaw);
+    let low = -0.125 + 0.050 * ramp(0.16, 0.30, back) + 0.36 * ramp(0.27, 0.47, back);
+    let c = mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(h - edge_at, 0.004) * edge(low - h, 0.010));
+    let line = (h - edge_at).abs() * 0.80 - 0.0020 * (ramp(0.15, 0.20, back) * ramp(0.385, 0.33, back)).sqrt();
+    mix3(c, tint(skin, [0.72, 0.50, 0.48]), 0.85 * edge(line, 0.0022) * ramp(0.14, 0.18, back) * ramp(0.39, 0.35, back))
 }
 
-/// Place in the picture of the body, which carries the shadow on the neck: the way round from the
-/// throat to the nape, and the height over the chin.
-pub fn neck_uv(a: f64, h: f64) -> [f32; 2] {
-    [(a.abs() / PI).clamp(0.01, 0.99) as f32, (h + 0.5).clamp(0.02, 0.98) as f32]
+/// Skin of the body: plain, with the neck at its upper end.
+pub fn paint_body(skin: Rgb, jaw: f64) -> Image {
+    let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
+    Image::paint(1024, 1024, |u, w| neck_shade(skin, jaw, u, w - 0.6))
+}
+
+/// Place in that picture of a point of the neck, in the head's own coordinates.
+pub fn neck_uv(p: Vec3) -> [f32; 2] {
+    [(0.034 - p.z).clamp(0.01, 0.99) as f32, (p.y + 0.6).clamp(0.01, 0.99) as f32]
 }
 
 fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
@@ -830,6 +834,9 @@ pub fn paint_iris(f: &Face) -> Image {
 pub fn paint_mouth(f: &Face) -> Image {
     let ink = tint(f.skin, [0.80, 0.52, 0.50]);
     Image::paint(96, 96, |u, w| {
+        if u < 0.02 && w < 0.02 {
+            return [0.985, 0.975, 0.970];
+        }
         let x = 2.0 * u - 1.0;
         let mut p = [0.60, 0.21, 0.23];
         p = mix3(p, [0.93, 0.50, 0.49], edge(oval([x, w], [0.0, 0.08], [0.62, 0.42], 0.0), 0.06));

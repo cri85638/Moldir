@@ -189,9 +189,44 @@ fn women_and_men_have_their_own_bodies() {
             let c = design(who, &[&format!("wear {top}")]);
             let m = c.build();
             let at = |low: f64, high: f64| piece(&m, "top").pos.iter().filter(|p| p.x.abs() < 0.05 * c.shape.height && (low..high).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max) / c.shape.height;
-            at(0.72, 0.75) - at(0.655, 0.675)
+            at(0.72, 0.75) - at(0.645, 0.685)
         };
         assert!(shape("woman") > shape("man") + 0.005, "{top}: {:.4} on her, {:.4} on him", shape("woman"), shape("man"));
+    }
+}
+
+/// Highest surface of a piece over a place, or none.
+fn over(m: &Model, name: &str, x: f64, z: f64) -> Option<f64> {
+    let g = piece(m, name);
+    g.triangles()
+        .filter_map(|t| {
+            let [a, b, c] = t.map(|i| g.pos[i as usize]);
+            let d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+            let u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d;
+            let v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / d;
+            (d.abs() > 1e-14 && u >= 0.0 && v >= 0.0 && u + v <= 1.0).then_some(a.y + u * (b.y - a.y) + v * (c.y - a.y))
+        })
+        .reduce(f64::max)
+}
+
+/// No skin shows through from above, whatever the hairstyle.
+#[test]
+fn the_crown_is_covered_by_hair() {
+    let styles = KINDS.iter().find(|k| k.0 == "hair").expect("hair").1;
+    for style in styles {
+        let c = design("girl", &[&format!("hair {style}")]);
+        let m = c.build();
+        let (head, at) = (c.shape.height / c.shape.heads, bone(&m, "head"));
+        for i in -8..=8 {
+            for j in -8..=8 {
+                let (x, z) = (f64::from(i) * 0.03 + 0.0007, f64::from(j) * 0.03 - 0.0191);
+                if x.hypot(z) > 0.24 {
+                    continue;
+                }
+                let (hair, skin) = (over(&m, "hair", x * head, at[2] + z * head), over(&m, "face", x * head, at[2] + z * head).expect("skull"));
+                assert!(hair.is_some_and(|h| h > skin), "{style}: bald at {x:.2}, {z:.2}");
+            }
+        }
     }
 }
 

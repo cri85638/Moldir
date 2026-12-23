@@ -9,7 +9,7 @@ A character is a base (`"girl"`, `"boy"`, `"woman"`, `"man"`) and a list of part
 
 ```sculta
 _mio = [
-  eyes("gentle", color="#c98a35"),
+  head(jaw=1.05, chin=0.96), brows(size=1.5, tilt=2), eyes("gentle", color="#c98a35"),
   hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"),
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
 ]
@@ -79,6 +79,8 @@ Model them around their own origin with ordinary parts and `mat()` colours, keep
 
 - `character(...) | move(...)`, `| mat(...)` or a boolean leaves a plain mesh without rig. Use `at=`, `rot=` and the parts.
 - Do not judge a character by `WT` or lint: it is skin and cloth, not a solid. Judge the picture.
+- Two characters with the same base and only other colours are the same person. Change the head, brows, nose and mouth a little too: `head(width=0.97, chin=1.1, point=0.8)`, `brows(tilt=-3, size=0.8)`, `mouth(width=0.85)`.
+- Look at the head at 45 degrees and from behind, not only from the front.
 - Do not name every key. Values you did not choose on purpose make characters look random.
 - It draws stylised people in the garments listed. Armour, dresses and robots need props or are outside what it does.
 
