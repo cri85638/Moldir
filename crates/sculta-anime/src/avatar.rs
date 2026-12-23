@@ -1,0 +1,236 @@
+//! A character as a part of a Sculta scene: Z up and facing `-Y`, with its own pictures and its
+//! own file format.
+
+use crate::describe::Described;
+use crate::mesh::{v, Mesh};
+use crate::model::{Model, Part, Toon};
+use crate::paint::{times, Image, Rgb};
+use crate::{toon, vrm};
+use sculta_core::math::Vec3;
+use sculta_core::mesh::{PolyMesh, Texture};
+use sculta_core::scene::Avatar;
+
+/// Places something can be fixed to: name, bone, and the offset from the bone in head heights
+/// or shares of the girth.
+pub const ANCHORS: [&str; 7] = ["head", "face", "chest", "back", "hips", "hand_l", "hand_r"];
+
+/// The finished character: at rest for files, posed for pictures.
+#[derive(Debug)]
+pub struct Figure {
+    rest: Model,
+    shown: Model,
+}
+
+/// Something modelled in Sculta and where it goes.
+pub struct Worn<'a> {
+    pub anchor: String,
+    pub mesh: &'a PolyMesh,
+}
+
+fn from_scene(p: Vec3) -> Vec3 {
+    v(p.x, p.z, -p.y)
+}
+
+fn to_scene(p: Vec3) -> Vec3 {
+    v(p.x, -p.z, p.y)
+}
+
+impl Figure {
+    /// `at` and `turn` (degrees about the vertical) place the shown character in the scene.
+    pub fn new(d: &Described, worn: &[Worn], at: Vec3, turn: f64) -> Result<Self, String> {
+        let mut rest = d.build();
+        let mut grips = Vec::new();
+        for w in worn {
+            fix(&mut rest, w)?;
+            match w.anchor.as_str() {
+                "hand_l" => grips.push("left"),
+                "hand_r" => grips.push("right"),
+                _ => {}
+            }
+        }
+        let mut shown = d.shown(&rest, &grips);
+        let (s, c) = turn.to_radians().sin_cos();
+        let spin = |p: Vec3| v(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
+        let at = from_scene(at);
+        for p in &mut shown.parts {
+            p.mesh.pos.iter_mut().for_each(|p| *p = spin(*p) + at);
+            p.mesh.nrm.iter_mut().for_each(|n| *n = spin(*n));
+        }
+        shown.bones.iter_mut().for_each(|b| b.at = spin(b.at) + at);
+        Ok(Self { rest, shown })
+    }
+
+    pub fn triangles(&self) -> usize {
+        self.rest.triangles()
+    }
+
+    /// The posed character as an ordinary mesh, one material and picture per piece.
+    pub fn mesh(&self) -> PolyMesh {
+        let m = &self.shown;
+        let mut out = PolyMesh::default();
+        for part in &m.parts {
+            let t = &m.toons[part.toon];
+            let mat = out.materials.len() as u16;
+            out.materials.push(sculta_core::mesh::Material {
+                name: part.name.into(),
+                color: [1.0, 1.0, 1.0, 1.0],
+                metallic: 0.0,
+                roughness: 0.9,
+                double_sided: t.double_sided,
+                base_color_tex: Some(Texture { name: part.name.into(), mime: "image/png", data: t.image.png().into(), sampler: [9729, 9987, 10497, 33071] }),
+                ..Default::default()
+            });
+            let base = out.verts.len();
+            out.verts.extend(part.mesh.pos.iter().map(|p| to_scene(*p)));
+            for q in &part.mesh.quads {
+                let n = if q[2] == q[3] { 3 } else { 4 };
+                out.faces.push(sculta_core::mesh::Face {
+                    verts: q[..n].iter().map(|i| *i as usize + base).collect(),
+                    lineage: out.faces.len() as _,
+                    tags: [part.name.into()].into_iter().collect(),
+                    op_id: 0,
+                    mat_id: mat,
+                    uvs: q[..n].iter().map(|i| part.mesh.uv[*i as usize]).collect(),
+                    colors: Vec::new(),
+                    surface: None,
+                });
+            }
+        }
+        out.smooth_angle_deg = Some(60.0);
+        out
+    }
+}
+
+/// Add a Sculta mesh to the model, stiff on its bone, with its own colours in two tones.
+fn fix(m: &mut Model, w: &Worn) -> Result<(), String> {
+    let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
+    let head = m.bones[bone("head")].at;
+    let face = m.parts.iter().find(|p| p.name == "face").map(|p| {
+        p.mesh.pos.iter().fold((f64::MAX, f64::MIN, f64::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y), a.2.max(p.z)))
+    });
+    let (low, top, front) = face.unwrap_or((head.y, head.y + 0.2, 0.1));
+    let chest = m.bones[bone("upperChest")].at;
+    let body = |n: &str, s: f64| {
+        // The surface of the clothes in front of or behind a bone.
+        let y = m.bones[bone(n)].at.y;
+        let z = m.parts.iter().filter(|p| matches!(p.name, "top" | "skirt" | "trousers")).flat_map(|p| &p.mesh.pos).filter(|p| (p.y - y).abs() < 0.03 && p.x.abs() < 0.05).map(|p| p.z * s).fold(0.0, f64::max);
+        v(0.0, y, z * s)
+    };
+    let hand = |side: &str| {
+        let (a, b) = (m.bones[bone(&format!("{side}Hand"))].at, m.bones[bone(&format!("{side}MiddleProximal"))].at);
+        a.lerp(b, 0.72) - Vec3::Y * 0.016
+    };
+    let (name, at) = match w.anchor.as_str() {
+        "head" => ("head", v(0.0, top, head.z)),
+        "face" => ("head", v(0.0, low + 0.39 * (top - low), front - 0.015)),
+        "chest" => ("upperChest", body("upperChest", 1.0)),
+        "back" => ("upperChest", { let b = body("upperChest", -1.0); v(0.0, chest.y, b.z) }),
+        "hips" => ("hips", m.bones[bone("hips")].at),
+        "hand_l" => ("leftHand", hand("left")),
+        "hand_r" => ("rightHand", hand("right")),
+        other => return Err(format!("wear: \"{other}\" is not one of {}", ANCHORS.join("|"))),
+    };
+    let bone = bone(name) as u8;
+    let (mut g, toon) = inked(w.mesh, at, m.toons.iter().map(|t| t.line).fold(0.0, f64::max));
+    g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+    m.toons.push(toon);
+    m.parts.push(Part { name: "worn", mesh: g, toon: m.toons.len() - 1 });
+    Ok(())
+}
+
+/// A Sculta mesh with its own colours, drawn in two tones with an ink line.
+fn inked(src: &PolyMesh, at: Vec3, line: f64) -> (Mesh, Toon) {
+    // One picture with a square per colour.
+    let mut colors: Vec<Rgb> = Vec::new();
+    let mut g = Mesh::default();
+    let normals: Vec<Vec3> = src
+        .faces
+        .iter()
+        .map(|f| {
+            let p: Vec<Vec3> = f.verts.iter().map(|i| from_scene(src.verts[*i])).collect();
+            (0..p.len()).fold(Vec3::ZERO, |n, i| n + p[i].cross(p[(i + 1) % p.len()]))
+        })
+        .collect();
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); src.verts.len()];
+    for (i, f) in src.faces.iter().enumerate() {
+        f.verts.iter().for_each(|x| around[*x].push(i));
+    }
+    for (i, f) in src.faces.iter().enumerate() {
+        let c = f.colors.first().or_else(|| src.materials.get(usize::from(f.mat_id)).map(|m| &m.color));
+        let c = c.map_or([0.8; 3], |c| [c[0], c[1], c[2]].map(f64::from));
+        let k = colors.iter().position(|x| (0..3).all(|j| (x[j] - c[j]).abs() < 0.012)).unwrap_or_else(|| {
+            if colors.len() < 256 {
+                colors.push(c);
+            }
+            colors.len() - 1
+        });
+        let own = normals[i].normalized();
+        let ids: Vec<u32> = f
+            .verts
+            .iter()
+            .map(|x| {
+                // Smooth over gentle bends, sharp over edges.
+                let near = around[*x].iter().filter(|j| normals[**j].normalized().dot(own) > 0.74);
+                g.nrm.push(near.fold(Vec3::ZERO, |a, j| a + normals[*j]).normalized());
+                g.vert(at + from_scene(src.verts[*x]), [((k % 16) as f32 + 0.5) / 16.0, ((k / 16) as f32 + 0.5) / 16.0])
+            })
+            .collect();
+        for t in 1..ids.len() - 1 {
+            g.tri(ids[0], ids[t], ids[t + 1]);
+        }
+    }
+    let main = colors.first().copied().unwrap_or([0.8; 3]);
+    let image = Image::paint(128, 128, |u, y| colors.get((y * 16.0) as usize * 16 + (u * 16.0) as usize).copied().unwrap_or(main));
+    (g, Toon { name: "worn", image, shade: [0.76, 0.74, 0.86], line, ink: times(main, 0.35), line_mask: None, double_sided: true })
+}
+
+impl Avatar for Figure {
+    fn file(&self) -> Vec<u8> {
+        vrm::write(&self.rest)
+    }
+
+    fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>> {
+        if others.is_empty() && props.is_empty() {
+            return toon::png(&self.shown, view, size, true);
+        }
+        let mut all = self.shown.clone();
+        let mut add = |parts: Vec<(Part, Toon)>| {
+            for (mut p, t) in parts {
+                p.toon = all.toons.len();
+                all.toons.push(t);
+                all.parts.push(p);
+            }
+        };
+        for o in others {
+            let o = &o.as_any().downcast_ref::<Self>()?.shown;
+            add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone())).collect());
+        }
+        for p in props {
+            let (mesh, toon) = inked(p, Vec3::ZERO, 0.001);
+            add(vec![(Part { name: "prop", mesh, toon: 0 }, toon)]);
+        }
+        toon::png(&all, view, size, false)
+    }
+
+    fn summary(&self) -> String {
+        let [lo, hi] = self.shown.bounds();
+        let at = |n: &str| {
+            let p = self.shown.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| to_scene(b.at));
+            format!("({:.2},{:.2},{:.2})", p.x + 0.0, p.y + 0.0, p.z + 0.0)
+        };
+        format!(
+            "character {:.2} tall, {} tris, {} bones, {} expressions; head={} hand_l={} hand_r={}",
+            hi.y - lo.y,
+            self.rest.triangles(),
+            self.rest.bones.len(),
+            self.rest.shapes.len(),
+            at("head"),
+            at("leftHand"),
+            at("rightHand"),
+        )
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}

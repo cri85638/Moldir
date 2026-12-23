@@ -132,6 +132,41 @@ impl Mesh {
         self
     }
 
+    /// Give a sheet a back `t` metres behind it and walls along its edges. Without them a piece of
+    /// cloth has no silhouette, and so no ink line.
+    pub fn thicken(&mut self, t: f64) {
+        self.smooth_normals();
+        let n = self.pos.len() as u32;
+        let faces = self.quads.clone();
+        for i in 0..n as usize {
+            self.pos.push(self.pos[i] - self.nrm[i] * t);
+            self.uv.push(self.uv[i]);
+            if !self.skin.is_empty() {
+                self.skin.push(self.skin[i]);
+            }
+        }
+        let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 2e5).round() as i64);
+        let mut used: HashMap<([i64; 3], [i64; 3]), u32> = HashMap::new();
+        let sides = |q: &[u32; 4]| {
+            let k = if q[2] == q[3] { 3 } else { 4 };
+            let q = *q;
+            (0..k).map(move |i| (q[i], q[(i + 1) % k]))
+        };
+        for (a, b) in faces.iter().flat_map(sides) {
+            *used.entry((key(self.pos[a as usize]), key(self.pos[b as usize]))).or_insert(0) += 1;
+        }
+        for q in &faces {
+            for (a, b) in sides(q) {
+                if !used.contains_key(&(key(self.pos[b as usize]), key(self.pos[a as usize]))) {
+                    self.quad(b, a, a + n, b + n);
+                }
+            }
+            let r = q.map(|i| i + n);
+            self.quads.push(if q[2] == q[3] { [r[1], r[0], r[2], r[2]] } else { [r[3], r[2], r[1], r[0]] });
+        }
+        self.nrm.clear();
+    }
+
     pub fn append(&mut self, o: &Self) {
         let base = self.pos.len() as u32;
         self.pos.extend(&o.pos);

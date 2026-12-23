@@ -148,6 +148,20 @@ pub fn named(name: &str) -> Option<Pose> {
     Some(out)
 }
 
+/// Close one hand around something; it replaces what the pose does with those fingers.
+pub fn grip(p: &mut Pose, side: &str) {
+    let s = if side == "left" { 1.0 } else { -1.0 };
+    let fingers = ["Index", "Middle", "Ring", "Little", "Thumb"];
+    p.retain(|(n, _)| !(n.starts_with(side) && fingers.iter().any(|f| n[side.len()..].starts_with(f))));
+    for f in &fingers[..4] {
+        for (j, a) in [("Proximal", 62.0), ("Intermediate", 84.0), ("Distal", 40.0)] {
+            p.push((format!("{side}{f}{j}"), [0.0, 0.0, -a * s]));
+        }
+    }
+    p.push((format!("{side}ThumbMetacarpal"), [0.0, 24.0 * s, -34.0 * s]));
+    p.push((format!("{side}ThumbProximal"), [0.0, 30.0 * s, -10.0 * s]));
+}
+
 impl Model {
     /// The model bent by `pose` with the given face shapes mixed in; its skeleton moves along.
     #[must_use]

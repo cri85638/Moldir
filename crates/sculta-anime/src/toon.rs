@@ -1,0 +1,237 @@
+//! Pictures of a model in two flat tones with ink lines, the way an anime viewer shows it.
+
+use crate::mesh::{ramp, v};
+use crate::model::{Model, Toon};
+use crate::paint::{mix3, tint, Rgb};
+use sculta_core::math::Vec3;
+
+/// Samples per pixel along each side.
+const FINE: usize = 3;
+
+/// Where the camera looks from and at: degrees around (0 front, 90 the character's left), degrees
+/// up, the point in the middle and the height of the picture in metres.
+#[derive(Debug, Clone, Copy)]
+pub struct Shot {
+    pub around: f64,
+    pub up: f64,
+    pub at: Vec3,
+    pub tall: f64,
+}
+
+struct Canvas {
+    w: usize,
+    h: usize,
+    px: Vec<[f32; 3]>,
+    z: Vec<f32>,
+}
+
+/// A vertex on the canvas: position, depth, and what is blended across the triangle.
+#[derive(Clone, Copy)]
+struct Dot {
+    x: f64,
+    y: f64,
+    z: f64,
+    n: Vec3,
+    uv: [f64; 2],
+}
+
+impl Canvas {
+    fn triangle(&mut self, t: [Dot; 3], mut color: impl FnMut(Vec3, [f64; 2]) -> Rgb) {
+        let area = (t[1].x - t[0].x) * (t[2].y - t[0].y) - (t[2].x - t[0].x) * (t[1].y - t[0].y);
+        if area.abs() < 1e-12 {
+            return;
+        }
+        let span = |f: fn(&Dot) -> f64, top: usize| {
+            let (lo, hi) = t.iter().map(f).fold((f64::MAX, f64::MIN), |a, b| (a.0.min(b), a.1.max(b)));
+            (lo.floor().max(0.0) as usize, (hi.ceil().max(0.0) as usize).min(top))
+        };
+        let ((x0, x1), (y0, y1)) = (span(|d| d.x, self.w), span(|d| d.y, self.h));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+                let e = |a: &Dot, b: &Dot| ((b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y)) / area;
+                let w = [e(&t[1], &t[2]), e(&t[2], &t[0]), e(&t[0], &t[1])];
+                if w.iter().any(|w| *w < 0.0) {
+                    continue;
+                }
+                let mix = |f: &dyn Fn(&Dot) -> f64| (0..3).map(|i| w[i] * f(&t[i])).sum::<f64>();
+                let z = mix(&|d| d.z) as f32;
+                let i = y * self.w + x;
+                if z <= self.z[i] {
+                    continue;
+                }
+                self.z[i] = z;
+                let n = t[0].n * w[0] + t[1].n * w[1] + t[2].n * w[2];
+                self.px[i] = color(n, [mix(&|d| d.uv[0]), mix(&|d| d.uv[1])]).map(|c| c as f32);
+            }
+        }
+    }
+}
+
+fn shade(t: &Toon, n: Vec3, uv: [f64; 2], light: Vec3) -> Rgb {
+    let c = t.image.sample(uv[0], uv[1]);
+    let lit = ramp(-0.04, 0.05, n.normalized().dot(light) - 0.05);
+    mix3(tint(c, t.shade), c, lit)
+}
+
+/// Top-row-first RGB pixels of one shot.
+pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
+    let (fw, fh) = (w * FINE, h * FINE);
+    let mut c = Canvas { w: fw, h: fh, px: Vec::with_capacity(fw * fh), z: vec![f32::MIN; fw * fh] };
+    for y in 0..fh {
+        let p = mix3([0.945, 0.957, 0.980], [0.850, 0.880, 0.930], y as f64 / fh as f64).map(|c| c as f32);
+        c.px.extend(std::iter::repeat_n(p, fw));
+    }
+    let (sa, ca) = s.around.to_radians().sin_cos();
+    let (se, ce) = s.up.to_radians().sin_cos();
+    let back = v(sa * ce, se, ca * ce);
+    let right = v(ca, 0.0, -sa);
+    let up = back.cross(right);
+    // The key light comes over the viewer's right shoulder in every shot.
+    let light = (right * 0.42 + up * 0.52 + back).normalized();
+    let k = fh as f64 / s.tall;
+    let place = |p: Vec3| {
+        let d = p - s.at;
+        (fw as f64 / 2.0 + d.dot(right) * k, fh as f64 / 2.0 - d.dot(up) * k, d.dot(back))
+    };
+    for part in &m.parts {
+        let (g, t) = (&part.mesh, &m.toons[part.toon]);
+        let dots: Vec<Dot> = (0..g.pos.len())
+            .map(|i| {
+                let (x, y, z) = place(g.pos[i]);
+                Dot { x, y, z, n: g.nrm[i], uv: g.uv[i].map(f64::from) }
+            })
+            .collect();
+        let hull: Vec<Dot> = if t.line > 0.0 {
+            // Never thinner than a visible pen, never fat in close-ups.
+            let wide = t.line.max(0.55 * FINE as f64 / k);
+            (0..g.pos.len())
+                .map(|i| {
+                    let on = t.line_mask.as_ref().map_or(1.0, |m| m.sample(dots[i].uv[0], dots[i].uv[1])[1]);
+                    let (x, y, z) = place(g.pos[i] + g.nrm[i] * (wide * on));
+                    Dot { x, y, z: if on > 0.5 { z } else { f64::from(f32::MIN) }, ..dots[i] }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for tri in g.triangles() {
+            let d = tri.map(|i| dots[i as usize]);
+            // The canvas has y down, so faces towards the viewer turn the other way.
+            let front = (d[1].x - d[0].x) * (d[2].y - d[0].y) - (d[2].x - d[0].x) * (d[1].y - d[0].y) < 0.0;
+            if front || t.double_sided {
+                let turn = if front { 1.0 } else { -1.0 };
+                c.triangle(d, |n, uv| shade(t, n * turn, uv, light));
+            }
+            if !hull.is_empty() {
+                let o = tri.map(|i| hull[i as usize]);
+                if (o[1].x - o[0].x) * (o[2].y - o[0].y) - (o[2].x - o[0].x) * (o[1].y - o[0].y) > 0.0 {
+                    c.triangle(o, |_, _| t.ink);
+                }
+            }
+        }
+    }
+    let per = (FINE * FINE) as f32;
+    (0..w * h)
+        .map(|i| {
+            let (x, y) = (i % w * FINE, i / w * FINE);
+            let mut sum = [0.0f32; 3];
+            for j in 0..FINE {
+                for k in 0..FINE {
+                    let p = c.px[(y + j) * fw + x + k];
+                    (0..3).for_each(|q| sum[q] += p[q]);
+                }
+            }
+            sum.map(|s| f64::from(s / per))
+        })
+        .collect()
+}
+
+fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
+    let [lo, hi] = m.bounds();
+    let head = m.bones.iter().find(|b| b.name == "head").map_or(hi, |b| b.at);
+    // The head bone sits a tenth of a head above the chin.
+    let size = m.parts.iter().find(|p| p.name == "face").map_or(0.25, |p| {
+        let (a, b) = p.mesh.pos.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p.y), r.1.max(p.y)));
+        b - a
+    });
+    let mid = v(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), 0.5 * (lo.z + hi.z));
+    let all = |around: f64| {
+        let (s, c) = around.to_radians().sin_cos();
+        let wide = (hi.x - lo.x) * c.abs() + (hi.z - lo.z) * s.abs();
+        Shot { around, up: 0.0, at: mid, tall: ((hi.y - lo.y) * 1.06).max(wide * 1.06 / aspect) }
+    };
+    let near = |around: f64, y: f64, tall: f64| Shot { around, up: 0.0, at: v(head.x, head.y + y * size, head.z), tall: tall * size };
+    Some(match name {
+        "front" => all(0.0),
+        "three_quarter" => all(35.0),
+        "left_side" => all(90.0),
+        "right_side" => all(-90.0),
+        "back" => all(180.0),
+        "top" => Shot { up: 90.0, tall: (hi.x - lo.x).max(hi.z - lo.z) * 1.1, ..all(0.0) },
+        "face" => near(0.0, 0.36, 1.45),
+        "face_side" => near(48.0, 0.36, 1.45),
+        _ => return None,
+    })
+}
+
+/// A PNG of one view, or a sheet with the whole figure from three sides and two close-ups.
+///
+/// `view` takes the names Sculta's previews use. A close-up is `front@x,y,z,size` with the point
+/// in scene coordinates (Z up, facing `-Y`).
+///
+/// `single` adds close-ups of the face to the sheet.
+pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> {
+    let to_png = |w: usize, h: usize, px: Vec<Rgb>| crate::paint::Image { w, h, px }.png();
+    let (view, spot) = sculta_core::render::parse_view(view).ok()?;
+    let view = match view.as_str() {
+        "quad" | "all" => "sheet",
+        "front" | "f" => "front",
+        "back" | "b" => "back",
+        // The viewer's right is the character's left.
+        "right" | "r" => "left_side",
+        "left" | "l" => "right_side",
+        "top" | "t" => "top",
+        _ => "three_quarter",
+    };
+    if let Some([x, y, z, tall]) = spot {
+        let base = shot(m, if view == "sheet" { "front" } else { view }, 1.0)?;
+        return Some(to_png(size, size, draw(m, &Shot { at: v(x, z, -y), tall, ..base }, size, size)));
+    }
+    if view != "sheet" {
+        let [lo, hi] = m.bounds();
+        // A picture as wide as the scene asks for, within reason.
+        let shape = ((hi.x - lo.x).max(hi.z - lo.z) / (hi.y - lo.y).max(1e-6)).clamp(0.62, 1.8);
+        let w = if view == "top" { size } else { (size as f64 * shape) as usize };
+        let s = shot(m, view, w as f64 / size as f64)?;
+        return Some(to_png(w, size, draw(m, &s, w, size)));
+    }
+    let (h, tall) = (size, size / 2);
+    let [lo, hi] = m.bounds();
+    let shape = 1.06 * (hi.x - lo.x).hypot(hi.z - lo.z) / (hi.y - lo.y).max(1e-6);
+    let body = (size as f64 * shape.clamp(0.4375, if single { 0.75 } else { 1.0 })) as usize;
+    let mut cells: Vec<(usize, usize, usize, usize, &str)> = vec![
+        (0, 0, body, h, "front"),
+        (body, 0, body, h, "three_quarter"),
+        (2 * body, 0, body, h, "back"),
+        (3 * body, 0, tall, tall, "face"),
+        (3 * body, tall, tall, h - tall, "face_side"),
+    ];
+    if !single {
+        cells.truncate(3);
+    }
+    let w = 3 * body + if single { tall } else { 0 };
+    let mut shots: Vec<Shot> = cells.iter().map(|c| shot(m, c.4, c.2 as f64 / c.3 as f64)).collect::<Option<_>>()?;
+    // The whole figures share one scale.
+    let most = shots[..3].iter().map(|s| s.tall).fold(0.0, f64::max);
+    shots[..3].iter_mut().for_each(|s| s.tall = most);
+    let mut px = vec![[0.0; 3]; w * h];
+    let drawn: Vec<Vec<Rgb>> = cells.iter().zip(&shots).map(|(c, s)| draw(m, s, c.2, c.3)).collect();
+    for ((x, y, cw, _, _), d) in cells.iter().zip(drawn) {
+        for (j, row) in d.chunks(*cw).enumerate() {
+            let at = (y + j) * w + x;
+            px[at..at + cw].copy_from_slice(row);
+        }
+    }
+    Some(to_png(w, h, px))
+}

@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::f64::consts::PI;
 
+mod character;
 mod organic;
 
 #[derive(Default)]
@@ -921,6 +922,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "include" => 1,
         "tangents" => 4,
         "decal_anchor" | "anchor" => 6,
+        character::NAME => 1,
         _ => return organic::max_positional(name),
     })
 }
@@ -1367,6 +1369,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "decal_anchor" | "anchor" => &[
             "part", "name", "size", "at", "origin", "normal", "up", "mode",
         ],
+        character::NAME => character::allowed_kwargs(),
         _ => return organic::allowed_kwargs(name),
     })
 }
@@ -1487,6 +1490,8 @@ struct Parser<'a> {
     invariant_err: Option<crate::LangError>,
     /// First name-only assignment for each material in this evaluation.
     name_only_mats: HashMap<String, NameOnlyMaterial>,
+    /// Characters made so far, with the mesh each was handed out as.
+    avatars: Vec<(Arc<PolyMesh>, Arc<dyn sculta_core::scene::Avatar>)>,
 }
 
 #[inline]
@@ -2100,14 +2105,21 @@ impl<'a> Parser<'a> {
                     Val::Mesh(mut m) => {
                         if !name.starts_with('_') {
                             let ctx = format!("line {stmt_line}");
-                            self.scene
-                                .set_part_with_checks(
-                                    name.clone(),
-                                    Arc::unwrap_or_clone(m),
-                                    val_certs,
-                                    val_checks,
-                                )
-                                .map_err(|e| self.map_scene_err(&ctx, e))?;
+                            let avatar = self.avatars.iter().find(|a| Arc::ptr_eq(&a.0, &m)).map(|a| Arc::clone(&a.1));
+                            // A character is skin and cloth, open like any game model: it is no solid.
+                            let strict = self.scene.strict_manifold;
+                            self.scene.strict_manifold &= avatar.is_none();
+                            let set = self.scene.set_part_with_checks(
+                                name.clone(),
+                                Arc::unwrap_or_clone(m),
+                                val_certs,
+                                val_checks,
+                            );
+                            self.scene.strict_manifold = strict;
+                            set.map_err(|e| self.map_scene_err(&ctx, e))?;
+                            if let Some(a) = avatar {
+                                self.scene.set_avatar(&name, a);
+                            }
                             if let Some((grp, pivot)) = self.pending_group.take() {
                                 self.scene
                                     .set_part_group(&name, &grp)
@@ -2173,14 +2185,15 @@ impl<'a> Parser<'a> {
             // A single standalone mesh in an empty scene is the implicit result.
             Val::Mesh(m) if self.scene.last_part_name().is_none() => {
                 let ctx = format!("line {stmt_line}");
-                self.scene
-                    .set_part_with_checks(
-                        "result",
-                        Arc::unwrap_or_clone(m),
-                        val_certs,
-                        val_checks,
-                    )
-                    .map_err(|e| self.map_scene_err(&ctx, e))?;
+                let avatar = self.avatars.iter().find(|a| Arc::ptr_eq(&a.0, &m)).map(|a| Arc::clone(&a.1));
+                let strict = self.scene.strict_manifold;
+                self.scene.strict_manifold &= avatar.is_none();
+                let set = self.scene.set_part_with_checks("result", Arc::unwrap_or_clone(m), val_certs, val_checks);
+                self.scene.strict_manifold = strict;
+                set.map_err(|e| self.map_scene_err(&ctx, e))?;
+                if let Some(a) = avatar {
+                    self.scene.set_avatar("result", a);
+                }
                 crate::bare_expr::mark_provenance(
                     self.scene,
                     "result",
@@ -3483,6 +3496,9 @@ impl<'a> Parser<'a> {
             get_num_any(idx, &[key], def)
         };
 
+        if name == character::NAME {
+            return self.eval_character(&pos, &kw, &ctx);
+        }
         if let Some(out) = self.eval_organic(name, &pos, &kw, &ctx)? {
             return Ok(out);
         }
@@ -5173,6 +5189,7 @@ impl<'a> Parser<'a> {
                 // Some names are both a call and a pipe op (group, anchor): list each once.
                 let mut known: Vec<&str> = CALL_NAMES.to_vec();
                 known.extend(organic::NAMES);
+                known.push(character::NAME);
                 known.extend(PIPE_OP_NAMES.iter().filter(|op| !CALL_NAMES.contains(op)));
                 return Err(format!(
                     "{ctx}: unknown function '{name}'{}",
@@ -7413,6 +7430,7 @@ pub(crate) fn eval_pipe_inner(scene: &mut Scene, src: &str) -> Result<(), crate:
         refined_reads: Vec::new(),
         invariant_err: None,
         name_only_mats: HashMap::new(),
+        avatars: Vec::new(),
     };
     p.run().map_err(|msg| {
         p.invariant_err

@@ -65,6 +65,8 @@ pub struct OpMark {
     warnings: usize,
 }
 
+const NO_AVATAR: &str = "a .vrm holds one character: export the part made by character(...), unchanged (part=\"name\", without scene)";
+
 #[derive(Debug)]
 struct CachedPart {
     mesh: Arc<PolyMesh>,
@@ -305,6 +307,22 @@ struct SceneMeta {
     chord_cap_exceeded: bool,
     cameras: Vec<SceneCamera>,
     lights: Vec<SceneLight>,
+    /// Characters by part name, with the mesh they stand for. One whose part has another mesh by
+    /// now is out of date and ignored.
+    avatars: BTreeMap<String, (Arc<PolyMesh>, Arc<dyn Avatar>)>,
+}
+
+/// A part that is more than its mesh: a rigged character that draws its own previews and writes
+/// its own file.
+pub trait Avatar: std::fmt::Debug + Send + Sync {
+    /// A binary glTF with skeleton, expressions and materials (VRM 1.0).
+    fn file(&self) -> Vec<u8>;
+    /// A PNG `size` pixels high of this character with everything else in the scene, or `None`
+    /// for a view it does not know.
+    fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>>;
+    /// One line about it, in place of the checks a solid gets.
+    fn summary(&self) -> String;
+    fn as_any(&self) -> &dyn std::any::Any;
 }
 
 #[derive(Debug, Clone)]
@@ -1166,6 +1184,9 @@ impl Scene {
         view: &str,
         mut opts: crate::render::PreviewOptions,
     ) -> Result<(), SceneError> {
+        if let Some(png) = self.avatar_picture(part_opt, view, size, opts.mode) {
+            return std::fs::write(path, png).map_err(|e| SceneError::OpFailed(e.to_string()));
+        }
         let mesh = self.merged_mesh(part_opt)?;
         if opts.unit_label.is_none() {
             opts.unit_label = Some(self.unit.symbol());
@@ -1182,6 +1203,9 @@ impl Scene {
         view: &str,
         mut opts: crate::render::PreviewOptions,
     ) -> Result<(), SceneError> {
+        if let Some(png) = self.avatar_scene_picture(view, size, opts.mode) {
+            return std::fs::write(path, png).map_err(|e| SceneError::OpFailed(e.to_string()));
+        }
         let mesh = self.merged_scene_mesh()?;
         if opts.unit_label.is_none() {
             opts.unit_label = Some(self.unit.symbol());
@@ -1238,6 +1262,9 @@ impl Scene {
         view: &str,
         mode: crate::render::RenderMode,
     ) -> Result<Vec<u8>, SceneError> {
+        if let Some(png) = self.avatar_picture(part_opt, view, size, mode) {
+            return Ok(png);
+        }
         let mesh = self.merged_mesh(part_opt)?;
         let opts = crate::render::PreviewOptions {
             mode,
@@ -1255,6 +1282,9 @@ impl Scene {
         view: &str,
         mode: crate::render::RenderMode,
     ) -> Result<Vec<u8>, SceneError> {
+        if let Some(png) = self.avatar_scene_picture(view, size, mode) {
+            return Ok(png);
+        }
         let mesh = self.merged_scene_mesh()?;
         let opts = crate::render::PreviewOptions {
             mode,
@@ -1609,6 +1639,9 @@ impl Scene {
     /// part as GLB, preserving its name. A scene with only instances is exported as a merged mesh.
     pub fn export_part_glb_bytes(&self, part: Option<&str>) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
+        if let Some(a) = self.avatar(part) {
+            return Ok(a.file());
+        }
         if let Some(name) = part.or_else(|| self.last_part_name()) {
             if let Some(entry) = self.parts.get(name) {
                 return write_glb_bytes_opts_named(&entry.mesh, &self.glb_options(true), name)
@@ -1974,7 +2007,13 @@ impl Scene {
             .and_then(|s| s.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
+        if let Some(a) = self.lone_avatar().filter(|_| matches!(ext.as_str(), "vrm" | "glb")) {
+            let bytes = a.file();
+            std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
+            return Ok(bytes.len());
+        }
         match ext.as_str() {
+            "vrm" => Err(SceneError::OpFailed(NO_AVATAR.into())),
             "blend" => {
                 let bytes = self.export_scene_glb_bytes(true)?;
                 crate::export::write_blend_from_glb_bytes(&bytes, path)
@@ -2729,6 +2768,50 @@ impl Scene {
             .collect()
     }
 
+    /// Say that a part is this character. Changing the part's mesh undoes it.
+    pub fn set_avatar(&mut self, name: &str, avatar: Arc<dyn Avatar>) {
+        if let Some(entry) = self.parts.get(name) {
+            let mesh = Arc::clone(&entry.mesh);
+            self.meta.avatars.insert(name.to_string(), (mesh, avatar));
+        }
+    }
+
+    /// The character behind a part (by default the last one), if its mesh is untouched.
+    pub fn avatar(&self, part: Option<&str>) -> Option<&dyn Avatar> {
+        let name = part.or_else(|| self.last_part_name())?;
+        let (mesh, avatar) = self.meta.avatars.get(name)?;
+        Arc::ptr_eq(mesh, &self.parts.get(name)?.mesh).then_some(&**avatar)
+    }
+
+    /// The character when it is all there is in the scene.
+    fn lone_avatar(&self) -> Option<&dyn Avatar> {
+        (self.parts.len() == 1 && self.instances.is_empty()).then(|| self.avatar(None)).flatten()
+    }
+
+    fn avatar_picture(&self, part: Option<&str>, view: &str, size: usize, mode: crate::render::RenderMode) -> Option<Vec<u8>> {
+        if mode != crate::render::RenderMode::Shaded {
+            return None;
+        }
+        self.avatar(part)?.picture(&[], &[], view, size.clamp(128, 2048))
+    }
+
+    /// The whole scene drawn by its characters, when it has any and nothing is instanced.
+    fn avatar_scene_picture(&self, view: &str, size: usize, mode: crate::render::RenderMode) -> Option<Vec<u8>> {
+        if mode != crate::render::RenderMode::Shaded || !self.instances.is_empty() {
+            return None;
+        }
+        let mut cast = Vec::new();
+        let mut props = Vec::new();
+        for (name, entry) in &self.parts {
+            match self.avatar(Some(name)) {
+                Some(a) => cast.push(a),
+                None => props.push(&*entry.mesh),
+            }
+        }
+        let (first, others) = cast.split_first()?;
+        first.picture(others, &props, view, size.clamp(128, 2048))
+    }
+
     pub fn last_part_name(&self) -> Option<&str> {
         self.part_order.last().map(String::as_str)
     }
@@ -3474,6 +3557,11 @@ impl Scene {
             } else {
                 return Err(SceneError::UnknownPart(p.to_string(), self.part_list_str()));
             };
+            if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrm")) {
+                let a = self.avatar(Some(p)).ok_or_else(|| SceneError::OpFailed(NO_AVATAR.into()))?;
+                std::fs::write(path, a.file()).map_err(|e| SceneError::OpFailed(e.to_string()))?;
+                return Ok(inv);
+            }
             if path
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("glb"))
@@ -3523,6 +3611,12 @@ impl Scene {
         let mut unchanged_names: Vec<&str> = Vec::new();
         for (name, entry) in &self.parts {
             let inv = &entry.inv;
+            // A character is judged by its pictures, not as a solid.
+            if let Some(a) = self.avatar(Some(name)) {
+                invs.insert(name.clone(), inv.clone());
+                lines.push(format!("- {name}: {}", a.summary()));
+                continue;
+            }
             let mut part_has_issue = false;
             if entry.mesh.faces.is_empty() {
                 // Same explanation strict mode gives when it rolls an empty result back (#242).
@@ -3819,6 +3913,9 @@ impl Scene {
             });
         }
         for &(name, entry) in &active_parts {
+            if self.avatar(Some(name)).is_some() {
+                continue;
+            }
             lint_part(
                 name,
                 &entry.inv,

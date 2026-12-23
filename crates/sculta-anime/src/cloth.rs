@@ -144,10 +144,8 @@ fn folds(s: Spot) -> f64 {
             let f = [
                 line(p, &[[0.128, 0.004, 0.0004], [0.140, 0.026, 0.0028], [0.134, 0.050, 0.0003]]),
                 line(p, &[[0.158, 0.002, 0.0004], [0.150, 0.022, 0.0026], [0.160, 0.044, 0.0003]]),
-                line(p, &[[0.142, 0.146, 0.0003], [0.148, 0.128, 0.0024], [0.140, 0.110, 0.0003]]),
                 line(p, &[[0.020, 0.020, 0.0004], [0.034, 0.034, 0.0026], [0.036, 0.060, 0.0003]]),
                 line(p, &[[0.262, 0.010, 0.0004], [0.255, 0.030, 0.0022], [0.262, 0.052, 0.0003]]),
-                line(p, &[[0.236, 0.130, 0.0004], [0.246, 0.108, 0.0022], [0.238, 0.090, 0.0003]]),
             ];
             f.into_iter().fold(0.0, f64::max)
         }
@@ -183,7 +181,7 @@ impl Tailor<'_> {
             Top::Shirt => c(0.700, 0.974, 0.0055, 0.45, 0.0070, 0.005),
             Top::TShirt => c(0.655, 0.964, 0.0080, 0.75, 0.0120, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
-            Top::Hoodie => c(0.632, 0.964, 0.0170, 0.95, 0.0160, 0.008),
+            Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
             Top::Blazer => c(0.622, 0.964, 0.0130, 0.62, 0.0120, 0.0),
         }
     }
@@ -198,6 +196,13 @@ impl Tailor<'_> {
                 r[1] = mix(r[1], r[1].max(chest[1] * 0.985), c.loose);
                 r[2] = mix(r[2], r[2].max(chest[2] * 0.97), c.loose);
                 r[3] = mix(r[3], r[3].min(chest[3] * 0.98), c.loose);
+            }
+            if share < 0.768 && self.outfit.bottom != Bottom::Skirt {
+                let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
+                let gap = 0.0125;
+                r[1] = r[1].max(w + gap);
+                r[2] = r[2].max(zf + gap);
+                r[3] = r[3].min(zb - gap);
             }
             if share < 0.768 && self.outfit.bottom == Bottom::Skirt {
                 // Hang over the skirt, not through it.
@@ -294,6 +299,7 @@ impl Tailor<'_> {
             .map(|(j, r)| r.iter().enumerate().map(|(i, p)| form.off(p[0], self.fig.y(p[1]), off(i as f64 / ni, j as f64 / nj))).collect())
             .collect();
         let mut m = Mesh::grid(&pts, |j, i| [(i as f64 / ni) as f32, (j as f64 / nj) as f32]);
+        m.thicken(0.0016);
         self.weigh(&mut m);
         m
     }
@@ -342,7 +348,9 @@ impl Tailor<'_> {
             return t > o.sleeve - 0.06;
         }
         if share > 0.6 {
-            return share > 0.945;
+            // Only the neck, and the throat in a sailor's V.
+            let throat = o.top == Top::Sailor && share > 0.895 && p.z > 0.0 && p.x.abs() < f.g(0.062);
+            return throat || (share > 0.957 && p.x.abs() < f.g(0.060));
         }
         let covered = match o.bottom {
             Bottom::Skirt => 0.575,
@@ -380,7 +388,7 @@ impl Tailor<'_> {
         let paint = |f: &dyn Fn(Spot) -> Rgb| Image::paint(1024, 1024, |u, w| f(spot(u, w)));
         match o.top {
             Top::Sailor => {
-                push(out, "top", self.shell(&c, &form, closed), paint(&|s| {
+                push(out, "top", self.shell(&c, &form, |y| Self::v_open(y, 0.866, 0.962, 52.0)), paint(&|s| {
                     let mut p = common(s, base);
                     if cuff(s) {
                         p = o.trim;
@@ -390,12 +398,11 @@ impl Tailor<'_> {
                             }
                         }
                     }
-                    // Bare throat inside the collar.
                     p
                 }));
                 let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.918], [80.0, 0.934], [100.0, 0.930], [118.0, 0.912], [128.0, 0.880], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
                 let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
-                let collar = self.strip(&form, &outer, &inner, 34, |_, j| 0.0045 + 0.004 * (PI * j).sin());
+                let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + 0.0055 * (PI * i).sin().powi(2) * (1.0 - j));
                 push(out, "collar", collar, Image::paint(64, 256, |_, w| {
                     let mut p = o.trim;
                     for k in [0.13, 0.22] {
@@ -407,16 +414,16 @@ impl Tailor<'_> {
                 let dickey: Vec<Vec<[f64; 2]>> = (0..=6)
                     .map(|j| {
                         let t = f64::from(j) / 6.0;
-                        (0..=10).map(|i| [mix(-1.0, 1.0, f64::from(i) / 10.0) * mix(4.0, 46.0, t.powf(0.8)).to_radians(), mix(0.872, 0.945, t)]).collect()
+                        (0..=10).map(|i| [mix(-1.0, 1.0, f64::from(i) / 10.0) * mix(4.0, 37.0, t).to_radians(), mix(0.862, 0.916, t)]).collect()
                     })
                     .collect();
-                push(out, "dickey", self.drape(&form, &dickey, |_, _| 0.0022), Image::flat(base));
-                self.neckwear(out, &form, 0.872);
+                push(out, "dickey", self.drape(&form, &dickey, |_, _| 0.0012), Image::paint(32, 64, |_, w| mix3(base, o.trim, edge((w - 0.86).abs() - 0.03, 0.02))));
+                self.neckwear(out, &form, 0.866, 0.185);
             }
             Top::Shirt => {
                 push(out, "top", self.shell(&c, &form, closed), paint(&|s| Self::placket(common(s, base), s, dark, ink, 0.70)));
-                self.shirt_collar(out, &form, base);
-                self.neckwear(out, &form, 0.950);
+                self.shirt_collar(out, &form, base, false);
+                self.neckwear(out, &form, 0.950, 0.185);
             }
             Top::TShirt => {
                 push(out, "top", self.shell(&c, &form, closed), paint(&|s| {
@@ -424,9 +431,14 @@ impl Tailor<'_> {
                     if let Spot::Torso(a, y) = s {
                         // A star on the chest.
                         let q = [a * 0.09, y - 0.845];
+                        // One tenth of it is a wedge between a point and a notch.
                         let (r, t) = (q[0].hypot(q[1]), q[0].atan2(q[1]));
-                        let k = (t * 2.5).cos().abs().powf(1.6);
-                        p = mix3(p, o.trim, edge(r - mix(0.012, 0.026, k), 0.0015));
+                        let t = (t.rem_euclid(PI * 0.4) - PI * 0.2).abs();
+                        let t = PI * 0.2 - t;
+                        let (point, notch) = ([0.029, 0.0], [0.0118 * (PI * 0.2).cos(), 0.0118 * (PI * 0.2).sin()]);
+                        let (dx, dy) = (notch[0] - point[0], notch[1] - point[1]);
+                        let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.hypot(dy);
+                        p = mix3(p, o.trim, edge(side, 0.0012));
                         p = mix3(p, o.trim, edge(0.951 - y, 0.001));
                     }
                     if let Spot::Sleeve(t, _) = s {
@@ -434,7 +446,7 @@ impl Tailor<'_> {
                     }
                     p
                 }));
-                self.neckwear(out, &form, 0.950);
+                self.neckwear(out, &form, 0.950, 0.185);
             }
             Top::Sweater => {
                 self.under_shirt(out);
@@ -459,7 +471,10 @@ impl Tailor<'_> {
                     p
                 }));
             }
-            Top::Hoodie => self.hoodie(out, &c, &form, &common),
+            Top::Hoodie => {
+                self.hoodie(out, &c, &form, &common);
+                self.neckwear(out, &form, 0.940, 0.185);
+            }
             Top::Blazer => {
                 self.under_shirt(out);
                 let neck = |y: f64| if y < 0.660 { 0.55 * ((0.660 - y) / 0.04).max(0.0).powi(2) * 0.6 } else { Self::v_open(y, 0.790, 0.962, 34.0) };
@@ -539,13 +554,18 @@ impl Tailor<'_> {
         let keep = |p: Vec3| p.y > g.y(0.76) && p.x.abs() < g.g(0.066) && (p.z > 0.0 || p.y > g.y(0.95));
         m.quads.retain(|q| q.iter().all(|i| keep(m.pos[*i as usize])));
         out.push(Piece { name: "shirt", mesh: m, image: Image::paint(512, 512, |u, w| Self::placket(white, spot(u, w), dark, ink, 0.70)), double_sided: true });
-        self.shirt_collar(out, &form, white);
-        self.neckwear(out, &form, 0.950);
+        self.shirt_collar(out, &form, white, true);
+        self.neckwear(out, &form, 0.950, if self.outfit.top == Top::Blazer { 0.142 } else { 0.110 });
     }
 
-    fn shirt_collar(&self, out: &mut Vec<Piece>, form: &Form, c: Rgb) {
-        let outer = [[14.0, 0.926], [34.0, 0.934], [58.0, 0.951], [90.0, 0.958], [135.0, 0.957], [180.0, 0.956]];
-        let inner = [[3.0, 0.960], [20.0, 0.969], [52.0, 0.977], [90.0, 0.981], [135.0, 0.984], [180.0, 0.985]];
+    /// `tucked` keeps it inside the neck of what is worn over the shirt.
+    fn shirt_collar(&self, out: &mut Vec<Piece>, form: &Form, c: Rgb, tucked: bool) {
+        let outer = if tucked {
+            [[15.0, 0.922], [24.0, 0.943], [48.0, 0.963], [90.0, 0.969], [135.0, 0.970], [180.0, 0.970]]
+        } else {
+            [[25.0, 0.913], [34.0, 0.938], [54.0, 0.956], [90.0, 0.963], [135.0, 0.963], [180.0, 0.962]]
+        };
+        let inner = [[2.0, 0.958], [18.0, 0.966], [50.0, 0.976], [90.0, 0.981], [135.0, 0.984], [180.0, 0.985]];
         let m = self.strip(form, &outer, &inner, 24, |i, j| 0.0045 + 0.0040 * (1.0 - j) + 0.002 * (1.0 - i));
         let dark = shade_of(c);
         out.push(Piece { name: "collar", mesh: m, image: Image::paint(64, 64, |_, w| mix3(c, dark, 0.8 * edge((w - 0.12).abs() - 0.02, 0.03))), double_sided: true });
@@ -596,15 +616,17 @@ impl Tailor<'_> {
                 // `a` runs round the back: 0 is the nape.
                 let around = PI + a;
                 let back = 0.5 + 0.5 * a.cos();
-                let c0 = form.at(around, f.y(mix(0.946, 0.950, back)));
-                let out_dir = v(c0.x, 0.0, c0.z - f.g(-0.01)).normalized();
-                let (wide, tall) = (f.g(mix(0.012, 0.034, back.powf(1.6))), f.g(mix(0.013, 0.036, back.powf(1.2))));
-                let mid = c0 + out_dir * (wide * mix(0.35, 0.75, back)) + Vec3::Y * f.g(mix(0.004, -0.004, back));
+                let (sn, cs) = around.sin_cos();
+                let grow = mix(1.0, 1.16, f.male);
+                let c0 = v(f.g(0.047 * grow) * sn, f.y(mix(0.946, 0.965, ramp(0.0, 0.5, back))), f.g(-0.012) + f.g(if cs > 0.0 { 0.040 } else { 0.044 }) * cs);
+                let out_dir = v(sn, 0.0, cs);
+                let (wide, tall) = (f.g(mix(0.011, 0.032, back.powf(1.3))), f.g(mix(0.013, 0.032, back)));
+                let mid = c0 + out_dir * (wide * mix(0.30, 0.80, back));
                 (0..12)
                     .map(|k| {
                         let (s, q) = (f64::from(k) / 12.0 * 2.0 * PI).sin_cos();
                         // The bottom of the hood sags into a soft point behind.
-                        let sag = f.g(0.030) * back.powi(6) * (-s).max(0.0);
+                        let sag = f.g(0.045) * back.powi(5) * (-s).max(0.0);
                         mid + out_dir * (q * wide) + Vec3::Y * (s * tall - sag)
                     })
                     .collect()
@@ -622,7 +644,10 @@ impl Tailor<'_> {
             }),
             double_sided: true,
         });
-        // Drawstrings.
+        // Drawstrings, unless a scarf hangs over them.
+        if o.neck == Neck::Scarf {
+            return;
+        }
         let mut cords = Mesh::default();
         for (s, end) in [(1.0, 0.842), (-1.0, 0.856)] {
             let path: Vec<Vec3> = (0..=10)
@@ -639,7 +664,7 @@ impl Tailor<'_> {
         out.push(Piece { name: "cords", mesh: cords, image: Image::flat(mix3([1.0; 3], o.trim, 0.12)), double_sided: false });
     }
 
-    fn neckwear(&self, out: &mut Vec<Piece>, form: &Form, y: f64) {
+    fn neckwear(&self, out: &mut Vec<Piece>, form: &Form, y: f64, drop: f64) {
         let o = self.outfit;
         let c = o.neck_color;
         let dark = shade_of(c);
@@ -649,7 +674,7 @@ impl Tailor<'_> {
             Neck::Tie => {
                 // Knot, then a blade that widens and ends in a point.
                 const BLADE: [[f64; 2]; 8] = [[0.0, 0.0085], [0.05, 0.0098], [0.10, 0.0072], [0.14, 0.0068], [0.50, 0.0125], [0.86, 0.0160], [0.93, 0.0120], [1.0, 0.0004]];
-                let low = y - 0.185;
+                let low = y - drop;
                 let rows: Vec<Vec<[f64; 2]>> = (0..=22)
                     .map(|j| {
                         let t = 1.0 - f64::from(j) / 22.0;
@@ -673,7 +698,7 @@ impl Tailor<'_> {
             Neck::Bow => {
                 let y = y - 0.012;
                 let at = form.off(0.0, f.y(y), 0.010);
-                let mut m = bow(at, f.g(0.054));
+                let mut m = bow(at, f.g(0.047));
                 // Two ribbon ends hang from the knot.
                 for s in [1.0, -1.0] {
                     let rows: Vec<Vec<[f64; 2]>> = (0..=8)
@@ -1056,7 +1081,8 @@ impl Tailor<'_> {
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
                     let p = f.leg(f.y(*s), k as f64, *grow + fat * 0.4);
-                    m.vert(p, [(k as f64 / LIMB as f64) as f32, (s / 0.3) as f32])
+                    // Each boot has its own half of the picture.
+                    m.vert(p, [(0.5 * k as f64 / LIMB as f64) as f32, (s / 0.3) as f32])
                 })
                 .collect();
             if let Some(l) = low {
@@ -1068,7 +1094,7 @@ impl Tailor<'_> {
         self.weigh(&mut m);
         let shaft = Image::paint(128, 256, |u, w| {
             let s = w * 0.3;
-            let front = (u - 0.15).abs().min((u - 0.85).abs());
+            let front = (u.min(1.0 - u) * 2.0 - 0.15).abs();
             let mut p = c;
             if boots {
                 if s > high - 0.017 { return times(c, 0.84); }
@@ -1093,12 +1119,12 @@ impl Tailor<'_> {
 }
 
 /// A round cord along a path.
-fn cord(path: &[Vec3], r: impl Fn(f64) -> f64) -> Mesh {
+pub fn cord(path: &[Vec3], r: impl Fn(f64) -> f64) -> Mesh {
     let n = path.len();
     let rings: Vec<Vec<Vec3>> = (0..n)
         .map(|i| {
             let along = (path[(i + 1).min(n - 1)] - path[i.saturating_sub(1)]).normalized();
-            let side = along.cross(Vec3::Z).normalized();
+            let side = along.cross(if along.z.abs() > 0.8 { Vec3::Y } else { Vec3::Z }).normalized();
             let up = along.cross(side);
             let k = r(i as f64 / (n - 1) as f64);
             (0..8).map(|q| {

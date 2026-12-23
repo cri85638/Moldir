@@ -76,14 +76,16 @@ pub struct Face {
     pub eye_tilt: f64,
     /// Longer jaw and wider chin, 0 to 1.
     pub jaw: f64,
+    /// Colour in the cheeks, 0 to 1.
+    pub blush: f64,
 }
 
 /// Upper lid from the inner to the outer corner, then the lower lid back, in eye units: `x` from
 /// -1 (nose side) to 1 and `y` from -1 to 1.
 const UPPER_LID: [[f64; 2]; 7] =
-    [[-1.0, -0.16], [-0.86, 0.38], [-0.52, 0.80], [-0.05, 1.0], [0.42, 0.95], [0.80, 0.62], [1.0, 0.06]];
+    [[-1.0, -0.20], [-0.87, 0.30], [-0.54, 0.70], [-0.05, 0.90], [0.42, 0.86], [0.80, 0.56], [1.0, 0.04]];
 const LOWER_LID: [[f64; 2]; 7] =
-    [[-1.0, -0.16], [-0.80, -0.62], [-0.45, -0.89], [0.0, -0.97], [0.42, -0.90], [0.80, -0.55], [1.0, 0.06]];
+    [[-1.0, -0.20], [-0.80, -0.66], [-0.45, -0.91], [0.0, -0.98], [0.42, -0.90], [0.80, -0.55], [1.0, 0.04]];
 /// Half size of the eye opening and its centre.
 const EYE: [f64; 2] = [0.112, 0.094];
 const EYE_AT: [f64; 2] = [0.176, 0.392];
@@ -254,6 +256,9 @@ impl Head<'_> {
         for i in 0..n {
             m.tri(id(top, i), id(top, i + 1), crown);
         }
+        // Closed under the jaw, where the neck goes in.
+        let under: Vec<u32> = (0..n).rev().map(|i| id(0, i)).collect();
+        m.cap(&under, [0.985, 0.012]);
         for side in [1.0, -1.0] {
             // Around the hole, starting at its lower inner corner and turning outwards first.
             let col = |c: usize| if side > 0.0 { c } else { n - c };
@@ -373,7 +378,7 @@ impl Head<'_> {
     /// The iris is a disc of its own a little in front of the white.
     fn iris(&self, side: f64) -> Mesh {
         const SEG: usize = 32;
-        let (cx, cy, rx, ry) = (-0.05, 0.02, 0.66, 1.03);
+        let (cx, cy, rx, ry) = (-0.04, 0.0, 0.68, 1.08);
         let mut m = Mesh::default();
         let put = |x: f64, y: f64, m: &mut Mesh| {
             let p = self.eye_at(side, [cx + x * rx * mix(1.0, 0.86, self.face.eye_sharp), cy + y * ry]);
@@ -417,7 +422,9 @@ impl Head<'_> {
         }
         // The flick past the outer corner.
         let (a, b) = (low[20], high[20]);
-        let tip = [1.34, mix(-0.10, 0.36, e.eyes)];
+        // Sharp eyes have a shorter flick.
+        let long = mix(1.34, 1.16, self.face.eye_sharp);
+        let tip = [long, mix(-0.10, 0.34, e.eyes)];
         for t in [0.4, 0.75, 1.0] {
             low.push([mix(a[0], tip[0], t), mix(a[1], tip[1], t * t) - 0.02 * (1.0 - t)]);
             high.push([mix(b[0], tip[0], t), mix(b[1], tip[1], t)]);
@@ -519,12 +526,12 @@ pub fn paint_skin(f: &Face) -> Image {
         let x = u - 0.5;
         let mut c = f.skin;
         let cheek = oval([x.abs(), y], [0.232, 0.262], [0.085, 0.045], 8.0);
-        c = mix3(c, blush, 0.62 * edge(cheek, 0.075));
+        c = mix3(c, blush, 0.75 * f.blush * edge(cheek, 0.080));
         // Two short strokes on each cheek, as in ink drawings.
         for k in 0..2 {
             let x0 = 0.222 + 0.026 * f64::from(k);
             let d = stroke([x.abs(), y], &[[x0 - 0.008, 0.248, 0.0006], [x0, 0.260, 0.0016], [x0 + 0.007, 0.272, 0.0005]]);
-            c = mix3(c, tint(f.skin, [0.96, 0.58, 0.56]), 0.55 * edge(d, 0.002));
+            c = mix3(c, tint(f.skin, [0.96, 0.58, 0.56]), 1.1 * f.blush * edge(d, 0.002));
         }
         c = mix3(c, warm, 0.80 * edge(oval([x, y], [0.0, 0.217], [0.020, 0.0085], 0.0), 0.006));
         c = mix3(c, times(warm, 0.86), 0.75 * edge(oval([x, y], [0.0, 0.2165], [0.008, 0.0035], 0.0), 0.003));
