@@ -65,9 +65,9 @@ pub fn named(name: &str) -> Option<Pose> {
                 ("upperChest", [0.0, -3.0, -2.0]),
                 ("neck", [2.0, 2.0, 1.5]),
                 ("head", [-1.0, 5.0, 2.0]),
-                ("leftUpperArm", [8.0, 0.0, -66.0]),
+                ("leftUpperArm", [8.0, 0.0, -71.0]),
                 ("leftLowerArm", [0.0, -24.0, -5.0]),
-                ("rightUpperArm", [2.0, 0.0, 62.0]),
+                ("rightUpperArm", [2.0, 0.0, 68.0]),
                 ("rightLowerArm", [0.0, 17.0, 6.0]),
                 ("leftUpperLeg", [0.0, 3.0, -1.0]),
                 ("leftFoot", [0.0, 8.0, -2.0]),
@@ -117,9 +117,9 @@ pub fn named(name: &str) -> Option<Pose> {
             both(&[("Shoulder", [0.0, 0.0, -9.0])]);
             curl(&mut both, 16.0);
             for (b, r) in [
-                ("leftUpperArm", [6.0, 0.0, -64.0]),
+                ("leftUpperArm", [6.0, 0.0, -70.0]),
                 ("leftLowerArm", [0.0, -18.0, -4.0]),
-                ("rightUpperArm", [4.0, 0.0, 62.0]),
+                ("rightUpperArm", [4.0, 0.0, 68.0]),
                 ("rightLowerArm", [0.0, 14.0, 4.0]),
                 ("hips", [0.0, 0.0, -2.0]),
                 ("spine", [0.0, 0.0, 3.0]),

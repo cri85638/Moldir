@@ -68,13 +68,13 @@ impl Character {
         let skin_shade = [0.965, 0.810, 0.785];
 
         // Skin of the body, without what the clothes hide.
-        let mut body = fig.skin(&m.bones, |p| tailor.shows_skin(p));
+        let mut body = fig.skin(&m.bones, false, |p| tailor.shows_skin(p));
         body.smooth_normals();
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let body_paint = head::paint_body(self.face.skin, self.face.jaw, self.shape.muscle);
+        let body_paint = painted_once(&format!("body {:?} {:?} {}", self.shape, self.face.skin, self.face.jaw), || head::paint_body(self.face.skin, self.face.jaw, &fig));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
@@ -93,9 +93,16 @@ impl Character {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let line = 0.0042 * fig.head.min(0.30);
-        let mut body = fig.skin(&m.bones, |_| true);
+        let mut body = fig.skin(&m.bones, true, |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw, self.shape.muscle), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        // No specks of shade where the chest turns under: the drawn figure is one calm surface.
+        for n in &mut body.nrm {
+            if n.z > 0.3 && n.y < -0.12 {
+                n.y = -0.12;
+                *n = n.normalized();
+            }
+        }
+        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw, &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
         m
     }
@@ -131,7 +138,8 @@ impl Character {
                     g.nrm = whole.nrm[..cut].to_vec();
                     // One clean shadow on the face; behind the cheeks the head is itself again.
                     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.26, -0.12, p.z)).normalized();
+                        let nose = ramp(0.075, 0.035, p.x.abs()) * ramp(0.15, 0.19, p.y) * ramp(0.36, 0.30, p.y);
+                        *n = n.lerp(egg_normal(*p).normalized(), mix(0.75, 0.97, nose) * ramp(-0.26, -0.12, p.z)).normalized();
                     }
                 }
                 "neck" => {
@@ -139,9 +147,8 @@ impl Character {
                     // Above the drawn edge of the jaw it is still face and turns dark with the cheek.
                     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
                         let edge = head::jaw_edge(self.face.jaw, p.z);
-                        // So is everything under the chin, in front of the throat.
-                        let chin = ramp(-0.27, -0.19, p.z) * ramp(-0.05, -0.02, p.y);
-                        let jaw = (ramp(edge - 0.022, edge - 0.004, p.y) * ramp(-0.40, -0.30, p.z)).max(chin);
+                        // Under it the shadow is painted, also below the chin: no second one on top.
+                        let jaw = ramp(edge - 0.012, edge - 0.002, p.y) * ramp(-0.40, -0.30, p.z);
                         let cheek = egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized();
                         *n = n.lerp(head::neck_normal(*n).normalized(), ramp(0.32, 0.18, p.y) * (1.0 - jaw)).normalized();
                         *n = n.lerp(cheek, 0.9 * jaw).normalized();
@@ -154,7 +161,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
                 "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "neck" => (head::paint_body(f.skin, f.jaw, 0.0), shade, line, Some(head::neck_mask(f.jaw))),
+                "neck" => (head::paint_neck(f.skin, f.jaw), shade, line, Some(head::neck_mask(f.jaw))),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),

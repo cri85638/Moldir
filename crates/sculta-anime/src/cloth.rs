@@ -162,7 +162,7 @@ fn folds(s: Spot, cut: i64) -> f64 {
             })
         }
         Spot::Sleeve(t, k) => {
-            let p = [t * 0.30, k * 0.08];
+            let p = [crate::body::even(t) * 0.30, k * 0.08];
             let all: [&[[f64; 3]]; 4] = [
                 &[[0.126, 0.002, 0.0004], [0.138, 0.022, 0.0016], [0.137, 0.046, 0.0010], [0.130, 0.064, 0.0002]],
                 &[[0.162, 0.000, 0.0004], [0.152, 0.020, 0.0015], [0.156, 0.044, 0.0002]],
@@ -218,7 +218,7 @@ impl Tailor<'_> {
         match self.outfit.top {
             Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
             Top::Shirt => c(if tucked { self.band() - 0.030 } else { 0.690 }, 0.974, 0.0060, 0.45, 0.0070, 0.005),
-            Top::TShirt => c(0.655, 0.964, 0.0080, 0.75, 0.0120, 0.0),
+            Top::TShirt => c(0.655, 0.976, 0.0080, 0.75, 0.0120, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
             Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
             Top::Blazer => c(0.622, 0.964, 0.0130, 0.62, 0.0120, 0.0),
@@ -335,7 +335,7 @@ impl Tailor<'_> {
         let mut ring: Vec<u32> = rim.iter().enumerate().map(|(k, i)| m.vert(m.pos[*i as usize], sleeve_uv(0.0, k as f64 / LIMB as f64))).collect();
         let end = c.sleeve;
         let long = end > 0.75;
-        let mut ts: Vec<f64> = [0.03, 0.06, 0.09, 0.13, 0.18, 0.23, 0.29, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03).collect();
+        let mut ts: Vec<f64> = [0.03, 0.06, 0.09, 0.13, 0.18, 0.23, 0.29, 0.35, 0.42, 0.47, 0.51, 0.55, 0.60, 0.67, 0.74, 0.82].into_iter().filter(|t| *t < end - 0.03).collect();
         if long {
             ts.extend([end - 0.085, end - 0.045, end - 0.040]);
         }
@@ -370,6 +370,7 @@ impl Tailor<'_> {
         }
         let mut m = m.both_sides();
         self.weigh(&mut m);
+        f.round_shoulder(&mut m);
         m
     }
 
@@ -493,7 +494,7 @@ impl Tailor<'_> {
         let paint = |f: &dyn Fn(Spot) -> Rgb| Image::paint(1024, 1024, |u, w| f(spot(u, w)));
         match o.top {
             Top::Sailor => {
-                push(out, "top", self.shell(&c, &form, |y| Self::v_open(y, 0.866, 0.962, 52.0)), paint(&|s| {
+                push(out, "top", self.shell(&c, &form, |y| Self::v_open(y, 0.866, 0.962, 66.0)), paint(&|s| {
                     let mut p = common(s, base);
                     if cuff(s) {
                         p = o.trim;
@@ -505,7 +506,7 @@ impl Tailor<'_> {
                     }
                     p
                 }));
-                let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.923], [80.0, 0.943], [100.0, 0.941], [118.0, 0.924], [128.0, 0.886], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
+                let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.926], [80.0, 0.9475], [100.0, 0.9465], [118.0, 0.926], [128.0, 0.886], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
                 let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
                 let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + (0.0055 * (PI * i).sin().powi(2) + 0.0095 * (-((i - 0.50) / 0.13).powi(2)).exp()) * (1.0 - 0.7 * j));
                 push(out, "collar", collar, Image::paint(64, 256, |_, w| {
@@ -545,7 +546,7 @@ impl Tailor<'_> {
                         let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.hypot(dy);
                         p = mix3(p, o.trim, edge(side, 0.0012));
                         // The band follows the edge of the neck; on the shoulders the cloth lies almost flat.
-                        p = mix3(p, o.trim, edge((0.965 - y) * (1.8 * a.sin()).hypot(1.0) - 0.0135, 0.001));
+                        p = mix3(p, o.trim, edge((0.977 - y) * (1.2 * a.sin()).hypot(1.0) - 0.0135, 0.001));
                     }
                     if let Spot::Sleeve(t, _) = s {
                         p = mix3(p, o.trim, edge(o.sleeve - 0.045 - t, 0.004));
@@ -916,7 +917,23 @@ impl Tailor<'_> {
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
         let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0060 + f.g(mix(0.0, mix(0.0068, 0.0115, f.male) * o.flare, ramp(0.50, 0.14, s))) + f.g(0.0015) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
-        let end = f.legs_half(&mut m, &rows[0], &shares, grow, uv);
+        // Cloth goes straight from the thigh to the hem where the leg is thinner than that: it bridges
+        // the hollows above and below the knee, and only the calf still shows a little.
+        let straight = |s: f64, k: f64| {
+            let p = f.leg(f.y(s), k, grow(s));
+            if shorts || s > 0.505 {
+                return p;
+            }
+            let (a, b) = (f.leg(f.y(0.505), k, grow(0.505)), f.leg(f.y(hem), k, grow(hem)));
+            let mut q = a.lerp(b, (a.y - p.y) / (a.y - b.y));
+            q.y = p.y;
+            let mid = |s: f64| (f.leg(f.y(s), 3.0, 0.0) + f.leg(f.y(s), 13.0, 0.0)) * 0.5;
+            let c = mid(s);
+            // The further of the two, eased.
+            let (dp, dq) = ((p - c).len(), (q - c).len());
+            p.lerp(q, mix(0.8, 1.0, ramp(-0.2, 0.4, (p - c).z / dp)) * ramp(-0.004, 0.004, dq - dp))
+        };
+        let end = f.legs_as(&mut m, &rows[0], &shares, straight, uv);
         let mut high = end;
         for (dy, less) in [(0.003, 0.004), (0.05, 0.006)] {
             let low: Vec<u32> = (0..LIMB).map(|k| m.vert(f.leg(f.y(hem) + dy, k as f64, grow(hem) - less), uv(hem, k as f64 / LIMB as f64))).collect();
@@ -925,6 +942,7 @@ impl Tailor<'_> {
         }
         let mut m = m.both_sides();
         self.weigh(&mut m);
+        f.round_seat(&mut m);
         let ink = times(c, 0.5);
         let image = Image::paint(1024, 1024, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);

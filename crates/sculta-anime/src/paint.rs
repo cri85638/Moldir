@@ -177,3 +177,25 @@ pub fn oval(p: [f64; 2], c: [f64; 2], r: [f64; 2], deg: f64) -> f64 {
     let (x, y) = (x * k + y * s, y * k - x * s);
     ((x / r[0]).hypot(y / r[1]) - 1.0) * r[0].min(r[1])
 }
+
+/// A stroke drawn as one smooth curve through its points, ready to be asked for every pixel.
+pub struct Curve {
+    pts: Vec<[f64; 3]>,
+    low: [f64; 2],
+    high: [f64; 2],
+}
+
+impl Curve {
+    pub fn new(pts: &[[f64; 3]]) -> Self {
+        let n = 4 * (pts.len() - 1);
+        let pts: Vec<[f64; 3]> = (0..=n).map(|i| { let p = crate::mesh::spline(pts, i as f64 / 4.0); [p[0], p[1], p[2].max(0.0)] }).collect();
+        let end = |k: usize, f: fn(f64, f64) -> f64, s: f64| pts.iter().map(|p| p[k] + s * (p[2] + 0.004)).reduce(f).unwrap_or(0.0);
+        let (low, high) = ([end(0, f64::min, -1.0), end(1, f64::min, -1.0)], [end(0, f64::max, 1.0), end(1, f64::max, 1.0)]);
+        Self { pts, low, high }
+    }
+
+    /// 1 on the stroke, 0 beside it.
+    pub fn at(&self, p: [f64; 2], soft: f64) -> f64 {
+        if p[0] < self.low[0] || p[0] > self.high[0] || p[1] < self.low[1] || p[1] > self.high[1] { 0.0 } else { edge(stroke(p, &self.pts), soft) }
+    }
+}

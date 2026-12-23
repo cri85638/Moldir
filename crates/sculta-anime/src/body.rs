@@ -16,98 +16,163 @@ pub const HALF: usize = 16;
 /// Around an arm or a leg.
 pub const LIMB: usize = 20;
 
-/// Heights of the landmarks as shares of the whole figure, at 6.9 heads: what well-made anime
-/// figures have in common is legs that take up more than half of it. The first number is the
-/// position on the body every table and every garment uses: 0 floor, 0.367 knee, 0.575 crotch,
-/// 0.755 waist, 0.917 shoulder, 1 chin.
-const MARKS: [[f64; 2]; 8] = [[0.0, 0.0], [0.055, 0.060], [0.367, 0.320], [0.575, 0.507], [0.755, 0.680], [0.917, 0.803], [0.967, 0.834], [1.0, 0.855]];
+/// Heights of the landmarks as shares of the whole figure, at 6.9 heads, where they lie on people:
+/// thigh and shin are equally long and the hip joint is a little above the middle. The first number
+/// is the position on the body every table and every garment uses: 0 floor, 0.367 knee, 0.575
+/// crotch, 0.755 waist, 0.917 shoulder, 1 chin.
+const MARKS: [[f64; 2]; 8] = [[0.0, 0.0], [0.055, 0.052], [0.367, 0.296], [0.575, 0.496], [0.755, 0.676], [0.917, 0.803], [0.967, 0.834], [1.0, 0.855]];
 
 /// `[position, half width, front, back, squareness]`, widths as shares of the girth. First a
 /// slim young woman, then a young man.
 const TORSO: [[[f64; 5]; 16]; 2] = [
     [
-        [0.575, 0.1090, 0.0421, -0.0772, 2.25],
-        [0.600, 0.1105, 0.0479, -0.0822, 2.2],
-        [0.630, 0.1065, 0.0538, -0.0795, 2.15],
-        [0.660, 0.0970, 0.0585, -0.0660, 2.1],
-        [0.695, 0.0805, 0.0620, -0.0461, 2.05],
-        [0.730, 0.0655, 0.0644, -0.0308, 2.05],
-        [0.758, 0.0610, 0.0644, -0.0331, 2.05],
-        [0.790, 0.0680, 0.0632, -0.0461, 2.1],
-        [0.830, 0.0785, 0.0585, -0.0602, 2.15],
-        [0.865, 0.0825, 0.0468, -0.0684, 2.2],
-        [0.895, 0.0815, 0.0338, -0.0707, 2.25],
-        [0.925, 0.0770, 0.0174, -0.0696, 2.3],
-        [0.950, 0.0570, 0.0025, -0.0672, 2.2],
-        [0.966, 0.0345, -0.0012, -0.0588, 2.0],
-        [0.980, 0.0250, 0.0015, -0.0508, 2.0],
-        [1.060, 0.0240, 0.0150, -0.0375, 2.0],
+        [0.575, 0.1035, 0.0421, -0.0772, 2.7],
+        [0.600, 0.1050, 0.0479, -0.0822, 2.45],
+        [0.630, 0.1022, 0.0538, -0.0795, 2.15],
+        [0.660, 0.0945, 0.0585, -0.0660, 2.1],
+        [0.695, 0.0806, 0.0622, -0.0461, 2.05],
+        [0.730, 0.0690, 0.0650, -0.0318, 2.05],
+        [0.758, 0.0668, 0.0652, -0.0335, 2.05],
+        [0.790, 0.0735, 0.0640, -0.0461, 2.1],
+        [0.830, 0.0815, 0.0588, -0.0602, 2.15],
+        [0.865, 0.0858, 0.0470, -0.0684, 2.2],
+        [0.895, 0.0862, 0.0340, -0.0707, 2.25],
+        [0.925, 0.0835, 0.0176, -0.0696, 2.3],
+        [0.950, 0.0615, 0.0025, -0.0672, 2.2],
+        [0.966, 0.0355, -0.0012, -0.0588, 2.0],
+        [0.980, 0.0252, 0.0015, -0.0508, 2.0],
+        [1.060, 0.0242, 0.0150, -0.0375, 2.0],
     ],
     [
-        [0.575, 0.1075, 0.0455, -0.0676, 2.3],
-        [0.600, 0.1060, 0.0514, -0.0747, 2.35],
-        [0.630, 0.1015, 0.0562, -0.0735, 2.35],
-        [0.660, 0.0965, 0.0597, -0.0676, 2.35],
-        [0.695, 0.0900, 0.0609, -0.0604, 2.35],
-        [0.730, 0.0865, 0.0621, -0.0557, 2.35],
-        [0.758, 0.0880, 0.0633, -0.0569, 2.35],
-        [0.790, 0.0930, 0.0640, -0.0616, 2.35],
-        [0.830, 0.1015, 0.0615, -0.0700, 2.4],
-        [0.865, 0.1065, 0.0540, -0.0747, 2.45],
-        [0.895, 0.1070, 0.0440, -0.0759, 2.5],
-        [0.925, 0.1020, 0.0305, -0.0735, 2.45],
-        [0.950, 0.0800, 0.0130, -0.0705, 2.2],
-        [0.966, 0.0470, 0.0075, -0.0628, 2.0],
-        [0.980, 0.0292, 0.0070, -0.0548, 2.0],
-        [1.060, 0.0280, 0.0215, -0.0405, 2.0],
+        [0.575, 0.1060, 0.0455, -0.0676, 2.7],
+        [0.600, 0.1048, 0.0514, -0.0747, 2.5],
+        [0.630, 0.1008, 0.0562, -0.0735, 2.35],
+        [0.660, 0.0955, 0.0597, -0.0676, 2.35],
+        [0.695, 0.0892, 0.0612, -0.0590, 2.35],
+        [0.730, 0.0862, 0.0626, -0.0535, 2.35],
+        [0.758, 0.0882, 0.0638, -0.0550, 2.35],
+        [0.790, 0.0945, 0.0642, -0.0616, 2.35],
+        [0.830, 0.1035, 0.0615, -0.0700, 2.4],
+        [0.865, 0.1090, 0.0540, -0.0747, 2.45],
+        [0.895, 0.1100, 0.0440, -0.0759, 2.5],
+        [0.925, 0.1060, 0.0305, -0.0735, 2.45],
+        [0.950, 0.0835, 0.0130, -0.0705, 2.2],
+        [0.966, 0.0485, 0.0075, -0.0628, 2.0],
+        [0.980, 0.0298, 0.0070, -0.0548, 2.0],
+        [1.060, 0.0286, 0.0215, -0.0405, 2.0],
     ],
 ];
 
 /// The bust of a grown woman as shares of the girth: how far it stands out, how far from the
 /// middle and how high it is fullest, how wide it is, and how far it runs up and down from there.
-const BUST: [f64; 6] = [0.0225, 0.0380, 0.8240, 0.0310, 0.0400, 0.0215];
+const BUST: [f64; 6] = [0.0225, 0.0380, 0.8240, 0.0310, 0.0400, 0.0250];
 /// The chest muscles of a trained man and the seat of a grown woman, the same way.
 const PECS: [f64; 6] = [0.0085, 0.0455, 0.8480, 0.0470, 0.0360, 0.0150];
 const SEAT: [f64; 6] = [0.0125, 0.0450, 0.5830, 0.0430, 0.0600, 0.0540];
 
-/// Leg from the ankle up: `[position, half width, half depth, centre depth, centre x]`.
-const LEG: [[f64; 5]; 13] = [
-    [0.040, 0.0160, 0.0235, -0.0200, FOOT_X],
-    [0.075, 0.0150, 0.0215, -0.0235, 0.0342],
-    [0.110, 0.0160, 0.0225, -0.0260, 0.0350],
-    [0.155, 0.0195, 0.0255, -0.0285, 0.0362],
-    [0.205, 0.0245, 0.0300, -0.0305, 0.0376],
-    [0.250, 0.0278, 0.0338, -0.0300, 0.0390],
-    [0.295, 0.0272, 0.0338, -0.0245, 0.0400],
-    [0.340, 0.0246, 0.0308, -0.0140, 0.0405],
-    [0.367, 0.0252, 0.0315, -0.0085, 0.0414],
-    [0.400, 0.0277, 0.0336, -0.0062, 0.0432],
-    [0.450, 0.0330, 0.0385, -0.0045, 0.0465],
-    [0.510, 0.0424, 0.0470, -0.0085, 0.0520],
-    [0.565, 0.0510, 0.0540, -0.0150, 0.0565],
+/// Leg from the ankle up, measured from the straight line between the joints:
+/// `[position, inwards, outwards, forwards, backwards, depth of the line, its place sideways]`.
+/// The calf hangs behind that line and is fullest above its middle, higher outside than inside;
+/// the shin is nearly straight in front, and the thigh lies ahead of it.
+const LEG: [[f64; 7]; 20] = [
+    [0.030, 0.0135, 0.0185, 0.0215, 0.0250, -0.0180, 0.0338],
+    [0.055, 0.0130, 0.0195, 0.0200, 0.0250, -0.0180, 0.0338],
+    [0.086, 0.0115, 0.0200, 0.0180, 0.0250, -0.0169, 0.0347],
+    [0.117, 0.0112, 0.0232, 0.0142, 0.0275, -0.0158, 0.0355],
+    [0.149, 0.0138, 0.0262, 0.0142, 0.0318, -0.0147, 0.0364],
+    [0.180, 0.0176, 0.0305, 0.0155, 0.0380, -0.0136, 0.0373],
+    [0.211, 0.0216, 0.0339, 0.0165, 0.0430, -0.0125, 0.0382],
+    [0.242, 0.0245, 0.0370, 0.0178, 0.0460, -0.0114, 0.0390],
+    [0.273, 0.0252, 0.0380, 0.0184, 0.0465, -0.0103, 0.0399],
+    [0.305, 0.0246, 0.0372, 0.0186, 0.0440, -0.0092, 0.0408],
+    [0.336, 0.0252, 0.0350, 0.0232, 0.0380, -0.0081, 0.0416],
+    [0.367, 0.0262, 0.0326, 0.0318, 0.0315, -0.0070, 0.0425],
+    [0.392, 0.0278, 0.0318, 0.0378, 0.0290, -0.0074, 0.0439],
+    [0.416, 0.0300, 0.0322, 0.0430, 0.0290, -0.0078, 0.0452],
+    [0.441, 0.0330, 0.0338, 0.0485, 0.0300, -0.0082, 0.0466],
+    [0.465, 0.0362, 0.0362, 0.0530, 0.0308, -0.0086, 0.0479],
+    [0.490, 0.0402, 0.0395, 0.0560, 0.0332, -0.0090, 0.0493],
+    [0.514, 0.0428, 0.0432, 0.0568, 0.0375, -0.0094, 0.0506],
+    [0.539, 0.0452, 0.0465, 0.0560, 0.0450, -0.0098, 0.0520],
+    [0.565, 0.0480, 0.0485, 0.0535, 0.0560, -0.0102, 0.0534],
 ];
 
 /// Sideways place of the foot.
 pub const FOOT_X: f64 = 0.0338;
 
-/// Arm along `x` from the shoulder joint (0) to the wrist (1): half height, half depth.
-const ARM: [[f64; 3]; 9] = [
-    [0.00, 0.0255, 0.0265],
-    [0.08, 0.0238, 0.0240],
-    [0.22, 0.0200, 0.0208],
-    [0.40, 0.0176, 0.0186],
-    [0.50, 0.0165, 0.0180],
-    [0.60, 0.0176, 0.0190],
-    [0.72, 0.0165, 0.0178],
-    [0.88, 0.0124, 0.0144],
-    [1.00, 0.0106, 0.0136],
+/// Where the elbow lies between shoulder (0) and wrist (1): the upper arm is the longer part.
+pub const ELBOW: f64 = 0.54;
+
+/// Arm along `x` from the shoulder joint to the wrist: up, down, forwards and backwards from the
+/// line between the joints. Biceps in front and triceps behind are fullest at different places,
+/// the forearm is thickest below the elbow and turns into a flat wrist.
+const ARM: [[f64; 5]; 20] = [
+    [0.000, 0.0285, 0.0265, 0.0268, 0.0270],
+    [0.080, 0.0282, 0.0258, 0.0262, 0.0270],
+    [0.160, 0.0265, 0.0240, 0.0260, 0.0270],
+    [0.216, 0.0244, 0.0235, 0.0250, 0.0262],
+    [0.270, 0.0222, 0.0234, 0.0242, 0.0258],
+    [0.324, 0.0205, 0.0232, 0.0238, 0.0260],
+    [0.378, 0.0193, 0.0230, 0.0234, 0.0257],
+    [0.432, 0.0183, 0.0229, 0.0224, 0.0249],
+    [0.486, 0.0177, 0.0222, 0.0212, 0.0238],
+    [0.540, 0.0179, 0.0218, 0.0204, 0.0232],
+    [0.586, 0.0188, 0.0226, 0.0196, 0.0222],
+    [0.632, 0.0192, 0.0229, 0.0191, 0.0218],
+    [0.678, 0.0187, 0.0221, 0.0180, 0.0216],
+    [0.724, 0.0180, 0.0206, 0.0165, 0.0211],
+    [0.770, 0.0174, 0.0192, 0.0154, 0.0204],
+    [0.816, 0.0167, 0.0178, 0.0149, 0.0195],
+    [0.862, 0.0155, 0.0160, 0.0147, 0.0182],
+    [0.908, 0.0140, 0.0142, 0.0148, 0.0168],
+    [0.954, 0.0124, 0.0125, 0.0150, 0.0158],
+    [1.000, 0.0108, 0.0112, 0.0154, 0.0156],
 ];
+
+/// Position along an arm whose elbow is in its middle, for what is drawn on arms and sleeves.
+pub fn even(t: f64) -> f64 {
+    if t < ELBOW { 0.5 * t / ELBOW } else { 0.5 + 0.5 * (t - ELBOW) / (1.0 - ELBOW) }
+}
 
 /// Place of the arm in the picture of the skin, beside that of the neck: `t` and `k` as in
 /// [`Figure::arm`].
 fn arm_uv(t: f64, k: f64) -> [f32; 2] {
     [(ARM_AT + 0.25 * k / LIMB as f64) as f32, (0.03 + 0.94 * t) as f32]
 }
+
+/// Place of the torso in that picture: half way round from the front, and the position up the body.
+pub fn torso_uv(a: f64, share: f64) -> [f32; 2] {
+    [(0.01 + 0.58 * a / PI) as f32, (0.01 + 0.98 * (share - 0.56) / 0.44) as f32]
+}
+
+/// Place of the leg: half way round from the front, on both sides alike, and the position.
+fn leg_uv(share: f64, k: f64) -> [f32; 2] {
+    let a = (-54.0 + k * 360.0 / LIMB as f64).to_radians();
+    [(0.61 + 0.11 * a.cos().clamp(-1.0, 1.0).acos() / PI) as f32, (0.01 + 0.98 * share / 0.60) as f32]
+}
+
+/// What a point of the picture of the skin shows.
+pub enum Spot {
+    /// Angle from the front (0) to the back (pi) and the position on the body.
+    Torso(f64, f64),
+    Leg(f64, f64),
+    /// Once around from the inner front over the back, and shoulder (0) to wrist (1).
+    Arm(f64, f64),
+}
+
+pub fn spot(u: f64, w: f64) -> Spot {
+    let y = (w - 0.01) / 0.98;
+    if u > ARM_AT - 0.005 {
+        Spot::Arm((u - ARM_AT) / 0.25, (w - 0.03) / 0.94)
+    } else if u > 0.60 {
+        Spot::Leg((u - 0.61) / 0.11 * PI, y * 0.60)
+    } else {
+        Spot::Torso(((u - 0.01) / 0.58).clamp(0.0, 1.0) * PI, 0.56 + 0.44 * y)
+    }
+}
+
+/// A place in that picture without any drawing.
+const PLAIN: [f32; 2] = [0.725, 0.02];
 
 /// Left edge of the arm in that picture.
 pub const ARM_AT: f64 = 0.735;
@@ -220,7 +285,7 @@ pub struct Shape {
 
 impl Default for Shape {
     fn default() -> Self {
-        Self { height: 1.58, heads: 6.6, male: 0.0, legs: 1.0, shoulders: 1.0, chest: 1.0, bust: 0.62, glutes: 0.55, muscle: 0.0, adult: false, waist: 1.04, hips: 0.97, arms: 1.0, arm_width: 1.0, leg_width: 1.0, hands: 1.0, feet: 1.0, neck: 1.0 }
+        Self { height: 1.58, heads: 6.6, male: 0.0, legs: 1.0, shoulders: 1.0, chest: 1.0, bust: 0.62, glutes: 0.55, muscle: 0.0, adult: false, waist: 1.01, hips: 0.97, arms: 1.0, arm_width: 1.0, leg_width: 1.0, hands: 1.0, feet: 1.0, neck: 1.0 }
     }
 }
 
@@ -350,48 +415,57 @@ impl Figure {
     }
 
     pub fn shoulder(&self) -> Vec3 {
-        v(self.g(mix(0.0740, 0.0985, self.male)) * self.shape.shoulders, self.y(0.917), self.g(-0.0165))
+        v(self.g(mix(0.0830, 0.1030, self.male)) * self.shape.shoulders, self.y(0.917), self.g(-0.0165))
     }
 
     pub fn arm_length(&self) -> f64 {
-        self.girth * 0.334 * self.shape.arms
+        self.girth * 0.338 * self.shape.arms
     }
 
     /// Point around the arm: `t` from shoulder to wrist (it may run past both), `k` in steps of
     /// the limb ring starting low at the front and turning backwards.
     pub fn arm(&self, t: f64, k: f64, grow: f64) -> Vec3 {
-        let [_, h, d] = lookup(&ARM, t);
-        let f = self.girth * mix(1.0, 1.25, self.male) * self.shape.arm_width;
+        let [_, high, low, fore, aft] = lookup(&ARM, t);
+        let f = self.girth * mix(1.0, 1.09, self.male) * self.shape.arm_width;
         let a = (-54.0 - k * 360.0 / LIMB as f64).to_radians();
         let (up, front) = a.sin_cos();
+        let (h, d) = (if up > 0.0 { high } else { low }, if front > 0.0 { fore } else { aft });
         // Shoulder cap, biceps in front, triceps behind and the thick upper part of the forearm.
         let near = |at: f64, wide: f64| (-((t - at) / wide).powi(2)).exp();
         let power = self.shape.muscle
-            * (0.0030 * ramp(-0.10, 0.10, t) * (1.0 - ramp(0.70, 0.98, t))
+            * (0.0028 * ramp(-0.10, 0.10, t) * (1.0 - ramp(0.72, 0.98, t))
                 + 0.0044 * near(0.120, 0.120) * (0.70 + 0.30 * up)
-                + 0.0050 * near(0.350, 0.125) * front.max(0.0).powf(0.7)
-                + 0.0046 * near(0.290, 0.140) * (-front).max(0.0).powf(0.7)
-                + 0.0034 * near(0.625, 0.105) * (0.75 + 0.25 * front.abs())
-                - 0.0016 * near(0.485, 0.045));
+                + 0.0054 * near(0.375, 0.130) * front.max(0.0).powf(0.7)
+                + 0.0050 * near(0.300, 0.140) * (-front).max(0.0).powf(0.7)
+                + 0.0036 * near(0.650, 0.095) * (0.75 + 0.25 * front.abs())
+                - 0.0016 * near(0.525, 0.045));
         // On top the shoulder goes on down from the neck instead of standing up as a cap.
-        let slope = 1.0 - 0.34 * self.male * ramp(0.18, 0.0, t) * up.max(0.0);
+        let slope = 1.0 - mix(0.22, 0.15, self.male) * ramp(0.20, 0.0, t) * up.max(0.0);
         self.shoulder() + v(t * self.arm_length(), up * ((h + power) * f * slope + grow), front * ((d + power) * f + grow))
     }
 
     /// Point around the leg at height `y` in metres, `k` starting at the inner front and turning
     /// outwards.
     pub fn leg(&self, y: f64, k: f64, grow: f64) -> Vec3 {
-        let [_, w, d, z, x] = lookup(&LEG, self.share(y));
+        let share = self.share(y);
+        let [_, inner, outer, fore, aft, z, x] = lookup(&LEG, share);
         let f = self.girth * mix(1.0, 1.06, self.male) * self.shape.leg_width;
         let a = (-54.0 + k * 360.0 / LIMB as f64).to_radians();
-        let near = |at: f64, wide: f64| (-((self.share(y) - at) / wide).powi(2)).exp();
-        let power = self.shape.muscle * (0.0030 * near(0.470, 0.080) + 0.0032 * near(0.265, 0.050));
+        let (out, front) = a.sin_cos();
+        let (w, d) = (if out > 0.0 { outer } else { inner }, if front > 0.0 { fore } else { aft });
+        let near = |at: f64, wide: f64| (-((share - at) / wide).powi(2)).exp();
+        // Towards one of the four corners: the front of the thigh, the drop over the inner side of
+        // the knee, and the two heads of the calf.
+        let to = |x: f64, z: f64| ((out * x + front * z) / x.hypot(z)).max(0.0).powi(3);
+        let power = self.shape.muscle * (0.0034 * near(0.490, 0.070) * to(0.7, 1.0) + 0.0030 * near(0.412, 0.026) * to(-1.0, 0.7) + 0.0044 * near(0.270, 0.045) * to(-0.6, -1.0) + 0.0036 * near(0.290, 0.045) * to(1.0, -0.6) + 0.0012 * near(0.300, 0.300));
+        // The inner face of the shin bone is flat.
+        let flat = 1.0 - 0.16 * near(0.200, 0.085) * to(-1.0, 1.0) - 0.12 * near(0.575, 0.045) * to(1.0, 1.0);
         // Fuller hips go over into fuller thighs without a step.
         let fuller = 0.0046 * (self.shape.glutes.min(Self::fullest(&self.shape)) - 1.0).max(0.0) * near(0.575, 0.105);
-        let across = (x + 0.45 * fuller) * self.girth * mix(1.0, 1.02, self.male) + a.sin() * ((w + power + fuller) * f + grow);
+        let across = (x + 0.45 * fuller) * self.girth * mix(1.0, 1.04, self.male) + out * ((w + power + fuller) * f * flat + grow);
         // The seat runs on into the thigh.
-        let seat = self.seat().at(across, y) * ramp(0.05, 0.55, -a.cos());
-        v(across, y, z * self.girth + a.cos() * ((d + power + 0.5 * fuller) * f + grow) - seat)
+        let seat = self.seat().at(across, y) * ramp(0.05, 0.55, -front);
+        v(across, y, z * self.girth + front * ((d + power + 0.5 * fuller) * f * flat + grow) - seat)
     }
 
     pub fn bones(&self) -> Vec<Bone> {
@@ -412,7 +486,7 @@ impl Figure {
             let m = |p: Vec3| v(p.x * x, p.y, p.z);
             add(&n("Shoulder"), Some("upperChest"), v(self.g(0.018) * x, s.y, s.z));
             add(&n("UpperArm"), Some(&n("Shoulder")), m(s));
-            add(&n("LowerArm"), Some(&n("UpperArm")), m(s + Vec3::X * (0.5 * l)));
+            add(&n("LowerArm"), Some(&n("UpperArm")), m(s + Vec3::X * (ELBOW * l)));
             add(&n("Hand"), Some(&n("LowerArm")), m(s + Vec3::X * l));
             for (f, name) in ["Index", "Middle", "Ring", "Little"].into_iter().enumerate() {
                 let mut last = n("Hand");
@@ -429,19 +503,19 @@ impl Figure {
                 last = bone;
             }
             let leg = |y: f64| {
-                let [_, _, _, z, cx] = lookup(&LEG, y);
-                v(cx * self.girth * mix(1.0, 1.02, self.male) * x, self.y(y), z * self.girth)
+                let [_, _, _, _, _, z, cx] = lookup(&LEG, y);
+                v(cx * self.girth * mix(1.0, 1.04, self.male) * x, self.y(y), z * self.girth)
             };
-            add(&n("UpperLeg"), Some("hips"), v(self.g(0.053) * x, self.y(0.612), self.g(-0.010)));
+            add(&n("UpperLeg"), Some("hips"), v(self.g(0.056) * x, self.y(0.612), self.g(-0.010)));
             add(&n("LowerLeg"), Some(&n("UpperLeg")), leg(0.367));
             add(&n("Foot"), Some(&n("LowerLeg")), leg(0.055));
-            add(&n("Toes"), Some(&n("Foot")), v(self.g(FOOT_X) * mix(1.0, 1.02, self.male) * x, self.y(0.015), self.g(0.050)));
+            add(&n("Toes"), Some(&n("Foot")), v(self.g(FOOT_X) * mix(1.0, 1.04, self.male) * x, self.y(0.015), self.g(0.050)));
         }
         b
     }
 
     fn hand(&self) -> f64 {
-        self.girth * mix(1.0, 1.15, self.male) * self.shape.hands
+        self.girth * mix(1.07, 1.20, self.male) * self.shape.hands
     }
 
     /// Centre line of finger `f` (0 index to 3 little), `t` from knuckle to tip.
@@ -492,7 +566,7 @@ impl Figure {
             let clav = 0.7 * ramp(s.x - 0.060 * g, s.x - 0.005 * g, x) * ramp(self.y(0.86), self.y(0.92), p.y);
             w.iter_mut().for_each(|e| e.1 *= (1.0 - clav) * (1.0 - arm));
             w.push((limb("Shoulder"), clav * (1.0 - arm)));
-            let fore = ramp(s.x + 0.5 * l - 0.020 * g, s.x + 0.5 * l + 0.020 * g, x);
+            let fore = ramp(s.x + ELBOW * l - 0.032 * g, s.x + ELBOW * l + 0.032 * g, x);
             let hand = ramp(s.x + l - 0.010 * g, s.x + l + 0.012 * g, x);
             w.push((limb("UpperArm"), arm * (1.0 - fore)));
             w.push((limb("LowerArm"), arm * fore * (1.0 - hand)));
@@ -503,8 +577,8 @@ impl Figure {
             let shin = 1.0 - ramp(self.y(0.345), self.y(0.390), p.y);
             let foot = 1.0 - ramp(self.y(0.045), self.y(0.075), p.y);
             let toes = ramp(self.g(0.050), self.g(0.070), p.z) * foot;
-            // Both legs pull on the middle line.
-            let own = 0.5 + 0.5 * ramp(0.0, g * 0.02, x);
+            // Both legs pull on the middle line between them, not on the thighs below it.
+            let own = 0.5 + 0.5 * ramp(0.0, g * 0.02, x).max(ramp(self.y(0.545), self.y(0.505), p.y));
             w.iter_mut().for_each(|e| e.1 *= 1.0 - leg);
             w.push((limb("UpperLeg"), leg * (1.0 - shin) * own));
             let other = if p.x < 0.0 { "left" } else { "right" };
@@ -560,39 +634,50 @@ impl Figure {
 
     /// Heights of torso rows between two shares of the chin height; they include the arm rows.
     pub fn torso_rows(&self, low: f64, high: f64) -> Vec<f64> {
-        const YS: [f64; 23] = [0.575, 0.587, 0.60, 0.615, 0.63, 0.645, 0.66, 0.675, 0.69, 0.72, 0.748, 0.766, 0.779, 0.792, 0.806, 0.820, 0.834, 0.848, 0.862, 0.960, 0.969, 0.980, 0.998];
+        const YS: [f64; 27] = [0.575, 0.587, 0.60, 0.615, 0.63, 0.645, 0.66, 0.675, 0.69, 0.705, 0.72, 0.734, 0.748, 0.766, 0.779, 0.792, 0.801, 0.810, 0.819, 0.828, 0.838, 0.850, 0.863, 0.960, 0.969, 0.980, 0.998];
         let mut ys: Vec<f64> = YS.iter().chain(&ARM_ROWS).copied().filter(|y| *y > low + 0.004 && *y < high - 0.003).collect();
         ys.extend([low, high]);
         ys.sort_by(f64::total_cmp);
         ys.iter().map(|y| self.y(*y)).collect()
     }
 
-    /// The skin: one mesh from the neck to fingertips and ankles. `keep` drops what clothes hide.
-    pub fn skin(&self, bones: &[Bone], keep: impl Fn(Vec3) -> bool) -> Mesh {
+    /// The skin: one mesh from the neck to fingertips and, when `bare`, to the toes; otherwise it
+    /// ends inside the shoe. `keep` drops what clothes hide.
+    pub fn skin(&self, bones: &[Bone], bare: bool, keep: impl Fn(Vec3) -> bool) -> Mesh {
         let mut m = Mesh::default();
-        let flat = |_: f64, _: f64| [0.02, 0.02];
         // It ends inside the jaw, where the head brings its own neck; the top carries its shadow.
         let ys = self.torso_rows(0.575, 0.982);
-        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| {
-            let p = self.torso(0.0).at(a, y);
-            crate::head::neck_uv(v(0.0, (y - self.chin) / self.head, (p.z - self.g(HEAD_Z)) / self.head - NECK_Z))
-        });
-        const LEGS: [f64; 20] = [0.542, 0.532, 0.518, 0.50, 0.482, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09, 0.055, 0.03];
-        self.legs_half(&mut m, &rows[0], &LEGS, |_| 0.0, flat);
+        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| torso_uv(a, self.share(y)));
+        // Torso and legs have their own places in the picture: the row between them is there twice.
+        let hips: Vec<u32> = rows[0].iter().enumerate().map(|(i, k)| m.vert(m.pos[*k as usize], leg_uv(0.575, i as f64))).collect();
+        const LEGS: [f64; 26] = [0.542, 0.532, 0.518, 0.50, 0.482, 0.465, 0.447, 0.43, 0.415, 0.40, 0.388, 0.376, 0.364, 0.352, 0.338, 0.320, 0.30, 0.28, 0.26, 0.235, 0.21, 0.18, 0.15, 0.12, 0.09, 0.065];
+        let shin = self.legs_half(&mut m, &hips, &LEGS, |_| 0.0, |s, k| leg_uv(s, k * LIMB as f64));
+        if bare {
+            self.foot_mesh(&mut m, &shin);
+        } else {
+            for s in [0.045, 0.03] {
+                let low: Vec<u32> = (0..LIMB).map(|k| m.vert(self.leg(self.y(s), k as f64, 0.0), leg_uv(s, k as f64))).collect();
+                let high = m.pos.len() as u32 - 2 * LIMB as u32;
+                let above: Vec<u32> = if s > 0.04 { shin.clone() } else { (high..high + LIMB as u32).collect() };
+                m.stitch(&low, &above, true);
+            }
+        }
         // Arm and hand. The arm has its own place in the picture, so its ends are there twice, and
         // so is the line along its inner side where the picture closes.
         let mut low: Vec<u32> = (0..=LIMB).map(|k| m.vert(m.pos[rim[k % LIMB] as usize], arm_uv(0.0, k as f64))).collect();
-        for t in [0.03, 0.065, 0.10, 0.15, 0.21, 0.26, 0.31, 0.36, 0.41, 0.46, 0.50, 0.54, 0.60, 0.70, 0.80, 0.90, 0.97] {
+        for t in [0.03, 0.06, 0.09, 0.12, 0.16, 0.21, 0.26, 0.31, 0.36, 0.41, 0.45, 0.48, 0.51, 0.54, 0.57, 0.60, 0.64, 0.69, 0.75, 0.81, 0.87, 0.93, 0.98] {
             let ring: Vec<u32> = (0..=LIMB).map(|k| m.vert(self.arm(t, (k % LIMB) as f64, 0.0), arm_uv(t, k as f64))).collect();
             m.stitch(&low, &ring, false);
             low = ring;
         }
-        let low: Vec<u32> = low[..LIMB].iter().map(|i| m.vert(m.pos[*i as usize], [0.02, 0.02])).collect();
+        let low: Vec<u32> = low[..LIMB].iter().map(|i| m.vert(m.pos[*i as usize], PLAIN)).collect();
         let hand_from = m.pos.len();
         self.hand_mesh(&mut m, &low);
         let mut skins: Vec<Skin> = m.pos.iter().map(|p| self.skin_at(bones, *p)).collect();
         self.finger_skin(bones, &m, hand_from, &mut skins);
         m.skin = skins;
+        self.round_shoulder(&mut m);
+        self.round_seat(&mut m);
         m.quads.retain(|q| q.iter().any(|i| keep(m.pos[*i as usize])));
         let mut r = m.mirrored();
         let swap = |b: u8| {
@@ -605,9 +690,28 @@ impl Figure {
         m
     }
 
+    /// The armhole is cut square into the rows of the torso: even out the places and the weights
+    /// around it, so chest, shoulder blade and arm run into each other.
+    pub fn round_shoulder(&self, m: &mut Mesh) {
+        let (s, g) = (self.shoulder(), self.girth);
+        let soft = |p: Vec3| ramp(s.x - 0.050 * g, s.x - 0.022 * g, p.x.abs()) * (1.0 - ramp(s.x + 0.030 * g, s.x + 0.062 * g, p.x.abs())) * ramp(self.y(0.835), self.y(0.875), p.y);
+        m.relax(6, soft);
+    }
+
+    /// Seat and thigh meet in a round fold, also where a full seat ends above a slim leg.
+    pub fn round_seat(&self, m: &mut Mesh) {
+        let mid = self.g(-0.020);
+        m.relax(5, |p| ramp(self.y(0.480), self.y(0.530), p.y) * (1.0 - ramp(self.y(0.590), self.y(0.630), p.y)) * ramp(mid, mid - 0.030 * self.girth, p.z) * ramp(0.004 * self.girth, 0.020 * self.girth, p.x.abs()));
+    }
+
     /// From the bottom of a torso, half a ring, down one leg. Heights are shares of the chin
     /// height; `uv` gets the height share and the way round. Returns the last ring.
     pub fn legs_half(&self, m: &mut Mesh, hips: &[u32], shares: &[f64], grow: impl Fn(f64) -> f64, uv: impl Fn(f64, f64) -> [f32; 2]) -> Vec<u32> {
+        self.legs_as(m, hips, shares, |s, k| self.leg(self.y(s), k, grow(s)), uv)
+    }
+
+    /// The same with a leg of any shape: `at` gets the height share and the step of the ring.
+    pub fn legs_as(&self, m: &mut Mesh, hips: &[u32], shares: &[f64], at: impl Fn(f64, f64) -> Vec3, uv: impl Fn(f64, f64) -> [f32; 2]) -> Vec<u32> {
         let (front, back) = (m.pos[hips[0] as usize], m.pos[hips[HALF] as usize]);
         let mut high = hips.to_vec();
         for (i, (t, drop)) in [(0.25, 0.022), (0.5, 0.030), (0.75, 0.022)].into_iter().enumerate() {
@@ -616,7 +720,7 @@ impl Figure {
         for s in shares {
             let low: Vec<u32> = (0..LIMB)
                 .map(|k| {
-                    let mut p = self.leg(self.y(*s), k as f64, grow(*s));
+                    let mut p = at(*s, k as f64);
                     p.x = p.x.max(self.g(0.0015));
                     // The first ring still leans on the hips.
                     if *s > 0.51 {
@@ -629,6 +733,161 @@ impl Figure {
             high = low;
         }
         high
+    }
+
+    /// Height of the sole over the floor: that of a thin shoe.
+    pub fn sole(&self) -> f64 {
+        self.g(0.0085)
+    }
+
+    /// The bare foot grown from the last ring of the leg: rings that swing from level at the ankle
+    /// round the heel to upright at the instep, run forward to the ball and split into five toes.
+    fn foot_mesh(&self, m: &mut Mesh, shin: &[u32]) {
+        let k = self.girth * mix(1.0, 1.08, self.male) * self.shape.feet;
+        let floor = self.sole();
+        let c = shin.iter().fold(Vec3::ZERO, |a, i| a + m.pos[*i as usize]) / LIMB as f64;
+        let at = |x: f64, y: f64, z: f64| v(c.x + x * k, floor + y * k, c.z + z * k);
+        let ankle = (c.y - floor) / k;
+        // A place on a ring: `x` from the inner side (-1) to the outer (1), `q` from the instep (0)
+        // to the heel or the sole (1); it keeps the order of the ring of the leg.
+        let place = |i: usize| {
+            let a = (-54.0 + i as f64 * 360.0 / LIMB as f64).to_radians();
+            (a.sin(), 0.5 - 0.5 * a.cos())
+        };
+        let soft = |x: f64, p: f64| x.signum() * x.abs().powf(p);
+        // Over the instep, down from the ankle, and behind it round the heel to the sole: height and
+        // depth of both ends of a ring, half widths inside and outside. The joints of the ankle
+        // stand out a little on both sides, the inner one higher.
+        const TURN: [[f64; 6]; 9] = [
+            [-0.0025, 0.0205, 0.050, -0.0262, 0.0136, 0.0194],
+            [-0.0055, 0.0222, 0.040, -0.0268, 0.0164, 0.0203],
+            [-0.0085, 0.0240, 0.029, -0.0290, 0.0170, 0.0204],
+            [-0.0110, 0.0258, 0.0170, -0.0318, 0.0164, 0.0194],
+            [-0.0132, 0.0275, 0.0060, -0.0300, 0.0164, 0.0194],
+            [-0.0152, 0.0292, 0.0, -0.0215, 0.0168, 0.0200],
+            [-0.0172, 0.0310, 0.0, -0.0090, 0.0172, 0.0208],
+            [-0.0192, 0.0332, 0.0, 0.0050, 0.0177, 0.0220],
+            [-0.0212, 0.0360, 0.0, 0.0200, 0.0182, 0.0234],
+        ];
+        let mut high = shin.to_vec();
+        for (j, [top, front, low, back, inner, outer]) in TURN.into_iter().enumerate() {
+            let flat = ramp(2.0, 6.5, j as f64);
+            let ring: Vec<u32> = (0..LIMB)
+                .map(|i| {
+                    let (x, q) = place(i);
+                    let w = if x < 0.0 { inner } else { outer };
+                    // The sole is flat, the instep a round ridge.
+                    let d = mix(q, soft(2.0 * q - 1.0, 0.62) * 0.5 + 0.5, flat * ramp(0.3, 0.8, q));
+                    m.vert(at(soft(x, mix(1.0, 0.88, flat)) * w, mix(ankle + top, low, d), mix(front, back, d)), PLAIN)
+                })
+                .collect();
+            m.stitch(&ring, &high, true);
+            high = ring;
+        }
+        // Instep to ball: depth, height of the back, its place sideways, half widths, and how much
+        // the inner arch lifts.
+        const BACK: [[f64; 6]; 5] = [
+            [0.0440, 0.0362, -0.0022, 0.0198, 0.0258, 0.0060],
+            [0.0525, 0.0312, -0.0036, 0.0214, 0.0267, 0.0042],
+            [0.0610, 0.0268, -0.0050, 0.0236, 0.0276, 0.0018],
+            [0.0700, 0.0228, -0.0065, 0.0250, 0.0276, 0.0002],
+            [0.0770, 0.0196, -0.0080, 0.0252, 0.0262, 0.0000],
+        ];
+        let most = ankle - 0.004;
+        for [z, tall, peak, inner, outer, arch] in BACK {
+            let ring: Vec<u32> = (0..LIMB)
+                .map(|i| {
+                    let (x, q) = place(i);
+                    let wide = soft(x, 0.80) * if x < 0.0 { inner } else { outer };
+                    // Higher over the big toe than over the little one.
+                    let tall = tall.min(most) * (1.0 - 0.34 * ((wide - peak) / outer).max(0.0).powi(2) - 0.10 * ((peak - wide) / inner).max(0.0).powi(2));
+                    let up = 0.5 + 0.5 * soft(1.0 - 2.0 * q, 0.62);
+                    let lift = arch * ramp(0.2, -0.9, x) * (1.0 - up);
+                    // The ball runs in an arc: the little toe starts further back.
+                    let slant = ramp(0.050, 0.077, z);
+                    let back = slant * (0.0125 * ramp(-0.3, 1.0, x) + 0.0030 * ramp(-0.4, -1.0, x));
+                    m.vert(at(wide, (tall * up).max(lift), z - back), PLAIN)
+                })
+                .collect();
+            m.stitch(&ring, &high, true);
+            high = ring;
+        }
+        // Eleven places over the toes and eleven under them, taken from the last ring by the way
+        // across, and a zip between the two rings.
+        let last: Vec<Vec3> = high.iter().map(|i| m.pos[*i as usize]).collect();
+        let (left, right) = (last.iter().map(|p| p.x).fold(f64::MAX, f64::min), last.iter().map(|p| p.x).fold(f64::MIN, f64::max));
+        // Shares of the width where one toe ends and the next begins.
+        const SPLIT: [f64; 6] = [0.0, 0.335, 0.525, 0.700, 0.860, 1.0];
+        let across = |j: usize| { let f = j / 2; if j % 2 == 0 { SPLIT[f] } else { 0.5 * (SPLIT[f] + SPLIT[f + 1]) } };
+        let slant = |s: f64| 0.0800 - 0.0140 * ramp(0.32, 1.0, s) - 0.0020 * ramp(0.30, 0.0, s);
+        let tall = |s: f64| mix(0.0172, 0.0120, ramp(0.15, 1.0, s)) * k;
+        // Over the toes from the inner to the outer side, then back under them.
+        let mut rim = Vec::new();
+        for j in 0..22 {
+            let (s, up) = if j < 11 { (across(j), true) } else { (across(21 - j), false) };
+            let side = (0.5 - (s - 0.5).abs()).min(0.06) / 0.06;
+            // A little lower between two toes.
+            let web = if (j < 11 && j % 2 == 0) || (j >= 11 && j % 2 == 1) { 0.90 } else { 1.0 };
+            let y = floor + tall(s) * if up { mix(0.62, 1.0, side) * web } else { mix(0.28, 0.0, side) };
+            rim.push(m.vert(v(mix(left, right, s), y, c.z + (slant(s) + 0.002) * k), PLAIN));
+        }
+        // The ring of the leg starts at the inner front and runs outwards over the top.
+        let turn = |p: Vec3| {
+            let (x, y) = ((p.x - left) / (right - left), (p.y - floor) / k);
+            let top = y > 0.0065;
+            // One full turn, starting low on the inner side.
+            if top { 0.02 + 0.46 * x } else { 0.98 - 0.46 * x }
+        };
+        let first = (0..LIMB).min_by(|a, b| turn(last[*a]).total_cmp(&turn(last[*b]))).unwrap_or(0);
+        let outer: Vec<u32> = (0..LIMB).map(|i| high[(first + i) % LIMB]).collect();
+        zip(m, &rim, &outer, |m, i| turn(m.pos[i as usize]));
+        let mids: Vec<u32> = (1..5)
+            .map(|f| {
+                let (a, b) = (m.pos[rim[2 * f] as usize], m.pos[rim[21 - 2 * f] as usize]);
+                m.vert(a.lerp(b, 0.5) + Vec3::Z * (0.0008 * k), PLAIN)
+            })
+            .collect();
+        for f in 0..5 {
+            let (over, under) = (|j: usize| rim[2 * f + j], |j: usize| rim[21 - 2 * f - j]);
+            let s = 0.5 * (SPLIT[f] + SPLIT[f + 1]);
+            let half = 0.5 * (SPLIT[f + 1] - SPLIT[f]) * (right - left);
+            let long = [0.0290, 0.0288, 0.0265, 0.0240, 0.0210][f] * k;
+            let r = [0.0090, 0.0058, 0.0055, 0.0052, 0.0050][f] * k;
+            let from = v(mix(left, right, s), floor + 0.5 * tall(s), c.z + slant(s) * k);
+            // The big toe leans to the others, those lean back to it and bend down at their tips.
+            let lean = [0.10, 0.02, -0.05, -0.12, -0.20][f];
+            let line = |t: f64| from + v(lean * long * t, (r - 0.5 * tall(s)) * ramp(0.0, 0.8, t) + if f > 0 { 0.0022 * k * (PI * t).sin() } else { 0.0 }, long * t);
+            let mut low: Vec<u32> = Vec::new();
+            for (j, t) in [0.0, 0.14, 0.34, 0.54, 0.72, 0.86, 0.95, 1.0].into_iter().enumerate() {
+                if j == 0 {
+                    let (inner, outer) = (if f == 0 { None } else { Some(mids[f - 1]) }, if f == 4 { None } else { Some(mids[f]) });
+                    // Round from the inner side over the top; the outermost sides have no web.
+                    low.extend(inner);
+                    low.extend([over(0), over(1), over(2)]);
+                    low.extend(outer);
+                    low.extend([under(2), under(1), under(0)]);
+                    continue;
+                }
+                let tip = ((t - 0.62) / 0.38_f64).max(0.0);
+                let round = (1.0 - 0.80 * tip * tip) * mix(1.0, 0.94, t) * if f > 0 { 1.0 - 0.10 * (PI * t).sin() } else { 1.0 };
+                let (w, h) = (mix(half * 0.96, r * 1.12, ramp(0.0, 0.5, t)) * round, r * round * if f == 0 { 0.92 } else { 1.0 });
+                let n = low.len();
+                let ring: Vec<u32> = (0..n)
+                    .map(|i| {
+                        // Same places as on the rim: sides, top and bottom.
+                        let a = if f == 0 { 202.5 - 45.0 * i as f64 - 45.0 + 22.5 } else { 180.0 - 45.0 * i as f64 };
+                        let a = if n == 8 { a } else if f == 0 { [150.0, 90.0, 40.0, 0.0, -40.0, -90.0, -150.0][i] } else { [180.0, 140.0, 90.0, 30.0, -30.0, -90.0, -140.0][i] };
+                        let (sn, cs) = f64::to_radians(a).sin_cos();
+                        let p = line(t) + v(cs * w, sn * h, 0.0);
+                        m.vert(v(p.x, p.y.max(floor), p.z), PLAIN)
+                    })
+                    .collect();
+                m.stitch(&ring, &low, true);
+                low = ring;
+            }
+            let turned: Vec<u32> = low.iter().rev().copied().collect();
+            m.cap(&turned, PLAIN);
+        }
     }
 
     /// Palm, four fingers and a thumb grown from the wrist ring.
@@ -657,7 +916,7 @@ impl Figure {
                     if x > 0.043 {
                         p.x -= 0.26 * (p.z - at.z - 0.002 * h).powi(2) / (0.02 * h);
                     }
-                    m.vert(p, [0.02, 0.02])
+                    m.vert(p, PLAIN)
                 })
                 .collect();
             rows.push(ring.clone());
@@ -681,7 +940,7 @@ impl Figure {
         let mids: Vec<u32> = (1..4)
             .map(|i| {
                 let (a, b) = (m.pos[low[16 - 2 * i] as usize], m.pos[low[(18 + 2 * i) % LIMB] as usize]);
-                m.vert(a.lerp(b, 0.5) + Vec3::X * (0.001 * h), [0.02, 0.02])
+                m.vert(a.lerp(b, 0.5) + Vec3::X * (0.001 * h), PLAIN)
             })
             .collect();
         for f in 0..4 {
@@ -708,13 +967,13 @@ impl Figure {
             let ring: Vec<u32> = (0..8)
                 .map(|i| {
                     let a = f64::from(i) * PI / 4.0;
-                    m.vert(line(*t) + side * (a.cos() * k) + up * (a.sin() * k), [0.02, 0.02])
+                    m.vert(line(*t) + side * (a.cos() * k) + up * (a.sin() * k), PLAIN)
                 })
                 .collect();
             m.stitch(&low, &ring, true);
             low = ring;
         }
-        m.cap(&low, [0.02, 0.02]);
+        m.cap(&low, PLAIN);
     }
 
     fn finger_skin(&self, bones: &[Bone], m: &Mesh, from: usize, skins: &mut [Skin]) {
@@ -740,6 +999,24 @@ impl Figure {
             let (a, b) = (ramp(0.38, 0.52, t), ramp(0.68, 0.82, t));
             let bone = |j: usize| id(format!("left{name}{}", joints[j]));
             *skin = pack(vec![(hand, 1.0 - on), (bone(0), on * (1.0 - a)), (bone(1), on * a * (1.0 - b)), (bone(2), on * b)]);
+        }
+    }
+}
+
+/// Triangles between two rings of different counts that start together and turn the same way, the
+/// `low` one first as in [`Mesh::stitch`]. `at` gives the way round, 0 to 1.
+fn zip(m: &mut Mesh, low: &[u32], high: &[u32], at: impl Fn(&Mesh, u32) -> f64) {
+    let (a, b): (Vec<f64>, Vec<f64>) = (low.iter().map(|i| at(m, *i)).collect(), high.iter().map(|i| at(m, *i)).collect());
+    let (mut i, mut j) = (0, 0);
+    while i < low.len() || j < high.len() {
+        let next = |x: &[f64], i: usize| if i + 1 < x.len() { x[i + 1] } else { 1.0 + x[0] };
+        let (p, q) = (low[i % low.len()], high[j % high.len()]);
+        if j == high.len() || (i < low.len() && next(&a, i) <= next(&b, j)) {
+            m.tri(p, low[(i + 1) % low.len()], q);
+            i += 1;
+        } else {
+            m.tri(p, high[(j + 1) % high.len()], q);
+            j += 1;
         }
     }
 }

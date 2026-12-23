@@ -25,9 +25,18 @@ fn main() {
             for p in it { c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}")); }
             let m = c.build(); std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&m)).unwrap();
             let man = c.mannequin();
+            if std::env::var("OBJ").is_ok() {
+                // The bare body for anat.py: vertices, faces, and the joints as comments.
+                let g = &man.parts[0].mesh; let mut o = String::new();
+                for b in &man.bones { o += &format!("#j {} {:.5} {:.5} {:.5}\n", b.name, b.at.x, b.at.y, b.at.z); }
+                o += &format!("#height {}\n#chin {}\n", c.shape.height, c.shape.height - c.shape.height / c.shape.heads);
+                for p in &g.pos { o += &format!("v {:.6} {:.6} {:.6}\n", p.x, p.y, p.z); }
+                for t in g.triangles() { o += &format!("f {} {} {}\n", t[0] + 1, t[1] + 1, t[2] + 1); }
+                std::fs::write(format!("{out}/{name}.obj"), o).unwrap();
+            }
             for v in views {
                 let (kind, angles) = v.split_once(':').unwrap();
-                let src = if kind == "body" { &man } else { &m };
+                let src = if kind == "body" || (std::env::var("MAN").is_ok() && kind != "full") { &man } else { &m };
                 let mut p = shown(src, &get("pose", "relaxed"), &get("face", "calm"), &[]).unwrap();
                 if kind == "bald" { keep(&mut p, "bald").unwrap(); }
                 let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
@@ -38,6 +47,9 @@ fn main() {
                     let (shot, w, h) = if matches!(kind, "body" | "full") { (Shot { around, up, at: Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), tall: (hi.y - lo.y) * 1.05 }, size * 10 / 16, size * 2 * 10 / 12) }
                         else if kind == "bust" { (Shot { around, up, at: hb + Vec3::Y * (-0.55 * head_h), tall: 3.1 * head_h }, size, size) }
                         else if kind == "hand" { let h = p.bones.iter().find(|b| b.name == "leftMiddleProximal").unwrap().at; (Shot { around, up, at: h, tall: 1.0 * head_h }, size, size) }
+                        else if kind == "foot" { let h = p.bones.iter().find(|b| b.name == "leftFoot").unwrap().at; (Shot { around, up, at: h + Vec3::new(0.0, -0.02, 0.05), tall: 1.3 * head_h }, size, size) }
+                        else if kind == "knee" { let h = p.bones.iter().find(|b| b.name == "leftLowerLeg").unwrap().at; (Shot { around, up, at: Vec3::new(0.0, h.y, h.z), tall: 2.2 * head_h }, size, size) }
+                        else if kind == "hip" { let h = p.bones.iter().find(|b| b.name == "hips").unwrap().at; (Shot { around, up, at: h - Vec3::Y * (0.4 * head_h), tall: 2.4 * head_h }, size, size) }
                         else if kind == "arm" { let h = p.bones.iter().find(|b| b.name == "leftUpperArm").unwrap().at; (Shot { around, up, at: h - Vec3::Y * (0.25 * head_h), tall: 1.3 * head_h }, size, size) }
                         else if kind == "eye" { (Shot { around, up, at: hb + Vec3::Y * (0.27 * head_h), tall: 0.62 * head_h }, size, size) }
                         else { (Shot { around, up, at: hb + Vec3::Y * (0.33 * head_h), tall: 1.62 * head_h }, size, size) };

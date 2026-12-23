@@ -86,7 +86,7 @@ fn bases_have_professional_proportions() {
     for who in ["girl", "boy", "woman", "man"] {
         let c = design(who, &[]);
         let (m, h) = (c.build(), c.shape.height);
-        for (name, low, high) in [("leftUpperLeg", 0.52, 0.56), ("leftLowerLeg", 0.305, 0.335), ("leftFoot", 0.05, 0.07), ("leftUpperArm", 0.78, 0.82)] {
+        for (name, low, high) in [("leftUpperLeg", 0.52, 0.56), ("leftLowerLeg", 0.28, 0.31), ("leftFoot", 0.04, 0.06), ("leftUpperArm", 0.78, 0.82)] {
             let y = bone(&m, name)[1] / h;
             assert!((low..=high).contains(&y), "{who}: {name} at {y:.3} of the height");
         }
@@ -104,6 +104,37 @@ fn bases_have_professional_proportions() {
     }
     let odd = design("girl", &["body legs=0.8", "eyes height=1.6"]).odd_proportions();
     assert!(odd.iter().any(|w| w.contains("legs=")) && odd.iter().any(|w| w.contains("eyes(")), "{odd:?}");
+}
+
+/// Limbs, shoulders, hands and feet as on people: thigh and shin equally long, the upper arm longer
+/// than the forearm, fingertips down to the middle of the thigh, a foot as long as the forearm.
+#[test]
+fn bodies_have_human_anatomy() {
+    for who in BASES {
+        let c = design(who, &[]);
+        let (f, h, m) = (Figure::new(c.shape), c.shape.height, c.mannequin());
+        let at = |n: &str| { let [x, y, z] = bone(&m, n); sculta_core::math::Vec3::new(x, y, z) };
+        let far = |a: &str, b: &str| (at(a) - at(b)).len() / h;
+        let (thigh, shin) = (far("leftUpperLeg", "leftLowerLeg"), far("leftLowerLeg", "leftFoot"));
+        assert!((0.92..1.08).contains(&(thigh / shin)), "{who}: thigh {thigh:.3}, shin {shin:.3}");
+        let (upper, fore) = (far("leftUpperArm", "leftLowerArm"), far("leftLowerArm", "leftHand"));
+        assert!((1.08..1.30).contains(&(upper / fore)), "{who}: upper arm {upper:.3}, forearm {fore:.3}");
+        let skin = piece(&m, "body");
+        let tip = skin.pos.iter().map(|p| p.x).fold(0.0, f64::max);
+        let (reach, crotch, knee) = ((at("leftUpperArm").y - (tip - f.shoulder().x)) / h, f.y(0.550) / h, f.y(0.367) / h);
+        assert!(reach < crotch - 0.02 && reach > knee + 0.06, "{who}: fingertips at {reach:.3}");
+        assert!((0.095..0.125).contains(&((tip - at("leftHand").x) / h)), "{who}: hand {:.3}", (tip - at("leftHand").x) / h);
+        // Over the arms the shoulders are wider than the hips, much wider on men.
+        let shoulders = f.shoulder().x + 0.028 * f.girth;
+        let hips = (0..=90).map(|d| f.torso(0.0).at(f64::from(d).to_radians() * 2.0, f.y(0.600)).x).fold(0.0, f64::max);
+        let least = if who == "man" || who == "boy" { 1.15 } else { 1.02 };
+        assert!(shoulders / hips > least, "{who}: shoulders to hips {:.2}", shoulders / hips);
+        // Bare feet stand flat on the ground, heel behind the ankle and toes well ahead of it.
+        let low = skin.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        let foot: Vec<_> = skin.pos.iter().filter(|p| p.y < low + 0.03 * h && p.x > 0.0).collect();
+        let (heel, toe) = foot.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p.z), r.1.max(p.z)));
+        assert!((0.115..0.160).contains(&((toe - heel) / h)) && heel < at("leftFoot").z - 0.01 * h, "{who}: foot {:.3}", (toe - heel) / h);
+    }
 }
 
 /// Lowest skin of the head above a place under it, in head heights over the chin, or none.

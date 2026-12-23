@@ -6,8 +6,9 @@
 //! skull almost as deep as it is high, cheeks that turn back early, a small nose, eyes a little
 //! below the middle and about as wide as the gap between them.
 
+use crate::body::{spot, Figure, Spot, HEAD_Z, NECK_Z};
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
-use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Image, Rgb};
+use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Curve, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -474,7 +475,7 @@ impl Head<'_> {
         let shape = |t: f64, size: f64| {
             let (s, c) = t.sin_cos();
             // Round on top, drawn in towards the lobe.
-            let wide = 0.074 * mix(0.60, 1.06, ramp(-1.0, 0.55, s));
+            let wide = 0.074 * mix(0.78, 1.04, ramp(-0.95, 0.45, s)) * (1.0 - 0.06 * c.max(0.0) * ramp(0.2, -0.8, s));
             [wide * c * size, 0.130 * s * size]
         };
         for (k, (size, lift)) in rings.into_iter().enumerate() {
@@ -713,51 +714,151 @@ const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0
 /// distance behind the chin, `h` the height over it, both in head heights.
 fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
     let [_, soft, strong] = lookup(&JAW_EDGE, back);
-    let edge_at = mix(soft, strong, jaw);
+    let edge_at = mix(soft, strong, jaw) + under_chin(back);
     // The whole neck lies in it, softer and softer towards the collar bones and behind the ear.
     let soft = ramp(-0.46, -0.12, h) * (1.0 - ramp(0.37, 0.52, back)) * (1.0 - ramp(0.295, 0.420, back) * ramp(-0.06, 0.16, h));
     let c = mix3(skin, tint(skin, [0.965, 0.845, 0.818]), edge(h - edge_at, 0.005) * soft);
-    let line = (h - edge_at).abs() * 0.80 - 0.0019 * (ramp(0.13, 0.19, back) * ramp(0.375, 0.31, back)).sqrt();
-    mix3(c, tint(skin, [0.66, 0.42, 0.42]), 0.90 * edge(line, 0.0022) * ramp(0.12, 0.17, back) * ramp(0.375, 0.34, back))
+    let line = (h - edge_at).abs() * 0.80 - 0.0019 * (ramp(0.185, 0.24, back) * ramp(0.375, 0.31, back)).sqrt();
+    mix3(c, tint(skin, [0.66, 0.42, 0.42]), 0.90 * edge(line, 0.0022) * ramp(0.18, 0.22, back) * ramp(0.375, 0.34, back))
 }
 
 /// Height of the drawn edge of the jaw at depth `z`, in the head's own coordinates.
 pub fn jaw_edge(jaw: f64, z: f64) -> f64 {
     let [_, soft, strong] = lookup(&JAW_EDGE, 0.034 - z);
-    mix(soft, strong, ((jaw - 1.0) / 0.12).clamp(0.0, 1.0))
+    mix(soft, strong, ((jaw - 1.0) / 0.12).clamp(0.0, 1.0)) + under_chin(0.034 - z)
 }
 
-/// Skin of the body: plain, with the neck at its upper end.
-pub fn paint_body(skin: Rgb, jaw: f64, muscle: f64) -> Image {
+/// Under the chin the seam to the face lies higher than the drawn edge: all of the underside is in
+/// shadow there.
+fn under_chin(back: f64) -> f64 {
+    0.040 * ramp(0.20, 0.13, back)
+}
+
+/// Skin of the neck below the head.
+pub fn paint_neck(skin: Rgb, jaw: f64) -> Image {
     let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
-    let at = crate::body::ARM_AT;
-    Image::paint(1024, 1024, |u, w| if u > at - 0.005 { arm_shade(skin, muscle, (u - at) / 0.25, (w - 0.03) / 0.94) } else { neck_shade(skin, jaw, u, w - 0.6) })
+    Image::paint(1024, 1024, |u, w| neck_shade(skin, jaw, u, w - 0.6))
+}
+
+/// Skin of the body: the shadow of the head on the neck, and the few marks an inker gives bare
+/// skin: collar bones, the furrow of the spine, knees, and the muscles of a trained man.
+pub fn paint_body(skin: Rgb, jaw: f64, fig: &Figure) -> Image {
+    let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
+    let (form, male) = (fig.torso(0.0), fig.male);
+    let muscle = fig.shape.muscle;
+    let strong = (muscle * male / 1.2).clamp(0.0, 1.0);
+    // Where the points of the torso lie, once for a coarse net: the picture asks a million times.
+    const NET: [usize; 2] = [48, 56];
+    let net: Vec<Vec3> = (0..=NET[1]).flat_map(|j| (0..=NET[0]).map(move |i| (i, j))).map(|(i, j)| form.at(PI * i as f64 / NET[0] as f64, fig.y(0.56 + 0.44 * j as f64 / NET[1] as f64))).collect();
+    let on = move |a: f64, share: f64| {
+        let (x, y) = (a / PI * NET[0] as f64, (share - 0.56) / 0.44 * NET[1] as f64);
+        let (i, j) = ((x.max(0.0) as usize).min(NET[0] - 1), (y.max(0.0) as usize).min(NET[1] - 1));
+        let p = |i: usize, j: usize| net[j * (NET[0] + 1) + i];
+        p(i, j).lerp(p(i + 1, j), x - i as f64).lerp(p(i, j + 1).lerp(p(i + 1, j + 1), x - i as f64), y - j as f64)
+    };
+    let (g, chin, head) = (fig.girth, fig.chin, fig.head);
+    let back_of = move |z: f64| 0.034 - ((z - g * HEAD_Z) / head - NECK_Z);
+    let (shade, ink) = (tint(skin, [0.965, 0.830, 0.800]), tint(skin, [0.80, 0.56, 0.52]));
+    let belly = [0.785, 0.752, 0.720].map(|y| Curve::new(&[[0.0040, y, 0.0008], [0.0180, y - 0.003, 0.0012], [0.0290, y + 0.001, 0.0002]]));
+    let marks = [
+        Curve::new(&[[0.0000, -0.0165, 0.0010], [0.0100, -0.0140, 0.0016], [0.0175, -0.0040, 0.0003]]),
+        Curve::new(&[[0.0190, 0.0060, 0.0003], [0.0165, 0.0150, 0.0012], [0.0110, 0.0215, 0.0002]]),
+        Curve::new(&[[0.1005, 0.0000, 0.0011], [0.0880, 0.0015, 0.0009], [0.0790, 0.0045, 0.0002]]),
+        Curve::new(&[[0.1005, -0.1400, 0.0016], [0.0860, -0.1340, 0.0018], [0.0700, -0.1100, 0.0003]]),
+        Curve::new(&[[0.0085, 0.9360, 0.0012], [0.0200, 0.9400, 0.0014], [0.0400, 0.9455, 0.0009], [0.0600, 0.9440, 0.0002]]),
+        Curve::new(&[[0.0030, 0.8260, 0.0006], [0.0300, 0.8170, 0.0022], [0.0620, 0.8230, 0.0026], [0.0860, 0.8440, 0.0004]]),
+        Curve::new(&[[0.0, 0.9050, 0.0002], [0.0, 0.8600, 0.0018], [0.0, 0.8000, 0.0010], [0.0, 0.7300, 0.0012], [0.0, 0.6900, 0.0002]]),
+        Curve::new(&[[0.0330, 0.8000, 0.0002], [0.0390, 0.7600, 0.0014], [0.0370, 0.7100, 0.0014], [0.0300, 0.6600, 0.0002]]),
+        Curve::new(&[[0.0840, 0.6900, 0.0002], [0.0660, 0.6550, 0.0016], [0.0430, 0.6150, 0.0002]]),
+        Curve::new(&[[0.0, 0.9000, 0.0002], [0.0, 0.8200, 0.0014], [0.0, 0.7300, 0.0018], [0.0, 0.6750, 0.0002]]),
+        Curve::new(&[[0.0340, 0.9050, 0.0002], [0.0300, 0.8700, 0.0014], [0.0400, 0.8400, 0.0014], [0.0580, 0.8450, 0.0002]]),
+    ];
+    let arm = arm_marks();
+    Image::paint(1024, 1024, |u, w| match spot(u, w) {
+        Spot::Arm(round, t) => arm_shade(skin, &arm, muscle, round, t),
+        Spot::Leg(a, share) => {
+            // Round the leg in shares of its girth, and up from the middle of the knee.
+            let q = [a * 0.032, (share - 0.372) * 0.80];
+            // The cap of the knee: its lower edge and a hollow to each side of it.
+            let cap = marks[0].at(q, 0.0022);
+            let side = marks[1].at(q, 0.0022);
+            // The fold behind it.
+            let fold = marks[2].at(q, 0.0022);
+            let calf = marks[3].at(q, 0.0022);
+            let c = mix3(skin, shade, cap.max(0.8 * side).max(0.7 * fold).max(strong * calf));
+            mix3(c, ink, 0.30 * cap.max(fold))
+        }
+        Spot::Torso(a, share) => {
+            let p = on(a, share);
+            let x = p.x / g;
+            let mut c = skin;
+            if share > 0.86 {
+                // The shadow ends on the neck; on the shoulders there is none.
+                let h = (p.y - chin) / head - 0.30 * ramp(0.022, 0.070, x);
+                c = neck_shade(skin, jaw, back_of(p.z).clamp(0.01, 0.99), h);
+            }
+            let front = a < 0.5 * PI;
+            let q = [x, share];
+            if front {
+                // Collar bones, from the pit of the neck to the shoulders.
+                let wide = mix(1.0, 1.22, male);
+                let bone = marks[4].at([x / wide, share], 0.0022);
+                c = mix3(mix3(c, shade, 0.9 * bone), ink, 0.35 * bone);
+                if strong > 0.05 {
+                    let plate = marks[5].at(q, 0.0022);
+                    let middle = marks[6].at(q, 0.0022);
+                    let flank = marks[7].at(q, 0.0022);
+                    let belly = belly.iter().map(|b| b.at(q, 0.0022)).fold(0.0, f64::max);
+                    let groin = marks[8].at(q, 0.0022);
+                    c = mix3(c, shade, strong * plate.max(0.8 * middle).max(0.7 * flank).max(0.6 * belly).max(0.7 * groin));
+                }
+            } else {
+                let spine = marks[9].at(q, 0.0022);
+                let blade = marks[10].at(q, 0.0022);
+                c = mix3(c, shade, (0.75 * spine).max(mix(0.45, 0.9, strong) * blade));
+            }
+            c
+        }
+    })
+}
+
+fn arm_marks() -> Vec<Curve> {
+    vec![
+        Curve::new(&[[0.000, 0.232, 0.0022], [0.026, 0.228, 0.0030], [0.050, 0.210, 0.0004]]),
+        Curve::new(&[[0.150, 0.188, 0.0022], [0.128, 0.194, 0.0032], [0.108, 0.176, 0.0024], [0.098, 0.146, 0.0003]]),
+        Curve::new(&[[0.150, 0.262, 0.0016], [0.132, 0.266, 0.0016], [0.116, 0.260, 0.0002]]),
+        Curve::new(&[[0.016, 0.066, 0.0003], [0.044, 0.112, 0.0026], [0.073, 0.150, 0.0040], [0.104, 0.116, 0.0026], [0.134, 0.072, 0.0003]]),
+        Curve::new(&[[0.073, 0.150, 0.0044], [0.068, 0.186, 0.0036], [0.060, 0.224, 0.0003]]),
+        Curve::new(&[[0.066, 0.244, 0.0004], [0.048, 0.284, 0.0030], [0.030, 0.336, 0.0016], [0.022, 0.380, 0.0002]]),
+        Curve::new(&[[0.106, 0.262, 0.0003], [0.098, 0.306, 0.0024], [0.090, 0.366, 0.0002]]),
+        Curve::new(&[[0.074, 0.110, 0.0003], [0.072, 0.160, 0.0034], [0.060, 0.226, 0.0003]]),
+        Curve::new(&[[0.000, 0.252, 0.0010], [0.022, 0.250, 0.0012], [0.040, 0.243, 0.0002]]),
+    ]
 }
 
 /// A trained arm as an inker shades it: the point of the shoulder muscle, the furrow between biceps
 /// and triceps, their lower ends, the elbow and the long muscles of the forearm. `round` goes once
 /// around from the inner front over the back, `t` from the shoulder to the wrist.
-fn arm_shade(skin: Rgb, muscle: f64, round: f64, t: f64) -> Rgb {
+fn arm_shade(skin: Rgb, marks: &[Curve], muscle: f64, round: f64, t: f64) -> Rgb {
     let strong = (muscle / 1.2).clamp(0.0, 1.0);
     if strong < 0.05 {
         return skin;
     }
     // From the front (0) over the outer or the inner side to the back (1).
     let (outer, q) = if round < 0.35 { (false, 0.30 + 2.0 * round) } else if round > 0.85 { (false, 2.0 * round - 1.7) } else { (true, 1.7 - 2.0 * round) };
-    let p = [q * 0.15, t * 0.50];
-    let line = |pts: &[[f64; 3]]| edge(stroke(p, pts), 0.0022);
-    let mut s = line(&[[0.000, 0.232, 0.0022], [0.026, 0.228, 0.0030], [0.050, 0.210, 0.0004]]);
-    s = s.max(line(&[[0.150, 0.188, 0.0022], [0.128, 0.194, 0.0032], [0.108, 0.176, 0.0024], [0.098, 0.146, 0.0003]]));
-    s = s.max(line(&[[0.150, 0.262, 0.0016], [0.132, 0.266, 0.0016], [0.116, 0.260, 0.0002]]));
+    let p = [q * 0.15, crate::body::even(t) * 0.50];
+    let mut s = marks[0].at(p, 0.0022);
+    s = s.max(marks[1].at(p, 0.0022));
+    s = s.max(marks[2].at(p, 0.0022));
     if outer {
-        s = s.max(line(&[[0.016, 0.066, 0.0003], [0.044, 0.112, 0.0026], [0.073, 0.150, 0.0040], [0.104, 0.116, 0.0026], [0.134, 0.072, 0.0003]]));
-        s = s.max(line(&[[0.073, 0.150, 0.0044], [0.068, 0.186, 0.0036], [0.060, 0.224, 0.0003]]));
-        s = s.max(line(&[[0.066, 0.244, 0.0004], [0.048, 0.284, 0.0030], [0.030, 0.336, 0.0016], [0.022, 0.380, 0.0002]]));
-        s = s.max(line(&[[0.106, 0.262, 0.0003], [0.098, 0.306, 0.0024], [0.090, 0.366, 0.0002]]));
+        s = s.max(marks[3].at(p, 0.0022));
+        s = s.max(marks[4].at(p, 0.0022));
+        s = s.max(marks[5].at(p, 0.0022));
+        s = s.max(marks[6].at(p, 0.0022));
     } else {
-        s = s.max(line(&[[0.074, 0.110, 0.0003], [0.072, 0.160, 0.0034], [0.060, 0.226, 0.0003]]));
+        s = s.max(marks[7].at(p, 0.0022));
     }
-    let crease = line(&[[0.000, 0.252, 0.0010], [0.022, 0.250, 0.0012], [0.040, 0.243, 0.0002]]);
+    let crease = marks[8].at(p, 0.0022);
     let c = mix3(skin, tint(skin, [0.965, 0.830, 0.800]), s * strong);
     mix3(c, tint(skin, [0.80, 0.56, 0.52]), 0.55 * crease * strong)
 }
