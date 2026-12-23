@@ -97,10 +97,17 @@ fn key(p: Pos) -> u64 {
     (p[0] as u64) << 40 | (p[1] as u64) << 20 | p[2] as u64
 }
 
+fn unkey(k: u64) -> Pos {
+    const M: u64 = (1 << 20) - 1;
+    [(k >> 40 & M) as i32, (k >> 20 & M) as i32, (k & M) as i32]
+}
+
 struct Leaf {
     at: Pos,
     level: u32,
     active: Rc<[u32]>,
+    /// Too far from the surface to be crossed by it, so its corners are not worth measuring.
+    quiet: bool,
 }
 
 struct Node {
@@ -186,9 +193,9 @@ impl Octree {
         self.origin + Vec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) * self.unit
     }
 
-    fn insert(&mut self, at: Pos, level: u32, active: Rc<[u32]>) {
-        self.index[level as usize].insert(key(at), self.leaves.len() as u32);
-        self.leaves.push(Leaf { at, level, active });
+    fn insert(&mut self, leaf: Leaf) {
+        self.index[leaf.level as usize].insert(key(leaf.at), self.leaves.len() as u32);
+        self.leaves.push(leaf);
     }
 
     fn grow(&mut self, field: &Field, at: Pos, level: u32, from: &Rc<[u32]>, share: f64, edge: f64) {
@@ -197,22 +204,20 @@ impl Octree {
         let c = self.world(at) + Vec3::splat(half);
         let radius = half * 3f64.sqrt();
         let mut kept = Vec::new();
-        let f = field.prune(c, radius, from, &mut kept);
+        let (f, need) = field.survey(c, radius, from, share, edge, &mut kept);
         let far = f.abs() > radius * 2.0;
         if level < SKIP && far {
             return;
         }
         let active: Rc<[u32]> = if kept.len() == from.len() { Rc::clone(from) } else { kept.into() };
         let split = level < SKIP
-            || level < FINEST
-                && !far
-                && field.cell_need(c, radius, &active, share, edge) < 2.0 * half * 0.75;
+            || level < FINEST && !far && need < 2.0 * half * 0.75;
         if split {
             for bit in 0..8 {
                 self.grow(field, corner(at, s / 2, bit), level + 1, &active, share, edge);
             }
         } else {
-            self.insert(at, level, active);
+            self.insert(Leaf { at, level, active, quiet: far });
         }
     }
 
@@ -247,13 +252,14 @@ impl Octree {
                     if big.level + 1 >= level {
                         break;
                     }
-                    let (b_at, b_level, active) = (big.at, big.level, Rc::clone(&big.active));
+                    let (b_at, b_level, active, quiet) = (big.at, big.level, Rc::clone(&big.active), big.quiet);
                     self.index[b_level as usize].remove(&key(b_at));
                     dead[j as usize] = true;
                     for bit in 0..8 {
                         work.push(self.leaves.len() as u32);
                         dead.push(false);
-                        self.insert(corner(b_at, side(b_level + 1), bit), b_level + 1, Rc::clone(&active));
+                        let at = corner(b_at, side(b_level + 1), bit);
+                        self.insert(Leaf { at, level: b_level + 1, active: Rc::clone(&active), quiet });
                     }
                 }
             }
@@ -271,25 +277,27 @@ impl Octree {
     }
 
     fn fill_nodes(&mut self, field: &Field) {
-        let mut nodes: FastMap<u64, Node> = map_with_capacity(self.leaves.len() * 2);
-        for leaf in &self.leaves {
-            let s = side(leaf.level);
+        let mut nodes: FastMap<u64, Node> = map_with_capacity(self.leaves.len());
+        for leaf in self.leaves.iter().filter(|l| !l.quiet) {
             for bit in 0..8 {
-                let p = corner(leaf.at, s, bit);
-                let k = key(p);
-                if nodes.contains_key(&k) {
-                    continue;
-                }
-                let from = self.hanging_from(p, leaf.level);
-                let v = if from.is_empty() {
-                    field.eval(self.world(p), &leaf.active)
-                } else {
-                    mean(&nodes, &from)
-                };
-                nodes.insert(k, Node { v, from });
+                self.fill_node(field, &mut nodes, corner(leaf.at, side(leaf.level), bit), leaf);
             }
         }
         self.nodes = nodes;
+    }
+
+    fn fill_node(&self, field: &Field, nodes: &mut FastMap<u64, Node>, p: Pos, leaf: &Leaf) {
+        if nodes.contains_key(&key(p)) {
+            return;
+        }
+        let from = self.hanging_from(p, leaf.level);
+        for q in &from {
+            // Usually there already; a far-away bigger cell leaves its corners to be filled here.
+            let (at, up) = (unkey(*q), Leaf { level: leaf.level - 1, active: Rc::clone(&leaf.active), ..*leaf });
+            self.fill_node(field, nodes, at, &up);
+        }
+        let v = if from.is_empty() { field.eval(self.world(p), &leaf.active) } else { mean(nodes, &from) };
+        nodes.insert(key(p), Node { v, from });
     }
 
     /// Corners of a bigger leaf that decide the value at `p`, if `p` lies on its edge or face.
@@ -324,6 +332,9 @@ impl Octree {
     }
 
     fn mask(&self, leaf: &Leaf) -> u8 {
+        if leaf.quiet {
+            return 0;
+        }
         let s = side(leaf.level);
         (0..8).fold(0, |m, bit| m | u8::from(self.nodes[&key(corner(leaf.at, s, bit))].v < 0.0) << bit)
     }
@@ -370,6 +381,9 @@ impl Octree {
             // Hanging nodes follow their corners, big cells first.
             for i in 0..self.leaves.len() {
                 let (at, s) = (self.leaves[i].at, side(self.leaves[i].level));
+                if self.leaves[i].quiet {
+                    continue;
+                }
                 for bit in 0..8 {
                     let k = key(corner(at, s, bit));
                     if !self.nodes[&k].from.is_empty() {
@@ -383,10 +397,12 @@ impl Octree {
         }
     }
 
-    /// Add back skipped cells that a crossed edge touches. Returns whether any were needed.
+    /// Add back skipped cells and wake quiet ones that a crossed edge touches. Returns whether
+    /// there were any.
     fn add_missing(&mut self) -> bool {
         let mut missing: FastSet<u64> = set_with_capacity(0);
         let mut found: Vec<Pos> = Vec::new();
+        let mut woken: Vec<u32> = Vec::new();
         let block = !(side(SKIP) - 1);
         for leaf in &self.leaves {
             let mask = self.mask(leaf);
@@ -400,22 +416,29 @@ impl Octree {
                     if !self.crosses(start, axis, s) {
                         continue;
                     }
-                    for p in around {
-                        if p.iter().all(|&c| c >= 0) && self.leaf_at(p).is_none() {
-                            let at = p.map(|c| c & block);
-                            if missing.insert(key(at)) {
-                                found.push(at);
+                    for p in around.into_iter().filter(|p| p.iter().all(|&c| c >= 0)) {
+                        match self.leaf_at(p) {
+                            Some(j) if self.leaves[j as usize].quiet => woken.push(j),
+                            Some(_) => {}
+                            None => {
+                                let at = p.map(|c| c & block);
+                                if missing.insert(key(at)) {
+                                    found.push(at);
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        for at in &found {
-            let all = Rc::clone(&self.all);
-            self.insert(*at, SKIP, all);
+        for j in &woken {
+            self.leaves[*j as usize].quiet = false;
         }
-        !found.is_empty()
+        for at in &found {
+            let active = Rc::clone(&self.all);
+            self.insert(Leaf { at: *at, level: SKIP, active, quiet: false });
+        }
+        !found.is_empty() || !woken.is_empty()
     }
 
     fn crosses(&self, start: Pos, axis: usize, s: i32) -> bool {
@@ -540,10 +563,10 @@ impl Octree {
             if f.abs() < h * 1e-4 {
                 break;
             }
-            let slope = |d: Vec3| {
-                (field.eval(p + d * e, &leaf.active) - field.eval(p - d * e, &leaf.active)) / (2.0 * e)
-            };
-            let g = Vec3::new(slope(Vec3::X), slope(Vec3::Y), slope(Vec3::Z));
+            let slope = |d: Vec3| (field.eval(p + d * e, &leaf.active) - f) / e;
+            // Stepping away from the mirror plane on both sides keeps the halves identical.
+            let away = 1f64.copysign(p.x);
+            let g = Vec3::new(away * slope(Vec3::X * away), slope(Vec3::Y), slope(Vec3::Z));
             let g2 = g.len_sq();
             if g2 < 1e-12 {
                 break;

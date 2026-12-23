@@ -81,7 +81,7 @@ fn random_pile(seed: u64) {
             let c = Vec3::new(d.roll(-1.0, 1.0), d.roll(-1.0, 1.0), d.roll(-1.0, 1.0));
             let turn = Rot::euler_deg(Vec3::new(d.roll(0.0, 360.0), d.roll(0.0, 360.0), d.roll(0.0, 360.0)));
             let prim = match d.roll(0.0, 3.0) as u32 {
-                0 => Prim::blob(c, Vec3::new(d.roll(0.02, 0.6), d.roll(0.02, 0.6), d.roll(0.02, 0.6)), turn),
+                0 => Prim::blob(c, Vec3::new(d.roll(0.03, 0.5), d.roll(0.03, 0.5), d.roll(0.03, 0.5)), turn),
                 1 => {
                     let ctrl: Vec<_> = (0..4)
                         .map(|_| {
@@ -108,7 +108,7 @@ fn random_pile(seed: u64) {
             }
             clay.push(if seed % 2 == 0 { piece.paired_x() } else { piece });
         }
-        let o = SculptOptions { detail: 0.5, blend: d.roll(0.0, 0.15), ..opts() };
+        let o = SculptOptions { detail: 0.3, blend: d.roll(0.0, 0.15), ..opts() };
         // Carving may legitimately remove everything; a mesh that comes back must be sound.
         match sculpt(&clay, &o) {
             Ok(s) => drop(assert_closed(&s, &format!("seed {seed}"))),

@@ -3,8 +3,9 @@
 use crate::math::{Aabb, Vec3};
 use smallvec::SmallVec;
 
-/// Straight pieces a curved limb is cut into between two control points.
-const LIMB_STEPS: usize = 6;
+/// Samples per stretch between two control points, only used to find where to start looking for
+/// the closest point of a limb.
+const LIMB_STEPS: usize = 4;
 /// Most control points one limb accepts.
 pub const MAX_LIMB_POINTS: usize = 64;
 
@@ -54,13 +55,44 @@ impl Rot {
     }
 }
 
+/// The stretch of a limb between two control points, in the limb's flattened space.
 #[derive(Debug, Clone)]
-struct LimbPoint {
-    /// Position in the limb's flattened space.
-    q: Vec3,
-    r: f64,
-    /// Fraction of the limb's length, `0` at the root.
-    s: f64,
+struct Span {
+    /// Position as a cubic in `t`: `c0 + c1 t + c2 t^2 + c3 t^3`.
+    c: [Vec3; 4],
+    /// Radius as a cubic in `t`.
+    r: [f64; 4],
+    /// Share of the limb's length at both ends (`0` at the root).
+    s: [f64; 2],
+    /// Points and radii at even steps of `t`, kept because the search reads them constantly.
+    samples: SmallVec<[(Vec3, f64); LIMB_STEPS + 1]>,
+}
+
+impl Span {
+    fn at(&self, t: f64) -> Vec3 {
+        ((self.c[3] * t + self.c[2]) * t + self.c[1]) * t + self.c[0]
+    }
+
+    fn slope(&self, t: f64) -> Vec3 {
+        (self.c[3] * (3.0 * t) + self.c[2] * 2.0) * t + self.c[1]
+    }
+
+    fn radius(&self, t: f64) -> f64 {
+        ((self.r[3] * t + self.r[2]) * t + self.r[1]) * t + self.r[0]
+    }
+
+    fn radius_slope(&self, t: f64) -> f64 {
+        (self.r[3] * 3.0 * t + self.r[2] * 2.0) * t + self.r[1]
+    }
+}
+
+/// Coefficients of the cubic with values `a`, `b` and end slopes `ma`, `mb` over `t` in `0..=1`.
+fn hermite<T>(a: T, b: T, ma: T, mb: T) -> [T; 4]
+where
+    T: Copy + std::ops::Add<Output = T> + std::ops::Sub<Output = T> + std::ops::Mul<f64, Output = T>,
+{
+    let d = b - a;
+    [a, ma, d * 3.0 - ma * 2.0 - mb, ma + mb - d * 2.0]
 }
 
 /// One solid volume with an (approximate) signed distance.
@@ -73,7 +105,7 @@ pub struct Prim {
 #[derive(Debug, Clone)]
 enum Shape {
     Blob { center: Vec3, radii: Vec3, rot: Rot },
-    Limb { ctrl: Vec<(Vec3, f64)>, curved: bool, flat: Vec3, rot: Rot, pts: Vec<LimbPoint> },
+    Limb { ctrl: Vec<(Vec3, f64)>, curved: bool, flat: Vec3, rot: Rot, spans: Vec<Span> },
     Block { center: Vec3, half: Vec3, round: f64, rot: Rot },
 }
 
@@ -142,7 +174,7 @@ impl Prim {
         if ctrl.iter().all(|(p, _)| (*p - ctrl[0].0).len_sq() < 1e-24) {
             return Err("limb: all points are in the same place (use blob for a ball)".into());
         }
-        Ok(Self::build(Shape::Limb { ctrl: ctrl.to_vec(), curved, flat, rot, pts: Vec::new() }))
+        Ok(Self::build(Shape::Limb { ctrl: ctrl.to_vec(), curved, flat, rot, spans: Vec::new() }))
     }
 
     /// Box with rounded edges.
@@ -176,21 +208,22 @@ impl Prim {
         match &mut shape {
             Shape::Blob { center, radii, rot } => cover(*center, spread(rot, *radii)),
             Shape::Block { center, half, rot, .. } => cover(*center, spread(rot, *half)),
-            Shape::Limb { ctrl, curved, flat, rot, pts } => {
-                let path = if *curved { smooth_path(ctrl) } else { ctrl.clone() };
-                let total: f64 = path.windows(2).map(|w| (w[1].0 - w[0].0).len()).sum();
-                let mut run = 0.0;
-                for (i, &(p, r)) in path.iter().enumerate() {
-                    if i > 0 {
-                        run += (p - path[i - 1].0).len();
+            Shape::Limb { ctrl, curved, flat, rot, spans } => {
+                let q: Vec<Vec3> = ctrl
+                    .iter()
+                    .map(|c| {
+                        let l = rot.inverse(c.0);
+                        Vec3::new(l.x / flat.x, l.y / flat.y, l.z / flat.z)
+                    })
+                    .collect();
+                *spans = limb_spans(&q, ctrl, *curved);
+                for span in spans.iter() {
+                    for i in 0..=8 {
+                        let t = f64::from(i) / 8.0;
+                        let p = span.at(t);
+                        let world = rot.apply(Vec3::new(p.x * flat.x, p.y * flat.y, p.z * flat.z));
+                        cover(world, spread(rot, *flat * span.radius(t)));
                     }
-                    cover(p, spread(rot, *flat * r));
-                    let l = rot.inverse(p);
-                    pts.push(LimbPoint {
-                        q: Vec3::new(l.x / flat.x, l.y / flat.y, l.z / flat.z),
-                        r,
-                        s: run / total,
-                    });
                 }
             }
         }
@@ -218,7 +251,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: rot.after(r),
-                pts: Vec::new(),
+                spans: Vec::new(),
             },
         })
     }
@@ -238,7 +271,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: *rot,
-                pts: Vec::new(),
+                spans: Vec::new(),
             },
         })
     }
@@ -258,7 +291,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: rot.mirrored_x(),
-                pts: Vec::new(),
+                spans: Vec::new(),
             },
         })
     }
@@ -298,66 +331,133 @@ impl Prim {
                 let d = q.max(Vec3::ZERO).len() + q.x.max(q.y).max(q.z).min(0.0) - round;
                 Hit { d, size: min_axis(*half), s: 0.0 }
             }
-            Shape::Limb { flat, rot, pts, .. } => {
+            Shape::Limb { flat, rot, spans, .. } => {
                 let l = rot.inverse(p);
                 let q = Vec3::new(l.x / flat.x, l.y / flat.y, l.z / flat.z);
-                let (mut best, mut off, mut rad, mut along) = (f64::INFINITY, Vec3::ZERO, 0.0, 0.0);
-                for w in pts.windows(2) {
-                    let ab = w[1].q - w[0].q;
-                    let len2 = ab.len_sq();
-                    let t = if len2 > 0.0 { ((q - w[0].q).dot(ab) / len2).clamp(0.0, 1.0) } else { 0.0 };
-                    let v = q - (w[0].q + ab * t);
-                    let r = w[0].r + (w[1].r - w[0].r) * t;
-                    let d = v.len() - r;
-                    if d < best {
-                        (best, off, rad, along) = (d, v, r, w[0].s + (w[1].s - w[0].s) * t);
-                    }
-                }
+                let (span, t) = closest_on_limb(spans, q);
+                let off = q - span.at(t);
+                let rad = span.radius(t);
                 let narrow = min_axis(*flat);
                 let len = off.len();
                 let d = if len < 1e-12 {
                     -rad * narrow
                 } else {
                     let n = off / len;
-                    best / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
+                    (len - rad) / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
                 };
-                Hit { d, size: rad * narrow, s: along }
+                Hit { d, size: rad * narrow, s: span.s[0] + (span.s[1] - span.s[0]) * t }
             }
         }
     }
 }
 
-/// Catmull-Rom path through the controls; radii stay between their two neighbours.
-fn smooth_path(ctrl: &[(Vec3, f64)]) -> Vec<(Vec3, f64)> {
-    if ctrl.len() < 3 {
-        return ctrl.to_vec();
-    }
-    let n = ctrl.len();
-    let mut out = Vec::with_capacity((n - 1) * LIMB_STEPS + 1);
-    for i in 0..n - 1 {
-        let (p1, r1) = ctrl[i];
-        let (p2, r2) = ctrl[i + 1];
-        let p0 = if i > 0 { ctrl[i - 1].0 } else { p1 * 2.0 - p2 };
-        let p3 = if i + 2 < n { ctrl[i + 2].0 } else { p2 * 2.0 - p1 };
-        // Tangents scaled to this span, so uneven spacing does not make the path overshoot.
-        let span = (p2 - p1).len();
-        let tangent = |a: Vec3, b: Vec3, c: Vec3| {
-            let (u, v) = ((b - a).len().max(1e-12), (c - b).len().max(1e-12));
-            ((b - a) / u * v + (c - b) / v * u) / (u + v) * span
-        };
-        let (m1, m2) = (tangent(p0, p1, p2), tangent(p1, p2, p3));
-        for k in 0..LIMB_STEPS {
-            let t = k as f64 / LIMB_STEPS as f64;
-            let (t2, t3) = (t * t, t * t * t);
-            let p = p1 * (2.0 * t3 - 3.0 * t2 + 1.0)
-                + m1 * (t3 - 2.0 * t2 + t)
-                + p2 * (3.0 * t2 - 2.0 * t3)
-                + m2 * (t3 - t2);
-            out.push((p, r1 + (r2 - r1) * smoothstep(t)));
+/// Stretch and position on it whose ball reaches closest to `q`.
+fn closest_on_limb(spans: &[Span], q: Vec3) -> (&Span, f64) {
+    let (mut best, mut at) = (f64::INFINITY, (0usize, 0.0f64));
+    for (i, span) in spans.iter().enumerate() {
+        let steps = (span.samples.len() - 1) as f64;
+        for (k, w) in span.samples.windows(2).enumerate() {
+            let ((a, ra), (b, rb)) = (w[0], w[1]);
+            let (ab, aq) = (b - a, q - a);
+            let len2 = ab.len_sq();
+            let u = if len2 > 0.0 { (aq.dot(ab) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let d = (aq - ab * u).len() - (ra + (rb - ra) * u);
+            if d < best {
+                (best, at) = (d, (i, (k as f64 + u) / steps));
+            }
         }
     }
-    out.push(ctrl[n - 1]);
-    out
+    // Slide along the real curve until the distance stops changing, so the surface has no trace
+    // of the straight pieces above.
+    let (mut i, mut t) = at;
+    for _ in 0..3 {
+        let span = &spans[i];
+        let off = q - span.at(t);
+        let len = off.len();
+        let dir = span.slope(t);
+        let speed2 = dir.len_sq();
+        if len < 1e-12 || speed2 < 1e-24 {
+            break;
+        }
+        // d/dt (|q - c| - r) and a safe estimate of its slope.
+        let rise = -off.dot(dir) / len - span.radius_slope(t);
+        let step = (-rise * len / speed2).clamp(-0.25, 0.25);
+        t += step;
+        if t < 0.0 {
+            if i > 0 {
+                i -= 1;
+                t = 1.0;
+            } else {
+                t = 0.0;
+            }
+        } else if t > 1.0 {
+            if i + 1 < spans.len() {
+                i += 1;
+                t = 0.0;
+            } else {
+                t = 1.0;
+            }
+        }
+        if step.abs() < 1e-5 {
+            break;
+        }
+    }
+    (&spans[i], t)
+}
+
+/// Cubic stretches through the controls: a Catmull-Rom path whose radius never overshoots.
+fn limb_spans(q: &[Vec3], ctrl: &[(Vec3, f64)], curved: bool) -> Vec<Span> {
+    let n = q.len();
+    let len: Vec<f64> = q.windows(2).map(|w| (w[1] - w[0]).len().max(1e-12)).collect();
+    let total: f64 = len.iter().sum();
+    let curved = curved && n > 2;
+    // Slopes per unit of length at every control, weighted so uneven spacing does not overshoot.
+    let path_slope = |i: usize| -> Vec3 {
+        let d = |k: usize| (q[k + 1] - q[k]) / len[k];
+        if i == 0 {
+            d(0)
+        } else if i == n - 1 {
+            d(n - 2)
+        } else {
+            (d(i - 1) * len[i] + d(i) * len[i - 1]) / (len[i - 1] + len[i])
+        }
+    };
+    let radius_slope = |i: usize| -> f64 {
+        let d = |k: usize| (ctrl[k + 1].1 - ctrl[k].1) / len[k];
+        if i == 0 {
+            d(0)
+        } else if i == n - 1 {
+            d(n - 2)
+        } else {
+            let (a, b) = (d(i - 1), d(i));
+            // Harmonic mean: flat at a bulge or a waist, never past either neighbour.
+            if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) }
+        }
+    };
+    let mut run = 0.0;
+    (0..n - 1)
+        .map(|i| {
+            let (h, start) = (len[i], run / total);
+            run += h;
+            let line = q[i + 1] - q[i];
+            let dr = ctrl[i + 1].1 - ctrl[i].1;
+            let (c, r) = if curved {
+                (
+                    hermite(q[i], q[i + 1], path_slope(i) * h, path_slope(i + 1) * h),
+                    hermite(ctrl[i].1, ctrl[i + 1].1, radius_slope(i) * h, radius_slope(i + 1) * h),
+                )
+            } else {
+                ([q[i], line, Vec3::ZERO, Vec3::ZERO], [ctrl[i].1, dr, 0.0, 0.0])
+            };
+            let mut span = Span { c, r, s: [start, run / total], samples: SmallVec::new() };
+            let steps = if curved { LIMB_STEPS } else { 1 };
+            for k in 0..=steps {
+                let t = k as f64 / steps as f64;
+                span.samples.push((span.at(t), span.radius(t)));
+            }
+            span
+        })
+        .collect()
 }
 
 pub(crate) fn smoothstep(t: f64) -> f64 {
@@ -606,81 +706,85 @@ impl Field {
     /// Signed distance-like value at `p`, looking only at the pieces listed in `active`.
     #[must_use]
     pub fn eval(&self, p: Vec3, active: &[u32]) -> f64 {
+        self.fold(active, |piece, f| {
+            // A piece further away than its joint can reach leaves the value alone.
+            let idle = piece.clay.role == Role::Add
+                && !self.needs_share
+                && f < f64::INFINITY
+                && box_distance(&piece.bounds, p) >= f + self.blend_max;
+            (!idle).then(|| Self::touch(piece, p))
+        })
+    }
+
+    /// Fuse pieces in order. `probe` measures one, given the value so far, or skips it.
+    fn fold(&self, active: &[u32], mut probe: impl FnMut(&Piece, f64) -> Option<Touch>) -> f64 {
         let mut f = f64::INFINITY;
         let mut near: SmallVec<[(f64, u16); 24]> = SmallVec::new();
         for &i in active {
             let piece = &self.pieces[i as usize];
+            if piece.clay.role == Role::Paint && piece.clay.grow == 0.0 {
+                continue;
+            }
+            let Some(t) = probe(piece, f) else { continue };
             match piece.clay.role {
                 Role::Add => {
-                    if f < f64::INFINITY && !self.needs_share && box_distance(&piece.bounds, p) >= f + self.blend_max {
-                        continue;
-                    }
-                    let t = Self::touch(piece, p);
                     f = if f == f64::INFINITY { t.d } else { smin(f, t.d, t.k) };
                     if self.needs_share {
                         near.push((t.d, piece.tag));
                     }
                 }
-                Role::Carve => {
-                    let t = Self::touch(piece, p);
-                    f = -smin(-f, t.d, t.k);
-                }
-                Role::Paint if piece.clay.grow != 0.0 => {
+                Role::Carve => f = -smin(-f, t.d, t.k),
+                Role::Paint => {
                     // The edge of a raised area needs some width or the wall has no slope.
                     let soft = piece.clay.soft.max(piece.clay.grow.abs() * 0.75);
-                    let mut w = Self::cover(Self::touch(piece, p).d, soft);
+                    let mut w = Self::cover(t.d, soft);
                     if let (true, Some(only)) = (w > 0.0, piece.only) {
                         w *= share(&near, only, self.blend_max * 0.25);
                     }
                     f -= piece.clay.grow * w;
                 }
-                Role::Paint => {}
             }
         }
         f
     }
 
-    /// Pieces that can matter anywhere within `radius` of `c`, and the value at `c`.
-    pub(crate) fn prune(&self, c: Vec3, radius: f64, from: &[u32], out: &mut Vec<u32>) -> f64 {
-        let f = self.eval(c, from);
+    /// Measure a cell with centre `c` and half diagonal `radius` once, for everything the octree
+    /// asks: the value at the centre, the pieces of `from` that matter anywhere inside (left in
+    /// `out`), and the cell size the surface needs there. That size is a `share` of the thinnest
+    /// clay, or `edge` where colours change or something is carved.
+    pub(crate) fn survey(
+        &self,
+        c: Vec3,
+        radius: f64,
+        from: &[u32],
+        share: f64,
+        edge: f64,
+        out: &mut Vec<u32>,
+    ) -> (f64, f64) {
+        let mut seen: SmallVec<[Touch; 64]> = SmallVec::with_capacity(from.len());
+        for &i in from {
+            seen.push(Self::touch(&self.pieces[i as usize], c));
+        }
+        let solid = |i: u32| {
+            let clay = &self.pieces[i as usize].clay;
+            clay.role != Role::Paint || clay.grow != 0.0
+        };
+        let mut next = from.iter().zip(&seen).filter(|(i, _)| solid(**i)).map(|(_, t)| *t);
+        let f = self.fold(from, |_, _| next.next());
         // The distances are first-order estimates, so leave slack beyond the exact bound.
         let reach = 3.0 * radius + 1.5 * self.blend_max + self.grow_max;
-        out.clear();
-        for &i in from {
-            let piece = &self.pieces[i as usize];
-            let lower = box_distance(&piece.bounds, c);
-            let keep = match piece.clay.role {
-                Role::Add => lower < f.max(0.0) + reach && Self::touch(piece, c).d < f + reach,
-                Role::Carve => lower < reach + (-f).max(0.0),
-                Role::Paint => lower < reach + piece.clay.soft,
-            };
-            if keep {
-                out.push(i);
-            }
-        }
-        // Dropping every volume would leave nothing to measure against.
-        if !out.iter().any(|&i| self.pieces[i as usize].clay.role == Role::Add) {
-            out.clear();
-            out.extend_from_slice(from);
-        }
-        f
-    }
-
-    /// Cell size the surface needs around `c` (a cell whose half diagonal is `radius`): a share of
-    /// the thinnest clay there, or `edge` where colours change or two pieces meet in a crease.
-    pub(crate) fn cell_need(&self, c: Vec3, radius: f64, active: &[u32], share: f64, edge: f64) -> f64 {
+        let close = radius * 1.5;
         let mut need = f64::INFINITY;
         let mut first: Option<(f64, [f32; 3])> = None;
         let mut second: Option<(f64, [f32; 3])> = None;
-        for &i in active {
+        out.clear();
+        let mut any_volume = false;
+        for (&i, t) in from.iter().zip(&seen) {
             let piece = &self.pieces[i as usize];
-            let t = Self::touch(piece, c);
-            if t.d.abs() > radius * 1.5 && piece.clay.role != Role::Add {
-                continue;
-            }
-            match piece.clay.role {
+            let touches = t.d.abs() < close;
+            let keep = match piece.clay.role {
                 Role::Add => {
-                    if t.d < radius * 1.5 {
+                    if t.d < close {
                         need = need.min(t.size * share);
                     }
                     let here = (t.d, piece.color);
@@ -690,17 +794,37 @@ impl Field {
                     } else if second.is_none_or(|s| here.0 < s.0) {
                         second = Some(here);
                     }
+                    t.d < f + reach
                 }
-                Role::Carve => need = need.min((t.size * share).max(edge * 0.5)),
-                Role::Paint => need = need.min(edge.min(t.size * share)),
+                Role::Carve => {
+                    if touches {
+                        need = need.min((t.size * share).max(edge * 0.5));
+                    }
+                    t.d < reach + (-f).max(0.0)
+                }
+                Role::Paint => {
+                    if touches {
+                        need = need.min(edge.min(t.size * share));
+                    }
+                    t.d < reach + piece.clay.soft
+                }
+            };
+            if keep {
+                any_volume |= piece.clay.role == Role::Add;
+                out.push(i);
             }
+        }
+        // Dropping every volume would leave nothing to measure against.
+        if !any_volume {
+            out.clear();
+            out.extend_from_slice(from);
         }
         if let (Some(a), Some(b)) = (first, second) {
             if a.1 != b.1 && (a.0 - b.0).abs() < radius * 2.0 {
                 need = need.min(edge);
             }
         }
-        need
+        (f, need)
     }
 
     /// Colour and tag at a point on the surface.
@@ -803,11 +927,12 @@ mod tests {
             Rot::IDENTITY,
         )
         .unwrap();
-        // Half way the radius is 0.3: twice as wide in x, unchanged in y.
-        assert!(l.hit(Vec3::new(0.6, 0.0, 1.0)).d.abs() < 1e-9);
-        assert!(l.hit(Vec3::new(0.0, 0.3, 1.0)).d.abs() < 1e-9);
+        // Half way the radius is 0.3: twice as wide in x, unchanged in y. The balls along a taper
+        // bulge a touch past the nominal radius.
+        assert!(l.hit(Vec3::new(0.6, 0.0, 1.0)).d.abs() < 0.005);
+        assert!(l.hit(Vec3::new(0.0, 0.3, 1.0)).d.abs() < 0.005);
         let h = l.hit(Vec3::new(0.0, 0.1, 1.5));
-        assert!((h.s - 0.75).abs() < 1e-9 && (h.size - 0.25).abs() < 1e-9);
+        assert!((h.s - 0.75).abs() < 0.01 && (h.size - 0.25).abs() < 0.005);
     }
 
     #[test]
@@ -817,6 +942,18 @@ mod tests {
         let l = Prim::limb(&ctrl, true, Vec3::splat(1.0), Rot::IDENTITY).unwrap();
         for p in pts {
             assert!((l.hit(p).d + 0.1).abs() < 1e-9, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn the_side_of_a_curved_limb_has_no_ridges() {
+        let ctrl = [(Vec3::ZERO, 0.2), (Vec3::new(0.5, 0.0, 1.0), 0.12), (Vec3::new(0.2, 0.0, 2.0), 0.1)];
+        let l = Prim::limb(&ctrl, true, Vec3::splat(1.0), Rot::IDENTITY).unwrap();
+        // The slope of the distance along a line beside the limb changes only a little per step.
+        let d = |i: i32| l.hit(Vec3::new(0.45, 0.3, 0.2 + 0.01 * f64::from(i))).d;
+        for i in 1..160 {
+            let bend = d(i + 1) - 2.0 * d(i) + d(i - 1);
+            assert!(bend.abs() < 4e-4, "{i}: {bend}");
         }
     }
 
@@ -889,7 +1026,7 @@ mod tests {
         for i in 0..400 {
             let t = f64::from(i);
             let c = Vec3::new((t * 0.31).sin() * 1.2, (t * 0.47).cos() * 1.2, (t * 0.83).sin() * 1.2);
-            f.prune(c, 0.05, &all, &mut few);
+            f.survey(c, 0.05, &all, 0.3, 0.01, &mut few);
             dropped += all.len() - few.len();
             let p = c + Vec3::new(0.03, -0.02, 0.02);
             assert_eq!(f.eval(p, &all), f.eval(p, &few));
