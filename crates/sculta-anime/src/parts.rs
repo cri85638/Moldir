@@ -27,13 +27,13 @@ pub struct Part {
 
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
-    ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
+    ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "lash_color"]),
     ("brows", &[], &["color", "size", "y", "tilt"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "curl", "wave", "ahoge", "seed"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "ahoge", "seed"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
@@ -48,7 +48,7 @@ const GARMENTS: [&str; 20] = [
     "no_neckwear", "glasses", "cat_ears", "hair_bow",
 ];
 
-pub const BASES: [&str; 5] = ["girl", "boy", "woman", "man", "chibi"];
+pub const BASES: [&str; 4] = ["girl", "boy", "woman", "man"];
 pub const FACES: [&str; 8] = ["calm", "happy", "angry", "sad", "relaxed", "surprised", "blink", "aa"];
 /// What `show=` can leave on the page.
 pub const SHOWS: [&str; 5] = ["all", "body", "bald", "head", "clothes"];
@@ -125,24 +125,21 @@ pub fn base(name: &str) -> Result<Character, String> {
     match name {
         "girl" => {}
         "woman" => {
-            (s.height, s.heads) = (1.66, 7.0);
+            (s.height, s.heads, s.bust, s.waist, s.hips) = (1.66, 7.1, 1.0, 1.0, 1.0);
             (f.eye_height, f.eye_width, f.chin, f.blush, f.brow_size) = (0.88, 0.98, 1.06, 0.20, 1.1);
             (o.top, o.neck) = (Top::Shirt, Neck::None);
         }
         "boy" | "man" => {
             let man = name == "man";
             (s.height, s.heads, s.male) = if man { (1.80, 7.3, 1.0) } else { (1.70, 6.8, 0.75) };
-            (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.74, 0.95, 0.70, 1.7) } else { (0.88, 0.97, 0.80, 1.4) };
-            (f.jaw, f.chin, f.blush, f.nose) = if man { (1.09, 1.14, 0.0, 1.1) } else { (1.04, 1.05, 0.12, 1.0) };
-            (h.color, h.tips) = (hex(0x3b3b45), hex(0x54545f));
-            (h.bangs, h.back, h.sides, h.spiky, h.volume) = (Bangs::Swept, 0.42, 0.30, 0.45, 0.5);
+            (s.bust, s.waist, s.hips) = (0.0, 1.0, 1.0);
+            (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.72, 0.95, 0.70, 2.3) } else { (0.84, 0.96, 0.78, 1.9) };
+            (f.jaw, f.chin, f.blush, f.nose, f.point) = if man { (1.12, 1.24, 0.0, 1.12, 0.30) } else { (1.06, 1.12, 0.08, 1.05, 0.42) };
+            (f.brow_y, f.brow_tilt, f.cheeks) = if man { (-1.4, 6.0, 0.94) } else { (-0.9, 4.0, 0.96) };
+            (h.color, h.tips, f.brow, f.lash) = (hex(0x3b3b45), hex(0x54545f), hex(0x35303a), hex(0x2a2228));
+            (h.bangs, h.back, h.sides, h.spiky, h.volume, h.layers) = (Bangs::Swept, 0.42, 0.30, 0.30, 0.55, 0.85);
             (o.top, o.neck, o.bottom, o.bottom_color) = (Top::Shirt, Neck::None, Bottom::Pants, hex(0x39435c));
             (o.shoes, o.shoe_color, o.socks, o.sock_color) = (Shoes::Sneakers, hex(0xb8443c), 0.10, hex(0xfafafa));
-        }
-        "chibi" => {
-            (s.height, s.heads, s.legs, s.leg_width, s.arm_width, s.hands, s.feet) = (1.0, 3.0, 0.92, 1.12, 1.10, 1.12, 1.15);
-            (f.eye_height, f.eye_width, f.eye_gap, f.eye_y, f.iris_size) = (1.50, 1.24, 1.06, -2.5, 1.02);
-            (f.nose, f.mouth_y, f.cheeks, f.chin, f.point, f.blush) = (0.5, -0.8, 1.05, 0.88, 0.3, 0.6);
         }
         _ => return Err(format!("\"{name}\" is not one of {}", BASES.join("|"))),
     }
@@ -165,10 +162,11 @@ impl Character {
             "body" => {
                 numbers(part, &mut [
                     ("height", &mut s.height, 0.3, 2.5),
-                    ("heads", &mut s.heads, 2.4, 8.5),
+                    ("heads", &mut s.heads, 5.0, 8.5),
                     ("legs", &mut s.legs, 0.6, 1.25),
                     ("shoulders", &mut s.shoulders, 0.7, 1.4),
                     ("chest", &mut s.chest, 0.8, 1.3),
+                    ("bust", &mut s.bust, 0.0, 1.4),
                     ("waist", &mut s.waist, 0.7, 1.5),
                     ("hips", &mut s.hips, 0.8, 1.3),
                     ("arms", &mut s.arms, 0.7, 1.3),
@@ -226,6 +224,7 @@ impl Character {
             "hair" => {
                 if let Some(w) = name {
                     (h.spiky, h.wave, h.curl, h.volume, h.tails) = (0.0, 0.0, 1.0, 0.35, Tails::None);
+                    (h.layers, h.blunt, h.part) = (0.25, 0.0, 0.0);
                     (h.bangs, h.back, h.sides) = match w {
                         "bob" => (Bangs::Straight, 0.66, 0.66),
                         "short" => (Bangs::Swept, 0.42, 0.30),
@@ -239,13 +238,16 @@ impl Character {
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
                     match w {
-                        "short" => (h.spiky, h.volume) = (0.45, 0.5),
-                        "wavy" => (h.wave, h.volume) = (1.0, 0.6),
-                        "spiky" => (h.spiky, h.volume) = (1.0, 0.7),
-                        "messy" => (h.spiky, h.volume) = (0.65, 0.7),
-                        "twin_tails" => (h.tails, h.tail_length) = (Tails::Twin, 2.0),
-                        "low_twin" => (h.tails, h.tail_length) = (Tails::LowTwin, 1.3),
-                        "ponytail" => (h.tails, h.tail_length, h.tail_width) = (Tails::Pony, 1.8, 1.2),
+                        "bob" => (h.curl, h.layers, h.volume) = (1.7, 0.15, 0.55),
+                        "short" => (h.spiky, h.volume, h.layers) = (0.30, 0.55, 0.85),
+                        "long" => (h.layers, h.curl, h.wave, h.volume) = (0.55, 0.6, 0.40, 0.45),
+                        "hime" => (h.blunt, h.layers) = (1.0, 0.0),
+                        "wavy" => (h.wave, h.volume, h.layers, h.part) = (1.0, 0.75, 0.55, 6.0),
+                        "spiky" => (h.spiky, h.volume, h.layers) = (1.0, 0.6, 0.90),
+                        "messy" => (h.spiky, h.volume, h.layers, h.curl) = (0.55, 0.8, 0.95, -0.4),
+                        "twin_tails" => (h.tails, h.tail_length, h.wave) = (Tails::Twin, 2.0, 0.35),
+                        "low_twin" => (h.tails, h.tail_length, h.wave) = (Tails::LowTwin, 1.3, 0.25),
+                        "ponytail" => (h.tails, h.tail_length, h.tail_width, h.wave) = (Tails::Pony, 1.8, 1.2, 0.25),
                         "buns" => h.tails = Tails::Buns,
                         _ => {}
                     }
@@ -253,7 +255,8 @@ impl Character {
                 if let Some(a) = get("color") {
                     h.color = color("color", a)?;
                     h.tips = mix3(h.color, [1.0, 0.95, 0.92], 0.18);
-                    f.brow = mix3(h.color, [0.62, 0.50, 0.46], 0.35);
+                    // Brows are darker than the hair, or fair people would have none.
+                    f.brow = mix3(times(h.color, 0.66), [0.42, 0.30, 0.30], 0.35);
                     f.lash = mix3(times(h.color, 0.22), hex(0x3a2830), 0.75);
                 }
                 paint("tips", &mut h.tips)?;
@@ -261,6 +264,9 @@ impl Character {
                     ("shine", &mut h.shine, 0.0, 1.0),
                     ("volume", &mut h.volume, 0.0, 2.0),
                     ("spiky", &mut h.spiky, 0.0, 1.0),
+                    ("layers", &mut h.layers, 0.0, 1.0),
+                    ("blunt", &mut h.blunt, 0.0, 1.0),
+                    ("part", &mut h.part, -30.0, 60.0),
                     ("curl", &mut h.curl, -2.0, 2.0),
                     ("wave", &mut h.wave, 0.0, 1.5),
                 ])?;
@@ -440,15 +446,15 @@ impl Character {
         let f = crate::body::Figure::new(self.shape);
         let (legs, heads) = (f.y(0.575) / self.shape.height, self.shape.heads);
         let mut out = Vec::new();
-        let (low, high) = if heads < 4.0 { (0.28, 0.42) } else if heads < 5.5 { (0.40, 0.52) } else { (0.485, 0.565) };
+        let (low, high) = if heads < 5.5 { (0.40, 0.52) } else { (0.485, 0.565) };
         if !(low..=high).contains(&legs) {
             out.push(format!("legs are {legs:.2} of the height, usual is {low}-{high} for {heads} heads: change body(legs=)"));
         }
-        if heads > 4.0 && !(5.5..=7.8).contains(&heads) {
-            out.push(format!("{heads} heads tall reads as a {}: 6-7.5 is usual", if heads < 5.5 { "child or a chibi" } else { "giant" }));
+        if !(5.5..=7.8).contains(&heads) {
+            out.push(format!("{heads} heads tall reads as a {}: 6-7.5 is usual", if heads < 5.5 { "child" } else { "giant" }));
         }
         let tall = self.face.eye_height / self.face.eye_width;
-        if heads > 4.0 && tall > 1.25 {
+        if tall > 1.25 {
             out.push("eyes are taller than wide and look startled: lower eyes(height=) or raise eyes(lid=)".into());
         }
         out
@@ -473,32 +479,14 @@ pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
     let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,
-        "body" | "bald" => n == "body" || head.contains(&n),
-        "head" => n == "body" || n == "glasses" || head.contains(&n) || hair.contains(&n),
+        "body" => n == "body" || head.contains(&n),
+        "bald" => head.contains(&n),
+        "head" => n == "glasses" || head.contains(&n) || hair.contains(&n),
         _ => !hair.contains(&n) && !head.contains(&n) && n != "body",
     };
     if !SHOWS.contains(&show) {
         return Err(format!("show=\"{show}\" is not one of {}", SHOWS.join("|")));
     }
     m.parts.retain(|p| wanted(p.name));
-    if matches!(show, "bald" | "head") {
-        // Only the neck of the body, so that the head fills the picture.
-        let face = m.parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p.y), r.1.max(p.y))));
-        let floor = face.map_or(f64::MIN, |(low, high)| low - 0.30 * (high - low));
-        for p in m.parts.iter_mut().filter(|p| p.name == "body") {
-            // The cut shows skin, not the inside of the ink line.
-            (m.toons[p.toon].line, m.toons[p.toon].double_sided) = (0.0, true);
-            let g = &mut p.mesh;
-            let quads = std::mem::take(&mut g.quads);
-            g.quads = quads.into_iter().filter(|q| q.iter().all(|i| g.pos[*i as usize].y > floor)).collect();
-            // Points nothing uses any more must not count for the frame.
-            let top = g.quads.first().map(|q| g.pos[q[0] as usize]);
-            let mut used = vec![false; g.pos.len()];
-            g.quads.iter().flatten().for_each(|i| used[*i as usize] = true);
-            if let Some(top) = top {
-                g.pos.iter_mut().zip(used).filter(|(_, u)| !u).for_each(|(p, _)| *p = top);
-            }
-        }
-    }
     Ok(())
 }

@@ -71,9 +71,9 @@ pub fn named(name: &str) -> Option<Pose> {
                 ("spine", [0.0, 0.0, 3.0]),
                 ("upperChest", [0.0, 3.0, 1.5]),
                 ("head", [2.0, -4.0, -4.0]),
-                ("leftUpperLeg", [-3.0, 4.0, 5.0]),
+                ("leftUpperLeg", [-3.0, 4.0, 3.5]),
                 ("leftLowerLeg", [7.0, 0.0, 0.0]),
-                ("leftFoot", [-4.0, 6.0, -3.0]),
+                ("leftFoot", [-4.0, 6.0, -1.5]),
                 ("rightUpperLeg", [0.0, -5.0, 0.5]),
                 ("rightFoot", [0.0, -4.0, 1.5]),
             ] {

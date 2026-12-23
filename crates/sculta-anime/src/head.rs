@@ -17,31 +17,40 @@ type Loop = [f64; 8];
 
 const LOOPS: [Loop; 20] = [
     // yf    ys     yb     zf      w      zb      zw     climb
-    [-0.36, -0.36, -0.36, -0.190, 0.165, -0.480, -0.335, 1.5],
-    [-0.14, -0.14, -0.14, -0.190, 0.150, -0.475, -0.335, 1.5],
-    [0.045, 0.205, 0.130, -0.190, 0.140, -0.480, -0.335, 1.3],
-    [0.008, 0.182, 0.185, -0.045, 0.214, -0.545, -0.330, 1.35],
-    [0.007, 0.170, 0.255, 0.031, 0.262, -0.605, -0.325, 1.42],
-    [0.058, 0.230, 0.335, 0.062, 0.288, -0.660, -0.325, 1.75],
-    [0.130, 0.290, 0.415, 0.090, 0.311, -0.708, -0.325, 2.4],
-    [0.200, 0.350, 0.490, 0.102, 0.328, -0.745, -0.325, 3.2],
-    [0.270, 0.410, 0.560, 0.095, 0.344, -0.768, -0.325, 4.2],
-    [0.330, 0.460, 0.620, 0.081, 0.354, -0.776, -0.325, 4.6],
-    [0.400, 0.520, 0.675, 0.075, 0.363, -0.772, -0.325, 4.4],
-    [0.480, 0.582, 0.727, 0.082, 0.369, -0.758, -0.325, 4.0],
-    [0.560, 0.645, 0.777, 0.099, 0.371, -0.735, -0.325, 3.2],
-    [0.650, 0.715, 0.827, 0.111, 0.365, -0.700, -0.325, 2.6],
-    [0.740, 0.782, 0.873, 0.100, 0.346, -0.655, -0.325, 2.2],
-    [0.830, 0.852, 0.913, 0.057, 0.310, -0.601, -0.325, 2.0],
-    [0.905, 0.914, 0.945, -0.012, 0.251, -0.546, -0.325, 2.0],
-    [0.957, 0.960, 0.972, -0.088, 0.178, -0.488, -0.325, 2.0],
-    [0.987, 0.988, 0.991, -0.170, 0.100, -0.428, -0.320, 2.0],
-    [0.998, 0.998, 0.998, -0.250, 0.035, -0.370, -0.315, 2.0],
+    [-0.20, -0.20, -0.20, -0.204, 0.137, -0.461, -0.335, 1.5],
+    [-0.105, -0.105, -0.105, -0.200, 0.141, -0.465, -0.335, 1.5],
+    [0.020, 0.080, -0.010, -0.180, 0.154, -0.486, -0.335, 1.5],
+    [0.007, 0.128, 0.075, -0.050, 0.212, -0.522, -0.330, 1.5],
+    [0.005, 0.172, 0.170, 0.024, 0.258, -0.588, -0.325, 1.42],
+    [0.056, 0.230, 0.255, 0.056, 0.285, -0.668, -0.325, 1.75],
+    [0.130, 0.290, 0.335, 0.085, 0.308, -0.728, -0.325, 2.4],
+    [0.200, 0.350, 0.415, 0.098, 0.326, -0.766, -0.325, 3.2],
+    [0.270, 0.410, 0.490, 0.092, 0.342, -0.784, -0.325, 4.2],
+    [0.330, 0.460, 0.560, 0.079, 0.352, -0.788, -0.325, 4.6],
+    [0.400, 0.520, 0.628, 0.073, 0.361, -0.781, -0.325, 4.4],
+    [0.480, 0.582, 0.692, 0.080, 0.367, -0.764, -0.325, 4.0],
+    [0.560, 0.645, 0.754, 0.094, 0.369, -0.738, -0.325, 3.2],
+    [0.650, 0.715, 0.812, 0.099, 0.363, -0.702, -0.325, 2.6],
+    [0.740, 0.782, 0.865, 0.080, 0.344, -0.655, -0.325, 2.2],
+    [0.830, 0.852, 0.910, 0.029, 0.306, -0.600, -0.325, 2.0],
+    [0.905, 0.914, 0.945, -0.040, 0.248, -0.545, -0.325, 2.0],
+    [0.957, 0.960, 0.972, -0.112, 0.176, -0.488, -0.325, 2.0],
+    [0.987, 0.988, 0.991, -0.184, 0.100, -0.428, -0.320, 2.0],
+    [0.998, 0.998, 0.998, -0.255, 0.035, -0.370, -0.315, 2.0],
 ];
+
+/// Loop that runs along the edge of the jaw, from the chin to below the ear.
+const JAW: f64 = 4.0;
+/// The neck the table above belongs to: half width, front and back.
+pub const NECK: [f64; 3] = [0.147, -0.194, -0.470];
 
 /// How a face falls back from its middle line: share of the way to the side, share of the depth.
 /// Shallow at first, round over the cheek, then straight back along the side of the head.
 const FALL: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.016], [0.28, 0.050], [0.42, 0.096], [0.56, 0.152], [0.70, 0.222], [0.82, 0.310], [0.91, 0.430], [0.97, 0.610], [1.0, 1.0]];
+
+/// The same along the edge of the jaw, which turns back at once: seen from below a jaw is a
+/// rounded V, not a box.
+const FALL_JAW: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.026], [0.28, 0.085], [0.42, 0.165], [0.56, 0.255], [0.70, 0.355], [0.82, 0.465], [0.91, 0.590], [0.97, 0.750], [1.0, 1.0]];
 
 /// How far nose and lips stand out along the middle line, and how wide.
 const RELIEF: [[f64; 3]; 13] = [
@@ -52,8 +61,8 @@ const RELIEF: [[f64; 3]; 13] = [
     [0.185, 0.012, 0.030],
     [0.208, 0.022, 0.026],
     [0.226, 0.042, 0.025],
-    [0.244, 0.054, 0.022],
-    [0.258, 0.046, 0.019],
+    [0.244, 0.050, 0.022],
+    [0.258, 0.042, 0.019],
     [0.276, 0.029, 0.017],
     [0.305, 0.012, 0.017],
     [0.350, 0.003, 0.018],
@@ -171,11 +180,13 @@ const UPPER_LID: [[f64; 2]; 7] =
 const LOWER_LID: [[f64; 2]; 7] =
     [[-1.0, -0.22], [-0.84, -0.60], [-0.48, -0.88], [0.0, -1.0], [0.46, -0.93], [0.82, -0.62], [1.0, -0.14]];
 /// Half size of the eye opening and its centre.
-const EYE: [f64; 2] = [0.087, 0.0625];
-const EYE_AT: [f64; 2] = [0.177, 0.388];
+pub const EYE: [f64; 2] = [0.0760, 0.0480];
+const EYE_AT: [f64; 2] = [0.169, 0.384];
 
 pub struct Head<'a> {
     pub face: &'a Face,
+    /// Half width, front and back of the neck it sits on, in head heights.
+    pub neck: [f64; 3],
 }
 
 /// The pieces of a finished head, in head heights.
@@ -198,6 +209,11 @@ impl Head<'_> {
         let (low, y) = (1.0 - ramp(0.16, 0.42, l[1]), l[0]);
         // Width of the jaw below the ears, and of the cheeks between jaw and eyes.
         l[4] *= 1.0 + head * ((f.width - 1.0) + (f.jaw - 1.0) * low + (f.cheeks - 1.0) * (-((l[1] - 0.27) / 0.10).powi(2)).exp());
+        // The neck of a strong man is wider than that of a girl.
+        let neck = 1.0 - ramp(1.6, 4.6, r);
+        for (k, i) in [4, 3, 5].into_iter().enumerate() {
+            l[i] += (self.neck[k] - NECK[k]) * neck;
+        }
         // A sharp chin climbs evenly from its tip, a round one stays low before it climbs.
         l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
         // Depth from the widest spot forwards stays, the back of the skull moves.
@@ -213,7 +229,8 @@ impl Head<'_> {
     fn front(&self, s: f64, r: f64) -> Vec3 {
         let [yf, ys, _, zf, w, _, zw, climb] = self.row(r);
         let (x, y) = (w * s, mix(yf, ys, s.abs().powf(climb)));
-        v(x, y, zf - (zf - zw) * lookup(&FALL, s.abs())[1] + self.relief(x, y))
+        let fall = mix(lookup(&FALL_JAW, s.abs())[1], lookup(&FALL, s.abs())[1], ramp(JAW, 8.0, r) + 1.0 - ramp(2.0, 3.4, r));
+        v(x, y, zf - (zf - zw) * fall + self.relief(x, y))
     }
 
     /// Point of the skull at angle `a` (0 front, positive to the left) on loop `r`.
@@ -298,12 +315,14 @@ impl Head<'_> {
         let n = 2 * (half.len() - 1);
         let angle = |i: usize| if i < half.len() { half[i] } else { -half[n - i] };
 
-        let mut rows: Vec<f64> = vec![2.0, 2.4, 2.8, 3.15, 3.45, 3.7, 3.9, 4.1, 4.3];
+        // The edge of the jaw is there twice: what lies below has its own place in the picture.
+        let mut rows: Vec<f64> = vec![0.0, 1.0, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, JAW, JAW, 4.25, 4.5];
+        let below = rows.iter().position(|r| *r == JAW).expect("jaw");
         let first_y = [
-            0.034, 0.060, 0.086, 0.110, 0.134, 0.158, 0.182, 0.203, 0.222, 0.238, 0.258, 0.276, 0.292, 0.342, 0.392,
+            0.060, 0.086, 0.110, 0.134, 0.158, 0.182, 0.203, 0.222, 0.238, 0.258, 0.276, 0.292, 0.342, 0.392,
             0.442, 0.495, 0.545, 0.600, 0.655, 0.710, 0.765, 0.815, 0.860, 0.900, 0.935, 0.962, 0.982, 0.995,
         ];
-        let eye_row = rows.len() + 12;
+        let eye_row = rows.len() + 11;
         rows.extend(first_y.iter().map(|y| {
             let (mut lo, mut hi) = (3.8, 19.0);
             for _ in 0..40 {
@@ -314,13 +333,11 @@ impl Head<'_> {
         }));
 
         let mut m = Mesh::default();
-        for r in &rows {
+        for (j, r) in rows.iter().enumerate() {
             for i in 0..n {
                 let a = angle(i);
                 let p = self.at(a, *r);
-                // No ink where the head goes over into the neck.
-                let nape = *r < if a.abs() > 1.15 { 3.6 } else { 3.3 };
-                m.vert(p, if nape { [0.98, 0.075] } else { skin_uv(p, a.abs() > 1.7) });
+                m.vert(p, if j <= below { neck_uv(a, p.y) } else { skin_uv(p, a.abs() > 1.7) });
             }
         }
         let id = |j: usize, i: usize| (j * n + i % n) as u32;
@@ -329,7 +346,7 @@ impl Head<'_> {
         };
         for j in 0..rows.len() - 1 {
             for i in 0..n {
-                if !in_eye(j, i) {
+                if j != below && !in_eye(j, i) {
                     m.quad(id(j, i), id(j, i + 1), id(j + 1, i + 1), id(j + 1, i));
                 }
             }
@@ -339,9 +356,9 @@ impl Head<'_> {
         for i in 0..n {
             m.tri(id(top, i), id(top, i + 1), crown);
         }
-        // Closed under the jaw, where the neck goes in.
+        // Closed inside the neck of the body.
         let under: Vec<u32> = (0..n).rev().map(|i| id(0, i)).collect();
-        m.cap(&under, [0.985, 0.012]);
+        m.cap(&under, neck_uv(0.0, NECK_LOW));
         for side in [1.0, -1.0] {
             // Around the hole, starting at its lower inner corner and turning outwards first.
             let col = |c: usize| if side > 0.0 { c } else { n - c };
@@ -415,7 +432,9 @@ impl Head<'_> {
                 let (s, c) = t.sin_cos();
                 let size = size * self.face.ears;
                 let wide = 0.066 * (0.86 + 0.26 * s);
-                let p = origin + back * (0.050 + wide * c * size) + up * (0.004 + 0.136 * s * size) + out * lift;
+                // The hollow lies low and towards the face, the fold above it stays skin.
+                let low = ramp(0.85, 0.40, size);
+                let p = origin + back * (0.050 - 0.010 * low + wide * c * size * (1.0 - 0.18 * low)) + up * (0.004 - 0.026 * low + 0.136 * s * size * (1.0 - 0.12 * low)) + out * lift;
                 m.vert(p, uv);
             }
         }
@@ -425,7 +444,7 @@ impl Head<'_> {
                 m.quad(id(j, i), id(j + 1, i), id(j + 1, i + 1), id(j, i + 1));
             }
         }
-        let c = m.vert(origin + back * 0.050 + out * -0.021, [0.985, 0.012]);
+        let c = m.vert(origin + back * 0.040 - up * 0.022 + out * -0.021, [0.985, 0.012]);
         for i in 0..SEG {
             m.tri(id(0, i), id(0, i + 1), c);
         }
@@ -463,7 +482,9 @@ impl Head<'_> {
     fn iris(&self, side: f64) -> Mesh {
         const SEG: usize = 32;
         let k = self.face.iris_size;
-        let (cx, cy, rx, ry) = (-0.13, 0.10, 0.615 * k, 1.12 * k);
+        // The iris stays round when the lids close in on it.
+        let tall = self.face.eye_height;
+        let (cx, cy, rx, ry) = (-0.11, 0.08, 0.605 * k, 1.13 * k * mix(1.0, tall, 0.45) / tall);
         let mut m = Mesh::default();
         let put = |x: f64, y: f64, m: &mut Mesh| {
             let p = self.eye_at(side, [cx + x * rx, cy + y * ry]);
@@ -549,9 +570,9 @@ impl Head<'_> {
         let mut rows = [Vec::new(), Vec::new()];
         for i in 0..=12 {
             let t = f64::from(i) / 12.0;
-            let x = mix(0.090, 0.258, t) * f.width;
+            let x = mix(0.088, 0.246, t) * f.width;
             let arch = 0.024 * (PI * (0.10 + 0.72 * t)).sin();
-            let y = 0.490 + 0.01 * (f.brow_y + f.eye_y) + arch - 0.010 * t + f.brow_tilt.to_radians() * (x - 0.16) + 0.026 * e.brow + 0.042 * e.brow_slant * (t - 0.45);
+            let y = 0.474 + 0.01 * (f.brow_y + f.eye_y) + arch - 0.010 * t + f.brow_tilt.to_radians() * (x - 0.16) + 0.026 * e.brow + 0.042 * e.brow_slant * (t - 0.45);
             let thick = 0.0082 * f.brow_size * (PI * mix(0.14, 0.985, t.powf(0.75))).sin().powf(0.8);
             rows[0].push([side * x, y - thick * 0.5]);
             rows[1].push([side * x, y + thick * 0.5]);
@@ -600,6 +621,26 @@ fn inner_corner(h: &Head, e: &Expression, f: f64) -> [f64; 2] {
     if f < 0.5 { up } else { low }
 }
 
+/// The shadow the head throws on the neck, which is what makes a jaw readable: `round` runs from
+/// the throat (0) to the nape (1), `h` is the height over the chin in head heights. It ends on a
+/// curve that rises to the ear.
+pub fn neck_shade(skin: Rgb, round: f64, h: f64) -> Rgb {
+    let low = -0.085 - 0.035 * (2.6 * PI * round).cos() + 0.36 * ramp(0.36, 0.66, round);
+    // Where the edge climbs, a step across is a big step up: keep it equally crisp on the skin.
+    let soft = 0.010 + 0.075 * ramp(0.36, 0.46, round) * ramp(0.70, 0.58, round);
+    mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(low - h, soft))
+}
+
+/// The skin below the edge of the jaw has a strip of its own at the side of the picture: across it
+/// runs the way round the neck, from the front to the back, and up it the height.
+const NECK_U: [f64; 2] = [0.895, 0.965];
+const NECK_LOW: f64 = -0.20;
+const NECK_HIGH: f64 = 0.20;
+
+fn neck_uv(a: f64, y: f64) -> [f32; 2] {
+    [mix(NECK_U[0], NECK_U[1], a.abs() / PI) as f32, ((y - NECK_LOW) / (NECK_HIGH - NECK_LOW)).clamp(0.002, 0.998) as f32]
+}
+
 fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
     if behind { [if p.x < 0.0 { 0.01 } else { 0.99 }, 0.5] } else { [(p.x + 0.5) as f32, p.y.clamp(0.005, 0.99) as f32] }
 }
@@ -624,8 +665,11 @@ pub fn paint_skin(f: &Face) -> Image {
         c = mix3(c, times(warm, 0.80), 0.45 * edge(oval([x, y], [0.0, nose - 0.010], [0.0036, 0.0016], 0.0), 0.003));
         // Shade under the lower lip.
         c = mix3(c, warm, 0.30 * edge(oval([x, y], [0.0, 0.110 + 0.01 * f.mouth_y], [0.022, 0.0035], 0.0), 0.008));
+        if u > NECK_U[0] - 0.01 && u < NECK_U[1] + 0.005 {
+            return neck_shade(f.skin, (u - NECK_U[0]) / (NECK_U[1] - NECK_U[0]), mix(NECK_LOW, NECK_HIGH, y));
+        }
         if u > 0.97 && y < 0.03 {
-            c = tint(f.skin, [0.97, 0.76, 0.72]);
+            c = tint(f.skin, [0.975, 0.835, 0.800]);
         }
         mix3(c, warm, 0.75 * ramp(0.56, 0.76, y))
     })
@@ -635,7 +679,9 @@ pub fn paint_skin(f: &Face) -> Image {
 pub fn line_mask() -> Image {
     Image::paint(128, 128, |u, y| {
         let eye = oval([(u - 0.5).abs(), y], [EYE_AT[0], EYE_AT[1]], [0.15, 0.12], 0.0) < 0.0;
-        if eye || (u > 0.95 && y < 0.10) { [0.0; 3] } else { [1.0; 3] }
+        // Nor where the skin of the head goes over into that of the body.
+        let seam = (NECK_U[0] - 0.01..NECK_U[1] + 0.005).contains(&u) && y < (-0.045 - NECK_LOW) / (NECK_HIGH - NECK_LOW);
+        if eye || seam || (u > 0.97 && y < 0.10) { [0.0; 3] } else { [1.0; 3] }
     })
 }
 
@@ -692,6 +738,6 @@ pub fn paint_mouth(f: &Face) -> Image {
 /// Normals of a plain egg for the face, so its toon shadow is one clean shape.
 pub fn egg_normal(p: Vec3) -> Vec3 {
     let d = p - v(0.0, 0.48, -0.30);
-    v(d.x / 0.145, d.y / 0.36, d.z / 0.150)
+    v(d.x / 0.180, d.y / 0.36, d.z / 0.150)
 }
 

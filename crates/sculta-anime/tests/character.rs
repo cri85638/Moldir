@@ -1,7 +1,9 @@
 //! Characters from parts: sound meshes in every style, professional proportions, clothes that do
 //! not cut through each other, parts that change nothing but themselves, and a file others read.
 
+use sculta_anime::body::Figure;
 use sculta_anime::character::Character;
+use sculta_anime::head::EYE;
 use sculta_anime::mesh::Mesh;
 use sculta_anime::model::Model;
 use sculta_anime::parts::{base, keep, shown, Arg, Part, BASES, FACES, KINDS, SHOWS};
@@ -71,7 +73,7 @@ fn every_word_gives_sound_meshes() {
 #[test]
 fn extreme_measures_still_build() {
     for parts in [
-        ["body heads=2.4 height=0.3 legs=0.6 waist=1.5", "head width=1.2 crown=1.25 chin=1.5", "eyes height=1.9 width=1.5 tilt=15", "hair wavy spiky=1 volume=2 wave=1.5", "hairback length=4.5", "wear hoodie fit=2.5"],
+        ["body heads=5 height=0.3 legs=0.6 waist=1.5 bust=1.4", "head width=1.2 crown=1.25 chin=1.5", "eyes height=1.9 width=1.5 tilt=15", "hair wavy spiky=1 volume=2 wave=1.5", "hairback length=4.5", "wear hoodie fit=2.5"],
         ["body heads=8.5 height=2.5 legs=1.25 waist=0.7", "head width=0.8 crown=0.8 chin=0.6", "eyes height=0.5 width=0.6 lid=0.7", "hair short spiky=0 volume=0", "lock angle=180 length=4.5 width=0.25 lift=0.3", "wear skirt flare=2 hem=0.08"],
     ] {
         check(&design("girl", &parts).build(), &format!("{parts:?}"));
@@ -102,6 +104,95 @@ fn bases_have_professional_proportions() {
     }
     let odd = design("girl", &["body legs=0.8", "eyes height=1.6"]).odd_proportions();
     assert!(odd.iter().any(|w| w.contains("legs=")) && odd.iter().any(|w| w.contains("eyes(")), "{odd:?}");
+}
+
+/// Lowest skin of the head above a place under it, in head heights over the chin, or none.
+fn underside(m: &Model, c: &Character, x: f64, z: f64) -> Option<f64> {
+    let head = c.shape.height / c.shape.heads;
+    let chin = c.shape.height - head;
+    let at = bone(m, "head");
+    let (px, pz) = (x * head, at[2] + z * head);
+    let g = piece(m, "face");
+    g.triangles()
+        .filter_map(|t| {
+            let [a, b, c] = t.map(|i| g.pos[i as usize]);
+            let d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+            if d.abs() < 1e-14 {
+                return None;
+            }
+            let u = ((px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z)) / d;
+            let v = ((b.x - a.x) * (pz - a.z) - (px - a.x) * (b.z - a.z)) / d;
+            (u >= 0.0 && v >= 0.0 && u + v <= 1.0).then(|| (a.y + u * (b.y - a.y) + v * (c.y - a.y) - chin) / head)
+        })
+        .reduce(f64::min)
+}
+
+/// From the chin the jaw runs back almost level and meets the neck low, as finished avatars do.
+/// When its underside rises right behind the chin, the jaw looks pushed in at 45 degrees.
+#[test]
+fn the_jaw_is_not_pushed_up_behind_the_chin() {
+    for who in BASES {
+        let c = design(who, &[]);
+        let m = c.build();
+        for (x, z, most) in [(0.03, 0.22, 0.035), (0.10, 0.20, 0.070), (0.10, 0.27, 0.065), (0.15, 0.17, 0.095), (0.18, 0.12, 0.13)] {
+            let y = underside(&m, &c, x, z).unwrap_or_else(|| panic!("{who}: nothing above {x}, {z}"));
+            assert!((-0.02..=most).contains(&y), "{who}: the jaw at x={x} z={z} is {y:.3} above the chin, at most {most} is usual");
+        }
+    }
+}
+
+/// Eyes stay a modest share of the face: about a fifth of its width each.
+#[test]
+fn eyes_are_not_oversized() {
+    for who in BASES {
+        let c = design(who, &[]);
+        let m = c.build();
+        let head = c.shape.height / c.shape.heads;
+        // The opening is where the lids are: the iris is seen between lash and lower lid.
+        let (w, h) = (2.0 * EYE[0] * c.face.eye_width, 2.0 * EYE[1] * c.face.eye_height * (1.0 - 0.3 * c.face.lid));
+        let face = piece(&m, "face");
+        let level = c.shape.height - head * 0.62;
+        let wide = face.pos.iter().filter(|p| (p.y - level).abs() < 0.03 * head && p.z > bone(&m, "head")[2]).map(|p| p.x).fold(0.0, f64::max) / head * 2.0;
+        assert!((0.13..=0.165).contains(&w) && (0.055..=0.105).contains(&h), "{who}: eye opening {w:.3} x {h:.3} head heights");
+        assert!(w / wide < 0.225, "{who}: one eye takes {:.2} of the face", w / wide);
+    }
+}
+
+/// Outline of the torso at a share of the height: half width, and how far the front stands out at
+/// `x` from the middle, over the middle of the back.
+fn torso(c: &Character, share: f64, x: f64) -> [f64; 2] {
+    let f = Figure::new(c.shape);
+    let form = f.torso(0.0);
+    let y = share * c.shape.height;
+    let wide = (0..=90).map(|d| form.at(f64::from(d).to_radians() * 2.0, y).x).fold(0.0, f64::max);
+    let front = form.at(form.angle(x * c.shape.height, y), y).z;
+    [wide / c.shape.height, front / c.shape.height]
+}
+
+/// Women are not men with other clothes: bust, waist, hips and shoulders differ, and it can be
+/// seen from the side through every top.
+#[test]
+fn women_and_men_have_their_own_bodies() {
+    let [girl, woman, boy, man] = ["girl", "woman", "boy", "man"].map(|w| design(w, &[]));
+    for (her, him, bust) in [(&girl, &boy, 0.006), (&woman, &man, 0.013)] {
+        let ratio = |c: &Character| (torso(c, 0.66, 0.0)[0] / torso(c, 0.51, 0.0)[0], c.shape.height);
+        assert!(ratio(her).0 < 0.68 && ratio(him).0 > 0.74, "waist to hips {:.2} and {:.2}", ratio(her).0, ratio(him).0);
+        assert!(Figure::new(him.shape).shoulder().x / him.shape.height > 1.15 * Figure::new(her.shape).shoulder().x / her.shape.height, "shoulders");
+        // The chest stands out from the ribs below it.
+        let out = |c: &Character| (0..12).map(|i| torso(c, 0.70 + 0.005 * f64::from(i), 0.036)[1]).fold(0.0, f64::max) - torso(c, 0.665, 0.036)[1];
+        assert!(out(her) > bust && out(him) < 0.006, "bust {:.4} and {:.4}", out(her), out(him));
+    }
+    assert!(torso(&woman, 0.735, 0.036)[1] > torso(&girl, 0.735, 0.036)[1], "a grown woman has the fuller figure");
+    for top in ["sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer"] {
+        // Side view: how far the cloth stands out at the chest over the same place at the waist.
+        let shape = |who: &str| {
+            let c = design(who, &[&format!("wear {top}")]);
+            let m = c.build();
+            let at = |low: f64, high: f64| piece(&m, "top").pos.iter().filter(|p| p.x.abs() < 0.05 * c.shape.height && (low..high).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max) / c.shape.height;
+            at(0.72, 0.75) - at(0.655, 0.675)
+        };
+        assert!(shape("woman") > shape("man") + 0.005, "{top}: {:.4} on her, {:.4} on him", shape("woman"), shape("man"));
+    }
 }
 
 /// Adjusting one part leaves the others exactly as they were.
@@ -154,11 +245,13 @@ fn closed_pieces_face_outwards() {
 /// What is worn below stays under what hangs over it.
 #[test]
 fn skirts_and_trousers_stay_under_the_top() {
-    // The two ends of the body shapes and the shortest figure; the others lie in between.
-    for who in ["girl", "man", "chibi"] {
+    // The ends of the body shapes; the others lie in between.
+    for who in ["girl", "woman", "man"] {
         for top in ["sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer"] {
             for (bottom, part) in [("skirt", "skirt"), ("pants", "trousers")] {
-                let m = design(who, &[&format!("wear {top}"), &format!("wear {bottom}")]).build();
+                // A shirt is tucked in; with a hem of its own it hangs over like the others.
+                let hem = if top == "shirt" { " hem=0.7" } else { "" };
+                let m = design(who, &[&format!("wear {top}{hem}"), &format!("wear {bottom}")]).build();
                 let (over, under) = (piece(&m, "top"), piece(&m, part));
                 // Torso only: the arms are straight out.
                 let side = bone(&m, "leftUpperArm")[0];
@@ -176,6 +269,37 @@ fn skirts_and_trousers_stay_under_the_top() {
                     }
                 }
                 assert!(seen > 20 && cut == 0, "{who}: {cut} of {seen} points of the {part} stick out of the {top}");
+            }
+        }
+    }
+}
+
+/// A shirt without a hem of its own goes into the waistband and does not come through it.
+#[test]
+fn a_shirt_is_tucked_in() {
+    for who in BASES {
+        for (bottom, part) in [("skirt", "skirt"), ("pants", "trousers")] {
+            let m = design(who, &["wear shirt", &format!("wear {bottom}")]).build();
+            let (shirt, over) = (piece(&m, "top"), piece(&m, part));
+            let side = bone(&m, "leftUpperArm")[0];
+            let band = over.pos.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+            let low = shirt.pos.iter().filter(|p| p.x.abs() < side).map(|p| p.y).fold(f64::MAX, f64::min);
+            assert!(low < band - 0.015, "{who}: the shirt ends above the {part}");
+            let inside: Vec<_> = shirt.pos.iter().filter(|p| p.x.abs() < side && p.y < band - 0.006).collect();
+            assert!(inside.len() > 20, "{who}: nothing of the shirt is in the {part}");
+            for p in inside {
+                // Straight outwards from the shirt there must be cloth.
+                let away = sculta_core::math::Vec3::new(p.x, 0.0, p.z).normalized();
+                let covered = over.triangles().any(|t| {
+                    let [a, b, c] = t.map(|i| over.pos[i as usize]);
+                    let (e, f) = (b - a, c - a);
+                    let q = away.cross(f);
+                    let d = e.dot(q);
+                    let (u, r) = ((*p - a).dot(q) / d, (*p - a).cross(e));
+                    let (v, reach) = (away.dot(r) / d, f.dot(r) / d);
+                    d.abs() > 1e-14 && u >= -1e-6 && v >= -1e-6 && u + v <= 1.0 + 1e-6 && reach > -1e-5
+                });
+                assert!(covered, "{who}: the shirt comes through the {part} at {p:?}");
             }
         }
     }
@@ -290,10 +414,10 @@ fn mistakes_are_answered_with_the_choices() {
     let key = Part::new("eyes", None, vec![("colour".into(), Arg::Num(1.0))]).expect_err("key");
     assert!(key.contains("color") && key.contains("gap"));
     let bad = |call: &str| base("girl").expect("girl").apply(&part(call)).expect_err("should fail");
-    assert!(bad("body heads=20").contains("2.4..8.5"));
+    assert!(bad("body heads=20").contains("5..8.5"));
     assert!(bad("eyes color=blue").contains("#3f8fd6"));
     assert!(bad("wear socks fit=1").contains("height"));
-    assert!(base("robot").expect_err("base").contains("chibi"));
+    assert!(base("robot").expect_err("base").contains("woman") && base("chibi").is_err());
     let m = design("girl", &[]).build();
     assert!(shown(&m, "dance", "calm", &[]).expect_err("pose").contains("walk") && shown(&m, "t", "smug", &[]).expect_err("face").contains("happy"));
     assert!(FACES.iter().all(|f| *f == "calm" || m.shapes.iter().any(|s| s.name == *f)));

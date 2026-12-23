@@ -1,4 +1,0 @@
-mini = character("chibi", [
-  eyes(color="#5a49d6"), hair("twin_tails", color="#f2a0c4", tips="#c0a0ee"),
-  wear("hoodie", color="#9ad2f2"), wear("cat_ears"), wear("hair_bow", color="#d8344a"),
-], face="happy", pose="wave")

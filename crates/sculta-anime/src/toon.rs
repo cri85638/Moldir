@@ -169,8 +169,8 @@ fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
         "right_side" => all(-90.0),
         "back" => all(180.0),
         "top" => Shot { up: 90.0, tall: (hi.x - lo.x).max(hi.z - lo.z) * 1.1, ..all(0.0) },
-        "face" => near(0.0, 0.36, 1.45),
-        "face_side" => near(33.0, 0.36, 1.45),
+        "face" => near(0.0, 0.40, 1.58),
+        "face_side" => near(40.0, 0.40, 1.58),
         _ => return None,
     })
 }

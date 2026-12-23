@@ -1,11 +1,11 @@
 ---
 name: sculta-anime
-description: Design anime, manga, chibi or game-style human characters with Sculta as rigged, toon-shaded models (.vrm and .glb), built and adjusted part by part (body, head, eyes, hair, clothes, props). Use for avatars, VTuber or VRChat-style models, game heroes, story characters, school uniforms, chibis, or any stylised person. For animals, statues and soft shapes use `sculta-organic`; for mechanical parts use `sculta`.
+description: Design anime, manga or game-style human characters with Sculta as rigged, toon-shaded models (.vrm and .glb), built and adjusted part by part (body, head, eyes, hair, clothes, props). Use for avatars, VTuber or VRChat-style models, game heroes, story characters, school uniforms, or any stylised person. For animals, statues and soft shapes use `sculta-organic`; for mechanical parts use `sculta`.
 ---
 
 # Sculta: anime characters, part by part
 
-A character is a base (`"girl"`, `"boy"`, `"woman"`, `"man"`, `"chibi"`) and a list of parts. The base already has professional proportions, so you only say what makes this person different. Read every part and key first: MCP `inspect({ topic: "anime" })`, CLI `sculta spec --topic anime`.
+A character is a base (`"girl"`, `"boy"`, `"woman"`, `"man"`) and a list of parts. The base already has professional proportions, so you only say what makes this person different. Read every part and key first: MCP `inspect({ topic: "anime" })`, CLI `sculta spec --topic anime`.
 
 ```sculta
 _mio = [
@@ -28,7 +28,7 @@ Never build everything and then look. Each step has its own view (`show=`) and i
 
 1. **Who is it?** One sentence, and one thing to recognise them by as a black shadow: hair, scarf, prop, cat ears.
 2. **Body**, `show="body"`: a grey mannequin. Are the legs at least half the height? Does the head suit the age? Usually the base is right and this step needs no keys.
-3. **Face**, `show="bald"`: do the eyes look calm rather than startled (wider than tall, the lid over the top of the iris)? Does the chin suit the character? Change one feature at a time in steps of 0.03 to 0.08.
+3. **Face**, `show="bald"`, also turned with `view="iso"`: do the eyes look calm rather than startled (wider than tall, the lid over the top of the iris)? Does the jaw run in one clean line from the chin to the ear? Does the chin suit the character? Change one feature at a time in steps of 0.03 to 0.08.
 4. **Hair**, `show="head"`: silhouette from the front and the back first, then the fringe, then colour. Give `tips=` a neighbouring hue.
 5. **Clothes and colour**, everything: three colours, a main one on the large clothes, a quiet second, one accent repeated in two or three small places. Hair must stand out from the top.
 6. **Pose, face, props**, then close-ups with `view="front@x,y,z,size"` around the points in the reply.
@@ -42,11 +42,14 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 
 | Measure | Usual |
 | --- | --- |
-| Height in heads | 6.5 to 7.3 (chibi 2.8 to 3.5) |
+| Height in heads | 6.5 to 7.3 |
 | Hip joint, knee, ankle | 0.54, 0.32, 0.06 of the height |
 | Head depth to head height | 0.9 |
-| Eye opening | 1.35 to 1.45 times as wide as high, centre a little below the middle of the head |
-| Gap between the eyes | about one eye width |
+| Eye opening | about 0.15 of the head height wide and 0.06 to 0.10 high, a fifth of the face each; centre a little below the middle of the head |
+| Gap between the eyes | a little more than one eye width |
+| Jaw | nearly level behind the chin, meets the neck 0.05 to 0.07 of the head above it, rises to the ear lobe |
+| Waist to hips | about 0.6 for women, 0.85 for men |
+| Shoulders | a third wider on men than on women |
 | Nose and mouth | small and close to the skin colour |
 
 ## Which key for which wish
@@ -60,6 +63,10 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Taller look | `body(legs=1.05, heads=7.1)` |
 | Fringe covers the eyes | `bangs(length=0.8)` |
 | Flat or thin hair | `hair(volume=0.6)`, `hairback(width=1.15)` |
+| Hair looks combed or like a helmet | `hair(layers=0.8)`, `hair(spiky=0.3)`, another `part=`, one or two `lock()` that break the outline |
+| Straight-cut fringe and ends | `hair(blunt=1)` |
+| Fuller or slighter figure | `body(bust=, waist=, hips=)`; `"woman"` is grown up, `"girl"` a teenager |
+| Shirt worn loose | `wear("shirt", hem=0.70)` |
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
 | Looser clothes | `wear("hoodie", fit=1.3)` |
 | Same style, another person | `hair(seed=)`, `head(...)`, `eyes(gap=, tilt=)` |

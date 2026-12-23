@@ -1,7 +1,7 @@
 //! Clothes: every garment is its own mesh over the figure, with turned-in edges, drawn seams and
 //! drawn folds.
 
-use crate::body::{Figure, Form, LIMB};
+use crate::body::{Figure, Form, FOOT_X, LIMB};
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh, Skin};
 use crate::model::Bone;
 use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Image, Rgb};
@@ -186,13 +186,18 @@ pub struct Tailor<'a> {
 }
 
 impl Tailor<'_> {
+    /// A shirt goes into the waistband unless it is given a hem of its own.
+    fn tucked(&self) -> bool {
+        self.outfit.top == Top::Shirt && self.outfit.top_hem == 0.0
+    }
+
     fn cut(&self) -> Cut {
         let s = self.outfit.sleeve;
         let o = self.outfit;
         let c = |hem, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }, neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
         match self.outfit.top {
             Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
-            Top::Shirt => c(0.700, 0.974, 0.0055, 0.45, 0.0070, 0.005),
+            Top::Shirt => c(if self.tucked() { 0.735 } else { 0.700 }, 0.974, 0.0060, 0.45, 0.0070, 0.005),
             Top::TShirt => c(0.655, 0.964, 0.0080, 0.75, 0.0120, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
             Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
@@ -203,13 +208,32 @@ impl Tailor<'_> {
     fn form(&self, c: &Cut) -> Form {
         let (f, o) = (self.fig, self.outfit);
         let mut form = f.torso(c.ease);
+        // Cloth hangs over the bust from one side to the other and falls from there, the looser
+        // the straighter; it never clings below.
+        let b = &mut form.1;
+        b.span = mix(0.55, 0.92, c.loose);
+        b.wide *= mix(1.10, 1.28, c.loose);
+        b.up *= 1.12;
+        b.down *= if self.tucked() { 1.2 } else { mix(1.5, 2.9, c.loose) };
+        b.out *= mix(0.98, 0.84, c.loose);
+        // Women's tops are cut to the waist.
+        let loose = c.loose * mix(0.55, 1.0, f.male);
         let chest = lookup(&form.0, f.y(0.862));
+        let tucked = self.tucked() && c.hem < 0.7351;
+        let body = f.torso(0.0);
         for r in &mut form.0 {
             let share = f.share(r[0]);
+            if tucked && share < 0.80 {
+                // A little full above the waistband, close below it.
+                let [_, w, zf, zb, _] = lookup(&body.0, r[0]);
+                let ease = mix(0.0025, 0.0110 * self.outfit.fit, ramp(0.768, 0.800, share));
+                (r[1], r[2], r[3]) = (w + ease, zf + ease, zb - ease);
+                continue;
+            }
             if share < 0.862 {
-                r[1] = mix(r[1], r[1].max(chest[1] * 0.985), c.loose);
-                r[2] = mix(r[2], r[2].max(chest[2] * 0.97), c.loose);
-                r[3] = mix(r[3], r[3].min(chest[3] * 0.98), c.loose);
+                r[1] = mix(r[1], r[1].max(chest[1] * 0.985), loose);
+                r[2] = mix(r[2], r[2].max(chest[2] * 0.97), loose);
+                r[3] = mix(r[3], r[3].min(chest[3] * 0.98), loose);
             }
             if share < 0.768 && self.outfit.bottom != Bottom::Skirt {
                 let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
@@ -383,8 +407,18 @@ impl Tailor<'_> {
         let ink = times(base, 0.52);
         let long = o.sleeve > 0.75;
         // Drawing shared by all tops: folds, side seam, shoulder seam and cuffs.
+        // Where the cloth turns under the bust it lies in a soft shade, with a fold to each side.
+        let full = (form.1.out / self.fig.g(0.0225)).min(1.2);
+        let turn = form.angle(form.1.x, form.1.y);
         let common = move |s: Spot, mut p: Rgb| -> Rgb {
             p = mix3(p, dark, 0.95 * folds(s));
+            if let (true, Spot::Torso(a, y)) = (full > 0.05, s) {
+                let q = [(a.abs() - turn) * 0.09, y - 0.824];
+                let under = oval(q, [0.0, -0.020], [0.030, 0.0085], 0.0).max(-oval(q, [0.0, -0.006], [0.034, 0.0165], 0.0));
+                p = mix3(p, dark, 0.75 * full.min(1.0) * edge(under, 0.004));
+                let fold = |pts: &[[f64; 3]]| edge(stroke(q, pts), 0.0022);
+                p = mix3(p, dark, 0.85 * full.min(1.0) * fold(&[[0.050, 0.026, 0.0003], [0.034, 0.012, 0.0018], [0.022, -0.002, 0.0003]]).max(fold(&[[0.052, -0.012, 0.0003], [0.036, -0.020, 0.0018], [0.020, -0.022, 0.0003]])));
+            }
             match s {
                 Spot::Torso(a, y) => {
                     p = mix3(p, dark, 0.55 * edge((a.abs() - PI * 0.53).abs() * 0.09 - 0.0006, 0.0015));
@@ -813,7 +847,7 @@ impl Tailor<'_> {
         let shorts = o.bottom == Bottom::Shorts;
         let hem = if shorts { o.hem } else { 0.048 };
         let mut m = Mesh::default();
-        let mut form = f.torso(0.0055);
+        let mut form = f.torso(0.0062);
         // Room at the seat, none at the waist.
         form.0.iter_mut().for_each(|r| r[1] += 0.002);
         let ys = f.torso_rows(0.575, 0.762);
@@ -822,7 +856,7 @@ impl Tailor<'_> {
         let mut shares: Vec<f64> = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
-        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0065 + f.g(mix(0.0, 0.0115 * o.flare, ramp(0.50, 0.14, s))) + f.g(0.004) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
+        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0060 + f.g(mix(0.0, mix(0.0068, 0.0115, f.male) * o.flare, ramp(0.50, 0.14, s))) + f.g(mix(0.0015, 0.004, f.male)) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
         let end = f.legs_half(&mut m, &rows[0], &shares, grow, uv);
         let mut high = end;
         for (dy, less) in [(0.003, 0.004), (0.05, 0.006)] {
@@ -871,6 +905,7 @@ impl Tailor<'_> {
         let (f, o) = (self.fig, self.outfit);
         let pleats = 24;
         let rows = 9;
+        let body = f.torso(0.0055);
         let point = |a: f64, s: f64, step: f64| {
             let wide = mix(1.0, 1.10, f.male) * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, s));
             let [_, w, zf, zb] = lookup(&SKIRT, s);
@@ -878,7 +913,11 @@ impl Tailor<'_> {
             let mid = 0.5 * (zf + zb);
             let open = ramp(0.75, o.hem, s);
             let k = 1.0 + (step - 0.5) * 0.125 * open;
-            v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)))
+            let p = v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)));
+            // The waistband fits whoever wears it.
+            let q = body.at(a, p.y);
+            let wider = if q.x.hypot(q.z) > p.x.hypot(p.z) && s > 0.62 { q } else { p };
+            wider.lerp(q, ramp(0.715, 0.755, s))
         };
         let share = |j: usize| mix(o.hem, 0.768, j as f64 / rows as f64);
         let mut m = Mesh::default();
@@ -1019,7 +1058,7 @@ impl Tailor<'_> {
             [0.9, 0.0855, 0.0180, 0.020, -0.002],
             [1.0, 0.0925, 0.0030, 0.0085, -0.004],
         ];
-        let cx = f.g(0.0455) * mix(1.0, 1.10, f.male);
+        let cx = f.g(FOOT_X + 0.0035) * mix(1.0, 1.10, f.male);
         let k = f.shape.feet;
         let sole = f.g(if sneakers { 0.0145 } else { 0.0085 });
         // Where a low shoe ends: the instep and the ankle stay free.

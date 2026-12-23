@@ -33,7 +33,7 @@ Sculta replaces headless Blender's 3D mesh modeling, boolean, and studio-preview
 ---
 
 <p align="center">
-  <img src="assets/readme_anime.png" alt="Six anime characters modelled and rendered by Sculta: a girl with twin tails making a peace sign, a girl in a blazer, a boy with a scarf and a sword, a girl in a sailor uniform walking, a woman with glasses, and a chibi with cat ears" width="100%" />
+  <img src="assets/readme_anime.png" alt="Five anime characters modelled and rendered by Sculta: a girl with twin tails making a peace sign, a girl in a blazer, a boy with a scarf and a sword, a girl in a sailor uniform walking, and a woman with glasses" width="100%" />
 </p>
 
 ---
