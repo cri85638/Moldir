@@ -19,10 +19,10 @@ const LOOPS: [Loop; 20] = [
     // yf    ys     yb     zf      w      zb      zw     climb
     [-0.20, -0.20, -0.20, -0.204, 0.137, -0.461, -0.335, 1.5],
     [-0.105, -0.105, -0.105, -0.200, 0.141, -0.465, -0.335, 1.5],
-    [0.020, 0.080, -0.010, -0.180, 0.154, -0.486, -0.335, 1.5],
-    [0.007, 0.128, 0.075, -0.050, 0.212, -0.522, -0.330, 1.5],
-    [0.005, 0.172, 0.170, 0.024, 0.258, -0.588, -0.325, 1.42],
-    [0.056, 0.230, 0.255, 0.056, 0.285, -0.668, -0.325, 1.75],
+    [0.020, 0.080, -0.010, -0.170, 0.154, -0.478, -0.325, 1.5],
+    [0.006, 0.152, 0.070, -0.050, 0.214, -0.522, -0.330, 1.5],
+    [0.005, 0.206, 0.165, 0.024, 0.262, -0.588, -0.325, 1.38],
+    [0.056, 0.254, 0.255, 0.056, 0.285, -0.668, -0.325, 1.75],
     [0.130, 0.290, 0.335, 0.085, 0.308, -0.728, -0.325, 2.4],
     [0.200, 0.350, 0.415, 0.098, 0.326, -0.766, -0.325, 3.2],
     [0.270, 0.410, 0.490, 0.092, 0.342, -0.784, -0.325, 4.2],
@@ -39,6 +39,10 @@ const LOOPS: [Loop; 20] = [
     [0.998, 0.998, 0.998, -0.255, 0.035, -0.370, -0.315, 2.0],
 ];
 
+/// Columns of the head: share of the half width in front, degrees behind.
+const FRONT: [f64; 15] = [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.80, 0.885, 0.955, 1.0];
+const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
+
 /// Loop that runs along the edge of the jaw, from the chin to below the ear.
 const JAW: f64 = 4.0;
 /// The neck the table above belongs to: half width, front and back.
@@ -46,18 +50,22 @@ pub const NECK: [f64; 3] = [0.147, -0.194, -0.470];
 
 /// How a face falls back from its middle line: share of the way to the side, share of the depth.
 /// Shallow at first, round over the cheek, then straight back along the side of the head.
-const FALL: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.016], [0.28, 0.050], [0.42, 0.096], [0.56, 0.152], [0.70, 0.222], [0.82, 0.310], [0.91, 0.430], [0.97, 0.610], [1.0, 1.0]];
+const FALL: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.016], [0.28, 0.050], [0.42, 0.094], [0.56, 0.146], [0.70, 0.210], [0.82, 0.302], [0.91, 0.430], [0.97, 0.610], [1.0, 1.0]];
 
 /// The same along the edge of the jaw, which turns back at once: seen from below a jaw is a
 /// rounded V, not a box.
-const FALL_JAW: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.026], [0.28, 0.085], [0.42, 0.165], [0.56, 0.255], [0.70, 0.355], [0.82, 0.465], [0.91, 0.590], [0.97, 0.750], [1.0, 1.0]];
+const FALL_JAW: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.040], [0.28, 0.112], [0.42, 0.185], [0.56, 0.255], [0.70, 0.350], [0.82, 0.510], [0.91, 0.690], [0.97, 0.880], [1.0, 1.0]];
+
+/// How the edge of the jaw climbs from the chin to below the ear: share of the way to the side,
+/// share of the height. Almost straight along the jaw, then steeper and steeper to the ear.
+const RISE_JAW: [[f64; 2]; 9] = [[0.0, 0.0], [0.09, 0.018], [0.19, 0.076], [0.36, 0.186], [0.54, 0.300], [0.65, 0.375], [0.79, 0.530], [0.89, 0.710], [1.0, 1.0]];
 
 /// How far nose and lips stand out along the middle line, and how wide.
 const RELIEF: [[f64; 3]; 13] = [
     [0.095, 0.000, 0.040],
-    [0.122, 0.005, 0.042],
-    [0.142, 0.000, 0.042],
-    [0.160, 0.009, 0.040],
+    [0.120, 0.008, 0.042],
+    [0.140, 0.000, 0.042],
+    [0.160, 0.010, 0.040],
     [0.185, 0.012, 0.030],
     [0.208, 0.022, 0.026],
     [0.226, 0.042, 0.025],
@@ -123,6 +131,8 @@ pub struct Face {
     pub shine: f64,
     pub lash: Rgb,
     pub lash_size: f64,
+    /// Which way the outer lashes point: up (positive) or down.
+    pub flick: f64,
     // Brows, nose, mouth.
     pub brow: Rgb,
     pub brow_y: f64,
@@ -160,6 +170,7 @@ impl Default for Face {
             shine: 1.0,
             lash: hex(0x3a2830),
             lash_size: 1.0,
+            flick: 0.0,
             brow: hex(0x6b4a3f),
             brow_y: 0.0,
             brow_size: 1.0,
@@ -180,8 +191,8 @@ const UPPER_LID: [[f64; 2]; 7] =
 const LOWER_LID: [[f64; 2]; 7] =
     [[-1.0, -0.22], [-0.84, -0.60], [-0.48, -0.88], [0.0, -1.0], [0.46, -0.93], [0.82, -0.62], [1.0, -0.14]];
 /// Half size of the eye opening and its centre.
-pub const EYE: [f64; 2] = [0.0760, 0.0480];
-const EYE_AT: [f64; 2] = [0.169, 0.384];
+pub const EYE: [f64; 2] = [0.0745, 0.0472];
+const EYE_AT: [f64; 2] = [0.178, 0.382];
 
 pub struct Head<'a> {
     pub face: &'a Face,
@@ -192,11 +203,13 @@ pub struct Head<'a> {
 /// The pieces of a finished head, in head heights.
 pub struct HeadParts {
     pub skin: Mesh,
+    /// What lies below the edge of the jaw: its underside and the neck.
+    pub neck: Mesh,
     pub white: Mesh,
     pub iris: Mesh,
     pub lash: Mesh,
     pub brow: Mesh,
-    /// Thin lines on the skin: the fold of the lid.
+    /// Thin lines on the skin: the fold of the lid and the edge of the jaw.
     pub line: Mesh,
     pub mouth: Mesh,
 }
@@ -216,6 +229,8 @@ impl Head<'_> {
         }
         // A sharp chin climbs evenly from its tip, a round one stays low before it climbs.
         l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
+        // A strong jaw has its corner higher and further back.
+        l[1] += 0.55 * (f.jaw - 1.0).max(0.0) * head * (1.0 - ramp(4.5, 9.0, r));
         // Depth from the widest spot forwards stays, the back of the skull moves.
         l[5] = l[6] + (l[5] - l[6]) * (1.0 + head * (f.depth - 1.0));
         for (k, at) in l.iter_mut().take(3).enumerate() {
@@ -228,9 +243,15 @@ impl Head<'_> {
     /// Point on the front of loop `r`, `s` of the way from the middle (0) to the side (1).
     fn front(&self, s: f64, r: f64) -> Vec3 {
         let [yf, ys, _, zf, w, _, zw, climb] = self.row(r);
-        let (x, y) = (w * s, mix(yf, ys, s.abs().powf(climb)));
+        let (x, y) = (w * s, mix(yf, ys, self.rise(s.abs(), r, climb)));
         let fall = mix(lookup(&FALL_JAW, s.abs())[1], lookup(&FALL, s.abs())[1], ramp(JAW, 8.0, r) + 1.0 - ramp(2.0, 3.4, r));
         v(x, y, zf - (zf - zw) * fall + self.relief(x, y))
+    }
+
+    /// How high loop `r` has climbed `s` of the way to the side.
+    fn rise(&self, s: f64, r: f64, climb: f64) -> f64 {
+        let jaw = ramp(2.6, 3.6, r) * (1.0 - ramp(4.4, 6.5, r));
+        mix(s.powf(climb), lookup(&RISE_JAW, s)[1].max(0.0).powf(1.0 + 0.5 * (0.5 - self.face.point)), jaw)
     }
 
     /// Point of the skull at angle `a` (0 front, positive to the left) on loop `r`.
@@ -250,7 +271,11 @@ impl Head<'_> {
         let nose = y > 0.175;
         let y = y - if nose { 0.01 * f.nose_y } else { 0.01 * f.mouth_y };
         let [_, out, wide] = lookup(&RELIEF, y);
-        out * if nose { f.nose } else { 1.0 } * (-(x / wide).powi(2)).exp()
+        // Cheek and brow stand out, the eye lies between them: that gives the far side of the face
+        // its line when the head is turned.
+        let swell = |at: f64, high: f64, w: f64, h: f64| (-((x.abs() - at) / w).powi(2) - ((y - high) / h).powi(2)).exp();
+        let bones = 0.011 * f.cheeks * swell(0.175, 0.245, 0.075, 0.060) + 0.013 * swell(0.165, 0.505, 0.085, 0.052);
+        out * if nose { f.nose } else { 1.0 } * (-(x / wide).powi(2)).exp() + bones
     }
 
     /// The face straight behind the front-view position `(x, y)`.
@@ -259,7 +284,7 @@ impl Head<'_> {
         for _ in 0..36 {
             let r = 0.5 * (lo + hi);
             let l = self.row(r);
-            if mix(l[0], l[1], (x.abs() / l[4]).min(1.0).powf(l[7])) < y { lo = r } else { hi = r }
+            if mix(l[0], l[1], self.rise((x.abs() / l[4]).min(1.0), r, l[7])) < y { lo = r } else { hi = r }
         }
         let r = 0.5 * (lo + hi);
         self.front((x / self.row(r)[4]).clamp(-0.9999, 0.9999), r)
@@ -299,30 +324,75 @@ impl Head<'_> {
             line.append(&lower);
             line.append(&self.fold(side, e));
             brow.append(&self.brow(side, e));
+            line.append(&self.jaw_line(side));
         }
-        HeadParts { skin: self.skull(e), white, iris, lash, brow, line, mouth: self.mouth(e) }
+        HeadParts { skin: self.skull(e), neck: self.under(), white, iris, lash, brow, line, mouth: self.mouth(e) }
     }
 
-    /// The skull with an opening for each eye, all quads except the very top.
-    fn skull(&self, e: &Expression) -> Mesh {
-        const FRONT: [f64; 15] =
-            [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.80, 0.885, 0.955, 1.0];
-        const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
-        // The eye sits in the cells between these columns and rows.
-        const COLS: std::ops::Range<usize> = 3..11;
+    /// Angles of the columns of the head: once round from the front to the left.
+    fn columns() -> Vec<f64> {
         let mut half: Vec<f64> = FRONT.iter().map(|s| s.asin()).collect();
         half.extend(BACK.iter().map(|d| d.to_radians()));
         let n = 2 * (half.len() - 1);
-        let angle = |i: usize| if i < half.len() { half[i] } else { -half[n - i] };
+        (0..n).map(|i| if i < half.len() { half[i] } else { -half[n - i] }).collect()
+    }
 
-        // The edge of the jaw is there twice: what lies below has its own place in the picture.
-        let mut rows: Vec<f64> = vec![0.0, 1.0, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, JAW, JAW, 4.25, 4.5];
-        let below = rows.iter().position(|r| *r == JAW).expect("jaw");
+    /// The underside of the jaw and the neck, down into the body.
+    fn under(&self) -> Mesh {
+        const ROWS: [f64; 11] = [0.0, 1.0, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, JAW];
+        let around = Self::columns();
+        let mut m = Mesh::default();
+        let mut low: Option<Vec<u32>> = None;
+        for r in ROWS {
+            let row: Vec<u32> = around.iter().map(|a| { let p = self.at(*a, r); m.vert(p, neck_uv(*a, p.y)) }).collect();
+            if let Some(l) = low {
+                m.stitch(&l, &row, true);
+            }
+            low = Some(row);
+        }
+        m
+    }
+
+    /// A drawn line along the edge of the jaw, from beside the chin to below the ear.
+    fn jaw_line(&self, side: f64) -> Mesh {
+        const N: usize = 26;
+        let rows: Vec<Vec<Vec3>> = [-1.0, 1.0]
+            .iter()
+            .map(|k| {
+                (0..=N)
+                    .map(|i| {
+                        let t = i as f64 / N as f64;
+                        let a = mix(0.36, 1.66, t) * side;
+                        let (p, e) = (self.at(a, JAW), 0.02);
+                        let (da, dr) = (self.at(a + e, JAW) - self.at(a - e, JAW), self.at(a, JAW + e) - self.at(a, JAW - e));
+                        let thick = 0.0024 * (PI * mix(0.06, 0.94, t)).sin().powf(0.6);
+                        p + dr.normalized() * (thick * k) + da.cross(dr).normalized() * 0.0022
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = Mesh::grid(&rows, |_, _| [0.5, 0.5]);
+        if side < 0.0 {
+            m.quads.iter_mut().for_each(|q| q.reverse());
+        }
+        m
+    }
+
+    /// The head above the edge of the jaw with an opening for each eye, all quads except the very
+    /// top.
+    fn skull(&self, e: &Expression) -> Mesh {
+        // The eye sits in the cells between these columns and rows.
+        const COLS: std::ops::Range<usize> = 3..11;
+        let around = Self::columns();
+        let n = around.len();
+        let angle = |i: usize| around[i];
+
+        let mut rows: Vec<f64> = vec![JAW, 4.25, 4.5];
         let first_y = [
-            0.060, 0.086, 0.110, 0.134, 0.158, 0.182, 0.203, 0.222, 0.238, 0.258, 0.276, 0.292, 0.342, 0.392,
+            0.060, 0.086, 0.110, 0.126, 0.140, 0.158, 0.182, 0.203, 0.222, 0.238, 0.258, 0.276, 0.292, 0.342, 0.392,
             0.442, 0.495, 0.545, 0.600, 0.655, 0.710, 0.765, 0.815, 0.860, 0.900, 0.935, 0.962, 0.982, 0.995,
         ];
-        let eye_row = rows.len() + 11;
+        let eye_row = rows.len() + 12;
         rows.extend(first_y.iter().map(|y| {
             let (mut lo, mut hi) = (3.8, 19.0);
             for _ in 0..40 {
@@ -333,11 +403,11 @@ impl Head<'_> {
         }));
 
         let mut m = Mesh::default();
-        for (j, r) in rows.iter().enumerate() {
+        for r in &rows {
             for i in 0..n {
                 let a = angle(i);
                 let p = self.at(a, *r);
-                m.vert(p, if j <= below { neck_uv(a, p.y) } else { skin_uv(p, a.abs() > 1.7) });
+                m.vert(p, skin_uv(p, a.abs() > 1.7));
             }
         }
         let id = |j: usize, i: usize| (j * n + i % n) as u32;
@@ -346,7 +416,7 @@ impl Head<'_> {
         };
         for j in 0..rows.len() - 1 {
             for i in 0..n {
-                if j != below && !in_eye(j, i) {
+                if !in_eye(j, i) {
                     m.quad(id(j, i), id(j, i + 1), id(j + 1, i + 1), id(j + 1, i));
                 }
             }
@@ -356,9 +426,6 @@ impl Head<'_> {
         for i in 0..n {
             m.tri(id(top, i), id(top, i + 1), crown);
         }
-        // Closed inside the neck of the body.
-        let under: Vec<u32> = (0..n).rev().map(|i| id(0, i)).collect();
-        m.cap(&under, neck_uv(0.0, NECK_LOW));
         for side in [1.0, -1.0] {
             // Around the hole, starting at its lower inner corner and turning outwards first.
             let col = |c: usize| if side > 0.0 { c } else { n - c };
@@ -401,7 +468,7 @@ impl Head<'_> {
             })
             .collect();
         let mut last = rim.to_vec();
-        for (step, sink) in [(0.36, 0.0), (0.72, 0.0), (1.0, 0.0), (1.0, 0.030)] {
+        for (step, sink) in [(0.36, 0.0), (0.72, 0.0), (1.0, 0.0), (1.0, 0.012)] {
             let ring: Vec<u32> = (0..n)
                 .map(|k| {
                     let p = m.pos[rim[k] as usize];
@@ -419,32 +486,42 @@ impl Head<'_> {
     }
 
     fn ear(&self) -> Mesh {
-        const SEG: usize = 20;
-        let (origin, back, up) = (v(0.338 * self.face.width, 0.372, -0.315), v(0.46, 0.0, -0.888), v(0.08, 0.975, -0.21));
+        const SEG: usize = 24;
+        // It stands away from the head at the back, leans back a little and is broad above.
+        let (origin, back, up) = (v(0.336 * self.face.width, 0.366, -0.315), v(0.50, 0.0, -0.866), v(0.06, 0.980, -0.19));
         let out = back.cross(up).normalized();
-        // Rings from the hollow to the rim and round behind it: size and height above the plate.
-        let rings = [(0.18, -0.020), (0.45, -0.016), (0.66, -0.002), (0.80, 0.014), (0.93, 0.013), (1.0, 0.0), (0.92, -0.020), (0.70, -0.034)];
+        // Rings from the hollow over the fold to the rim and round behind it: size and height.
+        let rings = [(0.20, -0.024), (0.42, -0.021), (0.58, -0.007), (0.70, -0.002), (0.82, 0.004), (0.92, 0.016), (1.0, 0.010), (0.97, -0.008), (0.78, -0.030)];
         let mut m = Mesh::default();
+        let shape = |t: f64, size: f64| {
+            let (s, c) = t.sin_cos();
+            // Round on top, drawn in towards the lobe.
+            let wide = 0.074 * mix(0.60, 1.06, ramp(-1.0, 0.55, s));
+            [wide * c * size, 0.130 * s * size]
+        };
         for (k, (size, lift)) in rings.into_iter().enumerate() {
-            let uv = if k < 3 { [0.985, 0.012] } else { [0.99, 0.5] };
             for i in 0..SEG {
-                let t = i as f64 / SEG as f64 * 2.0 * PI;
-                let (s, c) = t.sin_cos();
-                let size = size * self.face.ears;
-                let wide = 0.066 * (0.86 + 0.26 * s);
-                // The hollow lies low and towards the face, the fold above it stays skin.
-                let low = ramp(0.85, 0.40, size);
-                let p = origin + back * (0.050 - 0.010 * low + wide * c * size * (1.0 - 0.18 * low)) + up * (0.004 - 0.026 * low + 0.136 * s * size * (1.0 - 0.12 * low)) + out * lift;
-                m.vert(p, uv);
+                let [x, y] = shape(i as f64 / SEG as f64 * 2.0 * PI, size * self.face.ears);
+                let uv = if k < 6 { [(EAR[0][0] + EAR[1][0] * x / (0.078 * self.face.ears)) as f32, (EAR[0][1] + EAR[1][1] * y / (0.130 * self.face.ears)) as f32] } else { [0.99, 0.5] };
+                m.vert(origin + back * (0.046 + x) + up * y + out * lift, uv);
             }
         }
         let id = |j: usize, i: usize| (j * SEG + i % SEG) as u32;
         for j in 0..rings.len() - 1 {
+            // The rim carries the ink, what lies inside is drawn.
+            if j == 5 {
+                let again: Vec<Vec3> = (0..SEG).map(|i| m.pos[id(5, i) as usize]).collect();
+                let edge: Vec<u32> = again.into_iter().map(|p| m.vert(p, [0.99, 0.5])).collect();
+                for i in 0..SEG {
+                    m.quad(edge[i], id(6, i), id(6, i + 1), edge[(i + 1) % SEG]);
+                }
+                continue;
+            }
             for i in 0..SEG {
                 m.quad(id(j, i), id(j + 1, i), id(j + 1, i + 1), id(j, i + 1));
             }
         }
-        let c = m.vert(origin + back * 0.040 - up * 0.022 + out * -0.021, [0.985, 0.012]);
+        let c = m.vert(origin + back * 0.046 + out * -0.025, [EAR[0][0] as f32, EAR[0][1] as f32]);
         for i in 0..SEG {
             m.tri(id(0, i), id(0, i + 1), c);
         }
@@ -475,7 +552,7 @@ impl Head<'_> {
         let rows: Vec<Vec<[f64; 2]>> = (0..=8)
             .map(|j| (0..=10).map(|i| self.eye_at(side, [mix(-1.10, 1.08, f64::from(i) / 10.0), mix(-1.12, 1.10, f64::from(j) / 8.0)])).collect())
             .collect();
-        self.patch(&rows, |_, _| -0.026, side)
+        self.patch(&rows, |_, _| -0.0075, side)
     }
 
     /// The iris is a disc of its own a little in front of the white.
@@ -489,7 +566,7 @@ impl Head<'_> {
         let put = |x: f64, y: f64, m: &mut Mesh| {
             let p = self.eye_at(side, [cx + x * rx, cy + y * ry]);
             // The picture is not mirrored: both eyes catch the same light.
-            m.vert(self.on_face(p[0], p[1]) - Vec3::Z * 0.020, [(0.5 + 0.5 * x * side) as f32, (0.5 + 0.5 * y) as f32])
+            m.vert(self.on_face(p[0], p[1]) - Vec3::Z * 0.0045, [(0.5 + 0.5 * x * side) as f32, (0.5 + 0.5 * y) as f32])
         };
         let c = put(0.0, 0.0, &mut m);
         let rings = [0.35, 0.7, 1.0];
@@ -529,14 +606,29 @@ impl Head<'_> {
         }
         // The stroke runs a little past the corner and comes to a point.
         let (a, b) = (low[22], high[22]);
-        let tip = [1.30, b[1] - mix(-0.02, 0.24, e.eyes.min(1.0))];
+        let tip = [1.30, b[1] - mix(-0.02, 0.24, e.eyes.min(1.0)) + 0.6 * self.face.flick];
         for t in [0.45, 0.8, 1.0] {
             low.push([mix(a[0], tip[0], t), mix(a[1], tip[1], t * t)]);
             high.push([mix(b[0], tip[0], t), mix(b[1], tip[1], t * t)]);
         }
         let to_face = |l: &[[f64; 2]]| l.iter().map(|p| self.eye_at(side, *p)).collect::<Vec<_>>();
         let mid: Vec<[f64; 2]> = low.iter().zip(&high).map(|(a, b)| [mix(a[0], b[0], 0.5), mix(a[1], b[1], 0.5)]).collect();
-        let upper = self.patch(&[to_face(&low), to_face(&mid), to_face(&high)], |_, j| 0.003 + 0.011 * (1.0 - (2.0 * j - 0.7).powi(2)).max(0.0), side);
+        let upper = self.patch(&[to_face(&low), to_face(&mid), to_face(&high)], |_, j| 0.003 + 0.006 * (1.0 - (2.0 * j - 0.7).powi(2)).max(0.0), side);
+        let mut upper = upper;
+        // Single lashes break the edge towards the outer corner.
+        for (t, long, lean) in [(0.70, 0.20, 0.42), (0.82, 0.27, 0.62), (0.93, 0.30, 0.86)] {
+            if self.face.lash_size < 0.85 {
+                break;
+            }
+            let (p, open) = (self.lids(e, t)[0], e.eyes.clamp(0.0, 1.0));
+            let thick = 1.1 * lookup(&THICK, t)[1] * self.face.lash_size;
+            let root = [p[0] + 0.62 * p[0] * p[0].abs() * thick * 0.8, p[1] + thick * 0.75];
+            // On a shut eye they lie in the line of the lid.
+            let long = long * self.face.lash_size * mix(0.02, 1.0, ramp(0.25, 0.8, open));
+            let end = [root[0] + long * lean, root[1] + long * (1.15 - lean) * open + 0.5 * self.face.flick * long];
+            let line = |w: f64| (0..=5).map(|i| { let f = f64::from(i) / 5.0; let k = w * (1.0 - f); self.eye_at(side, [mix(root[0], end[0], f) + k * 0.7, mix(root[1], end[1], f.powf(0.8)) - k]) }).collect::<Vec<_>>();
+            upper.append(&self.patch(&[line(0.075), line(-0.075)], |_, _| 0.006, side));
+        }
 
         let mut top = Vec::new();
         let mut bottom = Vec::new();
@@ -603,7 +695,7 @@ impl Head<'_> {
                     .collect(),
             );
         }
-        self.patch(&rows, |_, _| 0.0030, 1.0)
+        self.patch(&rows, |_, _| 0.0056, 1.0)
     }
 }
 
@@ -626,23 +718,39 @@ fn inner_corner(h: &Head, e: &Expression, f: f64) -> [f64; 2] {
 /// curve that rises to the ear.
 pub fn neck_shade(skin: Rgb, round: f64, h: f64) -> Rgb {
     let low = -0.085 - 0.035 * (2.6 * PI * round).cos() + 0.36 * ramp(0.36, 0.66, round);
-    // Where the edge climbs, a step across is a big step up: keep it equally crisp on the skin.
-    let soft = 0.010 + 0.075 * ramp(0.36, 0.46, round) * ramp(0.70, 0.58, round);
-    mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(low - h, soft))
+    mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(low - h, 0.012 + 0.030 * ramp(0.36, 0.46, round)))
 }
 
-/// The skin below the edge of the jaw has a strip of its own at the side of the picture: across it
-/// runs the way round the neck, from the front to the back, and up it the height.
-const NECK_U: [f64; 2] = [0.895, 0.965];
-const NECK_LOW: f64 = -0.20;
-const NECK_HIGH: f64 = 0.20;
-
-fn neck_uv(a: f64, y: f64) -> [f32; 2] {
-    [mix(NECK_U[0], NECK_U[1], a.abs() / PI) as f32, ((y - NECK_LOW) / (NECK_HIGH - NECK_LOW)).clamp(0.002, 0.998) as f32]
+/// Place in the picture of the body, which carries the shadow on the neck: the way round from the
+/// throat to the nape, and the height over the chin.
+pub fn neck_uv(a: f64, h: f64) -> [f32; 2] {
+    [(a.abs() / PI).clamp(0.01, 0.99) as f32, (h + 0.5).clamp(0.02, 0.98) as f32]
 }
 
 fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
     if behind { [if p.x < 0.0 { 0.01 } else { 0.99 }, 0.5] } else { [(p.x + 0.5) as f32, p.y.clamp(0.005, 0.99) as f32] }
+}
+
+/// The ear has the lower right corner of the picture: middle and half size of its place.
+const EAR: [[f64; 2]; 2] = [[0.945, 0.105], [0.050, 0.100]];
+
+/// Point of the ear a place in the picture shows, -1 to 1 from the face backwards and upwards.
+fn ear_at(u: f64, y: f64) -> Option<[f64; 2]> {
+    let q = [(u - EAR[0][0]) / EAR[1][0], (y - EAR[0][1]) / EAR[1][1]];
+    (q[0].abs() < 1.05 && q[1].abs() < 1.04).then_some(q)
+}
+
+/// The hollow, the fold that forks above it and the groove inside the rim, as an inker draws them.
+fn paint_ear(f: &Face, q: [f64; 2]) -> Rgb {
+    let (shade, ink) = (tint(f.skin, [0.970, 0.810, 0.775]), tint(f.skin, [0.80, 0.55, 0.51]));
+    let mut c = f.skin;
+    let hollow = oval(q, [-0.22, -0.18], [0.40, 0.42], -14.0).min(oval(q, [-0.10, -0.46], [0.16, 0.24], 24.0));
+    let upper = oval(q, [0.02, 0.50], [0.42, 0.17], 18.0);
+    c = mix3(c, shade, edge(hollow.min(upper), 0.05));
+    let groove = stroke(q, &[[-0.46, 0.62, 0.010], [-0.05, 0.79, 0.020], [0.42, 0.62, 0.026], [0.62, 0.18, 0.024], [0.50, -0.32, 0.012], [0.32, -0.60, 0.004]]);
+    c = mix3(c, ink, 0.85 * edge(groove, 0.030));
+    let fold = stroke(q, &[[0.16, -0.46, 0.006], [0.24, -0.10, 0.018], [0.14, 0.22, 0.014], [-0.10, 0.34, 0.004]]);
+    mix3(c, ink, 0.65 * edge(fold, 0.028))
 }
 
 /// A breath of colour in the cheeks and the small shade that stands for the nose.
@@ -665,11 +773,8 @@ pub fn paint_skin(f: &Face) -> Image {
         c = mix3(c, times(warm, 0.80), 0.45 * edge(oval([x, y], [0.0, nose - 0.010], [0.0036, 0.0016], 0.0), 0.003));
         // Shade under the lower lip.
         c = mix3(c, warm, 0.30 * edge(oval([x, y], [0.0, 0.110 + 0.01 * f.mouth_y], [0.022, 0.0035], 0.0), 0.008));
-        if u > NECK_U[0] - 0.01 && u < NECK_U[1] + 0.005 {
-            return neck_shade(f.skin, (u - NECK_U[0]) / (NECK_U[1] - NECK_U[0]), mix(NECK_LOW, NECK_HIGH, y));
-        }
-        if u > 0.97 && y < 0.03 {
-            c = tint(f.skin, [0.975, 0.835, 0.800]);
+        if let Some(q) = ear_at(u, y) {
+            return paint_ear(f, q);
         }
         mix3(c, warm, 0.75 * ramp(0.56, 0.76, y))
     })
@@ -679,9 +784,7 @@ pub fn paint_skin(f: &Face) -> Image {
 pub fn line_mask() -> Image {
     Image::paint(128, 128, |u, y| {
         let eye = oval([(u - 0.5).abs(), y], [EYE_AT[0], EYE_AT[1]], [0.15, 0.12], 0.0) < 0.0;
-        // Nor where the skin of the head goes over into that of the body.
-        let seam = (NECK_U[0] - 0.01..NECK_U[1] + 0.005).contains(&u) && y < (-0.045 - NECK_LOW) / (NECK_HIGH - NECK_LOW);
-        if eye || seam || (u > 0.97 && y < 0.10) { [0.0; 3] } else { [1.0; 3] }
+        if eye || ear_at(u, y).is_some() { [0.0; 3] } else { [1.0; 3] }
     })
 }
 

@@ -56,22 +56,22 @@ pub fn named(name: &str) -> Option<Pose> {
     match name {
         "t" => {}
         "stand" => {
-            both(&[("Shoulder", [0.0, 0.0, -4.0]), ("UpperArm", [0.0, 0.0, -66.0]), ("LowerArm", [0.0, -10.0, -4.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -9.0]), ("UpperArm", [0.0, 0.0, -63.0]), ("LowerArm", [0.0, -10.0, -4.0])]);
             curl(&mut both, 12.0);
         }
         "relaxed" => {
-            both(&[("Shoulder", [0.0, 0.0, -4.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -9.0])]);
             curl(&mut both, 16.0);
             for (b, r) in [
-                ("leftUpperArm", [6.0, 0.0, -67.0]),
+                ("leftUpperArm", [6.0, 0.0, -64.0]),
                 ("leftLowerArm", [0.0, -18.0, -4.0]),
-                ("rightUpperArm", [4.0, 0.0, 65.0]),
+                ("rightUpperArm", [4.0, 0.0, 62.0]),
                 ("rightLowerArm", [0.0, 14.0, 4.0]),
                 ("hips", [0.0, 0.0, -2.0]),
                 ("spine", [0.0, 0.0, 3.0]),
                 ("upperChest", [0.0, 3.0, 1.5]),
                 ("head", [2.0, -4.0, -4.0]),
-                ("leftUpperLeg", [-3.0, 4.0, 3.5]),
+                ("leftUpperLeg", [-4.0, 5.0, 3.5]),
                 ("leftLowerLeg", [7.0, 0.0, 0.0]),
                 ("leftFoot", [-4.0, 6.0, -1.5]),
                 ("rightUpperLeg", [0.0, -5.0, 0.5]),
@@ -81,7 +81,7 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "wave" => {
-            both(&[("Shoulder", [0.0, 0.0, -2.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -5.0])]);
             for (b, r) in [
                 ("leftUpperArm", [4.0, 0.0, -66.0]),
                 ("leftLowerArm", [0.0, -16.0, -4.0]),
@@ -98,12 +98,12 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "hips" => {
-            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 5.0]), ("Foot", [0.0, 6.0, -5.0])]);
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 4.0]), ("Foot", [0.0, 6.0, -4.0])]);
             curl(&mut both, 14.0);
             out.push(("head".into(), [0.0, 0.0, -3.0]));
         }
         "peace" => {
-            both(&[("Shoulder", [0.0, 0.0, -3.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -6.0])]);
             for (b, r) in [
                 ("rightUpperArm", [4.0, 0.0, 66.0]),
                 ("rightLowerArm", [0.0, 16.0, 4.0]),

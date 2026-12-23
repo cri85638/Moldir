@@ -111,21 +111,34 @@ impl Character {
         let calm = Expression::CALM;
         let build = |e: &Expression| {
             let p = h.build(e);
-            [("face", p.skin), ("eye_white", p.white), ("iris", p.iris), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
+            [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
         let first = m.parts.len();
         let base = build(&calm);
         let lit = [1.0; 3];
+        // Face and neck share the light where they meet.
+        let mut whole = base[0].1.clone();
+        whole.append(&base[1].1);
+        whole.smooth_normals();
+        let cut = base[0].1.pos.len();
         for (name, mut g) in base.clone() {
-            g.smooth_normals();
-            if name == "face" {
-                g.blend_normals(0.75, egg_normal);
+            match name {
+                "face" => {
+                    g.nrm = whole.nrm[..cut].to_vec();
+                    // One clean shadow on the face; behind the cheeks the head is itself again.
+                    for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
+                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.34, -0.20, p.z)).normalized();
+                    }
+                }
+                "neck" => g.nrm = whole.nrm[cut..].to_vec(),
+                _ => g.smooth_normals(),
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
                 "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
+                "neck" => (Figure::paint(f.skin), shade, line, None),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
@@ -212,7 +225,8 @@ impl Character {
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
-        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), line_mask: None, double_sided: false };
+        // Finer than on skin and cloth: hair has many edges.
+        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         if !h.ties.pos.is_empty() {
             let color = self.hair_bow.unwrap_or(self.outfit.neck_color);

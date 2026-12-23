@@ -29,7 +29,7 @@ pub struct Part {
 pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
     ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
-    ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "lash_color"]),
+    ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "flick", "lash_color"]),
     ("brows", &[], &["color", "size", "y", "tilt"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
@@ -135,7 +135,7 @@ pub fn base(name: &str) -> Result<Character, String> {
             (s.bust, s.waist, s.hips) = (0.0, 1.0, 1.0);
             (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.72, 0.95, 0.70, 2.3) } else { (0.84, 0.96, 0.78, 1.9) };
             (f.jaw, f.chin, f.blush, f.nose, f.point) = if man { (1.12, 1.24, 0.0, 1.12, 0.30) } else { (1.06, 1.12, 0.08, 1.05, 0.42) };
-            (f.brow_y, f.brow_tilt, f.cheeks) = if man { (-1.4, 6.0, 0.94) } else { (-0.9, 4.0, 0.96) };
+            (f.brow_y, f.brow_tilt, f.cheeks, f.mouth) = if man { (-1.4, 6.0, 0.94, 1.45) } else { (-0.9, 4.0, 0.96, 1.25) };
             (h.color, h.tips, f.brow, f.lash) = (hex(0x3b3b45), hex(0x54545f), hex(0x35303a), hex(0x2a2228));
             (h.bangs, h.back, h.sides, h.spiky, h.volume, h.layers) = (Bangs::Swept, 0.42, 0.30, 0.30, 0.55, 0.85);
             (o.top, o.neck, o.bottom, o.bottom_color) = (Top::Shirt, Neck::None, Bottom::Pants, hex(0x39435c));
@@ -192,12 +192,12 @@ impl Character {
             ]),
             "eyes" => {
                 if let Some(w) = name {
-                    (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size) = match w {
-                        "round" => (1.02, 1.16, 0.0, 0.0, 1.0),
-                        "gentle" => (1.03, 1.05, -4.5, 0.04, 1.0),
-                        "sharp" => (1.06, 0.82, 5.0, 0.06, 1.05),
-                        "sleepy" => (1.05, 0.95, -4.0, 0.28, 1.05),
-                        _ => (1.06, 1.02, 7.0, 0.0, 1.2),
+                    (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size, f.flick) = match w {
+                        "round" => (1.02, 1.12, 0.0, 0.0, 1.0, 0.10),
+                        "gentle" => (1.03, 1.02, -5.0, 0.05, 0.95, -0.28),
+                        "sharp" => (1.07, 0.80, 5.5, 0.08, 1.0, 0.22),
+                        "sleepy" => (1.05, 0.94, -4.0, 0.28, 1.05, -0.16),
+                        _ => (1.05, 0.98, 7.5, 0.0, 1.15, 0.45),
                     };
                 }
                 numbers(part, &mut [
@@ -211,6 +211,7 @@ impl Character {
                     ("pupil", &mut f.pupil, 0.3, 1.8),
                     ("shine", &mut f.shine, 0.0, 1.8),
                     ("lash", &mut f.lash_size, 0.3, 1.8),
+                    ("flick", &mut f.flick, -0.6, 0.8),
                 ])?;
                 paint("color", &mut f.iris)?;
                 paint("lash_color", &mut f.lash)
@@ -475,7 +476,7 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
 
 /// Leave out what a look at one part does not need.
 pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
-    let head = ["face", "eye_white", "iris", "lash", "brow", "lid_line", "mouth"];
+    let head = ["face", "neck", "eye_white", "iris", "lash", "brow", "lid_line", "mouth"];
     let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,

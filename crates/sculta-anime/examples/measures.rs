@@ -10,7 +10,7 @@ fn values(c: &Character) -> Value {
     json!({
         "body": { "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin) },
         "head": { "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush },
-        "eyes": { "color": hex(f.iris), "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "lash": f.lash_size },
+        "eyes": { "color": hex(f.iris), "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "lash": f.lash_size, "flick": f.flick },
         "brows": { "size": f.brow_size, "y": f.brow_y, "tilt": f.brow_tilt, "color": hex(f.brow) },
         "nose": { "size": f.nose, "y": f.nose_y },
         "mouth": { "width": f.mouth, "y": f.mouth_y },

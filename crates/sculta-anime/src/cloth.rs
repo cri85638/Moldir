@@ -4,7 +4,7 @@
 use crate::body::{Figure, Form, FOOT_X, LIMB};
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh, Skin};
 use crate::model::Bone;
-use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Image, Rgb};
+use crate::paint::{edge, hash, hex, mix3, oval, stroke, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -136,30 +136,43 @@ fn shade_of(c: Rgb) -> Rgb {
     tint(c, [0.80, 0.77, 0.88])
 }
 
-/// Drawn folds of a top: under the arm, at the waist and inside the elbow, 0 to 1.
-fn folds(s: Spot) -> f64 {
+/// Drawn folds of a top, 0 to 1: under the arm, at the waist and inside the elbow. `cut` tells the
+/// garments apart and the two sides differ, so no fold is a stamp.
+fn folds(s: Spot, cut: i64) -> f64 {
     let line = |p: [f64; 2], pts: &[[f64; 3]]| edge(stroke(p, pts), 0.0022);
+    // A few of many: how strong a fold is and how far it is moved.
+    let pick = |k: i64| (hash(cut * 97 + k * 13) > 0.38, 0.020 * (hash(cut * 31 + k * 7 + 3) - 0.5), 0.75 + 0.6 * hash(cut * 17 + k * 5 + 9));
     match s {
         Spot::Torso(a, y) => {
-            let p = [a.abs() * 0.09, y];
-            let front = [
-                line(p, &[[0.122, 0.872, 0.0004], [0.092, 0.868, 0.0022], [0.060, 0.852, 0.0003]]),
-                line(p, &[[0.128, 0.858, 0.0004], [0.104, 0.846, 0.0024], [0.080, 0.822, 0.0003]]),
-                line(p, &[[0.118, 0.775, 0.0003], [0.092, 0.768, 0.0020], [0.058, 0.776, 0.0003]]),
-                line(p, &[[0.150, 0.745, 0.0003], [0.115, 0.738, 0.0022], [0.085, 0.748, 0.0003]]),
-                line(p, &[[0.215, 0.860, 0.0003], [0.236, 0.820, 0.0022], [0.262, 0.790, 0.0003]]),
-                line(p, &[[0.190, 0.770, 0.0003], [0.225, 0.762, 0.0020], [0.262, 0.772, 0.0003]]),
+            let side = i64::from(a > 0.0);
+            let all: [&[[f64; 3]]; 7] = [
+                &[[0.126, 0.874, 0.0004], [0.100, 0.868, 0.0022], [0.072, 0.850, 0.0014], [0.050, 0.838, 0.0002]],
+                &[[0.130, 0.858, 0.0004], [0.112, 0.838, 0.0024], [0.100, 0.806, 0.0012], [0.094, 0.785, 0.0002]],
+                &[[0.150, 0.770, 0.0004], [0.118, 0.757, 0.0022], [0.080, 0.752, 0.0012], [0.052, 0.755, 0.0002]],
+                &[[0.152, 0.744, 0.0003], [0.125, 0.728, 0.0020], [0.098, 0.720, 0.0002]],
+                &[[0.215, 0.862, 0.0003], [0.228, 0.826, 0.0024], [0.246, 0.796, 0.0012], [0.262, 0.776, 0.0002]],
+                &[[0.176, 0.775, 0.0003], [0.212, 0.758, 0.0022], [0.252, 0.756, 0.0003]],
+                &[[0.186, 0.740, 0.0003], [0.206, 0.716, 0.0018], [0.214, 0.694, 0.0002]],
             ];
-            front.into_iter().fold(0.0, f64::max)
+            all.iter().enumerate().fold(0.0, |best: f64, (k, pts)| {
+                let (there, dy, long) = pick(2 * k as i64 + side);
+                let from = pts[0];
+                let p = [from[0] + (a.abs() * 0.09 - from[0]) / long, from[1] + (y - dy - from[1]) / long];
+                if there { best.max(line(p, pts)) } else { best }
+            })
         }
         Spot::Sleeve(t, k) => {
             let p = [t * 0.30, k * 0.08];
-            let f = [
-                line(p, &[[0.128, 0.004, 0.0004], [0.140, 0.026, 0.0016], [0.134, 0.050, 0.0003]]),
-                line(p, &[[0.158, 0.002, 0.0004], [0.150, 0.022, 0.0015], [0.160, 0.044, 0.0003]]),
-                line(p, &[[0.262, 0.010, 0.0004], [0.255, 0.030, 0.0013], [0.262, 0.052, 0.0003]]),
+            let all: [&[[f64; 3]]; 4] = [
+                &[[0.126, 0.002, 0.0004], [0.138, 0.022, 0.0016], [0.137, 0.046, 0.0010], [0.130, 0.064, 0.0002]],
+                &[[0.162, 0.000, 0.0004], [0.152, 0.020, 0.0015], [0.156, 0.044, 0.0002]],
+                &[[0.236, 0.004, 0.0004], [0.246, 0.030, 0.0013], [0.243, 0.058, 0.0002]],
+                &[[0.268, 0.000, 0.0004], [0.262, 0.028, 0.0013], [0.267, 0.050, 0.0002]],
             ];
-            f.into_iter().fold(0.0, f64::max)
+            all.iter().enumerate().fold(0.0, |best: f64, (k, pts)| {
+                let (there, dx, _) = pick(40 + k as i64);
+                if there || k < 1 { best.max(line([p[0] - 0.3 * dx, p[1]], pts)) } else { best }
+            })
         }
     }
 }
@@ -211,13 +224,13 @@ impl Tailor<'_> {
         // Cloth hangs over the bust from one side to the other and falls from there, the looser
         // the straighter; it never clings below.
         let b = &mut form.1;
-        b.span = mix(0.55, 0.92, c.loose);
-        b.wide *= mix(1.10, 1.28, c.loose);
+        b.span = mix(0.28, 0.86, c.loose);
+        b.wide *= mix(1.04, 1.26, c.loose);
         b.up *= 1.12;
         b.down *= if self.tucked() { 1.2 } else { mix(1.5, 2.9, c.loose) };
         b.out *= mix(0.98, 0.84, c.loose);
         // Women's tops are cut to the waist.
-        let loose = c.loose * mix(0.55, 1.0, f.male);
+        let loose = c.loose * mix(0.36, 1.0, f.male);
         let chest = lookup(&form.0, f.y(0.862));
         let tucked = self.tucked() && c.hem < 0.7351;
         let body = f.torso(0.0);
@@ -287,7 +300,17 @@ impl Tailor<'_> {
         };
         let low = inner(&mut m, &rows[0], 0.003);
         m.stitch(&low, &rows[0], false);
-        let deep = inner(&mut m, &low, 0.045);
+        // The lining goes up inside, whatever the cloth does there.
+        let up = ys[0] + 0.045;
+        let deep: Vec<u32> = rows[0]
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let uv = m.uv[*k as usize];
+                let p = form.off((f64::from(uv[0]) - 0.5) * 2.0 * PI, up, -0.009);
+                m.vert(v(if m.pos[*k as usize].x == 0.0 && (i == 0 || i == crate::body::HALF) { 0.0 } else { p.x.max(0.0) }, p.y, p.z), uv)
+            })
+            .collect();
         m.stitch(&deep, &low, false);
         let last = rows.last().expect("rows");
         let high = inner(&mut m, last, -0.002);
@@ -411,7 +434,7 @@ impl Tailor<'_> {
         let full = (form.1.out / self.fig.g(0.0225)).min(1.2);
         let turn = form.angle(form.1.x, form.1.y);
         let common = move |s: Spot, mut p: Rgb| -> Rgb {
-            p = mix3(p, dark, 0.95 * folds(s));
+            p = mix3(p, dark, 0.95 * folds(s, o.top as i64 + 3));
             if let (true, Spot::Torso(a, y)) = (full > 0.05, s) {
                 let q = [(a.abs() - turn) * 0.09, y - 0.824];
                 let under = oval(q, [0.0, -0.020], [0.030, 0.0085], 0.0).max(-oval(q, [0.0, -0.006], [0.034, 0.0165], 0.0));
@@ -873,14 +896,15 @@ impl Tailor<'_> {
             // Crease, knee and ankle folds, side seam, hem, waistband.
             let q = [k * 0.30, s];
             let fold = |pts: &[[f64; 3]]| edge(stroke(q, pts), 0.003);
+            // The two legs share the picture; what is left are soft pulls, not marks.
             for d in [
-                fold(&[[0.030, 0.540, 0.0004], [0.055, 0.525, 0.0030], [0.085, 0.527, 0.0003]]),
-                fold(&[[0.020, 0.505, 0.0004], [0.050, 0.497, 0.0026], [0.078, 0.502, 0.0003]]),
-                fold(&[[0.025, 0.375, 0.0004], [0.050, 0.367, 0.0028], [0.085, 0.374, 0.0003]]),
-                fold(&[[0.180, 0.385, 0.0004], [0.205, 0.372, 0.0030], [0.235, 0.378, 0.0003]]),
-                fold(&[[0.185, 0.352, 0.0004], [0.210, 0.344, 0.0026], [0.232, 0.352, 0.0003]]),
-                fold(&[[0.030, 0.100, 0.0004], [0.060, 0.090, 0.0030], [0.100, 0.098, 0.0003]]),
-                fold(&[[0.150, 0.120, 0.0004], [0.180, 0.106, 0.0030], [0.215, 0.112, 0.0003]]),
+                fold(&[[0.004, 0.560, 0.0004], [0.030, 0.545, 0.0026], [0.064, 0.542, 0.0012], [0.090, 0.546, 0.0002]]),
+                fold(&[[0.006, 0.535, 0.0004], [0.028, 0.512, 0.0022], [0.044, 0.486, 0.0002]]),
+                fold(&[[0.030, 0.352, 0.0004], [0.062, 0.343, 0.0024], [0.100, 0.348, 0.0002]]),
+                fold(&[[0.170, 0.386, 0.0004], [0.200, 0.374, 0.0030], [0.240, 0.376, 0.0010], [0.262, 0.382, 0.0002]]),
+                fold(&[[0.192, 0.350, 0.0004], [0.216, 0.340, 0.0022], [0.236, 0.341, 0.0002]]),
+                fold(&[[0.034, 0.098, 0.0004], [0.070, 0.086, 0.0030], [0.118, 0.090, 0.0012], [0.140, 0.096, 0.0002]]),
+                fold(&[[0.160, 0.112, 0.0004], [0.196, 0.100, 0.0026], [0.232, 0.103, 0.0002]]),
             ] {
                 if s > hem + 0.01 {
                     p = mix3(p, dark, 0.95 * d);
@@ -1058,7 +1082,7 @@ impl Tailor<'_> {
             [0.9, 0.0855, 0.0180, 0.020, -0.002],
             [1.0, 0.0925, 0.0030, 0.0085, -0.004],
         ];
-        let cx = f.g(FOOT_X + 0.0035) * mix(1.0, 1.10, f.male);
+        let cx = f.g(FOOT_X + 0.0030) * mix(1.0, 1.06, f.male);
         let k = f.shape.feet;
         let sole = f.g(if sneakers { 0.0145 } else { 0.0085 });
         // Where a low shoe ends: the instep and the ankle stay free.

@@ -24,28 +24,28 @@ const MARKS: [[f64; 2]; 8] = [[0.0, 0.0], [0.055, 0.060], [0.367, 0.320], [0.575
 /// slim young woman, then a young man.
 const TORSO: [[[f64; 5]; 16]; 2] = [
     [
-        [0.575, 0.1045, 0.0500, -0.0530, 2.25],
-        [0.600, 0.1060, 0.0510, -0.0590, 2.2],
-        [0.630, 0.1025, 0.0530, -0.0640, 2.15],
-        [0.660, 0.0940, 0.0555, -0.0595, 2.1],
-        [0.695, 0.0790, 0.0590, -0.0430, 2.05],
+        [0.575, 0.1090, 0.0500, -0.0530, 2.25],
+        [0.600, 0.1105, 0.0510, -0.0590, 2.2],
+        [0.630, 0.1065, 0.0530, -0.0640, 2.15],
+        [0.660, 0.0970, 0.0555, -0.0595, 2.1],
+        [0.695, 0.0805, 0.0590, -0.0430, 2.05],
         [0.730, 0.0655, 0.0615, -0.0265, 2.05],
         [0.758, 0.0610, 0.0625, -0.0195, 2.05],
-        [0.790, 0.0650, 0.0635, -0.0215, 2.1],
-        [0.830, 0.0735, 0.0630, -0.0310, 2.15],
-        [0.865, 0.0775, 0.0590, -0.0395, 2.2],
-        [0.895, 0.0770, 0.0490, -0.0435, 2.25],
-        [0.925, 0.0740, 0.0360, -0.0435, 2.3],
+        [0.790, 0.0680, 0.0635, -0.0215, 2.1],
+        [0.830, 0.0785, 0.0630, -0.0310, 2.15],
+        [0.865, 0.0825, 0.0590, -0.0430, 2.2],
+        [0.895, 0.0815, 0.0490, -0.0480, 2.25],
+        [0.925, 0.0770, 0.0360, -0.0475, 2.3],
         [0.950, 0.0570, 0.0215, -0.0395, 2.2],
-        [0.966, 0.0345, 0.0140, -0.0350, 2.0],
+        [0.966, 0.0345, 0.0125, -0.0365, 2.0],
         [0.980, 0.0250, 0.0125, -0.0330, 2.0],
         [1.060, 0.0240, 0.0155, -0.0335, 2.0],
     ],
     [
-        [0.575, 0.0990, 0.0530, -0.0530, 2.35],
-        [0.600, 0.1000, 0.0540, -0.0570, 2.35],
-        [0.630, 0.0980, 0.0550, -0.0585, 2.35],
-        [0.660, 0.0950, 0.0570, -0.0560, 2.35],
+        [0.575, 0.1075, 0.0530, -0.0530, 2.3],
+        [0.600, 0.1060, 0.0540, -0.0570, 2.35],
+        [0.630, 0.1015, 0.0550, -0.0585, 2.35],
+        [0.660, 0.0965, 0.0570, -0.0560, 2.35],
         [0.695, 0.0900, 0.0600, -0.0490, 2.35],
         [0.730, 0.0865, 0.0615, -0.0430, 2.35],
         [0.758, 0.0880, 0.0625, -0.0420, 2.35],
@@ -55,9 +55,9 @@ const TORSO: [[[f64; 5]; 16]; 2] = [
         [0.895, 0.1070, 0.0575, -0.0640, 2.5],
         [0.925, 0.1020, 0.0435, -0.0625, 2.45],
         [0.950, 0.0800, 0.0270, -0.0550, 2.2],
-        [0.966, 0.0500, 0.0180, -0.0465, 2.0],
-        [0.980, 0.0335, 0.0165, -0.0415, 2.0],
-        [1.060, 0.0315, 0.0205, -0.0415, 2.0],
+        [0.966, 0.0470, 0.0170, -0.0445, 2.0],
+        [0.980, 0.0292, 0.0155, -0.0392, 2.0],
+        [1.060, 0.0280, 0.0190, -0.0392, 2.0],
     ],
 ];
 
@@ -68,22 +68,22 @@ const BUST: [f64; 6] = [0.0225, 0.0380, 0.8240, 0.0310, 0.0400, 0.0215];
 /// Leg from the ankle up: `[position, half width, half depth, centre depth, centre x]`.
 const LEG: [[f64; 5]; 13] = [
     [0.040, 0.0160, 0.0235, -0.0200, FOOT_X],
-    [0.075, 0.0150, 0.0215, -0.0235, 0.0450],
-    [0.110, 0.0160, 0.0225, -0.0260, 0.0455],
-    [0.155, 0.0195, 0.0255, -0.0285, 0.0460],
-    [0.205, 0.0245, 0.0300, -0.0305, 0.0465],
-    [0.250, 0.0280, 0.0338, -0.0300, 0.0470],
-    [0.295, 0.0275, 0.0338, -0.0245, 0.0470],
-    [0.340, 0.0242, 0.0308, -0.0140, 0.0465],
-    [0.367, 0.0242, 0.0315, -0.0085, 0.0465],
-    [0.400, 0.0262, 0.0330, -0.0045, 0.0475],
-    [0.450, 0.0325, 0.0378, -0.0015, 0.0500],
-    [0.510, 0.0410, 0.0450, -0.0010, 0.0530],
-    [0.565, 0.0490, 0.0500, -0.0015, 0.0555],
+    [0.075, 0.0150, 0.0215, -0.0235, 0.0342],
+    [0.110, 0.0160, 0.0225, -0.0260, 0.0350],
+    [0.155, 0.0195, 0.0255, -0.0285, 0.0362],
+    [0.205, 0.0245, 0.0300, -0.0305, 0.0376],
+    [0.250, 0.0278, 0.0338, -0.0300, 0.0390],
+    [0.295, 0.0272, 0.0338, -0.0245, 0.0400],
+    [0.340, 0.0240, 0.0308, -0.0140, 0.0405],
+    [0.367, 0.0242, 0.0315, -0.0085, 0.0412],
+    [0.400, 0.0264, 0.0332, -0.0045, 0.0428],
+    [0.450, 0.0330, 0.0380, -0.0015, 0.0465],
+    [0.510, 0.0424, 0.0455, -0.0010, 0.0520],
+    [0.565, 0.0510, 0.0505, -0.0015, 0.0565],
 ];
 
 /// Sideways place of the foot.
-pub const FOOT_X: f64 = 0.0450;
+pub const FOOT_X: f64 = 0.0338;
 
 /// Arm along `x` from the shoulder joint (0) to the wrist (1): half height, half depth.
 const ARM: [[f64; 3]; 9] = [
@@ -263,15 +263,9 @@ impl Figure {
         [w / self.head, z(front), z(back)]
     }
 
-    /// Place in the picture of the body: the way round and the height at the neck, plain skin
-    /// everywhere else.
-    fn neck_uv(&self, a: f64, y: f64) -> [f32; 2] {
-        [(a.abs() / PI).clamp(0.02, 0.98) as f32, ((y - self.chin) / self.head + 0.5).clamp(0.02, 0.98) as f32]
-    }
-
     /// Skin of the body with the shadow of the head on the neck.
     pub fn paint(skin: Rgb) -> Image {
-        Image::paint(64, 256, |round, h| crate::head::neck_shade(skin, round, h - 0.5))
+        Image::paint(256, 512, |round, h| crate::head::neck_shade(skin, round, h - 0.5))
     }
 
     /// The torso, `grow` larger all round.
@@ -306,7 +300,7 @@ impl Figure {
     }
 
     pub fn shoulder(&self) -> Vec3 {
-        v(self.g(mix(0.0710, 0.0980, self.male)) * self.shape.shoulders, self.y(0.917), self.g(-0.008))
+        v(self.g(mix(0.0740, 0.0985, self.male)) * self.shape.shoulders, self.y(0.917), self.g(-0.008))
     }
 
     pub fn arm_length(&self) -> f64 {
@@ -326,9 +320,9 @@ impl Figure {
     /// outwards.
     pub fn leg(&self, y: f64, k: f64, grow: f64) -> Vec3 {
         let [_, w, d, z, x] = lookup(&LEG, self.share(y));
-        let f = self.girth * mix(1.0, 1.10, self.male) * self.shape.leg_width;
+        let f = self.girth * mix(1.0, 1.06, self.male) * self.shape.leg_width;
         let a = (-54.0 + k * 360.0 / LIMB as f64).to_radians();
-        v(x * self.girth * mix(1.0, 1.10, self.male) + a.sin() * (w * f + grow), y, z * self.girth + a.cos() * (d * f + grow))
+        v(x * self.girth * mix(1.0, 1.02, self.male) + a.sin() * (w * f + grow), y, z * self.girth + a.cos() * (d * f + grow))
     }
 
     pub fn bones(&self) -> Vec<Bone> {
@@ -367,12 +361,12 @@ impl Figure {
             }
             let leg = |y: f64| {
                 let [_, _, _, z, cx] = lookup(&LEG, y);
-                v(cx * self.girth * mix(1.0, 1.10, self.male) * x, self.y(y), z * self.girth)
+                v(cx * self.girth * mix(1.0, 1.02, self.male) * x, self.y(y), z * self.girth)
             };
             add(&n("UpperLeg"), Some("hips"), v(self.g(0.053) * x, self.y(0.612), self.g(0.000)));
             add(&n("LowerLeg"), Some(&n("UpperLeg")), leg(0.367));
             add(&n("Foot"), Some(&n("LowerLeg")), leg(0.055));
-            add(&n("Toes"), Some(&n("Foot")), v(self.g(FOOT_X) * mix(1.0, 1.10, self.male) * x, self.y(0.015), self.g(0.050)));
+            add(&n("Toes"), Some(&n("Foot")), v(self.g(FOOT_X) * mix(1.0, 1.02, self.male) * x, self.y(0.015), self.g(0.050)));
         }
         b
     }
@@ -385,17 +379,17 @@ impl Figure {
     fn finger(&self, f: usize, t: f64) -> Vec3 {
         let h = self.hand();
         let wrist = self.shoulder() + Vec3::X * self.arm_length();
-        let z = [0.0148, 0.0048, -0.0052, -0.0146][f];
-        let len = [0.056, 0.062, 0.057, 0.045][f];
-        let start = [0.054, 0.056, 0.0535, 0.049][f];
+        let z = [0.0142, 0.0047, -0.0048, -0.0138][f];
+        let len = [0.0485, 0.0540, 0.0500, 0.0385][f];
+        let start = [0.0500, 0.0515, 0.0495, 0.0455][f];
         // Relaxed fingers bend a little down and fan out a little.
-        wrist + v((start + len * t) * h, (0.001 - 0.007 * t * t) * h, (z * (1.0 + 0.22 * t)) * h)
+        wrist + v((start + len * t) * h, (0.001 - (0.005 + 0.002 * f as f64) * t * t) * h, (z * (1.0 + 0.44 * t) + 0.0012 * t) * h)
     }
 
     fn thumb(&self, t: f64) -> Vec3 {
         let h = self.hand();
         let wrist = self.shoulder() + Vec3::X * self.arm_length();
-        wrist + v((0.017 + 0.041 * t) * h, (-0.003 - 0.008 * t) * h, (0.016 + 0.021 * t - 0.006 * t * t) * h)
+        wrist + v((0.0165 + 0.0335 * t) * h, (-0.003 - 0.009 * t) * h, (0.0135 + 0.0325 * t - 0.0080 * t * t) * h)
     }
 
     /// Bone weights from the position alone; it holds for the skin and for what is worn over it.
@@ -424,8 +418,9 @@ impl Figure {
         if p.y > self.y(0.82) && p.y < self.y(1.0) && x > g * 0.03 {
             // Under the arm the cloth stays with the ribs, on top it follows the shoulder.
             let reach = 0.030 * g * (1.0 - ramp(self.y(0.872), self.y(0.935), p.y));
-            let arm = ramp(s.x - 0.012 * g + reach, s.x + 0.030 * g + reach, x);
-            let clav = 0.6 * ramp(s.x - 0.055 * g, s.x - 0.005 * g, x) * ramp(self.y(0.86), self.y(0.92), p.y);
+            // A wide step makes a round shoulder when the arm hangs.
+            let arm = ramp(s.x - 0.030 * g + reach, s.x + 0.046 * g + reach, x);
+            let clav = 0.7 * ramp(s.x - 0.060 * g, s.x - 0.005 * g, x) * ramp(self.y(0.86), self.y(0.92), p.y);
             w.iter_mut().for_each(|e| e.1 *= (1.0 - clav) * (1.0 - arm));
             w.push((limb("Shoulder"), clav * (1.0 - arm)));
             let fore = ramp(s.x + 0.5 * l - 0.020 * g, s.x + 0.5 * l + 0.020 * g, x);
@@ -509,7 +504,7 @@ impl Figure {
         let flat = |_: f64, _: f64| [0.25, 0.02];
         // It ends inside the jaw, where the head brings its own neck; the top carries its shadow.
         let ys = self.torso_rows(0.575, 0.982);
-        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| self.neck_uv(a, y));
+        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| crate::head::neck_uv(a, (y - self.chin) / self.head));
         const LEGS: [f64; 17] = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09, 0.055, 0.03];
         self.legs_half(&mut m, &rows[0], &LEGS, |_| 0.0, flat);
         // Arm and hand.
@@ -580,12 +575,12 @@ impl Figure {
         };
         let mut low = wrist.to_vec();
         let mut rows = Vec::new();
-        for (x, wide, thick) in [(0.006, 0.0140, 0.0100), (0.016, 0.0165, 0.0098), (0.027, 0.0188, 0.0092), (0.040, 0.0196, 0.0082), (0.050, 0.0192, 0.0074)] {
+        for (x, wide, thick) in [(0.006, 0.0140, 0.0100), (0.016, 0.0165, 0.0098), (0.0255, 0.0184, 0.0092), (0.0375, 0.0190, 0.0082), (0.0465, 0.0185, 0.0072)] {
             let ring: Vec<u32> = (0..LIMB)
                 .map(|k| {
                     let mut p = place(x, wide, thick, k);
                     // Knuckles run in an arc, the little finger starts lower.
-                    if x > 0.045 {
+                    if x > 0.043 {
                         p.x -= 0.26 * (p.z - at.z - 0.002 * h).powi(2) / (0.02 * h);
                     }
                     m.vert(p, [0.25, 0.02])
@@ -607,7 +602,7 @@ impl Figure {
         }
         let rim = [all[2][16], all[2][17], all[2][18], all[3][18], all[4][18], all[4][17], all[4][16], all[3][16]];
         let dir = (self.thumb(1.0) - self.thumb(0.0)).normalized();
-        Self::digit(m, &rim, |t| self.thumb(t), dir, 0.0082 * h, &[0.22, 0.38, 0.52, 0.68, 0.80, 0.92, 1.0]);
+        Self::digit(m, &rim, |t| self.thumb(t), dir, 0.0064 * h, &[0.22, 0.38, 0.52, 0.68, 0.80, 0.92, 1.0]);
         // Webs between the fingers.
         let mids: Vec<u32> = (1..4)
             .map(|i| {
@@ -620,7 +615,7 @@ impl Figure {
             let (front, back) = (if f == 0 { low[17] } else { mids[f - 1] }, if f == 3 { low[7] } else { mids[f] });
             let (b, t) = (|j: usize| low[(18 + j) % LIMB], |j: usize| low[16 - j]);
             let rim = [front, b(j0), b(j0 + 1), b(j0 + 2), back, t(j0 + 2), t(j0 + 1), t(j0)];
-            let r = [0.0062, 0.0063, 0.0060, 0.0053][f] * h;
+            let r = [0.0055, 0.0056, 0.0053, 0.0047][f] * h;
             Self::digit(m, &rim, |t| self.finger(f, t), Vec3::X, r, &[0.12, 0.38, 0.47, 0.56, 0.72, 0.80, 0.92, 1.0]);
         }
     }
@@ -635,7 +630,7 @@ impl Figure {
         let mut low = rim.to_vec();
         for t in ts {
             let tip = ((t - 0.80) / 0.20).max(0.0);
-            let k = r * mix(1.0, 0.86, *t) * (1.0 - 0.62 * tip * tip);
+            let k = r * mix(1.06, 0.74, *t) * (1.0 - 0.60 * tip * tip);
             let ring: Vec<u32> = (0..8)
                 .map(|i| {
                     let a = f64::from(i) * PI / 4.0;

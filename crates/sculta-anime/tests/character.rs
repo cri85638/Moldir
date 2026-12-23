@@ -112,10 +112,10 @@ fn underside(m: &Model, c: &Character, x: f64, z: f64) -> Option<f64> {
     let chin = c.shape.height - head;
     let at = bone(m, "head");
     let (px, pz) = (x * head, at[2] + z * head);
-    let g = piece(m, "face");
-    g.triangles()
-        .filter_map(|t| {
-            let [a, b, c] = t.map(|i| g.pos[i as usize]);
+    ["face", "neck"]
+        .into_iter()
+        .flat_map(|n| { let g = piece(m, n); g.triangles().map(|t| t.map(|i| g.pos[i as usize])) })
+        .filter_map(|[a, b, c]| {
             let d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
             if d.abs() < 1e-14 {
                 return None;
