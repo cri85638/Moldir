@@ -174,7 +174,7 @@ impl Hair {
     /// A lock lying on the volume from angle `a[0]` to `a[1]` and from `d[0]` to `d[1]`. `hook`
     /// degrees bend its last stretch sideways, `curl` pulls its tip inwards.
     fn draped(&self, id: i64, a: [f64; 2], d: [f64; 2], lift: f64, width: f64, curl: f64, hook: f64) -> Lock {
-        let n = 24 + (self.wave * 8.0).round() as usize;
+        let n = 28 + (self.wave * 8.0).round() as usize;
         let crowd = if d[1] > 1.6 { mix(1.0, 1.75, ((d[1] - 1.6) / 3.0).min(1.0)) } else { 1.0 };
         let path = (0..n)
             .map(|i| {
@@ -186,7 +186,7 @@ impl Hair {
                 let len = (d[1] - 1.0).max(0.25);
                 let end = (below / len).powf(2.4);
                 let radial = v(ang.sin(), 0.0, ang.cos());
-                let w = self.wave * 0.045 * (below * 5.0 + id as f64 * 0.9).sin() * below.min(1.0);
+                let w = self.wave * 0.045 * (below * 5.0 + a[0] * 1.6 + 0.5 * self.rnd(id + 11)).sin() * below.min(1.0);
                 let side = v(ang.cos(), 0.0, -ang.sin());
                 p - radial * (curl * end) + side * w + radial * (w * 0.6)
             })
@@ -297,7 +297,7 @@ impl Hair {
             let k = next();
             let a = (i as f64 + 0.5) / spikes as f64 * 2.0 * PI + PI / 9.0;
             let row = i % 2;
-            let (d0, d1) = if row == 0 { (0.10, 1.12) } else { (0.06, 0.72) };
+            let (d0, d1) = if row == 0 { (0.05, 1.12) } else { (0.01, 0.72) };
             let d1 = d1 + 0.12 * self.rnd(k) - if a.cos() > 0.4 { 0.14 } else { 0.0 };
             let turn = rad(20.0) * self.rnd(k + 7);
             let path: Vec<Vec3> = (0..18)
@@ -305,7 +305,7 @@ impl Hair {
                     let t = f64::from(j) / 17.0;
                     let p = self.shell(a + turn * t * t, mix(d0, d1, t), 0.024);
                     let off = (p - MID).normalized();
-                    p + (off * 0.105 + v(0.0, if row == 0 { 0.015 } else { 0.075 }, 0.0)) * (sp * t.powf(2.4))
+                    p + (off * if row == 0 { 0.105 } else { 0.060 }) * (sp * t.powf(2.4))
                 })
                 .collect();
             out.push(Lock { path, crowd: 1.0, d: [d0, d1 + 0.25], width: 0.085 + 0.02 * self.rnd(k + 3), thick: 0.42, root: 0.0, taper: 0.38, id: k });
@@ -476,7 +476,7 @@ impl Hair {
         let mut parts = HairParts::default();
         // The cap follows the skull down to the hairline: over the forehead, in front of the ear,
         // behind it and across the nape. Degrees from the front, and the loop of the head.
-        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [30.0, 14.4], [48.0, 13.0], [60.0, 10.6], [78.0, 9.2], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
+        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [28.0, 14.0], [44.0, 12.2], [58.0, 10.4], [78.0, 9.2], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
         let tied = self.tails != Tails::None;
         let lift = if tied { 0.022 + 0.030 * self.volume } else { 0.010 };
         let rows: Vec<Vec<Vec3>> = (0..=12)

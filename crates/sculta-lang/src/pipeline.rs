@@ -363,6 +363,8 @@ pub(crate) enum Val {
     Mesh(Arc<PolyMesh>),
     /// One soft volume waiting to be fused by `sculpt()`.
     Clay(Arc<Clay>),
+    /// A part of a character, such as its eyes or a garment.
+    Piece(Arc<character::Piece>),
 }
 
 impl Val {
@@ -392,6 +394,10 @@ impl Val {
             Val::Clay(c) => {
                 key.word(7);
                 key.debug(c);
+            }
+            Val::Piece(p) => {
+                key.word(8);
+                key.debug(p);
             }
         }
     }
@@ -659,6 +665,7 @@ fn axis_letter(v: Option<&Val>, ctx: &str) -> Result<char, String> {
         Some(Val::List(_)) => "a list".to_string(),
         Some(Val::Mesh(_)) => "a mesh".to_string(),
         Some(Val::Clay(_)) => "a soft volume".to_string(),
+        Some(Val::Piece(_)) => "a part of a character".to_string(),
     };
     Err(format!("{ctx}: invalid axis: got {got}, not x, y or z (quote the axis if a variable or part has that name)"))
 }
@@ -922,7 +929,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "include" => 1,
         "tangents" => 4,
         "decal_anchor" | "anchor" => 6,
-        character::NAME => 1,
+        n if character::is_ours(n) => character::max_positional(n),
         _ => return organic::max_positional(name),
     })
 }
@@ -1369,7 +1376,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "decal_anchor" | "anchor" => &[
             "part", "name", "size", "at", "origin", "normal", "up", "mode",
         ],
-        character::NAME => character::allowed_kwargs(),
+        n if character::is_ours(n) => character::allowed_kwargs(n),
         _ => return organic::allowed_kwargs(name),
     })
 }
@@ -1505,7 +1512,7 @@ fn val_is_truthy(v: &Val) -> bool {
         Val::Num(n) => *n != 0.0,
         Val::Str(s) => !s.is_empty(),
         Val::List(xs) => !xs.is_empty(),
-        Val::BareAxis(_) | Val::Mesh(_) | Val::Clay(_) => true,
+        Val::BareAxis(_) | Val::Mesh(_) | Val::Clay(_) | Val::Piece(_) => true,
     }
 }
 
@@ -2896,6 +2903,7 @@ impl<'a> Parser<'a> {
                         Val::BareAxis(_) => "axis",
                         Val::Mesh(_) => "mesh",
                         Val::Clay(_) => "clay",
+                        Val::Piece(_) => "character part",
                         Val::List(_) => unreachable!(),
                     };
                     return Err(format!(
@@ -3496,8 +3504,8 @@ impl<'a> Parser<'a> {
             get_num_any(idx, &[key], def)
         };
 
-        if name == character::NAME {
-            return self.eval_character(&pos, &kw, &ctx);
+        if character::is_ours(name) {
+            return self.eval_character(name, &pos, &kw, &ctx);
         }
         if let Some(out) = self.eval_organic(name, &pos, &kw, &ctx)? {
             return Ok(out);
@@ -5189,7 +5197,7 @@ impl<'a> Parser<'a> {
                 // Some names are both a call and a pipe op (group, anchor): list each once.
                 let mut known: Vec<&str> = CALL_NAMES.to_vec();
                 known.extend(organic::NAMES);
-                known.push(character::NAME);
+                known.extend(character::names());
                 known.extend(PIPE_OP_NAMES.iter().filter(|op| !CALL_NAMES.contains(op)));
                 return Err(format!(
                     "{ctx}: unknown function '{name}'{}",

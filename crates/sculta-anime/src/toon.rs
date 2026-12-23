@@ -104,7 +104,7 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
             .collect();
         let hull: Vec<Dot> = if t.line > 0.0 {
             // Never thinner than a visible pen, never fat in close-ups.
-            let wide = t.line.max(0.55 * FINE as f64 / k);
+            let wide = t.line.max(0.42 * FINE as f64 / k);
             (0..g.pos.len())
                 .map(|i| {
                     let on = t.line_mask.as_ref().map_or(1.0, |m| m.sample(dots[i].uv[0], dots[i].uv[1])[1]);
@@ -170,7 +170,7 @@ fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
         "back" => all(180.0),
         "top" => Shot { up: 90.0, tall: (hi.x - lo.x).max(hi.z - lo.z) * 1.1, ..all(0.0) },
         "face" => near(0.0, 0.36, 1.45),
-        "face_side" => near(48.0, 0.36, 1.45),
+        "face_side" => near(33.0, 0.36, 1.45),
         _ => return None,
     })
 }

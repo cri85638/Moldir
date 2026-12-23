@@ -57,11 +57,17 @@ pub struct Outfit {
     pub trim: Rgb,
     /// Where the sleeves end, 0 shoulder to 1 wrist.
     pub sleeve: f64,
+    /// Room between body and top, 1 as usual; and its hem as a position on the body, 0 for the
+    /// usual one.
+    pub fit: f64,
+    pub top_hem: f64,
     pub bottom: Bottom,
     pub bottom_color: Rgb,
     pub pattern: Pattern,
     /// Hem of the skirt or shorts as a share of the chin height; the knee is at 0.37.
     pub hem: f64,
+    /// Width of the skirt or the trouser legs, 1 as usual.
+    pub flare: f64,
     /// Top of the socks, the same way; 0 for bare legs, 0.6 for tights.
     pub socks: f64,
     pub sock_color: Rgb,
@@ -69,18 +75,23 @@ pub struct Outfit {
     pub shoe_color: Rgb,
     pub neck: Neck,
     pub neck_color: Rgb,
+    pub neck_size: f64,
 }
 
 /// Skirt outline by height share: half width, front, back.
-const SKIRT: [[f64; 4]; 7] = [
-    [0.080, 0.200, 0.150, -0.165],
-    [0.300, 0.172, 0.124, -0.138],
-    [0.455, 0.150, 0.100, -0.113],
-    [0.550, 0.131, 0.081, -0.094],
-    [0.640, 0.108, 0.062, -0.073],
-    [0.700, 0.091, 0.053, -0.056],
-    [0.768, 0.0770, 0.0480, -0.0405],
+const SKIRT: [[f64; 4]; 8] = [
+    [0.080, 0.170, 0.125, -0.140],
+    [0.300, 0.146, 0.106, -0.116],
+    [0.420, 0.135, 0.096, -0.103],
+    [0.500, 0.127, 0.087, -0.093],
+    [0.580, 0.117, 0.076, -0.082],
+    [0.650, 0.101, 0.068, -0.070],
+    [0.710, 0.080, 0.067, -0.044],
+    [0.768, 0.0660, 0.0670, -0.0230],
 ];
+
+/// How much higher the inner edge of a pleat hangs, as a share of the girth.
+const PLEAT: f64 = 0.0045;
 
 /// A finished garment part.
 pub struct Piece {
@@ -107,6 +118,8 @@ fn torso_uv(a: f64, share: f64) -> [f32; 2] {
 }
 
 fn sleeve_uv(t: f64, k: f64) -> [f32; 2] {
+    // Front and back share the picture, so there is no seam under the arm.
+    let k = 1.0 - (2.0 * k - 1.0).abs();
     [(0.5 + 0.125 * k) as f32, (0.37 * (1.0 - t / 1.1)) as f32]
 }
 
@@ -140,12 +153,11 @@ fn folds(s: Spot) -> f64 {
             front.into_iter().fold(0.0, f64::max)
         }
         Spot::Sleeve(t, k) => {
-            let p = [t * 0.30, k * 0.16];
+            let p = [t * 0.30, k * 0.08];
             let f = [
-                line(p, &[[0.128, 0.004, 0.0004], [0.140, 0.026, 0.0028], [0.134, 0.050, 0.0003]]),
-                line(p, &[[0.158, 0.002, 0.0004], [0.150, 0.022, 0.0026], [0.160, 0.044, 0.0003]]),
-                line(p, &[[0.020, 0.020, 0.0004], [0.034, 0.034, 0.0026], [0.036, 0.060, 0.0003]]),
-                line(p, &[[0.262, 0.010, 0.0004], [0.255, 0.030, 0.0022], [0.262, 0.052, 0.0003]]),
+                line(p, &[[0.128, 0.004, 0.0004], [0.140, 0.026, 0.0016], [0.134, 0.050, 0.0003]]),
+                line(p, &[[0.158, 0.002, 0.0004], [0.150, 0.022, 0.0015], [0.160, 0.044, 0.0003]]),
+                line(p, &[[0.262, 0.010, 0.0004], [0.255, 0.030, 0.0013], [0.262, 0.052, 0.0003]]),
             ];
             f.into_iter().fold(0.0, f64::max)
         }
@@ -168,6 +180,7 @@ struct Cut {
 
 pub struct Tailor<'a> {
     pub fig: &'a Figure,
+    pub skin: Rgb,
     pub bones: &'a [Bone],
     pub outfit: &'a Outfit,
 }
@@ -175,7 +188,8 @@ pub struct Tailor<'a> {
 impl Tailor<'_> {
     fn cut(&self) -> Cut {
         let s = self.outfit.sleeve;
-        let c = |hem, neck, ease, loose, sleeve_ease, puff| Cut { hem, neck, ease, loose, sleeve: s, sleeve_ease, puff };
+        let o = self.outfit;
+        let c = |hem, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }, neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
         match self.outfit.top {
             Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
             Top::Shirt => c(0.700, 0.974, 0.0055, 0.45, 0.0070, 0.005),
@@ -187,7 +201,7 @@ impl Tailor<'_> {
     }
 
     fn form(&self, c: &Cut) -> Form {
-        let f = self.fig;
+        let (f, o) = (self.fig, self.outfit);
         let mut form = f.torso(c.ease);
         let chest = lookup(&form.0, f.y(0.862));
         for r in &mut form.0 {
@@ -207,7 +221,7 @@ impl Tailor<'_> {
             if share < 0.768 && self.outfit.bottom == Bottom::Skirt {
                 // Hang over the skirt, not through it.
                 let [_, w, zf, zb] = lookup(&SKIRT, share);
-                let wide = mix(1.0, 1.10, f.male) * 1.05;
+                let wide = mix(1.0, 1.10, f.male) * 1.05 * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, share));
                 let gap = 0.007;
                 r[1] = r[1].max(f.g(w * wide) + gap);
                 r[2] = r[2].max(f.g(zf * wide) + gap);
@@ -465,7 +479,7 @@ impl Tailor<'_> {
                                 p = mix3(p, o.trim, edge((y - 0.683).abs() - 0.003, 0.0012));
                             }
                         }
-                        Spot::Sleeve(t, k) if cuff(s) => p = mix3(p, dark, rib(k * 26.0) + 0.0 * t),
+                        Spot::Sleeve(t, k) if cuff(s) => p = mix3(p, dark, rib(k * 13.0) + 0.0 * t),
                         Spot::Sleeve(..) => {}
                     }
                     p
@@ -505,7 +519,7 @@ impl Tailor<'_> {
                         }
                         Spot::Sleeve(t, k) => {
                             for b in [0.025, 0.055] {
-                                p = mix3(p, hex(0xf0c75e), edge(oval([t * 0.3, k * 0.16], [(o.sleeve - b) * 0.3, 0.080], [0.0036, 0.0036], 0.0), 0.001));
+                                p = mix3(p, hex(0xf0c75e), edge(oval([t * 0.3, k * 0.08], [(o.sleeve - b) * 0.3, 0.052], [0.0036, 0.0036], 0.0), 0.001));
                             }
                         }
                     }
@@ -555,13 +569,18 @@ impl Tailor<'_> {
         m.quads.retain(|q| q.iter().all(|i| keep(m.pos[*i as usize])));
         out.push(Piece { name: "shirt", mesh: m, image: Image::paint(512, 512, |u, w| Self::placket(white, spot(u, w), dark, ink, 0.70)), double_sided: true });
         self.shirt_collar(out, &form, white, true);
-        self.neckwear(out, &form, 0.950, if self.outfit.top == Top::Blazer { 0.142 } else { 0.110 });
+        if self.outfit.neck == Neck::Bow {
+            // A bow lies on the outer layer.
+            self.neckwear(out, &self.form(&self.cut()), 0.940, 0.0);
+        } else {
+            self.neckwear(out, &form, 0.950, if self.outfit.top == Top::Blazer { 0.142 } else { 0.110 });
+        }
     }
 
     /// `tucked` keeps it inside the neck of what is worn over the shirt.
     fn shirt_collar(&self, out: &mut Vec<Piece>, form: &Form, c: Rgb, tucked: bool) {
         let outer = if tucked {
-            [[15.0, 0.922], [24.0, 0.943], [48.0, 0.963], [90.0, 0.969], [135.0, 0.970], [180.0, 0.970]]
+            [[15.0, 0.922], [25.0, 0.945], [48.0, 0.966], [90.0, 0.971], [135.0, 0.971], [180.0, 0.971]]
         } else {
             [[25.0, 0.913], [34.0, 0.938], [54.0, 0.956], [90.0, 0.963], [135.0, 0.963], [180.0, 0.962]]
         };
@@ -585,7 +604,7 @@ impl Tailor<'_> {
                     p = mix3(base, dark, rib(a * 22.0));
                     p = mix3(p, times(base, 0.6), edge((y - 0.660).abs() - 0.0008, 0.0012));
                 }
-                Spot::Sleeve(t, k) if t > o.sleeve - 0.042 => p = mix3(base, dark, rib(k * 20.0)),
+                Spot::Sleeve(t, k) if t > o.sleeve - 0.042 => p = mix3(base, dark, rib(k * 10.0)),
                 _ => {}
             }
             p
@@ -697,8 +716,8 @@ impl Tailor<'_> {
             }
             Neck::Bow => {
                 let y = y - 0.012;
-                let at = form.off(0.0, f.y(y), 0.010);
-                let mut m = bow(at, f.g(0.047));
+                let at = form.off(0.0, f.y(y), 0.013);
+                let mut m = bow(at, f.g(0.042) * o.neck_size);
                 // Two ribbon ends hang from the knot.
                 for s in [1.0, -1.0] {
                     let rows: Vec<Vec<[f64; 2]>> = (0..=8)
@@ -792,7 +811,7 @@ impl Tailor<'_> {
             return;
         }
         let shorts = o.bottom == Bottom::Shorts;
-        let hem = if shorts { o.hem } else { 0.060 };
+        let hem = if shorts { o.hem } else { 0.048 };
         let mut m = Mesh::default();
         let mut form = f.torso(0.0055);
         // Room at the seat, none at the waist.
@@ -803,7 +822,7 @@ impl Tailor<'_> {
         let mut shares: Vec<f64> = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
-        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0065 + f.g(mix(0.0, 0.0115, ramp(0.50, 0.14, s))) + f.g(0.004) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
+        let grow = |s: f64| if shorts { 0.0065 + 0.014 * ramp(0.53, hem, s) } else { 0.0065 + f.g(mix(0.0, 0.0115 * o.flare, ramp(0.50, 0.14, s))) + f.g(0.004) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
         let end = f.legs_half(&mut m, &rows[0], &shares, grow, uv);
         let mut high = end;
         for (dy, less) in [(0.003, 0.004), (0.05, 0.006)] {
@@ -852,14 +871,14 @@ impl Tailor<'_> {
         let (f, o) = (self.fig, self.outfit);
         let pleats = 24;
         let rows = 9;
-        let wide = mix(1.0, 1.10, f.male);
         let point = |a: f64, s: f64, step: f64| {
+            let wide = mix(1.0, 1.10, f.male) * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, s));
             let [_, w, zf, zb] = lookup(&SKIRT, s);
             let (sn, cs) = a.sin_cos();
             let mid = 0.5 * (zf + zb);
             let open = ramp(0.75, o.hem, s);
-            let k = 1.0 + (step - 0.5) * 0.115 * open;
-            v(f.g(w * k * wide) * sn, f.y(s), f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k))
+            let k = 1.0 + (step - 0.5) * 0.125 * open;
+            v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)))
         };
         let share = |j: usize| mix(o.hem, 0.768, j as f64 / rows as f64);
         let mut m = Mesh::default();
@@ -869,7 +888,12 @@ impl Tailor<'_> {
                 let s = share(j);
                 let row = m.row((0..=n).map(|i| {
                     let t = i as f64 / n as f64;
-                    (point(mix(a[0], a[1], t), s, mix(step[0], step[1], t)), [mix(us[0], us[1], t) as f32, (j as f64 / rows as f64) as f32])
+                    {
+                        let p = point(mix(a[0], a[1], t), s, mix(step[0], step[1], t));
+                        // The pattern stays level where a pleat hangs higher.
+                        let rise = (f.share(p.y) - s) / (0.768 - o.hem);
+                        (p, [mix(us[0], us[1], t) as f32, (j as f64 / rows as f64 + rise) as f32])
+                    }
                 }).collect::<Vec<_>>());
                 if let Some(l) = last {
                     m.stitch(&l, &row, false);
@@ -981,22 +1005,28 @@ impl Tailor<'_> {
         let fat = f.g(if sneakers { 0.0025 } else { 0.0 });
         // Heel to toe: depth, half width, height, sideways shift.
         const UPPER: [[f64; 5]; 11] = [
-            [0.0, -0.0590, 0.0090, 0.034, 0.000],
-            [0.1, -0.0560, 0.0215, 0.050, 0.000],
-            [0.2, -0.0440, 0.0265, 0.057, 0.000],
-            [0.3, -0.0260, 0.0275, 0.060, 0.000],
-            [0.4, -0.0060, 0.0268, 0.057, 0.001],
-            [0.5, 0.0160, 0.0278, 0.046, 0.002],
-            [0.6, 0.0380, 0.0305, 0.036, 0.003],
-            [0.7, 0.0600, 0.0325, 0.030, 0.003],
-            [0.8, 0.0790, 0.0300, 0.026, 0.001],
-            [0.9, 0.0930, 0.0215, 0.021, -0.002],
-            [1.0, 0.0985, 0.0080, 0.014, -0.004],
+            [0.0, -0.0560, 0.0075, 0.030, 0.000],
+            [0.1, -0.0530, 0.0175, 0.046, 0.000],
+            [0.2, -0.0425, 0.0212, 0.054, 0.000],
+            [0.3, -0.0260, 0.0218, 0.057, 0.000],
+            [0.4, -0.0070, 0.0214, 0.053, 0.001],
+            [0.5, 0.0140, 0.0225, 0.042, 0.002],
+            [0.6, 0.0350, 0.0250, 0.033, 0.003],
+            [0.7, 0.0550, 0.0265, 0.028, 0.003],
+            [0.8, 0.0725, 0.0245, 0.024, 0.001],
+            [0.9, 0.0855, 0.0180, 0.020, -0.002],
+            [1.0, 0.0925, 0.0030, 0.0085, -0.004],
         ];
-        let cx = f.g(0.057);
+        let cx = f.g(0.0455) * mix(1.0, 1.10, f.male);
+        let k = f.shape.feet;
         let sole = f.g(if sneakers { 0.0145 } else { 0.0085 });
-        let section = |t: f64, grow: f64, flat: Option<[f64; 2]>| -> Vec<Vec3> {
+        // Where a low shoe ends: the instep and the ankle stay free.
+        const LOW: [[f64; 2]; 6] = [[0.0, 0.030], [0.12, 0.034], [0.30, 0.029], [0.44, 0.027], [0.56, 0.036], [0.62, 0.060]];
+        let section = |t: f64, grow: f64, flat: Option<[f64; 2]>, low_cut: bool| -> Vec<Vec3> {
             let [_, z, w, h, dx] = lookup(&UPPER, t);
+            // The foot is flatter than the shoe over the toes.
+            let h = if grow < 0.0 { h * (1.0 - 0.30 * ramp(0.46, 0.62, t)) } else { h };
+            let (z, w, dx) = (-0.022 + (z + 0.022) * k, w * k * mix(1.0, 1.12, f.male), dx * k);
             (0..18)
                 .map(|k| {
                     let (s, q) = (f64::from(k) / 18.0 * 2.0 * PI).sin_cos();
@@ -1006,7 +1036,7 @@ impl Tailor<'_> {
                         // A slab for the sole.
                         Some([lo, hi]) => if s > 0.0 { hi } else { lo },
                         None => {
-                            let (lo, hi) = (sole * 0.7, f.g(h) + sole * 0.5);
+                            let (lo, hi) = (sole * 0.7, f.g(if low_cut { h.min(lookup(&LOW, t)[1]) } else { h }) + sole * 0.5);
                             let m = lo + (hi - lo) * 0.34;
                             m + if s > 0.0 { round(s, 0.86) * (hi - m) } else { round(s, 0.6) * (m - lo) }
                         }
@@ -1016,15 +1046,19 @@ impl Tailor<'_> {
                 .collect()
         };
         let ts: Vec<f64> = (0..=20).map(|i| f64::from(i) / 20.0).collect();
-        let build = |grow: f64, flat: Option<[f64; 2]>| {
-            let rings: Vec<Vec<Vec3>> = ts.iter().map(|t| section(*t, grow, flat)).collect();
+        let build = |grow: f64, flat: Option<[f64; 2]>, low_cut: bool| {
+            let rings: Vec<Vec<Vec3>> = ts.iter().map(|t| section(*t, grow, flat, low_cut)).collect();
             let half = crate::mesh::tube(&rings, |u, j| [ts[j] as f32, u as f32], true, true);
             let mut m = half.clone();
             m.append(&half.mirrored());
             self.weigh_foot(&mut m);
             m
         };
-        let upper = build(0.0, None);
+        let loafers = o.shoes == Shoes::Loafers;
+        // The foot itself, in sock or skin, fills the opening.
+        let foot = if o.socks > 0.02 { o.sock_color } else { self.skin };
+        out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
+        let upper = build(0.0, None, loafers);
         let (dark, ink, white) = (shade_of(c), times(c, 0.45), [0.97; 3]);
         // `u` runs heel to toe, `w` round the section from the outer side over the top.
         let image = Image::paint(512, 256, |u, w| {
@@ -1066,16 +1100,19 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "shoes", mesh: upper, image, double_sided: false });
-        let slab = build(f.g(0.0022), Some([0.0, sole]));
+        let slab = build(f.g(0.0022), Some([0.0, sole]), false);
         let sole_color = if sneakers { white } else { times(c, 0.42) };
         out.push(Piece { name: "soles", mesh: slab, image: Image::flat(sole_color), double_sided: false });
+        if loafers {
+            return;
+        }
         // The opening: a collar round the ankle, or the shaft of a boot.
         let high = if boots { 0.255 } else { 0.0 };
         let mut m = Mesh::default();
         let shares: Vec<(f64, f64)> = if boots {
             vec![(0.030, 0.006), (0.055, 0.0050), (0.080, 0.0045), (0.120, 0.0050), (0.170, 0.0052), (0.215, 0.0056), (high - 0.018, 0.0060), (high - 0.016, 0.0090), (high, 0.0095), (high - 0.001, 0.0050), (high - 0.03, 0.0035)]
         } else {
-            vec![(0.036, 0.0052), (0.052, 0.0056), (0.0545, 0.0046), (0.050, 0.0030)]
+            vec![(0.034, 0.0040), (0.046, 0.0046), (0.0485, 0.0036), (0.045, 0.0022)]
         };
         let mut low: Option<Vec<u32>> = None;
         for (s, grow) in &shares {

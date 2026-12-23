@@ -1,11 +1,11 @@
 //! A character as a part of a Sculta scene: Z up and facing `-Y`, with its own pictures and its
 //! own file format.
 
-use crate::describe::Described;
+use crate::character::Character;
 use crate::mesh::{v, Mesh};
 use crate::model::{Model, Part, Toon};
 use crate::paint::{times, Image, Rgb};
-use crate::{toon, vrm};
+use crate::{parts, toon, vrm};
 use sculta_core::math::Vec3;
 use sculta_core::mesh::{PolyMesh, Texture};
 use sculta_core::scene::Avatar;
@@ -19,6 +19,16 @@ pub const ANCHORS: [&str; 7] = ["head", "face", "chest", "back", "hips", "hand_l
 pub struct Figure {
     rest: Model,
     shown: Model,
+}
+
+/// How a character is shown: pose, face, which parts, and its place in the scene (`turn` in
+/// degrees about the vertical).
+pub struct Look<'a> {
+    pub pose: &'a str,
+    pub face: &'a str,
+    pub show: &'a str,
+    pub at: Vec3,
+    pub turn: f64,
 }
 
 /// Something modelled in Sculta and where it goes.
@@ -36,9 +46,9 @@ fn to_scene(p: Vec3) -> Vec3 {
 }
 
 impl Figure {
-    /// `at` and `turn` (degrees about the vertical) place the shown character in the scene.
-    pub fn new(d: &Described, worn: &[Worn], at: Vec3, turn: f64) -> Result<Self, String> {
-        let mut rest = d.build();
+    pub fn new(c: &Character, worn: &[Worn], look: &Look) -> Result<Self, String> {
+        // A look at the body alone shows it as a plain mannequin.
+        let mut rest = if look.show == "body" { c.mannequin() } else { c.build() };
         let mut grips = Vec::new();
         for w in worn {
             fix(&mut rest, w)?;
@@ -48,7 +58,9 @@ impl Figure {
                 _ => {}
             }
         }
-        let mut shown = d.shown(&rest, &grips);
+        let mut shown = parts::shown(&rest, look.pose, look.face, &grips)?;
+        parts::keep(&mut shown, look.show)?;
+        let (at, turn) = (look.at, look.turn);
         let (s, c) = turn.to_radians().sin_cos();
         let spin = |p: Vec3| v(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
         let at = from_scene(at);

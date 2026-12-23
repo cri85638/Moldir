@@ -126,6 +126,7 @@ pub(crate) fn expect_comp_list(val: Val, max_iters: usize, ctx: &str) -> Result<
                 "{ctx}: expected 'range(...)' or list after 'in', got a mesh"
             ));
         }
+        Val::Piece(_) => return Err(format!("{ctx}: expected 'range(...)' or list after 'in', got a part of a character")),
         Val::Clay(_) => {
             return Err(format!(
                 "{ctx}: expected 'range(...)' or list after 'in', got one soft volume"
@@ -162,6 +163,7 @@ pub(crate) fn unpack_comp_item(
         }
         Val::Mesh(_) => Err(format!("{at} is a mesh, expected {want} {unit}")),
         Val::Clay(_) => Err(format!("{at} is a soft volume, expected {want} {unit}")),
+        Val::Piece(_) => Err(format!("{at} is a part of a character, expected {want} {unit}")),
     }
 }
 

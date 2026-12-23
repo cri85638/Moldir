@@ -2,7 +2,7 @@
 
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
-use crate::hair::{ball_normal, paint_hair, Bangs, Hair, Tails};
+use crate::hair::{ball_normal, paint_hair, Hair, Tails};
 use crate::head::{self, egg_normal, Expression, Face, Head};
 use crate::mesh::{ramp, v, Mesh};
 use crate::model::{Bone, Model, Part, Shape, Toon};
@@ -35,10 +35,14 @@ impl Default for Character {
                 top_color: hex(0xfbfbfd),
                 trim: hex(0x33457c),
                 sleeve: 0.97,
+                fit: 1.0,
+                top_hem: 0.0,
+                flare: 1.0,
+                neck_size: 1.0,
                 bottom: Bottom::Skirt,
                 bottom_color: hex(0x33457c),
                 pattern: Pattern::Plain,
-                hem: 0.455,
+                hem: 0.470,
                 socks: 0.33,
                 sock_color: hex(0x2d3350),
                 shoes: Shoes::Loafers,
@@ -57,7 +61,7 @@ impl Character {
     pub fn build(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
-        let tailor = Tailor { fig: &fig, bones: &m.bones.clone(), outfit: &self.outfit };
+        let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit };
         // Lines keep the same weight on the page whatever the size of the head.
         let line = 0.0042 * fig.head.min(0.30);
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
@@ -76,6 +80,18 @@ impl Character {
             let ink = times(average(&image), 0.38);
             self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
         }
+        m
+    }
+
+    /// The body without clothes or hair as a grey mannequin, to judge proportions.
+    pub fn mannequin(&self) -> Model {
+        let fig = Figure::new(self.shape);
+        let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
+        let line = 0.0042 * fig.head.min(0.30);
+        let mut body = fig.skin(&m.bones, |_| true);
+        body.smooth_normals();
+        self.add(&mut m, "body", body, Toon { name: "body", image: Image::flat(hex(0xd5dae6)), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
         m
     }
 
@@ -217,23 +233,28 @@ impl Character {
             self.add(m, name, g, Toon { name, image, shade: [0.76, 0.70, 0.82], line, ink, line_mask: None, double_sided: both });
         };
         if let Some(c) = self.glasses {
+            let f = &self.face;
             let mut g = Mesh::default();
+            let (ex, ey) = (0.172 * f.eye_gap * f.width, 0.378 + 0.01 * f.eye_y);
+            let (w, h) = (0.112 * f.eye_width.max(0.95), 0.080 * f.eye_height.clamp(0.9, 1.4));
+            // The lenses follow the curve of the face a little ahead of the lashes.
+            let front = |x: f64| 0.118 - 1.15 * (x.abs() - 0.04).max(0.0).powi(2);
             for s in [1.0, -1.0] {
-                // Rounded frames a little ahead of the lashes.
                 let at = |t: f64| {
                     let (sn, cs) = (t * 2.0 * PI).sin_cos();
-                    let soft = |x: f64| x.signum() * x.abs().powf(0.72);
-                    let (x, y) = (s * 0.180 + 0.128 * soft(cs), 0.372 + 0.098 * soft(sn));
-                    v(x, y, 0.108 - 0.55 * (x.abs() - 0.05).max(0.0).powi(2))
+                    let soft = |x: f64| x.signum() * x.abs().powf(0.78);
+                    let x = s * ex + w * soft(cs);
+                    v(x, ey + h * soft(sn), front(x))
                 };
-                let rim: Vec<Vec3> = (0..=32).map(|i| at(f64::from(i) / 32.0)).collect();
-                g.append(&cord(&rim, |_| 0.0075));
-                let hinge = v(s * 0.308, 0.405, 0.075);
-                let arm: Vec<Vec3> = [hinge, v(s * 0.355, 0.410, 0.03), v(s * 0.385, 0.415, -0.08), v(s * 0.392, 0.410, -0.18), v(s * 0.385, 0.360, -0.24)].to_vec();
-                g.append(&cord(&arm, |_| 0.0065));
+                let rim: Vec<Vec3> = (0..=36).map(|i| at(f64::from(i) / 36.0)).collect();
+                g.append(&cord(&rim, |_| 0.0034));
+                let out = s * (ex + w);
+                let arm = [v(out, ey + 0.028, front(out)), v(s * 0.318, ey + 0.032, 0.0), v(s * 0.352, ey + 0.034, -0.12), v(s * 0.366, ey + 0.030, -0.27), v(s * 0.362, ey - 0.030, -0.36)];
+                g.append(&cord(&arm, |_| 0.0032));
             }
-            let bridge: Vec<Vec3> = (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; v(0.054 * x, 0.392 + 0.012 * (1.0 - x * x), 0.112) }).collect();
-            g.append(&cord(&bridge, |_| 0.0070));
+            let gap = ex - w;
+            let bridge: Vec<Vec3> = (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; v(gap * x, ey + 0.016 + 0.010 * (1.0 - x * x), front(0.0) + 0.004) }).collect();
+            g.append(&cord(&bridge, |_| 0.0034));
             fix("glasses", g, Image::flat(c), false);
         }
         if self.cat_ears {

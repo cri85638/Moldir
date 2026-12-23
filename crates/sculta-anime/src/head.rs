@@ -9,7 +9,7 @@
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
 use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f64::consts::PI;
 
 /// One loop of the head: heights at the front, side and back, depth at the front, half width,
 /// depth at the back, depth of the widest spot, and how late the loop climbs from front to side.
@@ -78,7 +78,7 @@ pub struct Expression {
 }
 
 impl Expression {
-    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, smile: 0.35, brow: 0.0, brow_slant: 0.0 };
+    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0 };
 }
 
 /// Every feature on its own: sizes are 1 for the usual one, shifts are 0.
@@ -289,7 +289,7 @@ impl Head<'_> {
     /// The skull with an opening for each eye, all quads except the very top.
     fn skull(&self, e: &Expression) -> Mesh {
         const FRONT: [f64; 15] =
-            [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.80, 0.89, 0.965, 1.0];
+            [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.80, 0.885, 0.955, 1.0];
         const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
         // The eye sits in the cells between these columns and rows.
         const COLS: std::ops::Range<usize> = 3..11;
@@ -298,7 +298,7 @@ impl Head<'_> {
         let n = 2 * (half.len() - 1);
         let angle = |i: usize| if i < half.len() { half[i] } else { -half[n - i] };
 
-        let mut rows: Vec<f64> = vec![2.0, 2.35, 2.7, 3.05, 3.4, 3.7, 4.0];
+        let mut rows: Vec<f64> = vec![2.0, 2.4, 2.8, 3.15, 3.45, 3.7, 3.9, 4.1, 4.3];
         let first_y = [
             0.034, 0.060, 0.086, 0.110, 0.134, 0.158, 0.182, 0.203, 0.222, 0.238, 0.258, 0.276, 0.292, 0.342, 0.392,
             0.442, 0.495, 0.545, 0.600, 0.655, 0.710, 0.765, 0.815, 0.860, 0.900, 0.935, 0.962, 0.982, 0.995,
@@ -318,8 +318,8 @@ impl Head<'_> {
             for i in 0..n {
                 let a = angle(i);
                 let p = self.at(a, *r);
-                // No ink where the head goes over into the neck behind the ears.
-                let nape = a.abs() > 1.15 && *r < 3.6;
+                // No ink where the head goes over into the neck.
+                let nape = *r < if a.abs() > 1.15 { 3.6 } else { 3.3 };
                 m.vert(p, if nape { [0.98, 0.075] } else { skin_uv(p, a.abs() > 1.7) });
             }
         }
@@ -679,7 +679,7 @@ pub fn paint_iris(f: &Face) -> Image {
 
 /// Mouth: a soft line at rest, and when open dark red with the tongue low down.
 pub fn paint_mouth(f: &Face) -> Image {
-    let ink = tint(f.skin, [0.84, 0.60, 0.57]);
+    let ink = tint(f.skin, [0.80, 0.52, 0.50]);
     Image::paint(96, 96, |u, w| {
         let x = 2.0 * u - 1.0;
         let mut p = [0.60, 0.21, 0.23];

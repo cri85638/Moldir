@@ -11,6 +11,14 @@ fn main() {
         "swept" => h.bangs = Bangs::Swept, "parted" => h.bangs = Bangs::Parted, "spiky" => { h.bangs = Bangs::Spiky; h.spiky = 1.0; h.back = 0.45; h.sides = 0.30; h.color = hex(0x3b3b45); h.tips = hex(0x54545f); h.volume = 0.7; }
         "twin" => { h.tails = Tails::Twin; h.color = hex(0xeec05a); h.tips = hex(0xf0a088); h.bangs = Bangs::Swept; }
         "pony" => { h.tails = Tails::Pony; h.color = hex(0xb8453c); h.tips = hex(0xd8705a); h.bangs = Bangs::Parted; }
+        _ => {} }
+        use sculta_anime::cloth::*; let o = &mut c.outfit; match x.as_str() {
+        "blazer" => { o.top = Top::Blazer; o.neck = Neck::Tie; o.neck_color = hex(0xb03040); o.top_color = hex(0x2f3a5f); o.bottom_color = hex(0x8e3a44); o.pattern = Pattern::Plaid; o.socks = 0.56; o.sock_color = hex(0x26262e); }
+        "hoodie" => { o.top = Top::Hoodie; o.neck = Neck::None; o.top_color = hex(0xe8a05a); o.trim = hex(0xfff3e0); }
+        "tshirt" => { o.top = Top::TShirt; o.neck = Neck::None; o.top_color = hex(0xf2f2f4); o.trim = hex(0x5a78b8); o.sleeve = 0.30; }
+        "sweater" => { o.top = Top::Sweater; o.top_color = hex(0xf2dfc0); o.trim = hex(0x7a3b4a); o.bottom_color = hex(0x7a3b4a); o.pattern = Pattern::Plaid; }
+        "pants" => { o.bottom = Bottom::Pants; o.bottom_color = hex(0x39435c); o.shoes = Shoes::Sneakers; o.shoe_color = hex(0xb8443c); o.socks = 0.1; o.sock_color = hex(0xffffff); }
+        "shorts" => { o.bottom = Bottom::Shorts; o.bottom_color = hex(0x2a2c36); o.shoes = Shoes::Sneakers; o.hem = 0.50; o.socks = 0.1; o.sock_color = hex(0xffffff); }
         _ => {} } }
     let m = match a[2].as_str() {
         "head" => {

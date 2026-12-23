@@ -1,71 +1,126 @@
-//! `character(...)`: an anime character from names, colours and measures.
+//! `character("girl", [body(...), eyes(...), hair(...), wear(...), prop(...)])`: an anime character
+//! put together from parts.
 //!
-//! The value is an ordinary mesh. A part that is given one unchanged also gets the rigged
-//! character behind it, which draws its own previews and writes `.vrm` and `.glb`.
+//! A part is a value of its own, so it can be named, kept in lists and overridden: a later part
+//! changes only what it names. The character is an ordinary mesh; a scene part that is given one
+//! unchanged also gets the rigged figure behind it, which draws its own previews and writes
+//! `.vrm` and `.glb`.
 
 use super::{Parser, Val};
-use sculta_anime::avatar::{Figure, Worn, ANCHORS};
-use sculta_anime::describe::{describe, Arg, KEYS, OUTSIDE};
+use sculta_anime::avatar::{Figure, Look, Worn, ANCHORS};
+use sculta_anime::parts::{base, kind, Arg, Part, FACES, KINDS, SHOWS};
 use sculta_core::math::Vec3;
+use sculta_core::PolyMesh;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub(super) const NAME: &str = "character";
-/// Most pieces one character can wear.
-const MAX_WORN: usize = 32;
+/// A part waiting to be put on a character.
+#[derive(Debug, Clone)]
+pub(crate) enum Piece {
+    Part(Part),
+    Prop(String, Arc<PolyMesh>),
+}
 
-pub(super) fn allowed_kwargs() -> &'static [&'static str] {
-    &KEYS
+const NAME: &str = "character";
+const KEYS: &[&str] = &["parts", "pose", "face", "show", "name", "at", "rot"];
+/// Most parts in one character, and most props.
+const MAX_PARTS: usize = 256;
+const MAX_PROPS: usize = 32;
+
+pub(super) fn is_ours(name: &str) -> bool {
+    name == NAME || kind(name).is_some()
+}
+
+pub(super) fn names() -> impl Iterator<Item = &'static str> {
+    std::iter::once(NAME).chain(KINDS.iter().map(|k| k.0))
+}
+
+pub(super) fn max_positional(name: &str) -> usize {
+    match name {
+        NAME | "prop" => 2,
+        _ => 1,
+    }
+}
+
+pub(super) fn allowed_kwargs(name: &str) -> &'static [&'static str] {
+    kind(name).map_or(KEYS, |k| k.2)
+}
+
+fn collect(v: &Val, out: &mut Vec<Piece>, ctx: &str) -> Result<(), String> {
+    match v {
+        Val::Piece(p) => out.push((**p).clone()),
+        Val::List(items) => items.iter().try_for_each(|i| collect(i, out, ctx))?,
+        _ => return Err(format!("{ctx}: parts must come from {}", KINDS.map(|k| format!("{}()", k.0)).join(", "))),
+    }
+    if out.len() > MAX_PARTS {
+        return Err(format!("{ctx}: more than {MAX_PARTS} parts"));
+    }
+    Ok(())
+}
+
+fn argument(v: &Val, key: &str, ctx: &str) -> Result<Arg, String> {
+    Ok(match v {
+        Val::Num(n) => Arg::Num(*n),
+        Val::Bool(b) => Arg::Flag(*b),
+        Val::Str(s) | Val::BareAxis(s) => Arg::Text(s.clone()),
+        Val::List(_) => {
+            let c = v.as_rgba(&format!("{ctx}: {key}="))?;
+            Arg::Color([c[0], c[1], c[2]].map(f64::from))
+        }
+        _ => return Err(format!("{ctx}: {key}= does not take a mesh; use prop(\"head\", mesh)")),
+    })
 }
 
 impl Parser<'_> {
-    pub(super) fn eval_character(&mut self, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<Val, String> {
-        let base = pos.first().map_or(Ok("girl"), |v| v.as_str(ctx))?;
-        let mut args = Vec::new();
-        for (k, v) in kw.iter().filter(|(k, _)| !OUTSIDE.contains(&k.as_str())) {
-            let arg = match v {
-                Val::Num(n) => Arg::Num(*n),
-                Val::Bool(b) => Arg::Flag(*b),
-                Val::Str(s) | Val::BareAxis(s) => Arg::Text(s.clone()),
-                Val::List(_) => {
-                    let c = v.as_rgba(&format!("{ctx}: {k}="))?;
-                    Arg::Color([c[0], c[1], c[2]].map(f64::from))
-                }
-                _ => return Err(format!("{ctx}: {k}= does not take a mesh; use wear=[(\"head\", mesh)]")),
+    pub(super) fn eval_character(&mut self, name: &str, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<Val, String> {
+        let tell = |e: String| format!("{ctx}: {e}");
+        if name == "prop" {
+            let [Val::Str(at), Val::Mesh(m)] = pos else {
+                return Err(format!("{ctx}: takes a place and a mesh: prop(\"{}\", mesh)", ANCHORS.join("|")));
             };
-            args.push((k.clone(), arg));
-        }
-        args.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut d = describe(base, &args).map_err(|e| format!("{ctx}: {e}"))?;
-        if !kw.contains_key("name") {
-            if let Some(part) = self.current_target.as_deref() {
-                d.character.name = part.trim_start_matches('_').to_string();
+            if !ANCHORS.contains(&at.as_str()) {
+                return Err(format!("{ctx}: \"{at}\" is not one of {}", ANCHORS.join("|")));
             }
+            return Ok(Val::Piece(Arc::new(Piece::Prop(at.clone(), Arc::clone(m)))));
         }
+        if name != NAME {
+            let word = pos.first().map(|v| v.as_str(ctx).map(str::to_string)).transpose()?;
+            let mut args = kw.iter().map(|(k, v)| Ok((k.clone(), argument(v, k, ctx)?))).collect::<Result<Vec<_>, String>>()?;
+            args.sort_by(|a, b| a.0.cmp(&b.0));
+            return Ok(Val::Piece(Arc::new(Piece::Part(Part::new(name, word, args).map_err(tell)?))));
+        }
+
+        let who = pos.first().map_or(Ok("girl"), |v| v.as_str(ctx))?;
+        let mut pieces = Vec::new();
+        for v in pos.get(1).into_iter().chain(kw.get("parts")) {
+            collect(v, &mut pieces, ctx)?;
+        }
+        let mut c = base(who).map_err(tell)?;
         let mut worn = Vec::new();
-        if let Some(w) = kw.get("wear") {
-            let bad = || format!("{ctx}: wear= takes [(\"{}\", mesh), ...]", ANCHORS.join("|"));
-            let Val::List(items) = w else { return Err(bad()) };
-            // One pair may come without the list around it.
-            let one = matches!(items.first(), Some(Val::Str(_)));
-            let pairs = if one { std::slice::from_ref(w) } else { &items[..] };
-            if pairs.len() > MAX_WORN {
-                return Err(format!("{ctx}: wear= takes at most {MAX_WORN} pieces; join some with add()"));
+        for p in &pieces {
+            match p {
+                Piece::Part(p) => c.apply(p).map_err(|e| format!("{ctx}: {}(): {e}", p.kind))?,
+                Piece::Prop(at, mesh) => worn.push(Worn { anchor: at.clone(), mesh }),
             }
-            for p in pairs {
-                let Val::List(p) = p else { return Err(bad()) };
-                match &p[..] {
-                    [Val::Str(a), Val::Mesh(m)] => worn.push(Worn { anchor: a.clone(), mesh: m }),
-                    _ => return Err(bad()),
-                }
-            }
+        }
+        if worn.len() > MAX_PROPS {
+            return Err(format!("{ctx}: at most {MAX_PROPS} props; join some with add()"));
+        }
+        let text = |k: &str, default: &'static str| kw.get(k).map_or(Ok(default.to_string()), |v| v.as_str(ctx).map(str::to_string));
+        c.name = text("name", "")?;
+        if c.name.is_empty() {
+            c.name = self.current_target.as_deref().unwrap_or(NAME).trim_start_matches('_').to_string();
         }
         let at = kw.get("at").map_or(Ok(Vec3::ZERO), |v| v.as_vec3(ctx))?;
         let turn = kw.get("rot").map_or(Ok(0.0), |v| match v {
             Val::List(_) => v.as_vec3(ctx).map(|r| r.z),
             _ => v.as_num(ctx),
         })?;
-        let figure = Figure::new(&d, &worn, at, turn).map_err(|e| format!("{ctx}: {e}"))?;
+        let (pose, face, show) = (text("pose", "relaxed")?, text("face", FACES[0])?, text("show", SHOWS[0])?);
+        let figure = Figure::new(&c, &worn, &Look { pose: &pose, face: &face, show: &show, at, turn }).map_err(tell)?;
+        for w in c.odd_proportions() {
+            self.scene.push_warning(tell(w));
+        }
         let mesh = Arc::new(figure.mesh());
         self.avatars.push((Arc::clone(&mesh), Arc::new(figure)));
         Ok(Val::Mesh(mesh))
