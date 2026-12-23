@@ -1,0 +1,6 @@
+# A walking person with a backpack. `points:` in the reply says where the back is.
+_p = human(pose="walk", hair="ponytail", figure=0.8, top=(0.80,0.30,0.30), hair_color=(0.45,0.25,0.12))
+hiker = sculpt(_p + [
+  block(0.28,0.16,0.42, at=(0,0.12,1.28), round=0.05, k=0.01, color=(0.30,0.40,0.20), tag="pack"),
+  block(0.20,0.06,0.16, at=(0,0.21,1.20), round=0.025, k=0.008, color=(0.24,0.32,0.16), tag="pack"),
+])

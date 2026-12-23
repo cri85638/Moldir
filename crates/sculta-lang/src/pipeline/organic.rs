@@ -484,7 +484,7 @@ impl Parser<'_> {
         let mark = self.scene.op_mark();
         opts.op_id = self.scene.next_op();
         let made = sculpt(&clay, &opts).map_err(|e| format!("{ctx}: {}", e.trim_start_matches("sculpt: ")))?;
-        if made.detail < opts.detail {
+        if made.detail < opts.detail * 0.9 {
             self.scene.push_warning(format!(
                 "{ctx}: detail lowered from {} to {:.2} to stay under {limit} faces; split the figure into parts for more",
                 opts.detail, made.detail

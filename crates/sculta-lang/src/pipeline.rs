@@ -1249,9 +1249,10 @@ fn is_bare_selector_kw(id: &str) -> bool {
     )
 }
 
+/// Names a script cannot define. The organic functions came later than many scripts, which may
+/// already have a `paint` or `block` macro of their own: those keep working and win.
 fn is_builtin_name(name: &str) -> bool {
     CALL_NAMES.contains(&name)
-        || organic::NAMES.contains(&name)
         || PIPE_OP_NAMES.contains(&name)
         || matches!(name, "def" | "assert" | "for" | "in" | "range")
         || is_reserved_constant(name)

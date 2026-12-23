@@ -7,9 +7,9 @@ use sculta_core::{MeshInvariants, PolyMesh};
 use std::collections::HashMap;
 
 fn make(h: &Human, detail: f64) -> (Sculpted, Figure) {
-    let fig = h.build().unwrap();
+    let fig = h.build().expect("settings in range");
     let opts = SculptOptions { detail, blend: 0.02, color: h.skin, max_faces: 200_000, op_id: 1 };
-    (sculpt(&fig.clay, &opts).unwrap(), fig)
+    (sculpt(&fig.clay, &opts).expect("figure"), fig)
 }
 
 /// Outlines of the mesh cut by the plane `axis = at`, keeping only points `keep` accepts.
@@ -143,7 +143,7 @@ fn settings_out_of_range_are_named() {
         (Human { build: 1.5, ..base.clone() }, "build"),
         (Human { arms: arm(400.0), ..base.clone() }, "arm out"),
         (Human { legs: [Leg { swing: 0.0, out: 0.0, bend: -5.0 }; 2], ..base.clone() }, "leg bend"),
-        (Human { head: [0.0, 90.0, 0.0], ..base.clone() }, "nod"),
+        (Human { head: [0.0, 90.0, 0.0], ..base }, "nod"),
     ] {
         let e = h.build().unwrap_err();
         assert!(e.contains(word), "{e}");

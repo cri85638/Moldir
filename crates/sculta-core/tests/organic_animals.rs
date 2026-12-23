@@ -6,7 +6,7 @@ use sculta_core::MeshInvariants;
 
 fn make(fig: Result<Figure, String>, detail: f64) -> Sculpted {
     let opts = SculptOptions { detail, blend: 0.01, color: [0.5; 3], max_faces: 200_000, op_id: 1 };
-    sculpt(&fig.unwrap().clay, &opts).unwrap()
+    sculpt(&fig.expect("settings in range").clay, &opts).expect("figure")
 }
 
 fn assert_sound(what: &str, s: &Sculpted) {

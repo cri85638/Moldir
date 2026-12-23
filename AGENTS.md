@@ -31,9 +31,9 @@ Add to your MCP client config (Claude Code, Cursor, Codex, Antigravity, etc.) �
 | Tool | Purpose |
 |---|---|
 | `eval` | Execute transactional `Sculta-Pipe` code (`strict: true` auto-rolls back any non-manifold result); scalar variables persist across `eval` calls; delta-first `observe()` collapses unchanged healthy parts on >2-part incremental edits and emits `sync:` only when prior renders/exports go stale. Pass `out: ["preview.png", "part.glb", ...]` (with optional `scene`, `size`, `view`) to build, render, and export in **1 turn**. |
-| `inspect` | Inspect scene invariants without mutating state, drill into one part with compiled CAD facts (`part: "name"` — invariants, sync status, planes, cylindrical bores/bosses, symmetry, `min`/`p01`/`med` wall thickness), run deterministic Layer A craftsmanship lint + pairwise assembly contact graph (`lint: true`), or load a progressive spec (`topic`: `deform`, `curves`, `uv`, `remesh`, `scene`). |
+| `inspect` | Inspect scene invariants without mutating state, drill into one part with compiled CAD facts (`part: "name"` — invariants, sync status, planes, cylindrical bores/bosses, symmetry, `min`/`p01`/`med` wall thickness), run deterministic Layer A craftsmanship lint + pairwise assembly contact graph (`lint: true`), or load a progressive spec (`topic`: `deform`, `curves`, `uv`, `remesh`, `scene`, `organic`). |
 | `tx` | O(1) copy-on-write state control: `checkpoint`, `rollback`, `undo`, `reset` (rolls back both geometry and scalar variables). |
-| `export` | Export to `.glb` (glTF 2.0 Y-up, PBR + UVs via `unwrap()`), analytic B-Rep `.step` (AP214), `.3mf`, `.stl`, `.obj`, `.svg` blueprint, `.blend` (via Blender bridge), or render a zero-GPU studio `.png` preview (`~20–75 KB` in ~2.8 ms). Supports `paths: [...]` batching, `scene: true` multi-part export/render, and `view: "quad\|front\|back\|right\|left\|top\|iso"`. |
+| `export` | Export to `.glb` (glTF 2.0 Y-up, PBR + UVs via `unwrap()`), analytic B-Rep `.step` (AP214), `.3mf`, `.stl`, `.obj`, `.svg` blueprint, `.blend` (via Blender bridge), or render a zero-GPU studio `.png` preview (`~20–75 KB` in ~2.8 ms). Supports `paths: [...]` batching, `scene: true` multi-part export/render, and `view: "quad\|front\|back\|right\|left\|top\|iso"`, or a close-up such as `view: "front@x,y,z,size"`. |
 
 ---
 
@@ -44,7 +44,7 @@ If your agent already has a shell tool, you don't even need MCP—pipe scripts d
 ```bash
 # 1. Read the compact zero-shot language spec (~485 o200k tokens) and optional topics
 sculta spec
-sculta spec --topic deform   # also: curves, uv, remesh, scene
+sculta spec --topic deform   # also: curves, uv, remesh, scene, organic, stdlib
 
 # 2. Build, verify watertightness + zero-overhead critique, export CAD/mesh, and render a 4-view preview in ~15 ms
 #    (Add --scene for multi-part scripts so ALL named parts export/render together!)
@@ -102,6 +102,17 @@ Open `assembly.glb` in a glTF viewer. The scene tree should contain two independ
 2. **Verify Invariants, Contacts & Critique**: Check `WT=ok NM=0 B=0`, `size=[x,y,z]`, `vol`, and Euler genus `g` in the delta-first diff (on >2-part edits, unchanged healthy parts collapse to one line). Use `inspect({ part: "name" })` to drill into one part (-82% tokens) or `inspect({ lint: true })` / CLI `--critique` to detect floating shells, paper-thin walls, grazing gaps, and volumetric part interpenetration (0 extra tokens on clean builds).
 3. **Skip Routine Checkpoints & Watch `sync:` Staleness**: `eval(strict=true)` auto-rolls back on any error or non-manifold result. Only call `tx(action="checkpoint", tag="v1")` before genuinely exploratory edits. If `sync: rev=rN render=rM(stale) export=rM(stale)` appears after an edit, re-export before finishing.
 4. **Preview Multi-Part Assemblies Cleanly**: Render a `quad` (`Front / Right / Top / Iso`) or single (`iso`/`front`/`top`) studio preview via `eval(out=["preview.png"], scene=true, view="iso")` or `export(paths=["preview.png", "scene.glb"], scene=true)` in ~2.8 ms with zero GPU. `scene: true` renders all named scene parts together with their materials — do not boolean-merge a dummy assembly just to preview.
+
+---
+
+### People, animals and other soft shapes
+
+`human()`, `quadruped()`, `bird()` and `fish()` give a posed, coloured body with adjustable proportions; `sculpt()` fuses it with your own pieces into one watertight mesh. Read `inspect({ topic: "organic" })` first and work in stages (proportions, pose, face and hands, colour), looking at a render after each. [`skills/sculta-organic/SKILL.md`](skills/sculta-organic/SKILL.md) has the whole method.
+
+```sculta
+_p = human(pose="walk", hair="ponytail", top=(0.8,0.3,0.3))
+hiker = sculpt(_p + [block(0.28,0.16,0.42, at=(0,0.12,1.28), round=0.05, k=0.01, color=(0.3,0.4,0.2))])
+```
 
 ---
 

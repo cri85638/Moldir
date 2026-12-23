@@ -48,6 +48,7 @@
     "wasm/sculta.wasm",
     "grammar/sculta_pipe.gbnf",
     "skills/sculta/SKILL.md",
+    "skills/sculta-organic/SKILL.md",
     "AGENTS.md",
     "llms.txt",
     "README.md",

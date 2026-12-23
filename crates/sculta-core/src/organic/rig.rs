@@ -1,4 +1,7 @@
 //! Small vocabulary shared by the ready-made figures: short constructors for clay, and joints.
+//!
+//! Laying out a figure is hundreds of calls that run once, so these stay out of line: inlined,
+//! they would only make the binary bigger.
 
 use super::field::{Clay, Prim, Role, Rot};
 use crate::math::Vec3;
@@ -57,6 +60,7 @@ pub(super) struct Sketch {
 }
 
 impl Sketch {
+    #[inline(never)]
     pub fn add(&mut self, clay: Shape) {
         match clay.0 {
             Ok(c) => self.clay.push(c),
@@ -95,6 +99,7 @@ pub(super) fn blob(at: Vec3, radii: [f64; 3]) -> Shape {
     turned_blob(at, radii, [0.0; 3])
 }
 
+#[inline(never)]
 pub(super) fn turned_blob(at: Vec3, radii: [f64; 3], deg: [f64; 3]) -> Shape {
     Shape(Prim::blob(at, v(radii), Rot::euler_deg(v(deg))).map(Clay::new))
 }
@@ -104,10 +109,12 @@ pub(super) fn limb(pts: &[(Vec3, f64)]) -> Shape {
 }
 
 /// Limb with its cross-section scaled along the axes of `rot`.
+#[inline(never)]
 pub(super) fn flat_limb(pts: &[(Vec3, f64)], flat: [f64; 3], rot: &Rot) -> Shape {
     Shape(Prim::limb(pts, true, v(flat), *rot).map(Clay::new))
 }
 
+#[inline(never)]
 pub(super) fn block(at: Vec3, size: [f64; 3], round: f64) -> Shape {
     Shape(Prim::block(at, v(size), round, Rot::IDENTITY).map(Clay::new))
 }
@@ -126,6 +133,7 @@ impl Shape {
     }
 
     /// Softness at the root and at the tip of a limb.
+    #[inline(never)]
     pub fn ks(self, root: f64, tip: f64) -> Self {
         self.with(|c| {
             c.blend = Some(root);
@@ -133,23 +141,28 @@ impl Shape {
         })
     }
 
+    #[inline(never)]
     pub fn color(self, rgb: [f32; 3]) -> Self {
         self.with(|c| c.color = Some(rgb))
     }
 
+    #[inline(never)]
     pub fn soft(self, soft: f64) -> Self {
         self.with(|c| c.soft = Some(soft))
     }
 
+    #[inline(never)]
     pub fn tag(self, tag: &str) -> Self {
         self.with(|c| c.tag = Some(tag.to_string()))
     }
 
+    #[inline(never)]
     pub fn carve(self) -> Self {
         self.with(|c| c.role = Role::Carve)
     }
 
     /// Colour what the shape covers.
+    #[inline(never)]
     pub fn dye(self, rgb: [f32; 3]) -> Self {
         self.with(|c| {
             c.role = Role::Paint;
@@ -158,30 +171,36 @@ impl Shape {
     }
 
     /// Raise (or sink) the painted area.
+    #[inline(never)]
     pub fn grow(self, h: f64) -> Self {
         self.with(|c| c.grow = h)
     }
 
     /// Limit paint to clay with these tags.
+    #[inline(never)]
     pub fn on(self, tags: &[&str]) -> Self {
         self.with(|c| c.only = tags.iter().map(|t| (*t).to_string()).collect())
     }
 
+    #[inline(never)]
     pub fn paired(self) -> Self {
         Self(self.0.map(Clay::paired_x))
     }
 
+    #[inline(never)]
     pub fn one_sided(self) -> Self {
         self.with(|c| c.one_sided = true)
     }
 
     /// Turn about `pivot`, then shift: how a head or a hand follows its joint.
+    #[inline(never)]
     pub fn moved(self, rot: &Rot, pivot: Vec3, shift: Vec3) -> Self {
         Self(self.0.map(|c| c.map_prims(|p| p.placed(rot, pivot, shift))))
     }
 }
 
 /// Turn about one axis, in degrees.
+#[inline(never)]
 pub(super) fn turn(x: f64, y: f64, z: f64) -> Rot {
     Rot::euler_deg(Vec3::new(x, y, z))
 }
@@ -197,6 +216,7 @@ pub(super) fn within(what: &str, value: f64, lo: f64, hi: f64) -> Result<f64, St
 
 /// An animal's eye: a glossy ball in a dark rim, with pupil and a glint. `look` points out of the
 /// head on the left side; `slit` makes the pupil a cat's.
+#[inline(never)]
 pub(super) fn eye(sk: &mut Sketch, at: Vec3, r: f64, look: Vec3, iris: [f32; 3], slit: bool) {
     let look = look.normalized();
     // Seated in the head, not stuck on it.

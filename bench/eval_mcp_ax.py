@@ -15,7 +15,10 @@ Modes:
   python3 bench/eval_mcp_ax.py --self-test --server target/debug/sculta-mcp
 
   # Live single-server run via OpenRouter:
-  python3 bench/eval_mcp_ax.py --model anthropic/claude-haiku-5.5 --server target/release/sculta-mcp
+  python3 bench/eval_mcp_ax.py --model anthropic/claude-opus-5.6 --server target/release/sculta-mcp
+
+  # People and animals (bench/organic_tasks.py); pictures are sent back so the model can look:
+  python3 bench/eval_mcp_ax.py --suite organic --model anthropic/claude-opus-5.6 --effort high
 
   # Paired A/B run comparing two MCP servers (e.g., native vs WASM, or old vs new binary):
   python3 bench/eval_mcp_ax.py --model anthropic/claude-haiku-5.5 \\
@@ -42,7 +45,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tests" / "e2e"))
+sys.path.insert(0, str(REPO_ROOT / "bench"))
 import helpers as e2e_helpers  # noqa: E402
+import organic_tasks  # noqa: E402
+from model_params import fit_request  # noqa: E402
 
 RESULTS_DIR = REPO_ROOT / "bench" / "results"
 DEFAULT_OUT = RESULTS_DIR / "mcp_ax_trials.jsonl"
@@ -63,6 +69,7 @@ class AxTask:
     setup: Callable[[Path], None]
     grade: Callable[[Path, List[Dict[str, Any]], Dict[str, Any]], Tuple[bool, List[str]]]
     oracle_calls: Callable[[Path], List[Tuple[str, Dict[str, Any]]]]
+    system: str = SYSTEM_PROMPT_MCP_AX
 
 
 @dataclass
@@ -529,8 +536,9 @@ def _call_openrouter_tools(
     *,
     temperature: float = 0.0,
     max_tokens: int = 4096,
+    effort: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    payload = {
+    payload: Dict[str, Any] = {
         "model": model,
         "messages": messages,
         "tools": tools,
@@ -538,6 +546,9 @@ def _call_openrouter_tools(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if effort:
+        payload["reasoning"] = {"effort": effort}
+    payload = fit_request(payload)
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
@@ -551,7 +562,7 @@ def _call_openrouter_tools(
     )
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=600) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             choice = data["choices"][0]["message"]
             usage = data.get("usage") or {}
@@ -574,6 +585,7 @@ def run_task_trial(
     max_turns: int = 8,
     include_bailout_bash: bool = True,
     send_vision_images: bool = False,
+    effort: Optional[str] = None,
 ) -> AxTrialResult:
     t0 = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix=f"sculta-ax-{task.task_id}-") as td:
@@ -612,12 +624,12 @@ def run_task_trial(
                 assert api_key, "OPENROUTER_API_KEY is required for live eval runs"
                 oa_tools = _mcp_tools_to_openai(mcp_tools, include_bailout_bash)
                 messages: List[Dict[str, Any]] = [
-                    {"role": "system", "content": SYSTEM_PROMPT_MCP_AX},
+                    {"role": "system", "content": task.system},
                     {"role": "user", "content": task.prompt},
                 ]
                 for _turn in range(1, max_turns + 1):
                     turns += 1
-                    msg, usage = _call_openrouter_tools(api_key, model, messages, oa_tools)
+                    msg, usage = _call_openrouter_tools(api_key, model, messages, oa_tools, effort=effort)
                     prompt_toks += int(usage.get("prompt_tokens") or 0)
                     comp_toks += int(usage.get("completion_tokens") or 0)
                     cost_usd += float(usage.get("cost") or 0.0)
@@ -799,19 +811,37 @@ def _resolve_server_cmd(cmd_str: str) -> List[str]:
     return resolved
 
 
+def build_organic_tasks() -> List[AxTask]:
+    """People and animals, as tasks this harness can run."""
+
+    def wrap(t: organic_tasks.OrganicTask) -> AxTask:
+        def grade(wd: Path, journal: List[Dict[str, Any]], final: Dict[str, Any]) -> Tuple[bool, List[str]]:
+            # Two touching figures are a fair answer, so the mechanical lint does not decide here.
+            errs = _grade_common(journal, final, require_clean_lint=False) + t.errors(wd)
+            return not errs, errs
+
+        return AxTask(
+            t.task_id, t.title, t.full_prompt(), lambda _wd: None, grade, t.oracle, organic_tasks.SYSTEM_PROMPT_ORGANIC
+        )
+
+    return [wrap(t) for t in organic_tasks.TASKS]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Sculta MCP Agent Experience (AX) Eval Harness")
     ap.add_argument("--self-test", action="store_true", help="Run offline deterministic oracle calls against MCP server(s)")
-    ap.add_argument("--model", default="anthropic/claude-haiku-5.5", help="OpenRouter model slug for live evals")
+    ap.add_argument("--model", default="anthropic/claude-opus-5.6", help="OpenRouter model slug for live evals")
+    ap.add_argument("--effort", default=None, choices=["low", "medium", "high", "xhigh", "max"], help="Reasoning effort")
+    ap.add_argument("--suite", default="core", choices=["core", "organic", "all"], help="Mechanical tasks, people and animals, or both")
     ap.add_argument("--server", default=None, help="Single MCP server command (e.g. 'target/debug/sculta-mcp')")
     ap.add_argument("--server-a", default=None, help="Arm A MCP server command for A/B eval")
     ap.add_argument("--label-a", default="arm_a", help="Label for Arm A")
     ap.add_argument("--server-b", default=None, help="Arm B MCP server command for A/B eval")
     ap.add_argument("--label-b", default="arm_b", help="Label for Arm B")
     ap.add_argument("--tasks", default=None, help="Comma-separated subset of task IDs to run")
-    ap.add_argument("--max-turns", type=int, default=8, help="Max LLM turns per task")
+    ap.add_argument("--max-turns", type=int, default=None, help="Max LLM turns per task (default 8, organic 16)")
     ap.add_argument("--no-bailout-probe", action="store_true", help="Disable fallback bash tool probe")
-    ap.add_argument("--vision", action="store_true", help="Forward inline PNGs as image_url blocks to vision models")
+    ap.add_argument("--vision", action="store_true", help="Forward inline PNGs as image_url blocks (always on for organic tasks)")
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output JSONL path")
     args = ap.parse_args()
 
@@ -825,7 +855,10 @@ def main() -> int:
         default_cmd = args.server or str(e2e_helpers.find_sculta_mcp_bin())
         arms.append(("sculta-mcp", _resolve_server_cmd(default_cmd)))
 
-    tasks = build_ax_tasks()
+    core = build_ax_tasks() if args.suite != "organic" else []
+    organic = build_organic_tasks() if args.suite != "core" else []
+    organic_ids = {t.task_id for t in organic}
+    tasks = core + organic
     if args.tasks:
         wanted = {t.strip() for t in args.tasks.split(",") if t.strip()}
         tasks = [t for t in tasks if t.task_id in wanted]
@@ -851,9 +884,10 @@ def main() -> int:
                 model=args.model,
                 api_key=api_key,
                 self_test=args.self_test,
-                max_turns=args.max_turns,
+                max_turns=args.max_turns or (16 if task.task_id in organic_ids else 8),
                 include_bailout_bash=not args.no_bailout_probe,
-                send_vision_images=args.vision,
+                send_vision_images=args.vision or task.task_id in organic_ids,
+                effort=args.effort,
             )
             all_results.append(res)
             with out_path.open("a", encoding="utf-8") as f:

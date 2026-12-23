@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import tiktoken
 
+from model_params import fit_request
 from tasks import BLENDER_BIN, REF_DIR, TASKS, TaskSpec
 from verify import VerifyResult, verify_mesh
 
@@ -80,7 +81,7 @@ def call_openrouter(
         "max_tokens": max_tokens,
         "reasoning": reasoning_cfg,
     }
-    body = json.dumps(payload).encode("utf-8")
+    body = json.dumps(fit_request(payload)).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=body,

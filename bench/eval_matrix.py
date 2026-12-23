@@ -37,6 +37,7 @@ from eval_baseline import (
     load_api_key,
     run_bpy_script,
 )
+from model_params import fit_request
 from tasks import REF_DIR, TASK_BY_ID, TaskSpec
 from verify import VerifyResult, verify_mesh
 
@@ -111,7 +112,7 @@ def call_openrouter_level(
         "max_tokens": max_tokens,
         "reasoning": rcfg,
     }
-    body = json.dumps(payload).encode("utf-8")
+    body = json.dumps(fit_request(payload)).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=body,

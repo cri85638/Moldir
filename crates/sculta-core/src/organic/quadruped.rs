@@ -608,7 +608,10 @@ impl<'a> Beast<'a> {
         let r = muzzle[2].1 * p.snout_wide;
         let shade = self.q.color.map(|c| c * 0.35);
         let lip = [(seam(0.0), r * 1.6), (seam(0.30), r * 1.7), (seam(0.62), r * 1.5)];
-        self.sk.add(flat_limb(&lip, [1.0, 1.0, 0.0035 * hd / r], &Rot::IDENTITY).dye(shade).grow(-0.003 * hd).on(&["head"]));
+        // The sheet lies along the snout, which points almost straight down on a horse.
+        let back = lip[2].0 - lip[0].0;
+        let tilt = turn(back.z.atan2(back.y).to_degrees(), 0.0, 0.0);
+        self.sk.add(flat_limb(&lip, [1.0, 1.0, 0.0035 * hd / r], &tilt).dye(shade).grow(-0.003 * hd).on(&["head"]));
         // The nose keeps its place on the end of the snout, however long that is.
         let end_of = p.snout[2];
         let (ny, nz) = far(end_of[0], end_of[1]);

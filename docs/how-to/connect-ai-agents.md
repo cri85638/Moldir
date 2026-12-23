@@ -49,6 +49,25 @@ printf '%s\n%s\n' \
 
 Expected result: two JSON-RPC response lines where `id: 2` lists `eval`, `inspect`, `tx`, and `export`.
 
+## Claude Opus 5.6
+
+Connect it like any other client; for Claude Code:
+
+```bash
+claude mcp add sculta -- npx -y -p sculta-3d sculta-mcp --root /path/to/project
+claude --model claude-opus-5-6
+```
+
+What to set when you call the API yourself:
+
+- **Model ID** `claude-opus-5-6`. It always reasons, and the depth is set with `output_config.effort` (default `medium`). Use `medium` for mechanical parts and `high` for people and animals, where the model has to judge pictures.
+- **Leave out** `temperature`, `top_p` and `top_k`, `thinking: {type: "disabled"}`, and `tool_choice` of type `any` or `tool`: each of them makes the request fail.
+- **Room to answer.** Reasoning counts as output. Allow at least 16,000 output tokens, with streaming above that.
+- **Send the pictures back.** `eval` and `export` return every `.png` as an image block. Pass it on in the tool result; modelling a face without looking at it does not work. A 768 px close-up is enough.
+- **Keep the conversation append-only.** Its reasoning blocks are tied to the history that produced them, so add messages at the end and do not rewrite earlier ones.
+
+For people, animals and other soft shapes give the model [`skills/sculta-organic/SKILL.md`](../../skills/sculta-organic/SKILL.md). `bench/eval_mcp_ax.py --suite organic` measures how a model does on four such tasks.
+
 ## Token-efficient agent sessions (batching, checkpoints, and progressive topic specs)
 
 1. **Batch complete parts or assemblies into 1–2 `eval` calls** with `{"code": "...", "strict": true}`. Scalar variables persist across MCP `eval` calls (and roll back with `tx`), `def name(p1, p2=default) = expr` and `[expr for i in range(n)]` avoid repetitive code, `_`-prefixed mesh variables (`_tmp = ...`) stay local without polluting `scene.parts`, and `del("name")` removes obsolete parts. If any statement fails or violates watertightness (`WT!=ok`, `NM>0`, `NaN`, or degenerate volume), Sculta automatically rolls back both geometry and scalars.
@@ -58,6 +77,7 @@ Expected result: two JSON-RPC response lines where `id: 2` lists `eval`, `inspec
    - `{"topic": "curves"}`: `bezier`, `nurbs`, `extrude2d(..., holes=...)`, `sweep`.
    - `{"topic": "uv"}` (alias `"normals"`): `smooth`, `flat`, `unwrap`, `decimate`.
    - `{"topic": "remesh"}`: `remesh`, `bisect`, `load`.
+   - `{"topic": "organic"}`: `human`, `quadruped`, `bird`, `fish`, `sculpt` and close-up views.
    - `{"topic": "scene"}`: multi-part scene export & rendering (`export(..., scene: true)` for `.glb`, `.blend`, `.png`, and `.svg`), `_tmp` locals, and `del("name")`.
 4. **Preview once and export:** Call `export` with `{"path": "preview.png", "scene": true, "size": 512}` (or `{"path": "blueprint.svg", "scene": true}`) to visually verify all named scene parts together with their materials — no dummy boolean-merged assembly needed — then export the final asset (`{"path": "model.glb"}`, `{"path": "model.blend"}`, or `{"path": "scene.glb", "scene": true}`).
 

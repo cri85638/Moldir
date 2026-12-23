@@ -31,7 +31,6 @@ const BASE_CELLS: f64 = 130.0;
 const CELL_SHARE: f64 = 0.34;
 /// Sweeps allowed for filling ambiguous cells and for adding skipped space back.
 const MAX_ROUNDS: usize = 48;
-const NOT_CLOSED: &str = "sculpt: the surface could not be closed; change detail slightly";
 
 /// Settings of [`sculpt`].
 #[derive(Debug, Clone, Copy)]
@@ -67,39 +66,31 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
     }
     let field = Field::new(clay, opts.blend, opts.color)?;
     let mut detail = opts.detail;
+    let mut open_left = 4;
     for _ in 0..24 {
-        // How much to lower the detail when the mesh comes out too big: faces go with its square.
+        // How much to lower the detail when there are too many cells even to try.
         let mut shrink = 0.6;
-        match Octree::build(&field, detail, opts.max_faces) {
-            Ok(tree) => {
-                let mesh = tree.extract(&field, opts.op_id)?;
-                if mesh.faces.len() <= opts.max_faces {
-                    let inv = MeshInvariants::compute(&mesh);
-                    if !inv.watertight || inv.non_manifold_edges + inv.non_manifold_verts > 0 {
-                        return Err(NOT_CLOSED.into());
-                    }
+        if let Some(tree) = Octree::build(&field, detail, opts.max_faces) {
+            match tree.extract(&field, opts.op_id)? {
+                Some(mesh) if mesh.faces.len() <= opts.max_faces => {
                     let mut islands: Vec<Aabb> = shells(&mesh).1.into_iter().map(|s| s.bounds).collect();
                     islands.sort_by(|a, b| b.size().len().total_cmp(&a.size().len()));
                     return Ok(Sculpted { cells: tree.cell_range(), mesh, detail, islands });
                 }
-                shrink = (opts.max_faces as f64 / mesh.faces.len() as f64).sqrt() * 0.96;
+                // Faces go with the square of the detail.
+                Some(mesh) => shrink = (opts.max_faces as f64 / mesh.faces.len() as f64).sqrt() * 0.96,
+                // Not expected, but an open mesh must never leave here: a grid of another size
+                // meets the surface elsewhere.
+                None if open_left > 0 => {
+                    open_left -= 1;
+                    shrink = 0.98;
+                }
+                None => return Err("sculpt: the surface could not be closed; change detail slightly".into()),
             }
-            Err(TooMany) => {}
         }
         detail *= shrink;
     }
     Err(format!("sculpt: the figure does not fit in {} faces", opts.max_faces))
-}
-
-struct TooMany;
-
-/// What [`Octree::add_missing`] had to do.
-enum Missing {
-    Nothing,
-    /// Cells were there but had not been measured.
-    Values,
-    /// New cells joined the tree.
-    Cells,
 }
 
 /// Integer position in units of the finest cell.
@@ -231,7 +222,8 @@ fn corner(at: Pos, s: i32, bit: usize) -> Pos {
 }
 
 impl Octree {
-    fn build(field: &Field, detail: f64, max_faces: usize) -> Result<Self, TooMany> {
+    /// Cover the surface with cells; `None` when that takes more than could fit in `max_faces`.
+    fn build(field: &Field, detail: f64, max_faces: usize) -> Option<Self> {
         let bb = field.bounds();
         let size = bb.size();
         let longest = size.x.max(size.y).max(size.z);
@@ -280,7 +272,7 @@ impl Octree {
             out
         });
         if growth.made.load(Ordering::Relaxed) > growth.most {
-            return Err(TooMany);
+            return None;
         }
         for leaf in grown.into_iter().flatten() {
             tree.insert(leaf);
@@ -289,14 +281,13 @@ impl Octree {
         tree.fill_nodes(field);
         for _ in 0..MAX_ROUNDS {
             tree.repair();
-            match tree.add_missing() {
-                Missing::Nothing => break,
-                Missing::Values => {}
-                Missing::Cells => tree.balance(),
+            if !tree.add_missing() {
+                break;
             }
+            tree.balance();
             tree.fill_nodes(field);
         }
-        Ok(tree)
+        Some(tree)
     }
 
     fn world(&self, p: Pos) -> Vec3 {
@@ -324,7 +315,8 @@ impl Octree {
         let mut work: Vec<u32> = (0..self.leaves.len() as u32).collect();
         let mut dead = vec![false; self.leaves.len()];
         while let Some(i) = work.pop() {
-            if dead[i as usize] {
+            // The surface does not reach quiet cells, so what they touch need not match them.
+            if dead[i as usize] || self.leaves[i as usize].quiet {
                 continue;
             }
             let (at, level) = (self.leaves[i as usize].at, self.leaves[i as usize].level);
@@ -497,8 +489,9 @@ impl Octree {
         }
     }
 
-    /// Add back skipped cells and wake quiet ones that a crossed edge touches.
-    fn add_missing(&mut self) -> Missing {
+    /// Add back skipped cells and wake quiet ones that a crossed edge touches. Returns whether
+    /// there were any.
+    fn add_missing(&mut self) -> bool {
         let mut missing: FastSet<u64> = set_with_capacity(0);
         let mut found: Vec<Pos> = Vec::new();
         let mut woken: Vec<u32> = Vec::new();
@@ -542,11 +535,7 @@ impl Octree {
             let active = Arc::clone(&self.all);
             self.insert(Leaf { at: *at, level: SKIP, active, quiet: false });
         }
-        match (found.is_empty(), woken.is_empty()) {
-            (false, _) => Missing::Cells,
-            (true, false) => Missing::Values,
-            (true, true) => Missing::Nothing,
-        }
+        !found.is_empty() || !woken.is_empty()
     }
 
     fn crosses(&self, start: Pos, axis: usize, s: i32) -> bool {
@@ -563,7 +552,8 @@ impl Octree {
             .fold((f64::INFINITY, 0.0), |(a, b), c| (a.min(c), b.max(c)))
     }
 
-    fn extract(&self, field: &Field, op_id: u32) -> Result<PolyMesh, String> {
+    /// Turn the cells into a coloured mesh; `None` if it does not come out closed.
+    fn extract(&self, field: &Field, op_id: u32) -> Result<Option<PolyMesh>, String> {
         let mut mesh = PolyMesh::new();
         let mut vert_of = vec![u32::MAX; self.leaves.len()];
         let crossed: Vec<(usize, u8)> = self
@@ -594,7 +584,7 @@ impl Octree {
                     let mut smallest = true;
                     for (slot, p) in around.into_iter().enumerate() {
                         let Some(j) = self.leaf_at(p) else {
-                            return Err(NOT_CLOSED.into());
+                            return Ok(None);
                         };
                         let level = self.leaves[j as usize].level;
                         // A finer neighbour owns the two halves of this edge.
@@ -613,8 +603,8 @@ impl Octree {
                     if self.nodes[&key(start)].v >= 0.0 {
                         ring.reverse();
                     }
-                    if ring.iter().any(|&v| v == u32::MAX as usize) || ring.len() < 3 {
-                        return Err(NOT_CLOSED.into());
+                    if ring.contains(&(u32::MAX as usize)) || ring.len() < 3 {
+                        return Ok(None);
                     }
                     mesh.add_face(ring, op_id, None);
                 }
@@ -651,7 +641,9 @@ impl Octree {
         });
         // Skin has no hard edges; keep only real creases such as hems and mouth corners.
         mesh.smooth_angle_deg = Some(80.0);
-        Ok(mesh)
+        let inv = MeshInvariants::compute(&mesh);
+        let sound = inv.watertight && inv.non_manifold_edges + inv.non_manifold_verts == 0;
+        Ok(sound.then_some(mesh))
     }
 
     /// Mean of the edge crossings, then two Newton steps onto the surface, kept in the cell.

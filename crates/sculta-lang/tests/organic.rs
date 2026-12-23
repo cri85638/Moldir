@@ -159,3 +159,18 @@ fn unchanged_figures_come_from_the_cache() {
     eval_script(&mut fresh, Dialect::Pipe, script).unwrap();
     assert!(again * 2 < t.elapsed(), "cached {again:?}, fresh {:?}", t.elapsed());
 }
+
+#[test]
+fn scripts_with_macros_of_the_same_name_keep_working() {
+    let (s, _) = eval(
+        "def paint(m) = m | mat(\"red\", color=(1,0,0))\n\
+         def block(w) = box(w, w, w)\n\
+         def place(m, x) = m | move(x, 0, 0)\n\
+         a = block(2) | paint() | place(5)\n\
+         human = box(1,1,1, at=(9,0,0))",
+    );
+    let a = s.get_part("a").unwrap();
+    assert_eq!((a.verts.len(), a.materials[0].name.as_str()), (8, "red"));
+    assert!((a.aabb().center().x - 5.0).abs() < 1e-9);
+    assert_eq!(s.get_part("human").unwrap().verts.len(), 8);
+}

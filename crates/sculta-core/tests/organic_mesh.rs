@@ -10,12 +10,12 @@ fn opts() -> SculptOptions {
 }
 
 fn ball(c: [f64; 3], r: f64) -> Clay {
-    Clay::new(Prim::blob(Vec3::from_array(c), Vec3::splat(r), Rot::IDENTITY).unwrap())
+    Clay::new(Prim::blob(Vec3::from_array(c), Vec3::splat(r), Rot::IDENTITY).expect("ball"))
 }
 
 fn rod(a: [f64; 3], b: [f64; 3], r0: f64, r1: f64) -> Clay {
     let ctrl = [(Vec3::from_array(a), r0), (Vec3::from_array(b), r1)];
-    Clay::new(Prim::limb(&ctrl, false, Vec3::splat(1.0), Rot::IDENTITY).unwrap())
+    Clay::new(Prim::limb(&ctrl, false, Vec3::splat(1.0), Rot::IDENTITY).expect("rod"))
 }
 
 fn assert_closed(s: &Sculpted, what: &str) -> MeshInvariants {
@@ -93,7 +93,7 @@ fn random_pile(seed: u64) {
                 }
                 _ => Prim::block(c, Vec3::new(d.roll(0.05, 0.9), d.roll(0.05, 0.9), d.roll(0.05, 0.9)), d.roll(0.0, 0.1), turn),
             }
-            .unwrap();
+            .expect("measures are in range");
             let mut piece = Clay::new(prim);
             if i > 0 {
                 piece.role = match d.roll(0.0, 6.0) as u32 {
@@ -111,7 +111,10 @@ fn random_pile(seed: u64) {
         let o = SculptOptions { detail: 0.3, blend: d.roll(0.0, 0.15), ..opts() };
         // Carving may legitimately remove everything; a mesh that comes back must be sound.
         match sculpt(&clay, &o) {
-            Ok(s) => drop(assert_closed(&s, &format!("seed {seed}"))),
+            Ok(s) => {
+                assert_closed(&s, &format!("seed {seed}"));
+                assert_eq!(s.detail, o.detail, "seed {seed} needed a second try");
+            }
             Err(e) => assert!(e.contains("nothing is left"), "seed {seed}: {e}"),
         }
     }

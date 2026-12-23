@@ -1,0 +1,4 @@
+# A lion from the cat: heavy build, small ears, and a mane as one wide limb around the neck.
+_cat = quadruped("cat", height=1.1, build=0.7, ear=0.6, markings="plain",
+  color=(0.82,0.60,0.32), eyes=(0.75,0.50,0.15), dark=(0.20,0.12,0.10))
+lion = sculpt(_cat + [limb([(0,-0.62,1.00,0.27),(0,-0.75,1.18,0.27)], k=0.05, color=(0.42,0.22,0.10), tag="mane")])

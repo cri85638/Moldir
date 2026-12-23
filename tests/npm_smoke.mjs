@@ -1437,7 +1437,7 @@ section(flange, 0.0)
   );
   assert.ok(prResps[3].result.messages[0].content.text.includes("flange"));
   assert.equal(prResps[4].error.code, -32602);
-  assert.equal(prResps[5].result.resources.length, 7);
+  assert.equal(prResps[5].result.resources.length, 8);
   assert.ok(prResps[6].result.contents[0].text.includes("deform("));
   assert.equal(prResps[7].error.code, -32602);
   console.log("PASS 6/6: MCP --root confinement (writes, symlinks, dangling symlinks, '..' after a symlink, .blend, load())");

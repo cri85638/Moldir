@@ -1269,6 +1269,7 @@ mod tests {
                 "sculta://spec/normals",
                 "sculta://spec/remesh",
                 "sculta://spec/scene",
+                "sculta://spec/organic",
             ]
         );
         for uri in uris {

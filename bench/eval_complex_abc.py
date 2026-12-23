@@ -45,6 +45,7 @@ OUT_DIR = BENCH_DIR / "results" / "complex_abc"
 CKPT_FILE = OUT_DIR / "trials.jsonl"
 
 sys.path.insert(0, str(BENCH_DIR))
+from model_params import fit_request
 from verify import VerifyResult, verify_mesh
 
 BLENDER_LOCK = threading.Lock()
@@ -244,7 +245,7 @@ def call_openrouter(
         "max_tokens": max_tokens,
         "reasoning": {"effort": reasoning_effort},
     }
-    body = json.dumps(payload).encode("utf-8")
+    body = json.dumps(fit_request(payload)).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=body,
