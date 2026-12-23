@@ -17,14 +17,14 @@ type Loop = [f64; 8];
 
 const LOOPS: [Loop; 20] = [
     // yf    ys     yb     zf      w      zb      zw     climb
-    [-0.20, -0.20, -0.20, -0.204, 0.137, -0.461, -0.335, 1.5],
-    [-0.105, -0.105, -0.105, -0.200, 0.141, -0.465, -0.335, 1.5],
-    [0.020, 0.080, -0.010, -0.170, 0.154, -0.478, -0.325, 1.5],
-    [0.006, 0.152, 0.070, -0.050, 0.214, -0.522, -0.330, 1.5],
-    [0.005, 0.206, 0.165, 0.024, 0.262, -0.588, -0.325, 1.38],
-    [0.056, 0.254, 0.255, 0.056, 0.285, -0.668, -0.325, 1.75],
-    [0.130, 0.290, 0.335, 0.085, 0.308, -0.728, -0.325, 2.4],
-    [0.200, 0.350, 0.415, 0.098, 0.326, -0.766, -0.325, 3.2],
+    [-0.20, -0.20, -0.20, -0.262, 0.137, -0.528, -0.395, 1.5],
+    [-0.105, -0.105, -0.105, -0.246, 0.141, -0.526, -0.385, 1.5],
+    [0.020, 0.080, -0.010, -0.200, 0.154, -0.522, -0.355, 1.5],
+    [0.008, 0.144, 0.070, -0.066, 0.214, -0.540, -0.335, 1.5],
+    [0.009, 0.206, 0.165, 0.010, 0.268, -0.592, -0.325, 1.38],
+    [0.056, 0.254, 0.255, 0.056, 0.297, -0.668, -0.325, 1.75],
+    [0.130, 0.290, 0.335, 0.085, 0.320, -0.728, -0.325, 2.4],
+    [0.200, 0.350, 0.415, 0.098, 0.333, -0.766, -0.325, 3.2],
     [0.270, 0.410, 0.490, 0.092, 0.342, -0.784, -0.325, 4.2],
     [0.330, 0.460, 0.560, 0.079, 0.352, -0.788, -0.325, 4.6],
     [0.400, 0.520, 0.628, 0.073, 0.361, -0.781, -0.325, 4.4],
@@ -40,13 +40,13 @@ const LOOPS: [Loop; 20] = [
 ];
 
 /// Columns of the head: share of the half width in front, degrees behind.
-const FRONT: [f64; 15] = [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.80, 0.885, 0.955, 1.0];
+const FRONT: [f64; 18] = [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.55, 0.635, 0.72, 0.79, 0.85, 0.90, 0.94, 0.97, 0.99, 1.0];
 const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
 
 /// Loop that runs along the edge of the jaw, from the chin to below the ear.
 const JAW: f64 = 4.0;
 /// The neck the table above belongs to: half width, front and back.
-pub const NECK: [f64; 3] = [0.147, -0.194, -0.470];
+pub const NECK: [f64; 3] = [0.147, -0.236, -0.527];
 
 /// How a face falls back from its middle line: share of the way to the side, share of the depth.
 /// Shallow at first, round over the cheek, then straight back along the side of the head.
@@ -54,11 +54,11 @@ const FALL: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.016], [0.28, 0.050], [0.42, 0
 
 /// The same along the edge of the jaw, which turns back at once: seen from below a jaw is a
 /// rounded V, not a box.
-const FALL_JAW: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.040], [0.28, 0.112], [0.42, 0.185], [0.56, 0.255], [0.70, 0.350], [0.82, 0.510], [0.91, 0.690], [0.97, 0.880], [1.0, 1.0]];
+const FALL_JAW: [[f64; 2]; 10] = [[0.0, 0.0], [0.14, 0.018], [0.28, 0.072], [0.42, 0.148], [0.56, 0.240], [0.70, 0.352], [0.82, 0.510], [0.91, 0.690], [0.97, 0.880], [1.0, 1.0]];
 
 /// How the edge of the jaw climbs from the chin to below the ear: share of the way to the side,
 /// share of the height. Almost straight along the jaw, then steeper and steeper to the ear.
-const RISE_JAW: [[f64; 2]; 9] = [[0.0, 0.0], [0.09, 0.018], [0.19, 0.076], [0.36, 0.186], [0.54, 0.300], [0.65, 0.375], [0.79, 0.530], [0.89, 0.710], [1.0, 1.0]];
+const RISE_JAW: [[f64; 2]; 9] = [[0.0, 0.0], [0.09, 0.012], [0.19, 0.056], [0.36, 0.172], [0.54, 0.298], [0.65, 0.375], [0.79, 0.530], [0.89, 0.710], [1.0, 1.0]];
 
 /// How far nose and lips stand out along the middle line, and how wide.
 const RELIEF: [[f64; 3]; 13] = [
@@ -68,10 +68,10 @@ const RELIEF: [[f64; 3]; 13] = [
     [0.160, 0.010, 0.040],
     [0.185, 0.012, 0.030],
     [0.208, 0.022, 0.026],
-    [0.226, 0.042, 0.025],
-    [0.244, 0.050, 0.022],
-    [0.258, 0.042, 0.019],
-    [0.276, 0.029, 0.017],
+    [0.224, 0.037, 0.026],
+    [0.243, 0.044, 0.024],
+    [0.261, 0.039, 0.021],
+    [0.280, 0.027, 0.018],
     [0.305, 0.012, 0.017],
     [0.350, 0.003, 0.018],
     [0.410, 0.000, 0.020],
@@ -278,7 +278,7 @@ impl Head<'_> {
         // Cheek and brow stand out, the eye lies between them: that gives the far side of the face
         // its line when the head is turned.
         let swell = |at: f64, high: f64, w: f64, h: f64| (-((x.abs() - at) / w).powi(2) - ((y - high) / h).powi(2)).exp();
-        let bones = 0.011 * f.cheeks * swell(0.175, 0.245, 0.075, 0.060) + 0.013 * swell(0.165, 0.505, 0.085, 0.052);
+        let bones = 0.016 * f.cheeks * swell(0.170, 0.165, 0.080, 0.088) + 0.013 * swell(0.165, 0.505, 0.085, 0.052);
         out * if nose { f.nose } else { 1.0 } * (-(x / wide).powi(2)).exp() + bones
     }
 
@@ -714,17 +714,52 @@ const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0
 fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
     let [_, soft, strong] = lookup(&JAW_EDGE, back);
     let edge_at = mix(soft, strong, jaw);
-    // It closes to a point behind the ear lobe.
-    let low = -0.125 + 0.050 * ramp(0.16, 0.30, back) + (0.300 + 0.065 * jaw) * ramp(0.235, 0.385, back);
-    let c = mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(h - edge_at, 0.004) * edge(low - h, 0.010));
+    // The whole neck lies in it, softer and softer towards the collar bones and behind the ear.
+    let soft = ramp(-0.46, -0.12, h) * (1.0 - ramp(0.37, 0.52, back)) * (1.0 - ramp(0.295, 0.420, back) * ramp(-0.06, 0.16, h));
+    let c = mix3(skin, tint(skin, [0.965, 0.845, 0.818]), edge(h - edge_at, 0.005) * soft);
     let line = (h - edge_at).abs() * 0.80 - 0.0019 * (ramp(0.13, 0.19, back) * ramp(0.375, 0.31, back)).sqrt();
     mix3(c, tint(skin, [0.66, 0.42, 0.42]), 0.90 * edge(line, 0.0022) * ramp(0.12, 0.17, back) * ramp(0.375, 0.34, back))
 }
 
+/// Height of the drawn edge of the jaw at depth `z`, in the head's own coordinates.
+pub fn jaw_edge(jaw: f64, z: f64) -> f64 {
+    let [_, soft, strong] = lookup(&JAW_EDGE, 0.034 - z);
+    mix(soft, strong, ((jaw - 1.0) / 0.12).clamp(0.0, 1.0))
+}
+
 /// Skin of the body: plain, with the neck at its upper end.
-pub fn paint_body(skin: Rgb, jaw: f64) -> Image {
+pub fn paint_body(skin: Rgb, jaw: f64, muscle: f64) -> Image {
     let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
-    Image::paint(1024, 1024, |u, w| neck_shade(skin, jaw, u, w - 0.6))
+    let at = crate::body::ARM_AT;
+    Image::paint(1024, 1024, |u, w| if u > at - 0.005 { arm_shade(skin, muscle, (u - at) / 0.25, (w - 0.03) / 0.94) } else { neck_shade(skin, jaw, u, w - 0.6) })
+}
+
+/// A trained arm as an inker shades it: the point of the shoulder muscle, the furrow between biceps
+/// and triceps, their lower ends, the elbow and the long muscles of the forearm. `round` goes once
+/// around from the inner front over the back, `t` from the shoulder to the wrist.
+fn arm_shade(skin: Rgb, muscle: f64, round: f64, t: f64) -> Rgb {
+    let strong = (muscle / 1.2).clamp(0.0, 1.0);
+    if strong < 0.05 {
+        return skin;
+    }
+    // From the front (0) over the outer or the inner side to the back (1).
+    let (outer, q) = if round < 0.35 { (false, 0.30 + 2.0 * round) } else if round > 0.85 { (false, 2.0 * round - 1.7) } else { (true, 1.7 - 2.0 * round) };
+    let p = [q * 0.15, t * 0.50];
+    let line = |pts: &[[f64; 3]]| edge(stroke(p, pts), 0.0022);
+    let mut s = line(&[[0.000, 0.232, 0.0022], [0.026, 0.228, 0.0030], [0.050, 0.210, 0.0004]]);
+    s = s.max(line(&[[0.150, 0.188, 0.0022], [0.128, 0.194, 0.0032], [0.108, 0.176, 0.0024], [0.098, 0.146, 0.0003]]));
+    s = s.max(line(&[[0.150, 0.262, 0.0016], [0.132, 0.266, 0.0016], [0.116, 0.260, 0.0002]]));
+    if outer {
+        s = s.max(line(&[[0.016, 0.066, 0.0003], [0.044, 0.112, 0.0026], [0.073, 0.150, 0.0040], [0.104, 0.116, 0.0026], [0.134, 0.072, 0.0003]]));
+        s = s.max(line(&[[0.073, 0.150, 0.0044], [0.068, 0.186, 0.0036], [0.060, 0.224, 0.0003]]));
+        s = s.max(line(&[[0.066, 0.244, 0.0004], [0.048, 0.284, 0.0030], [0.030, 0.336, 0.0016], [0.022, 0.380, 0.0002]]));
+        s = s.max(line(&[[0.106, 0.262, 0.0003], [0.098, 0.306, 0.0024], [0.090, 0.366, 0.0002]]));
+    } else {
+        s = s.max(line(&[[0.074, 0.110, 0.0003], [0.072, 0.160, 0.0034], [0.060, 0.226, 0.0003]]));
+    }
+    let crease = line(&[[0.000, 0.252, 0.0010], [0.022, 0.250, 0.0012], [0.040, 0.243, 0.0002]]);
+    let c = mix3(skin, tint(skin, [0.965, 0.830, 0.800]), s * strong);
+    mix3(c, tint(skin, [0.80, 0.56, 0.52]), 0.55 * crease * strong)
 }
 
 /// Where the neck gets an ink line: not between the seam of the jaw and its drawn edge, where a
@@ -854,6 +889,12 @@ pub fn paint_mouth(f: &Face) -> Image {
         let rim = (w.min(1.0 - w) * 9.0).min((1.0 - x.abs()) * 7.0);
         mix3(p, ink, 1.0 - ramp(0.45, 0.85, rim))
     })
+}
+
+/// Normals of the neck, turned up: its shadow is painted, so light from above must not draw a
+/// second one with a straight edge down the throat. Enough stays sideways for the outline.
+pub fn neck_normal(n: Vec3) -> Vec3 {
+    v(0.55 * n.x, 0.85, 0.55 * n.z)
 }
 
 /// Normals of a plain egg for the face, so its toon shadow is one clean shape.

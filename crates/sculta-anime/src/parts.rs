@@ -27,7 +27,7 @@ pub struct Part {
 
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
-    ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
+    ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "flick", "lash_color"]),
     ("brows", &[], &["color", "size", "y", "tilt"]),
@@ -125,14 +125,15 @@ pub fn base(name: &str) -> Result<Character, String> {
     match name {
         "girl" => {}
         "woman" => {
-            (s.height, s.heads, s.bust, s.waist, s.hips) = (1.66, 7.1, 1.0, 1.0, 1.0);
+            (s.height, s.heads, s.bust, s.glutes, s.waist, s.hips, s.adult) = (1.66, 7.1, 1.0, 1.0, 1.0, 1.0, true);
             (f.eye_height, f.eye_width, f.chin, f.blush, f.brow_size) = (0.88, 0.98, 1.06, 0.20, 1.1);
             (o.top, o.neck) = (Top::Shirt, Neck::None);
         }
         "boy" | "man" => {
             let man = name == "man";
             (s.height, s.heads, s.male) = if man { (1.80, 7.3, 1.0) } else { (1.70, 6.8, 0.75) };
-            (s.bust, s.waist, s.hips) = (0.0, 1.0, 1.0);
+            (s.bust, s.waist, s.hips, s.adult) = (0.0, 1.0, 1.0, man);
+            (s.glutes, s.muscle) = if man { (0.55, 1.0) } else { (0.40, 0.45) };
             (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.72, 0.95, 0.70, 2.3) } else { (0.84, 0.96, 0.78, 1.9) };
             (f.jaw, f.chin, f.blush, f.nose, f.point) = if man { (1.12, 1.24, 0.0, 1.12, 0.30) } else { (1.06, 1.12, 0.08, 1.05, 0.42) };
             (f.brow_y, f.brow_tilt, f.cheeks, f.mouth) = if man { (-1.4, 6.0, 0.94, 1.45) } else { (-0.9, 4.0, 0.96, 1.25) };
@@ -166,7 +167,9 @@ impl Character {
                     ("legs", &mut s.legs, 0.6, 1.25),
                     ("shoulders", &mut s.shoulders, 0.7, 1.4),
                     ("chest", &mut s.chest, 0.8, 1.3),
-                    ("bust", &mut s.bust, 0.0, 1.4),
+                    ("bust", &mut s.bust, 0.0, 3.0),
+                    ("glutes", &mut s.glutes, 0.0, 3.0),
+                    ("muscle", &mut s.muscle, 0.0, 2.0),
                     ("waist", &mut s.waist, 0.7, 1.5),
                     ("hips", &mut s.hips, 0.8, 1.3),
                     ("arms", &mut s.arms, 0.7, 1.3),
@@ -457,6 +460,10 @@ impl Character {
         }
         if !(5.5..=7.8).contains(&heads) {
             out.push(format!("{heads} heads tall reads as a {}: 6-7.5 is usual", if heads < 5.5 { "child" } else { "giant" }));
+        }
+        let (s, most) = (self.shape, crate::body::Figure::fullest(&self.shape));
+        if s.bust.max(s.glutes) > most {
+            out.push(format!("bust= and glutes= above {most} need a grown-up: base \"woman\" with 6.8 heads and 1.5 m or more"));
         }
         let tall = self.face.eye_height / self.face.eye_width;
         if tall > 1.25 {

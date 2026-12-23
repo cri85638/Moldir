@@ -50,6 +50,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Jaw | nearly level behind the chin, meets the neck 0.05 to 0.07 of the head above it, rises to the ear lobe |
 | Waist to hips | about 0.6 for women, 0.85 for men |
 | Shoulders | a third wider on men than on women |
+| Side view | ear over shoulder, neck leaning 6 to 20 degrees forward out of a rounded upper back |
 | Nose and mouth | small and close to the skin colour |
 
 ## Which key for which wish
@@ -65,7 +66,8 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Flat or thin hair | `hair(volume=0.6)`, `hairback(width=1.15)` |
 | Hair looks combed or like a helmet | `hair(layers=0.8)`, `hair(spiky=0.3)`, another `part=`, one or two `lock()` that break the outline |
 | Straight-cut fringe and ends | `hair(blunt=1)` |
-| Fuller or slighter figure | `body(bust=, waist=, hips=)`; `"woman"` is grown up, `"girl"` a teenager |
+| Fuller or slighter woman | `"woman"` with `body(bust=2, glutes=2, waist=0.95)`, up to 3; `"girl"` is a teenager and stays slight |
+| Strong man | `"man"` with `body(muscle=1.5)`, up to 2, `wear("tshirt")`, `pose="strong"` or `"casual"` |
 | Shirt worn loose | `wear("shirt", hem=0.70)` |
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
 | Looser clothes | `wear("hoodie", fit=1.3)` |

@@ -4,7 +4,7 @@ use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails};
 use crate::head::{self, egg_normal, Expression, Face, Head};
-use crate::mesh::{ramp, v, Mesh};
+use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Bone, Model, Part, Shape, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
@@ -70,7 +70,11 @@ impl Character {
         // Skin of the body, without what the clothes hide.
         let mut body = fig.skin(&m.bones, |p| tailor.shows_skin(p));
         body.smooth_normals();
-        let body_paint = head::paint_body(self.face.skin, self.face.jaw);
+        for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
+            let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
+            *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
+        }
+        let body_paint = head::paint_body(self.face.skin, self.face.jaw, self.shape.muscle);
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
@@ -91,7 +95,7 @@ impl Character {
         let line = 0.0042 * fig.head.min(0.30);
         let mut body = fig.skin(&m.bones, |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw, self.shape.muscle), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
         m
     }
@@ -132,9 +136,15 @@ impl Character {
                 }
                 "neck" => {
                     g.nrm = whole.nrm[cut..].to_vec();
-                    // The underside of the jaw is still face.
+                    // Above the drawn edge of the jaw it is still face and turns dark with the cheek.
                     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.26, -0.12, p.z) * ramp(-0.02, 0.04, p.y)).normalized();
+                        let edge = head::jaw_edge(self.face.jaw, p.z);
+                        // So is everything under the chin, in front of the throat.
+                        let chin = ramp(-0.27, -0.19, p.z) * ramp(-0.05, -0.02, p.y);
+                        let jaw = (ramp(edge - 0.022, edge - 0.004, p.y) * ramp(-0.40, -0.30, p.z)).max(chin);
+                        let cheek = egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized();
+                        *n = n.lerp(head::neck_normal(*n).normalized(), ramp(0.32, 0.18, p.y) * (1.0 - jaw)).normalized();
+                        *n = n.lerp(cheek, 0.9 * jaw).normalized();
                     }
                 }
                 _ => g.smooth_normals(),
@@ -144,7 +154,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
                 "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "neck" => (head::paint_body(f.skin, f.jaw), shade, line, Some(head::neck_mask(f.jaw))),
+                "neck" => (head::paint_body(f.skin, f.jaw, 0.0), shade, line, Some(head::neck_mask(f.jaw))),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
@@ -190,18 +200,23 @@ impl Character {
                 return p;
             }
             let [_, wide, front, back, _] = crate::mesh::lookup(&room.0, fig.y(share.min(0.952)));
-            let front = front + room.swell(w.x, w.y);
+            let front = front + room.1.at(w.x, w.y);
             // Hanging arms make the shoulders wider than the ribs.
             let wide = wide.max(fig.shoulder().x + fig.g(0.040) * ramp(0.70, 0.86, share));
             let mid = 0.5 * (front + back);
             let round = (1.0 - (w.x.abs() / wide).powf(2.6)).max(0.0).powf(1.0 / 2.6);
             let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
-            v(p.x, p.y, (z - fig.g(-0.009)) / fig.head - crate::body::NECK_Z)
+            v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
         let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck() }, &clear);
         h.hair.smooth_normals();
         h.hair.blend_normals(0.50, ball_normal);
+        // Long hair hangs straight down for the light, or all its locks turn dark at one height.
+        for (n, p) in h.hair.nrm.iter_mut().zip(&h.hair.pos) {
+            n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
+            *n = n.normalized();
+        }
         // Tails hang on their own bones.
         let mut chains: Vec<Vec<u8>> = Vec::new();
         for (c, chain) in h.chains.iter().enumerate() {

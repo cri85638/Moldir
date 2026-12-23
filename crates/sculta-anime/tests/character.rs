@@ -73,7 +73,7 @@ fn every_word_gives_sound_meshes() {
 #[test]
 fn extreme_measures_still_build() {
     for parts in [
-        ["body heads=5 height=0.3 legs=0.6 waist=1.5 bust=1.4", "head width=1.2 crown=1.25 chin=1.5", "eyes height=1.9 width=1.5 tilt=15", "hair wavy spiky=1 volume=2 wave=1.5", "hairback length=4.5", "wear hoodie fit=2.5"],
+        ["body heads=5 height=0.3 legs=0.6 waist=1.5 bust=3 glutes=3 muscle=2", "head width=1.2 crown=1.25 chin=1.5", "eyes height=1.9 width=1.5 tilt=15", "hair wavy spiky=1 volume=2 wave=1.5", "hairback length=4.5", "wear hoodie fit=2.5"],
         ["body heads=8.5 height=2.5 legs=1.25 waist=0.7", "head width=0.8 crown=0.8 chin=0.6", "eyes height=0.5 width=0.6 lid=0.7", "hair short spiky=0 volume=0", "lock angle=180 length=4.5 width=0.25 lift=0.3", "wear skirt flare=2 hem=0.08"],
     ] {
         check(&design("girl", &parts).build(), &format!("{parts:?}"));
@@ -173,7 +173,8 @@ fn torso(c: &Character, share: f64, x: f64) -> [f64; 2] {
 /// seen from the side through every top.
 #[test]
 fn women_and_men_have_their_own_bodies() {
-    let [girl, woman, boy, man] = ["girl", "woman", "boy", "man"].map(|w| design(w, &[]));
+    let [girl, woman] = ["girl", "woman"].map(|w| design(w, &[]));
+    let [boy, man] = ["boy", "man"].map(|w| design(w, &["body muscle=0"]));
     for (her, him, bust) in [(&girl, &boy, 0.006), (&woman, &man, 0.013)] {
         let ratio = |c: &Character| (torso(c, 0.66, 0.0)[0] / torso(c, 0.51, 0.0)[0], c.shape.height);
         assert!(ratio(her).0 < 0.68 && ratio(him).0 > 0.74, "waist to hips {:.2} and {:.2}", ratio(her).0, ratio(him).0);
@@ -186,12 +187,73 @@ fn women_and_men_have_their_own_bodies() {
     for top in ["sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer"] {
         // Side view: how far the cloth stands out at the chest over the same place at the waist.
         let shape = |who: &str| {
-            let c = design(who, &[&format!("wear {top}")]);
+            let c = design(who, &[&format!("wear {top}"), if who == "man" { "body muscle=0" } else { "nose" }]);
             let m = c.build();
             let at = |low: f64, high: f64| piece(&m, "top").pos.iter().filter(|p| p.x.abs() < 0.05 * c.shape.height && (low..high).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max) / c.shape.height;
             at(0.72, 0.75) - at(0.645, 0.685)
         };
         assert!(shape("woman") > shape("man") + 0.005, "{top}: {:.4} on her, {:.4} on him", shape("woman"), shape("man"));
+    }
+}
+
+/// Full figures are for grown women only; whatever is asked of a teenager changes little.
+#[test]
+fn full_figures_are_for_grown_women() {
+    let chest = |who: &str, body: &str| {
+        let c = design(who, &[body]);
+        (0..12).map(|i| torso(&c, 0.70 + 0.005 * f64::from(i), 0.036)[1]).fold(0.0, f64::max) - torso(&c, 0.665, 0.036)[1]
+    };
+    let seat = |who: &str, body: &str| {
+        let c = design(who, &[body]);
+        let (f, h) = (Figure::new(c.shape), c.shape.height);
+        -(f.torso(0.0).at(PI * 0.86, 0.53 * h).z) / h
+    };
+    assert!(chest("woman", "body bust=3") > 2.0 * chest("woman", "body bust=1"));
+    assert!(seat("woman", "body glutes=3") > seat("woman", "body glutes=1") + 0.015);
+    for small in ["girl", "woman"] {
+        // Asked of a girl, or of a woman shrunk to the size and proportions of one.
+        let child = if small == "girl" { "" } else { " heads=6 height=1.4" };
+        let (much, usual) = (format!("body bust=3 glutes=3{child}"), format!("body bust=0.7 glutes=0.7{child}"));
+        assert!((chest(small, &much) - chest(small, &usual)).abs() < 1e-9 && (seat(small, &much) - seat(small, &usual)).abs() < 1e-9, "{small}");
+        assert!(design(small, &[&much]).odd_proportions().iter().any(|w| w.contains("grown-up")), "{small}: no word about it");
+    }
+}
+
+/// Training shows on the chest and the arms of a man, also through a T-shirt.
+#[test]
+fn muscles_show_on_chest_and_arms() {
+    let man = |m: f64| design("man", &[&format!("body muscle={m}"), "wear tshirt"]);
+    let (soft, strong) = (man(0.0), man(2.0));
+    let [f, g] = [&soft, &strong].map(|c| Figure::new(c.shape));
+    let round = |f: &Figure, t: f64| (0..20).map(|k| f.arm(t, f64::from(k), 0.0)).map(|p| p - f.shoulder()).map(|p| p.y.hypot(p.z)).sum::<f64>() / 20.0;
+    assert!(round(&g, 0.35) > 1.3 * round(&f, 0.35), "upper arm {:.3} and {:.3}", round(&g, 0.35), round(&f, 0.35));
+    assert!(round(&g, 0.62) > 1.2 * round(&f, 0.62) && round(&g, 0.98) < 1.05 * round(&f, 0.98), "the forearm swells, the wrist does not");
+    let shirt = |c: &Character| {
+        let m = c.build();
+        piece(&m, "top").pos.iter().filter(|p| (0.04..0.09).contains(&p.x) && (0.735..0.765).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max)
+    };
+    assert!(shirt(&strong) > shirt(&soft) + 0.010, "the chest does not show through the shirt");
+}
+
+/// From the side: the neck leans forward out of a rounded upper back into a head that sits over
+/// the shoulders, as people stand. An upright post under a head pushed forward looks odd.
+#[test]
+fn the_neck_leans_forward_and_the_head_sits_over_the_shoulders() {
+    for who in BASES {
+        let c = design(who, &[]);
+        let (f, h) = (Figure::new(c.shape), c.shape.height);
+        let form = f.torso(0.0);
+        let mid = |share: f64| { let y = f.y(share); 0.5 * (form.at(0.0, y).z + form.at(PI, y).z) };
+        let (base, top) = (mid(0.950), mid(1.040));
+        let lean = ((top - base) / (f.y(1.040) - f.y(0.950))).atan().to_degrees();
+        assert!((6.0..=22.0).contains(&lean), "{who}: the neck leans {lean:.0} degrees");
+        // Upper back behind the small of the back, seat behind both.
+        let back = |share: f64| form.at(PI, f.y(share)).z;
+        assert!(back(0.885) < back(0.740) - 0.008 * h && back(0.600) < back(0.740) - 0.008 * h, "{who}: a straight back");
+        // Ear over shoulder.
+        let m = c.build();
+        let ear = f.head_at(sculta_core::math::Vec3::new(0.34, 0.37, -0.33)).z;
+        assert!((ear - bone(&m, "leftUpperArm")[2]).abs() < 0.030 * h, "{who}: the ear is {:.3} off the shoulder", ear - bone(&m, "leftUpperArm")[2]);
     }
 }
 
@@ -309,6 +371,36 @@ fn skirts_and_trousers_stay_under_the_top() {
     }
 }
 
+/// Whether cloth lies straight outwards of a place, away from the middle line of the body.
+fn covered(cloth: &Mesh, p: sculta_core::math::Vec3) -> bool {
+    let away = sculta_core::math::Vec3::new(p.x, 0.0, p.z).normalized();
+    cloth.triangles().any(|t| {
+        let [a, b, c] = t.map(|i| cloth.pos[i as usize]);
+        let (e, f) = (b - a, c - a);
+        let q = away.cross(f);
+        let d = e.dot(q);
+        let (u, r) = ((p - a).dot(q) / d, (p - a).cross(e));
+        let (v, reach) = (away.dot(r) / d, f.dot(r) / d);
+        d.abs() > 1e-14 && u >= -1e-6 && v >= -1e-6 && u + v <= 1.0 + 1e-6 && reach > -1e-5
+    })
+}
+
+/// However full the hips, a skirt lies over them.
+#[test]
+fn a_skirt_covers_the_fullest_hips() {
+    for body in ["body glutes=1", "body glutes=3 bust=3", "body glutes=3 hips=1.2 leg_width=1.1"] {
+        let c = design("woman", &[body, "wear skirt", "wear socks height=none"]);
+        let m = c.build();
+        let (skirt, skin) = (piece(&m, "skirt"), piece(&m, "body"));
+        let hem = skirt.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        // The outer half of the thighs and the seat, not the inner sides of the legs.
+        let outer: Vec<_> = skin.pos.iter().zip(&skin.nrm).filter(|(p, n)| p.y > hem + 0.02 && p.y < 0.52 * c.shape.height && p.x.abs() < 0.3 && n.x * p.x + n.z * p.z > 0.0).map(|(p, _)| *p).collect();
+        assert!(outer.len() > 40, "{body}: {} points", outer.len());
+        let out = outer.iter().filter(|p| !covered(skirt, **p)).count();
+        assert!(out == 0, "{body}: {out} of {} points of the hips come through the skirt", outer.len());
+    }
+}
+
 /// A shirt without a hem of its own goes into the waistband and does not come through it.
 #[test]
 fn a_shirt_is_tucked_in() {
@@ -323,17 +415,7 @@ fn a_shirt_is_tucked_in() {
             let inside: Vec<_> = shirt.pos.iter().filter(|p| p.x.abs() < side && p.y < band - 0.006).collect();
             assert!(inside.len() > 20, "{who}: nothing of the shirt is in the {part}");
             for p in inside {
-                // Straight outwards from the shirt there must be cloth.
-                let away = sculta_core::math::Vec3::new(p.x, 0.0, p.z).normalized();
-                let covered = over.triangles().any(|t| {
-                    let [a, b, c] = t.map(|i| over.pos[i as usize]);
-                    let (e, f) = (b - a, c - a);
-                    let q = away.cross(f);
-                    let d = e.dot(q);
-                    let (u, r) = ((*p - a).dot(q) / d, (*p - a).cross(e));
-                    let (v, reach) = (away.dot(r) / d, f.dot(r) / d);
-                    d.abs() > 1e-14 && u >= -1e-6 && v >= -1e-6 && u + v <= 1.0 + 1e-6 && reach > -1e-5
-                });
+                let covered = covered(over, *p);
                 assert!(covered, "{who}: the shirt comes through the {part} at {p:?}");
             }
         }
@@ -349,7 +431,9 @@ fn legs_stay_under_the_skirt_in_every_pose() {
         let (skirt, body) = (piece(&p, "skirt"), piece(&p, "body"));
         let hem = skirt.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
         let (mut out, mut seen) = (0, 0);
-        for q in body.pos.iter().filter(|q| q.y > hem + 0.05 && q.y < hem + 0.20 && q.x.abs() < 0.16) {
+        // Legs only: a hand may hang in front of the skirt.
+        let leg = |s: &[(u8, f32); 4]| p.bones[s[0].0 as usize].name.contains("Leg");
+        for (q, _) in body.pos.iter().zip(&body.skin).filter(|(q, s)| leg(s) && q.y > hem + 0.05 && q.y < hem + 0.20 && q.x.abs() < 0.16) {
             // In front: the skirt near this place must reach further forward.
             let front = skirt.pos.iter().filter(|s| (s.y - q.y).abs() < 0.03 && (s.x - q.x).abs() < 0.03).map(|s| s.z).fold(f64::MIN, f64::max);
             if front > f64::MIN {

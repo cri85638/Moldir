@@ -105,5 +105,5 @@ fn the_examples_work() {
         assert!(s.avatar(None).is_some(), "{}", f.display());
         seen += 1;
     }
-    assert_eq!(seen, 5);
+    assert_eq!(seen, 7);
 }

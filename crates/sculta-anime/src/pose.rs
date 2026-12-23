@@ -34,7 +34,7 @@ fn turn(d: [f64; 3]) -> M3 {
 /// `both` entries are mirrored to the right.
 pub type Pose = Vec<(String, [f64; 3])>;
 
-pub const POSES: [&str; 7] = ["t", "stand", "relaxed", "wave", "hips", "peace", "walk"];
+pub const POSES: [&str; 9] = ["t", "stand", "relaxed", "wave", "hips", "peace", "walk", "casual", "strong"];
 
 /// A ready pose by name.
 pub fn named(name: &str) -> Option<Pose> {
@@ -55,9 +55,63 @@ pub fn named(name: &str) -> Option<Pose> {
     };
     match name {
         "t" => {}
+        // Weight on one leg: the hips sink to the free side, the shoulders the other way.
         "stand" => {
-            both(&[("Shoulder", [0.0, 0.0, -9.0]), ("UpperArm", [0.0, 0.0, -63.0]), ("LowerArm", [0.0, -10.0, -4.0])]);
-            curl(&mut both, 12.0);
+            both(&[("Shoulder", [0.0, 0.0, -9.0])]);
+            curl(&mut both, 15.0);
+            for (b, r) in [
+                ("hips", [0.0, 3.0, 3.0]),
+                ("spine", [0.0, -2.0, -4.0]),
+                ("upperChest", [0.0, -3.0, -2.0]),
+                ("neck", [2.0, 2.0, 1.5]),
+                ("head", [-1.0, 5.0, 2.0]),
+                ("leftUpperArm", [8.0, 0.0, -66.0]),
+                ("leftLowerArm", [0.0, -24.0, -5.0]),
+                ("rightUpperArm", [2.0, 0.0, 62.0]),
+                ("rightLowerArm", [0.0, 17.0, 6.0]),
+                ("leftUpperLeg", [0.0, 3.0, -1.0]),
+                ("leftFoot", [0.0, 8.0, -2.0]),
+                ("rightUpperLeg", [-7.0, -5.0, -7.5]),
+                ("rightLowerLeg", [11.0, 0.0, 0.0]),
+                ("rightFoot", [-4.0, -15.0, 4.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        // Loose, elbows bent a little, one foot forward.
+        "casual" => {
+            both(&[("Shoulder", [0.0, 0.0, -5.0]), ("UpperArm", [18.0, 10.0, -60.0]), ("LowerArm", [0.0, -40.0, -22.0]), ("Hand", [0.0, 10.0, 6.0])]);
+            curl(&mut both, 22.0);
+            for (b, r) in [
+                ("hips", [0.0, -3.0, -3.0]),
+                ("spine", [-2.0, 2.0, 4.0]),
+                ("upperChest", [0.0, 3.0, 1.5]),
+                ("head", [2.0, -7.0, -3.0]),
+                ("rightUpperLeg", [0.0, -3.0, 1.0]),
+                ("rightFoot", [0.0, -8.0, 2.0]),
+                ("leftUpperLeg", [-7.0, 5.0, 7.0]),
+                ("leftLowerLeg", [11.0, 0.0, 0.0]),
+                ("leftFoot", [-4.0, 15.0, -5.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        // One arm bent up to show it, the other fist at the hip.
+        "strong" => {
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperLeg", [0.0, 3.0, 5.0]), ("Foot", [0.0, 9.0, -5.0])]);
+            for (b, r) in [
+                ("leftUpperArm", [0.0, -14.0, 2.0]),
+                ("leftLowerArm", [90.0, 0.0, 118.0]),
+                ("leftHand", [0.0, 0.0, 12.0]),
+                ("rightUpperArm", [0.0, -28.0, 48.0]),
+                ("rightLowerArm", [0.0, 30.0, 88.0]),
+                ("rightHand", [0.0, 0.0, -28.0]),
+                ("spine", [-2.0, 0.0, -3.0]),
+                ("head", [0.0, 12.0, 4.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+            grip(&mut out, "left");
         }
         "relaxed" => {
             both(&[("Shoulder", [0.0, 0.0, -9.0])]);
@@ -98,7 +152,7 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "hips" => {
-            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 4.0]), ("Foot", [0.0, 6.0, -4.0])]);
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 2.5, 4.0]), ("Foot", [0.0, 8.0, -4.0])]);
             curl(&mut both, 14.0);
             out.push(("head".into(), [0.0, 0.0, -3.0]));
         }

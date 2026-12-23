@@ -746,7 +746,8 @@ pub fn paint_hair(h: &Hair) -> Image {
     Image::paint(1024, 512, |u, w| {
         let d = shine_d(w);
         let x = u * 1024.0;
-        let c = if u < 0.125 { times(c, mix(0.80, 0.90, h.spiky)) } else { c };
+        // Locks underneath are darker at the roots; where the upper ones end they are the hair.
+        let c = if u < 0.125 { times(c, mix(mix(0.80, 0.90, h.spiky), 1.0, ramp(reach * 0.12, reach * 0.42, d))) } else { c };
         let mut p = mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d));
         p = mix3(p, dark, 0.42 * (1.0 - ramp(0.0, 0.55, d)));
         // Few, soft strands.

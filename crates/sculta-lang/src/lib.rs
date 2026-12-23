@@ -286,7 +286,7 @@ const ANIME_TOPIC: &str = r##"Sculta-Pipe // Anime characters, built from parts:
 mio = character("girl", [hair("ponytail", color="#3d6b5c"), wear("sailor", trim="#2f6b57")])
 mio = character(mio, [eyes(gap=1.03)], pose="walk")
 PARTS (numbers are factors, 1 = usual, unless a range is given; colours "#rrggbb" or (r,g,b)):
-- `body(height=metres, heads=6.6, legs=, shoulders=, chest=ribcage, bust=0..1.4 (1 a grown woman, "girl" 0.62, men 0), waist=, hips=, arms=, arm_width=, leg_width=, neck=, hands=, feet=, male=0..1, skin=)`; heads: 6.6 teen, 7-7.3 adult
+- `body(height=metres, heads=6.6, legs=, shoulders=, chest=ribcage, bust=0..3 and glutes=0..3 (1 usual for "woman"; above 0.7 for grown women only), muscle=0..2 (1 usual for "man"; chest, shoulders, arms), waist=, hips=, arms=, arm_width=, leg_width=, neck=, hands=, feet=, male=0..1, skin=)`; heads: 6.6 teen, 7-7.3 adult
 - `head(width=, depth=, crown=, cheeks=, jaw=, chin=length, point=0 round..1 sharp, ears=, blush=0..1)`
 - `eyes("round|gentle|sharp|sleepy|cat", color=, width=, height=, gap=, y=-6..6, tilt=degrees, lid=0..0.7 lowered, iris=, pupil=, shine=, lash=, flick=-0.6..0.8 outer lashes up, lash_color=)`
 - `brows(color=, size=, y=, tilt=)` `nose(size=, y=)` `mouth(width=, y=)`
@@ -294,7 +294,7 @@ PARTS (numbers are factors, 1 = usual, unless a range is given; colours "#rrggbb
 - `lock(angle=0 front 90 left 180 back, length=, width=0.05, sweep=degrees, lift=, curl=)` adds one lock by hand; repeat it for more
 - `wear("sailor|shirt|tshirt|sweater|hoodie|blazer", color=, trim=, sleeves="short|long"|0.2..1, fit=, hem=0.58..0.74)` `wear("skirt|pants|shorts", color=, pattern="plain|plaid|stripes|hem", hem=0.08..0.51 (knee 0.37), flare=)` `wear("socks", height="none|ankle|knee|thigh|tights", color=)` `wear("loafers|sneakers|boots", color=)` `wear("bow|tie|scarf|no_neckwear", color=, size=)` `wear("glasses|hair_bow", color=)` `wear("cat_ears")`. A top brings its own colours and neckwear, so put neckwear after it; a shirt is tucked in unless it has hem=
 - `prop("head|face|chest|back|hips|hand_l|hand_r", mesh)` fixes any Sculta mesh, modelled around its own origin with its own mat() colours, in metres; the hand closes round it. In a hand -Y points forward and X runs along the arm. Keep helpers private (_sword)
-pose="relaxed|stand|t|wave|hips|peace|walk" face="calm|happy|angry|sad|relaxed|surprised|blink|aa" at=(x,y,z) rot=degrees. Faces -Y, stands on z=0.
+pose="relaxed|stand|casual|strong|t|wave|hips|peace|walk" face="calm|happy|angry|sad|relaxed|surprised|blink|aa" at=(x,y,z) rot=degrees. Faces -Y, stands on z=0.
 LOOK AT ONE PART: show="body" (grey mannequin for proportions) "bald" (face without hair) "head" "clothes" "all".
 FILES: `out=["hero.png","hero.vrm"]`. .vrm and .glb hold skeleton, 9 expressions, swinging tails and toon materials, always in T-pose; pose, face and show only affect pictures and other formats. Never `character(...) | move` or `| mat`: that leaves a plain mesh without rig.
 PICTURES: view="quad" is a model sheet (front, 3/4, back, two close-ups), size=700; "front|back|left|right|iso" one side; "front@x,y,z,size" close-up around the head/hand points in the reply. Several characters and props: scene=true.
