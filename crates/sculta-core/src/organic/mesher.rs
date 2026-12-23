@@ -515,7 +515,12 @@ impl Octree {
                     if !self.crosses(start, axis, s) {
                         continue;
                     }
-                    for p in around.into_iter().filter(|p| p.iter().all(|&c| c >= 0)) {
+                    // Smaller cells may share this edge, each with one half of it: look at both.
+                    let halves = [0, s / 2].map(|step| around.map(|mut p| {
+                        p[axis] += step;
+                        p
+                    }));
+                    for p in halves.into_iter().flatten().filter(|p| p.iter().all(|&c| c >= 0)) {
                         match self.leaf_at(p) {
                             Some(j) if self.leaves[j as usize].quiet => woken.push(j),
                             Some(_) => {}

@@ -138,7 +138,7 @@ impl Shape {
     }
 
     pub fn soft(self, soft: f64) -> Self {
-        self.with(|c| c.soft = soft)
+        self.with(|c| c.soft = Some(soft))
     }
 
     pub fn tag(self, tag: &str) -> Self {
@@ -193,4 +193,19 @@ pub(super) fn within(what: &str, value: f64, lo: f64, hi: f64) -> Result<f64, St
     } else {
         Err(format!("{what} must be between {lo} and {hi} (got {value})"))
     }
+}
+
+/// An animal's eye: a glossy ball in a dark rim, with pupil and a glint. `look` points out of the
+/// head on the left side; `slit` makes the pupil a cat's.
+pub(super) fn eye(sk: &mut Sketch, at: Vec3, r: f64, look: Vec3, iris: [f32; 3], slit: bool) {
+    let look = look.normalized();
+    // Seated in the head, not stuck on it.
+    let at = at - look * (r * 0.34);
+    sk.add(blob(at - look * (r * 0.34), [r * 1.12; 3]).k(r * 0.25).color([0.07, 0.05, 0.05]).soft(0.0).tag("eyes").paired());
+    sk.add(blob(at, [r; 3]).k(0.0).color(iris).soft(0.0).tag("eyes").paired());
+    let front = at + look * r;
+    let pupil = if slit { [r * 0.20, r * 0.5, r * 0.62] } else { [r * 0.50; 3] };
+    sk.add(turned_blob(front, pupil, [0.0, 0.0, 30.0]).dye([0.02, 0.02, 0.02]).on(&["eyes"]).paired());
+    let glint = front + Vec3::new(0.12, 0.0, 0.40) * r;
+    sk.add(blob(glint, [r * 0.24; 3]).dye([0.96, 0.96, 0.96]).on(&["eyes"]).paired());
 }

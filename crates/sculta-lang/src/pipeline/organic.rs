@@ -9,6 +9,8 @@ use sculta_core::math::Vec3;
 use sculta_core::op_cache::OpKeyBuilder;
 use sculta_core::organic::field::Rot;
 use sculta_core::organic::human::{self, Arm, Hair, Human, Leg, Outfit};
+use sculta_core::organic::quadruped::{self, Markings, Pose, Quadruped};
+use sculta_core::organic::{bird, fish, Bird, Fish};
 use sculta_core::organic::{sculpt, Clay, Figure, Prim, Role, SculptOptions};
 use sculta_core::PolyMesh;
 use std::collections::HashMap;
@@ -22,7 +24,7 @@ const MAX_CLAY: usize = 1024;
 const DEFAULT_BLEND: f64 = 0.02;
 const DEFAULT_COLOR: [f32; 3] = [0.80, 0.66, 0.56];
 
-pub(super) const NAMES: &[&str] = &["blob", "limb", "block", "carve", "paint", "place", "sculpt", "human"];
+pub(super) const NAMES: &[&str] = &["blob", "limb", "block", "carve", "paint", "place", "sculpt", "human", "quadruped", "bird", "fish"];
 
 pub(super) fn is_clay_pipe_op(name: &str) -> bool {
     matches!(name, "carve" | "paint" | "place" | "sculpt")
@@ -33,7 +35,7 @@ pub(super) fn max_positional(name: &str) -> Option<usize> {
         "blob" | "block" => 3,
         "limb" | "carve" | "place" => 1,
         "paint" => 2,
-        "human" => 1,
+        "human" | "quadruped" | "bird" | "fish" => 1,
         _ => return None,
     })
 }
@@ -50,6 +52,18 @@ pub(super) fn allowed_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "human" => &[
             "height", "heads", "build", "muscle", "figure", "pose", "arm_l", "arm_r", "leg_l", "leg_r", "head", "lean",
             "hair", "outfit", "skin", "hair_color", "eyes", "top", "bottom", "shoes", "at", "rot", "rotate",
+        ],
+        "quadruped" => &[
+            "species", "height", "build", "body", "leg", "neck", "head", "snout", "ear", "tail", "floppy", "pose",
+            "markings", "color", "color2", "dark", "eyes", "at", "rot", "rotate",
+        ],
+        "bird" => &[
+            "species", "height", "build", "wings", "neck", "head", "beak", "leg", "tail", "color", "color2", "hood",
+            "horn", "eyes", "at", "rot", "rotate",
+        ],
+        "fish" => &[
+            "species", "length", "build", "fins", "tail", "bend", "color", "color2", "fin_color", "eyes", "at", "rot",
+            "rotate",
         ],
         _ => return None,
     })
@@ -193,6 +207,91 @@ fn limb_points(v: &Val, ctx: &str) -> Result<Vec<(Vec3, f64)>, String> {
         .collect()
 }
 
+/// The species name of an animal, first argument or `species=`.
+fn species<'a>(pos: &'a [Val], kw: &'a Kwargs, names: &[&str], ctx: &str) -> Result<&'a str, String> {
+    pos.first()
+        .or(kw.get("species"))
+        .ok_or_else(|| format!("{ctx}: missing species, one of {}", names.join(", ")))?
+        .as_str(ctx)
+}
+
+fn quadruped_spec(pos: &[Val], kw: &Kwargs, metre: f64, ctx: &str) -> Result<Quadruped, String> {
+    let name = species(pos, kw, quadruped::SPECIES, ctx)?;
+    let mut q = Quadruped::species(name).map_err(|e| format!("{ctx}: {e}"))?;
+    q.height *= metre;
+    for (slot, key) in [
+        (&mut q.height, "height"),
+        (&mut q.build, "build"),
+        (&mut q.body, "body"),
+        (&mut q.leg, "leg"),
+        (&mut q.neck, "neck"),
+        (&mut q.head, "head"),
+        (&mut q.snout, "snout"),
+        (&mut q.ear, "ear"),
+        (&mut q.tail, "tail"),
+    ] {
+        set(slot, number(kw, &[key], ctx)?);
+    }
+    set(&mut q.floppy, kw.get("floppy").map(|v| v.as_bool(ctx)).transpose()?);
+    let poses = [Pose::Stand, Pose::Walk, Pose::Run, Pose::Sit];
+    set(&mut q.pose, choose(kw, "pose", quadruped::POSES, &poses, ctx)?);
+    let markings = [Markings::Plain, Markings::Belly, Markings::Stripes, Markings::Patches, Markings::Socks];
+    set(&mut q.markings, choose(kw, "markings", quadruped::MARKINGS, &markings, ctx)?);
+    for (slot, key) in
+        [(&mut q.color, "color"), (&mut q.color2, "color2"), (&mut q.dark, "dark"), (&mut q.eyes, "eyes")]
+    {
+        set(slot, named_color(kw, key, ctx)?);
+    }
+    Ok(q)
+}
+
+fn bird_spec(pos: &[Val], kw: &Kwargs, metre: f64, ctx: &str) -> Result<Bird, String> {
+    let mut b = Bird::species(species(pos, kw, bird::SPECIES, ctx)?).map_err(|e| format!("{ctx}: {e}"))?;
+    b.height *= metre;
+    for (slot, key) in [
+        (&mut b.height, "height"),
+        (&mut b.build, "build"),
+        (&mut b.wings, "wings"),
+        (&mut b.neck, "neck"),
+        (&mut b.head, "head"),
+        (&mut b.beak, "beak"),
+        (&mut b.leg, "leg"),
+        (&mut b.tail, "tail"),
+    ] {
+        set(slot, number(kw, &[key], ctx)?);
+    }
+    for (slot, key) in [
+        (&mut b.color, "color"),
+        (&mut b.color2, "color2"),
+        (&mut b.hood, "hood"),
+        (&mut b.horn, "horn"),
+        (&mut b.eyes, "eyes"),
+    ] {
+        set(slot, named_color(kw, key, ctx)?);
+    }
+    Ok(b)
+}
+
+fn fish_spec(pos: &[Val], kw: &Kwargs, metre: f64, ctx: &str) -> Result<Fish, String> {
+    let mut f = Fish::species(species(pos, kw, fish::SPECIES, ctx)?).map_err(|e| format!("{ctx}: {e}"))?;
+    f.length *= metre;
+    for (slot, key) in [
+        (&mut f.length, "length"),
+        (&mut f.build, "build"),
+        (&mut f.fins, "fins"),
+        (&mut f.tail, "tail"),
+        (&mut f.bend, "bend"),
+    ] {
+        set(slot, number(kw, &[key], ctx)?);
+    }
+    for (slot, key) in
+        [(&mut f.color, "color"), (&mut f.color2, "color2"), (&mut f.fin_color, "fin_color"), (&mut f.eyes, "eyes")]
+    {
+        set(slot, named_color(kw, key, ctx)?);
+    }
+    Ok(f)
+}
+
 impl Parser<'_> {
     /// Evaluate an organic function; `None` when `name` is not one.
     pub(super) fn eval_organic(
@@ -265,7 +364,7 @@ impl Parser<'_> {
                     } else {
                         c.role = Role::Paint;
                         c.color = tint;
-                        c.soft = soft.unwrap_or(0.0);
+                        c.soft = soft;
                         c.grow = grow.unwrap_or(0.0);
                         c.only.clone_from(&only);
                         c.tag = tag.clone();
@@ -287,10 +386,16 @@ impl Parser<'_> {
                         .collect(),
                 )));
             }
-            "human" => {
-                let spec = human_spec(pos, kw, 1.0 / self.scene.unit.meters_per_unit(), ctx)?;
-                let figure = spec.build().map_err(|e| format!("{ctx}: {e}"))?;
-                return Ok(Some(self.figure_val(name, figure, spec.skin, &rot()?, at()?)));
+            "human" | "quadruped" | "bird" | "fish" => {
+                let metre = 1.0 / self.scene.unit.meters_per_unit();
+                let (figure, base) = match name {
+                    "human" => human_spec(pos, kw, metre, ctx).map(|h| (h.build(), h.skin)),
+                    "quadruped" => quadruped_spec(pos, kw, metre, ctx).map(|q| (q.build(), q.color)),
+                    "bird" => bird_spec(pos, kw, metre, ctx).map(|b| (b.build(), b.color)),
+                    _ => fish_spec(pos, kw, metre, ctx).map(|f| (f.build(), f.color)),
+                }?;
+                let figure = figure.map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Some(self.figure_val(name, figure, base, &rot()?, at()?)));
             }
             "sculpt" => {
                 let mut shapes = pos.to_vec();
@@ -304,7 +409,7 @@ impl Parser<'_> {
         // A blob has no far end: its one softness holds all over.
         c.blend_tip = if name == "limb" { number(kw, &["k_tip"], ctx)? } else { c.blend };
         c.color = color(kw, ctx)?;
-        c.soft = number(kw, &["soft"], ctx)?.unwrap_or(0.0);
+        c.soft = number(kw, &["soft"], ctx)?;
         c.tag = text(kw, "tag", ctx)?;
         Ok(Some(Val::Clay(Arc::new(c))))
     }

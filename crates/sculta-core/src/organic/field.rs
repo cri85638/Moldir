@@ -141,6 +141,16 @@ fn min_axis(v: Vec3) -> f64 {
     v.x.min(v.y).min(v.z)
 }
 
+/// Thickness that decides how fine the mesh must be: the middle one of the three half axes, or
+/// less when the volume is a thin sheet. A sheet needs cells that fit between its faces, not the
+/// ring of cells that keeps a finger round.
+fn grain(v: Vec3) -> f64 {
+    let lo = min_axis(v);
+    let hi = v.x.max(v.y).max(v.z);
+    let mid = v.x + v.y + v.z - lo - hi;
+    mid.min(lo * 2.4)
+}
+
 impl Prim {
     /// Ellipsoid mass.
     ///
@@ -326,13 +336,13 @@ impl Prim {
                 // Near the centre the first-order formula divides by zero; the true value there
                 // is minus the smallest radius.
                 let d = if k0 < 1e-6 { -smallest } else { (k0 * (k0 - 1.0) / k1).max(-smallest) };
-                Hit { d, size: smallest, s: 0.0, len: f64::INFINITY }
+                Hit { d, size: grain(*radii), s: 0.0, len: f64::INFINITY }
             }
             Shape::Block { center, half, round, rot } => {
                 let l = rot.inverse(p - *center);
                 let q = Vec3::new(l.x.abs(), l.y.abs(), l.z.abs()) - *half + Vec3::splat(*round);
                 let d = q.max(Vec3::ZERO).len() + q.x.max(q.y).max(q.z).min(0.0) - round;
-                Hit { d, size: min_axis(*half), s: 0.0, len: f64::INFINITY }
+                Hit { d, size: grain(*half), s: 0.0, len: f64::INFINITY }
             }
             Shape::Limb { flat, rot, spans, len, .. } => {
                 let l = rot.inverse(p);
@@ -348,7 +358,7 @@ impl Prim {
                     let n = off / gap;
                     (gap - rad) / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
                 };
-                Hit { d, size: rad * narrow, s: span.s[0] + (span.s[1] - span.s[0]) * t, len: *len }
+                Hit { d, size: rad * grain(*flat), s: span.s[0] + (span.s[1] - span.s[0]) * t, len: *len }
             }
         }
     }
@@ -501,8 +511,9 @@ pub struct Clay {
     /// melt into what they grow from and not into what they pass by.
     pub blend_tip: Option<f64>,
     pub color: Option<[f32; 3]>,
-    /// Width of the colour transition at the edge of a painted area.
-    pub soft: f64,
+    /// Width of the colour transition at the edge of a painted area, or towards the volumes this
+    /// one joins. `None` is crisp but lets a softer neighbour blend in; `Some(0.0)` never blends.
+    pub soft: Option<f64>,
     /// How far a painted area is raised (clothes) or sunk (negative).
     pub grow: f64,
     /// Restricts painting to clay carrying one of these tags (empty: all of it).
@@ -522,7 +533,7 @@ impl Clay {
             blend: None,
             blend_tip: None,
             color: None,
-            soft: 0.0,
+            soft: None,
             grow: 0.0,
             only: Vec::new(),
             tag: None,
@@ -556,7 +567,7 @@ impl Clay {
         let mut c = self.map_prims(|p| p.scaled(k));
         c.blend = c.blend.map(|b| b * k);
         c.blend_tip = c.blend_tip.map(|b| b * k);
-        c.soft *= k;
+        c.soft = c.soft.map(|s| s * k);
         c.grow *= k;
         c
     }
@@ -626,7 +637,7 @@ impl Field {
         for c in clay {
             let k = c.blend.unwrap_or(blend);
             let k_tip = c.blend_tip.unwrap_or(k * 0.25);
-            for (what, v) in [("k", k), ("k_tip", k_tip), ("soft", c.soft)] {
+            for (what, v) in [("k", k), ("k_tip", k_tip), ("soft", c.soft.unwrap_or(0.0))] {
                 if !v.is_finite() || v < 0.0 {
                     return Err(format!("sculpt: {what} must be 0 or more (got {v})"));
                 }
@@ -739,7 +750,7 @@ impl Field {
                 Role::Carve => f = -smin(-f, t.d, t.k),
                 Role::Paint => {
                     // The edge of a raised area needs some width or the wall has no slope.
-                    let soft = piece.clay.soft.max(piece.clay.grow.abs() * 1.2);
+                    let soft = piece.clay.soft.unwrap_or(0.0).max(piece.clay.grow.abs() * 1.2);
                     let mut w = Self::cover(t.d, soft);
                     if w > 0.0 && !piece.only.is_empty() {
                         w *= share(&near, &piece.only, self.blend_max * 0.25);
@@ -820,7 +831,7 @@ impl Field {
                     if touches {
                         need = need.min(edge.min(t.size * share));
                     }
-                    t.d < reach + piece.clay.soft
+                    t.d < reach + piece.clay.soft.unwrap_or(0.0)
                 }
             };
             if keep {
@@ -902,7 +913,10 @@ impl Field {
             }
             // Two surfaces that cross drift apart by up to twice the distance travelled.
             border = border.min((d - f) * 0.5);
-            let soft = piece.clay.soft.max(mine.clay.soft);
+            let soft = match (piece.clay.soft, mine.clay.soft) {
+                (Some(a), Some(b)) => a.min(b),
+                (a, b) => a.or(b).unwrap_or(0.0),
+            };
             if soft > 0.0 {
                 let w = smoothstep(1.0 - (d - f) / soft);
                 for (s, c) in sum.iter_mut().zip(piece.color) {
@@ -920,7 +934,7 @@ impl Field {
             }
             let d = Self::touch(piece, p).d;
             border = border.min(d.abs());
-            let w = Self::cover(d, piece.clay.soft);
+            let w = Self::cover(d, piece.clay.soft.unwrap_or(0.0));
             if w > 0.0 && piece.clay.color.is_some() {
                 for (c, target) in color.iter_mut().zip(piece.color) {
                     *c += (f64::from(target) - *c) * w;
