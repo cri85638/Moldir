@@ -6,72 +6,101 @@ use crate::model::Bone;
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
+/// How far the middle of the neck lies behind the origin of the head, in head heights.
+pub const NECK_Z: f64 = 0.33;
 /// Around half the torso, front to back.
 pub const HALF: usize = 16;
 /// Around an arm or a leg.
 pub const LIMB: usize = 20;
 
-/// Heights are shares of the chin height, everything else shares of the girth.
-/// `[y, half width, front, back, squareness]`, first for a slim young woman, then a young man.
-const TORSO: [[[f64; 5]; 14]; 2] = [
+/// Heights of the landmarks as shares of the whole figure, at 6.9 heads: what well-made anime
+/// figures have in common is legs that take up more than half of it. The first number is the
+/// position on the body every table and every garment uses: 0 floor, 0.367 knee, 0.575 crotch,
+/// 0.755 waist, 0.917 shoulder, 1 chin.
+const MARKS: [[f64; 2]; 8] = [[0.0, 0.0], [0.055, 0.060], [0.367, 0.320], [0.575, 0.507], [0.755, 0.680], [0.917, 0.803], [0.967, 0.834], [1.0, 0.855]];
+
+/// `[position, half width, front, back, squareness]`, widths as shares of the girth. First a
+/// slim young woman, then a young man.
+const TORSO: [[[f64; 5]; 16]; 2] = [
     [
-        [0.575, 0.103, 0.049, -0.059, 2.2],
-        [0.615, 0.105, 0.051, -0.063, 2.2],
-        [0.655, 0.099, 0.049, -0.058, 2.2],
-        [0.700, 0.086, 0.047, -0.047, 2.15],
-        [0.755, 0.073, 0.045, -0.037, 2.1],
-        [0.800, 0.075, 0.047, -0.039, 2.1],
-        [0.850, 0.079, 0.051, -0.046, 2.15],
-        [0.885, 0.079, 0.050, -0.051, 2.2],
-        [0.915, 0.078, 0.042, -0.053, 2.25],
-        [0.938, 0.072, 0.032, -0.051, 2.3],
-        [0.955, 0.055, 0.019, -0.045, 2.2],
-        [0.966, 0.0355, 0.0145, -0.0385, 2.0],
-        [0.980, 0.0262, 0.0150, -0.0335, 2.0],
-        [1.030, 0.0240, 0.0210, -0.0265, 2.0],
+        [0.575, 0.0965, 0.0500, -0.0500, 2.25],
+        [0.600, 0.0985, 0.0510, -0.0550, 2.25],
+        [0.630, 0.0965, 0.0530, -0.0600, 2.2],
+        [0.660, 0.0895, 0.0560, -0.0565, 2.15],
+        [0.695, 0.0775, 0.0600, -0.0400, 2.1],
+        [0.730, 0.0665, 0.0635, -0.0250, 2.05],
+        [0.758, 0.0620, 0.0645, -0.0190, 2.05],
+        [0.790, 0.0645, 0.0650, -0.0205, 2.1],
+        [0.830, 0.0710, 0.0660, -0.0290, 2.15],
+        [0.865, 0.0745, 0.0620, -0.0370, 2.2],
+        [0.895, 0.0745, 0.0510, -0.0415, 2.25],
+        [0.925, 0.0720, 0.0370, -0.0420, 2.3],
+        [0.950, 0.0560, 0.0215, -0.0390, 2.2],
+        [0.966, 0.0345, 0.0140, -0.0350, 2.0],
+        [0.980, 0.0255, 0.0135, -0.0320, 2.0],
+        [1.060, 0.0245, 0.0165, -0.0330, 2.0],
     ],
     [
-        [0.560, 0.105, 0.052, -0.062, 2.3],
-        [0.600, 0.106, 0.054, -0.064, 2.3],
-        [0.655, 0.101, 0.053, -0.059, 2.3],
-        [0.700, 0.093, 0.051, -0.049, 2.3],
-        [0.755, 0.086, 0.050, -0.042, 2.3],
-        [0.800, 0.091, 0.052, -0.045, 2.3],
-        [0.850, 0.100, 0.056, -0.054, 2.35],
-        [0.885, 0.104, 0.056, -0.060, 2.4],
-        [0.915, 0.104, 0.049, -0.062, 2.45],
-        [0.940, 0.097, 0.036, -0.059, 2.4],
-        [0.958, 0.073, 0.022, -0.052, 2.2],
-        [0.969, 0.046, 0.018, -0.045, 2.0],
-        [0.984, 0.0335, 0.019, -0.040, 2.0],
-        [1.030, 0.0305, 0.0255, -0.0315, 2.0],
+        [0.575, 0.0990, 0.0530, -0.0530, 2.3],
+        [0.600, 0.1005, 0.0540, -0.0570, 2.3],
+        [0.630, 0.0985, 0.0550, -0.0590, 2.3],
+        [0.660, 0.0945, 0.0570, -0.0560, 2.3],
+        [0.695, 0.0885, 0.0600, -0.0470, 2.3],
+        [0.730, 0.0835, 0.0620, -0.0380, 2.3],
+        [0.758, 0.0830, 0.0640, -0.0350, 2.3],
+        [0.790, 0.0880, 0.0670, -0.0380, 2.3],
+        [0.830, 0.0970, 0.0700, -0.0460, 2.35],
+        [0.865, 0.1030, 0.0670, -0.0530, 2.4],
+        [0.895, 0.1040, 0.0570, -0.0560, 2.45],
+        [0.925, 0.0990, 0.0420, -0.0560, 2.4],
+        [0.950, 0.0800, 0.0250, -0.0500, 2.2],
+        [0.966, 0.0520, 0.0170, -0.0430, 2.0],
+        [0.980, 0.0350, 0.0170, -0.0390, 2.0],
+        [1.060, 0.0320, 0.0210, -0.0390, 2.0],
     ],
 ];
 
-/// Leg from the ankle up: `[y, half width, half depth, centre depth, centre x]`.
-const LEG: [[f64; 5]; 9] = [
-    [0.050, 0.0195, 0.0260, -0.0200, 0.057],
-    [0.090, 0.0185, 0.0245, -0.0230, 0.057],
-    [0.150, 0.0205, 0.0260, -0.0275, 0.059],
-    [0.245, 0.0290, 0.0345, -0.0310, 0.061],
-    [0.310, 0.0290, 0.0350, -0.0240, 0.060],
-    [0.367, 0.0275, 0.0330, -0.0130, 0.058],
-    [0.430, 0.0320, 0.0360, -0.0060, 0.057],
-    [0.500, 0.0400, 0.0420, -0.0030, 0.057],
-    [0.560, 0.0470, 0.0490, -0.0040, 0.056],
+/// Leg from the ankle up: `[position, half width, half depth, centre depth, centre x]`.
+const LEG: [[f64; 5]; 13] = [
+    [0.040, 0.0160, 0.0235, -0.0200, 0.0410],
+    [0.075, 0.0150, 0.0215, -0.0235, 0.0410],
+    [0.110, 0.0160, 0.0225, -0.0260, 0.0415],
+    [0.155, 0.0195, 0.0255, -0.0285, 0.0420],
+    [0.205, 0.0245, 0.0300, -0.0305, 0.0425],
+    [0.250, 0.0280, 0.0338, -0.0300, 0.0430],
+    [0.295, 0.0278, 0.0340, -0.0245, 0.0430],
+    [0.340, 0.0245, 0.0310, -0.0140, 0.0425],
+    [0.367, 0.0243, 0.0315, -0.0085, 0.0425],
+    [0.400, 0.0255, 0.0325, -0.0045, 0.0435],
+    [0.450, 0.0305, 0.0365, -0.0015, 0.0465],
+    [0.510, 0.0380, 0.0430, 0.0000, 0.0500],
+    [0.565, 0.0455, 0.0480, 0.0005, 0.0530],
 ];
 
 /// Arm along `x` from the shoulder joint (0) to the wrist (1): half height, half depth.
-const ARM: [[f64; 3]; 8] = [
-    [0.00, 0.0275, 0.0300],
-    [0.10, 0.0255, 0.0265],
-    [0.25, 0.0220, 0.0235],
-    [0.46, 0.0185, 0.0200],
-    [0.52, 0.0180, 0.0195],
-    [0.64, 0.0185, 0.0205],
-    [0.85, 0.0140, 0.0160],
-    [1.00, 0.0110, 0.0145],
+const ARM: [[f64; 3]; 9] = [
+    [0.00, 0.0255, 0.0265],
+    [0.08, 0.0238, 0.0240],
+    [0.22, 0.0200, 0.0208],
+    [0.40, 0.0176, 0.0186],
+    [0.50, 0.0165, 0.0180],
+    [0.60, 0.0176, 0.0190],
+    [0.72, 0.0165, 0.0178],
+    [0.88, 0.0124, 0.0144],
+    [1.00, 0.0106, 0.0136],
 ];
+
+/// Smooth curve through rising points, without overshoot.
+fn bend(k: &[[f64; 2]], x: f64) -> f64 {
+    let n = k.len();
+    let i = k.windows(2).position(|w| x <= w[1][0]).unwrap_or(n - 2);
+    let slope = |i: usize| (k[i + 1][1] - k[i][1]) / (k[i + 1][0] - k[i][0]);
+    let at = |i: usize| if i == 0 { slope(0) } else if i == n - 1 { slope(n - 2) } else { 2.0 / (1.0 / slope(i - 1) + 1.0 / slope(i)) };
+    let (h, t) = (k[i + 1][0] - k[i][0], (x - k[i][0]) / (k[i + 1][0] - k[i][0]));
+    let (a, b) = (at(i) * h, at(i + 1) * h);
+    let (y0, y1) = (k[i][1], k[i + 1][1]);
+    y0 + t * (a + t * (3.0 * (y1 - y0) - 2.0 * a - b + t * (2.0 * (y0 - y1) + a + b)))
+}
 
 /// A closed outline that changes with height: the torso and everything worn over it.
 #[derive(Debug, Clone)]
@@ -104,25 +133,79 @@ impl Form {
     }
 }
 
+/// Every proportion on its own: 1 is the usual one, 1.1 is ten per cent more.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    /// Metres from the floor to the crown of the head, without hair.
+    pub height: f64,
+    /// Heads in the height: 3 chibi, 6.6 a teenager, 7.3 a tall man.
+    pub heads: f64,
+    /// 0 for a slim young woman, 1 for a young man.
+    pub male: f64,
+    /// Length of the legs; the torso makes up the difference.
+    pub legs: f64,
+    pub shoulders: f64,
+    pub chest: f64,
+    pub waist: f64,
+    pub hips: f64,
+    /// Length and thickness of the arms.
+    pub arms: f64,
+    pub arm_width: f64,
+    pub leg_width: f64,
+    pub hands: f64,
+    pub feet: f64,
+    pub neck: f64,
+}
+
+impl Default for Shape {
+    fn default() -> Self {
+        Self { height: 1.58, heads: 6.6, male: 0.0, legs: 1.0, shoulders: 1.0, chest: 1.0, waist: 1.0, hips: 1.0, arms: 1.0, arm_width: 1.0, leg_width: 1.0, hands: 1.0, feet: 1.0, neck: 1.0 }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Figure {
+    pub shape: Shape,
     /// Head height, chin height and girth unit in metres.
     pub head: f64,
     pub chin: f64,
     pub girth: f64,
-    /// 0 for a slim young woman, 1 for a young man.
     pub male: f64,
+    /// Heights of the landmarks in metres.
+    marks: [[f64; 2]; 8],
 }
 
 impl Figure {
-    pub fn new(height: f64, heads: f64, male: f64) -> Self {
-        let head = height / heads;
-        let chin = height - head;
-        Self { head, chin, girth: (chin * 5.6 * head).sqrt(), male }
+    pub fn new(shape: Shape) -> Self {
+        let head = shape.height / shape.heads;
+        let chin = shape.height - head;
+        // Fewer heads mean a bigger head on a body that keeps its own proportions.
+        let crotch = MARKS[3][1] / MARKS[7][1];
+        let legs = (crotch * shape.legs).clamp(0.30, 0.72);
+        let marks = MARKS.map(|[p, h]| {
+            let h = h / MARKS[7][1];
+            [p, chin * if h <= crotch { h / crotch * legs } else { legs + (h - crotch) / (1.0 - crotch) * (1.0 - legs) }]
+        });
+        let girth = 0.862 * shape.height * (6.9 / shape.heads).powf(0.45);
+        Self { shape, head, chin, girth, male: shape.male, marks }
     }
 
+    /// Height in metres of a position on the body (see [`MARKS`]).
     pub fn y(&self, share: f64) -> f64 {
-        share * self.chin
+        if share > 1.0 { self.chin + (share - 1.0) * self.chin } else { bend(&self.marks, share) }
+    }
+
+    /// Position on the body of a height in metres.
+    pub fn share(&self, y: f64) -> f64 {
+        if y > self.chin {
+            return y / self.chin;
+        }
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..40 {
+            let m = 0.5 * (lo + hi);
+            if bend(&self.marks, m) < y { lo = m } else { hi = m }
+        }
+        0.5 * (lo + hi)
     }
 
     pub fn g(&self, share: f64) -> f64 {
@@ -131,36 +214,44 @@ impl Figure {
 
     /// Where the head's own coordinates start: the chin is at `y = 0`, the spine at `z = -0.2`.
     pub fn head_at(&self, p: Vec3) -> Vec3 {
-        v(p.x * self.head, self.chin + p.y * self.head, (p.z + 0.185) * self.head)
+        v(p.x * self.head, self.chin + p.y * self.head, (p.z + NECK_Z) * self.head + self.g(-0.009))
     }
 
     /// The torso, `grow` larger all round.
     pub fn torso(&self, grow: f64) -> Form {
+        let sh = self.shape;
         Form(
             TORSO[0]
                 .iter()
                 .zip(&TORSO[1])
                 .map(|(f, m)| {
                     let r: Vec<f64> = f.iter().zip(m).map(|(f, m)| mix(*f, *m, self.male)).collect();
-                    [self.y(r[0]), self.g(r[1]) + grow, self.g(r[2]) + grow, self.g(r[3]) - grow, r[4]]
+                    let near = |at: f64, wide: f64| (-((r[0] - at) / wide).powi(2)).exp();
+                    let k = 1.0
+                        + (sh.hips - 1.0) * near(0.59, 0.075)
+                        + (sh.waist - 1.0) * near(0.755, 0.060)
+                        + (sh.chest - 1.0) * near(0.865, 0.055)
+                        + (sh.shoulders - 1.0) * near(0.930, 0.030)
+                        + (sh.neck - 1.0) * ramp(0.955, 0.985, r[0]);
+                    [self.y(r[0]), self.g(r[1]) * k + grow, self.g(r[2]) * (0.4 + 0.6 * k) + grow, self.g(r[3]) * (0.4 + 0.6 * k) - grow, r[4]]
                 })
                 .collect(),
         )
     }
 
     pub fn shoulder(&self) -> Vec3 {
-        v(self.g(mix(0.073, 0.096, self.male)), self.y(0.917), self.g(-0.009))
+        v(self.g(mix(0.0685, 0.0935, self.male)) * self.shape.shoulders, self.y(0.917), self.g(-0.008))
     }
 
     pub fn arm_length(&self) -> f64 {
-        self.girth * 0.3175
+        self.girth * 0.334 * self.shape.arms
     }
 
     /// Point around the arm: `t` from shoulder to wrist (it may run past both), `k` in steps of
     /// the limb ring starting low at the front and turning backwards.
     pub fn arm(&self, t: f64, k: f64, grow: f64) -> Vec3 {
         let [_, h, d] = lookup(&ARM, t);
-        let f = self.girth * mix(1.0, 1.22, self.male);
+        let f = self.girth * mix(1.0, 1.25, self.male) * self.shape.arm_width;
         let a = (-54.0 - k * 360.0 / LIMB as f64).to_radians();
         self.shoulder() + v(t * self.arm_length(), a.sin() * (h * f + grow), a.cos() * (d * f + grow))
     }
@@ -168,10 +259,10 @@ impl Figure {
     /// Point around the leg at height `y` in metres, `k` starting at the inner front and turning
     /// outwards.
     pub fn leg(&self, y: f64, k: f64, grow: f64) -> Vec3 {
-        let [_, w, d, z, x] = lookup(&LEG, y / self.chin);
-        let f = self.girth * mix(1.0, 1.06, self.male);
+        let [_, w, d, z, x] = lookup(&LEG, self.share(y));
+        let f = self.girth * mix(1.0, 1.10, self.male) * self.shape.leg_width;
         let a = (-54.0 + k * 360.0 / LIMB as f64).to_radians();
-        v(x * self.girth + a.sin() * (w * f + grow), y, z * self.girth + a.cos() * (d * f + grow))
+        v(x * self.girth * mix(1.0, 1.10, self.male) + a.sin() * (w * f + grow), y, z * self.girth + a.cos() * (d * f + grow))
     }
 
     pub fn bones(&self) -> Vec<Bone> {
@@ -180,12 +271,12 @@ impl Figure {
             let parent = parent.map(|p| b.iter().position(|x| x.name == p).expect("parent bone comes first"));
             b.push(Bone { name: name.into(), parent, at, human: true });
         };
-        add("hips", None, v(0.0, self.y(0.610), self.g(-0.004)));
-        add("spine", Some("hips"), v(0.0, self.y(0.670), self.g(-0.006)));
-        add("chest", Some("spine"), v(0.0, self.y(0.760), self.g(-0.008)));
-        add("upperChest", Some("chest"), v(0.0, self.y(0.850), self.g(-0.010)));
-        add("neck", Some("upperChest"), v(0.0, self.y(0.960), self.g(-0.012)));
-        add("head", Some("neck"), v(0.0, self.chin + 0.10 * self.head, 0.0));
+        add("hips", None, v(0.0, self.y(0.640), self.g(0.000)));
+        add("spine", Some("hips"), v(0.0, self.y(0.695), self.g(0.010)));
+        add("chest", Some("spine"), v(0.0, self.y(0.780), self.g(0.020)));
+        add("upperChest", Some("chest"), v(0.0, self.y(0.865), self.g(0.008)));
+        add("neck", Some("upperChest"), v(0.0, self.y(0.960), self.g(-0.011)));
+        add("head", Some("neck"), v(0.0, self.chin + 0.12 * self.head, self.g(-0.009)));
         let (s, l) = (self.shoulder(), self.arm_length());
         for (side, x) in [("left", 1.0), ("right", -1.0)] {
             let n = |b: &str| format!("{side}{b}");
@@ -210,18 +301,18 @@ impl Figure {
             }
             let leg = |y: f64| {
                 let [_, _, _, z, cx] = lookup(&LEG, y);
-                v(cx * self.girth * x, self.y(y), z * self.girth)
+                v(cx * self.girth * mix(1.0, 1.10, self.male) * x, self.y(y), z * self.girth)
             };
-            add(&n("UpperLeg"), Some("hips"), v(self.g(0.060) * x, self.y(0.575), self.g(-0.004)));
+            add(&n("UpperLeg"), Some("hips"), v(self.g(0.050) * x, self.y(0.612), self.g(0.000)));
             add(&n("LowerLeg"), Some(&n("UpperLeg")), leg(0.367));
             add(&n("Foot"), Some(&n("LowerLeg")), leg(0.055));
-            add(&n("Toes"), Some(&n("Foot")), v(self.g(0.060) * x, self.y(0.015), self.g(0.060)));
+            add(&n("Toes"), Some(&n("Foot")), v(self.g(0.0455) * x, self.y(0.015), self.g(0.050)));
         }
         b
     }
 
     fn hand(&self) -> f64 {
-        self.girth * mix(1.0, 1.15, self.male)
+        self.girth * mix(1.0, 1.15, self.male) * self.shape.hands
     }
 
     /// Centre line of finger `f` (0 index to 3 little), `t` from knuckle to tip.
@@ -254,7 +345,7 @@ impl Figure {
             let mut w: Vec<(u8, f64)> = vec![(id("hips"), 1.0)];
             for (n, at) in &steps[1..] {
                 let half = if *n == "neck" { 0.018 } else { 0.040 };
-                let t = ramp(at - half, at + half, y / self.chin);
+                let t = ramp(at - half, at + half, self.share(y));
                 w.iter_mut().for_each(|e| e.1 *= 1.0 - t);
                 w.push((id(n), t));
             }
@@ -277,8 +368,8 @@ impl Figure {
             w.push((limb("LowerArm"), arm * fore * (1.0 - hand)));
             w.push((limb("Hand"), arm * hand));
         }
-        if p.y < self.y(0.64) {
-            let leg = 1.0 - ramp(self.y(0.545), self.y(0.625), p.y + 0.2 * (g * 0.06 - x).max(0.0));
+        if p.y < self.y(0.66) {
+            let leg = 1.0 - ramp(self.y(0.560), self.y(0.655), p.y + 0.2 * (g * 0.05 - x).max(0.0));
             let shin = 1.0 - ramp(self.y(0.345), self.y(0.390), p.y);
             let foot = 1.0 - ramp(self.y(0.045), self.y(0.075), p.y);
             let toes = ramp(self.g(0.050), self.g(0.070), p.z) * foot;
@@ -384,7 +475,7 @@ impl Figure {
         let (front, back) = (m.pos[hips[0] as usize], m.pos[hips[HALF] as usize]);
         let mut high = hips.to_vec();
         for (i, (t, drop)) in [(0.25, 0.022), (0.5, 0.030), (0.75, 0.022)].into_iter().enumerate() {
-            high.push(m.vert(back.lerp(front, t) - Vec3::Y * self.y(drop), uv(front.y / self.chin, (17 + i) as f64 / LIMB as f64)));
+            high.push(m.vert(back.lerp(front, t) - Vec3::Y * self.y(drop), uv(self.share(front.y), (17 + i) as f64 / LIMB as f64)));
         }
         for s in shares {
             let low: Vec<u32> = (0..LIMB)

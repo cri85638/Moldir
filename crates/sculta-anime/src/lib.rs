@@ -1,11 +1,9 @@
 //! Anime characters built the way character artists build them: a clean quad mesh for the skin,
 //! eyes in separate painted layers, hair from tapered locks, clothes as their own pieces.
 
-pub mod avatar;
 pub mod body;
 pub mod character;
 pub mod cloth;
-pub mod describe;
 pub mod hair;
 pub mod head;
 pub mod mesh;

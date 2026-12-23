@@ -191,7 +191,7 @@ impl Tailor<'_> {
         let mut form = f.torso(c.ease);
         let chest = lookup(&form.0, f.y(0.862));
         for r in &mut form.0 {
-            let share = r[0] / f.chin;
+            let share = f.share(r[0]);
             if share < 0.862 {
                 r[1] = mix(r[1], r[1].max(chest[1] * 0.985), c.loose);
                 r[2] = mix(r[2], r[2].max(chest[2] * 0.97), c.loose);
@@ -233,8 +233,8 @@ impl Tailor<'_> {
         let f = self.fig;
         let mut m = Mesh::default();
         let ys = f.torso_rows(c.hem, c.neck);
-        let uv = |a: f64, y: f64| torso_uv(a, y / f.chin);
-        let (rows, rim) = f.torso_half(&mut m, form, &ys, |y| open(y / f.chin), uv);
+        let uv = |a: f64, y: f64| torso_uv(a, f.share(y));
+        let (rows, rim) = f.torso_half(&mut m, form, &ys, |y| open(f.share(y)), uv);
         // Turn the hem and the neck edge inwards so the cloth has thickness.
         let inner = |m: &mut Mesh, row: &[u32], dy: f64| -> Vec<u32> {
             row.iter()
@@ -342,7 +342,7 @@ impl Tailor<'_> {
     pub fn shows_skin(&self, p: Vec3) -> bool {
         let f = self.fig;
         let o = self.outfit;
-        let share = p.y / f.chin;
+        let share = f.share(p.y);
         if share > 0.80 && p.x.abs() > f.g(0.09) {
             let t = (p.x.abs() - f.shoulder().x) / f.arm_length();
             return t > o.sleeve - 0.06;
@@ -799,7 +799,7 @@ impl Tailor<'_> {
         form.0.iter_mut().for_each(|r| r[1] += 0.002);
         let ys = f.torso_rows(0.575, 0.762);
         let uv = |s: f64, k: f64| [(0.5 + 0.5 * k) as f32, (s / 0.80) as f32];
-        let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |a, y| uv(y / f.chin, a / PI * 0.8));
+        let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |a, y| uv(f.share(y), a / PI * 0.8));
         let mut shares: Vec<f64> = [0.525, 0.50, 0.465, 0.43, 0.40, 0.382, 0.365, 0.348, 0.325, 0.29, 0.25, 0.21, 0.17, 0.13, 0.09].into_iter().filter(|s| *s > hem + 0.012).collect();
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
@@ -896,7 +896,7 @@ impl Tailor<'_> {
         let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
         let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));
         m.paint_skin(|p| -> Skin {
-            let s = p.y / f.chin;
+            let s = f.share(p.y);
             let leg = 0.62 * (1.0 - ramp(0.44, 0.64, s));
             let l = ramp(-0.05, 0.05, p.x / f.girth);
             let up = 0.5 * ramp(0.70, 0.77, s);

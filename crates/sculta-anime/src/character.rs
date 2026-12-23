@@ -1,6 +1,6 @@
 //! A whole character from its description.
 
-use crate::body::Figure;
+use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Bangs, Hair, Tails};
 use crate::head::{self, egg_normal, Expression, Face, Head};
@@ -13,11 +13,7 @@ use std::f64::consts::PI;
 #[derive(Debug, Clone)]
 pub struct Character {
     pub name: String,
-    /// Metres from the floor to the crown of the head, without hair.
-    pub height: f64,
-    /// Heads in the height: 2.5 chibi, 6 the usual anime teenager, 7.5 a tall adult.
-    pub heads: f64,
-    pub male: f64,
+    pub shape: Build,
     pub face: Face,
     pub hair: Hair,
     pub outfit: Outfit,
@@ -31,25 +27,9 @@ impl Default for Character {
         let brown = hex(0x7a4a3a);
         Self {
             name: "character".into(),
-            height: 1.58,
-            heads: 5.8,
-            male: 0.0,
-            face: Face { skin: hex(0xffe3d3), iris: hex(0x3f8fd6), lash: hex(0x33222e), brow: times(brown, 0.8), eye_size: 1.0, eye_sharp: 0.0, eye_tilt: 0.3, jaw: 0.0, blush: 0.5 },
-            hair: Hair {
-                color: brown,
-                tips: hex(0xa8644a),
-                bangs: Bangs::Straight,
-                sides: 0.62,
-                back: 0.62,
-                tails: Tails::None,
-                tail_length: 1.8,
-                spiky: 0.0,
-                curl: 1.0,
-                wave: 0.0,
-                volume: 0.4,
-                ahoge: false,
-                seed: 1,
-            },
+            shape: Build::default(),
+            face: Face { brow: mix3(brown, [0.62, 0.50, 0.46], 0.35), ..Face::default() },
+            hair: Hair { color: brown, tips: hex(0xa8644a), ..Hair::default() },
             outfit: Outfit {
                 top: Top::Sailor,
                 top_color: hex(0xfbfbfd),
@@ -75,7 +55,7 @@ impl Default for Character {
 
 impl Character {
     pub fn build(&self) -> Model {
-        let fig = Figure::new(self.height, self.heads, self.male);
+        let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let tailor = Tailor { fig: &fig, bones: &m.bones.clone(), outfit: &self.outfit };
         // Lines keep the same weight on the page whatever the size of the head.
@@ -107,7 +87,7 @@ impl Character {
         m.parts.push(Part { name, mesh, toon: m.toons.len() - 1 });
     }
 
-    fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb, shade: Rgb) {
+    pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb, shade: Rgb) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let f = &self.face;
         let h = Head { face: f };
@@ -133,7 +113,7 @@ impl Character {
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
                 "brow" => (flat(f.brow), lit, 0.0, None),
-                "lid_line" => (flat(tint(f.skin, [0.74, 0.50, 0.48])), lit, 0.0, None),
+                "lid_line" => (flat(tint(f.skin, [0.72, 0.50, 0.48])), lit, 0.0, None),
                 _ => (head::paint_mouth(f), lit, 0.0, None),
             };
             self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
@@ -163,13 +143,13 @@ impl Character {
         }
     }
 
-    fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
+    pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         // Locks lie on the chest or on the back instead of sinking into the shoulders.
         let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie { 0.016 } else { 0.0 });
         let clear = |p: Vec3, in_front: bool| {
             let w = fig.head_at(p);
-            let share = w.y / fig.chin;
+            let share = fig.share(w.y);
             if !(0.57..1.05).contains(&share) {
                 return p;
             }
@@ -180,11 +160,11 @@ impl Character {
             let round = (1.0 - (w.x.abs() / wide).powf(2.6)).max(0.0).powf(1.0 / 2.6);
             let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
-            v(p.x, p.y, z / fig.head - 0.185)
+            v(p.x, p.y, (z - fig.g(-0.009)) / fig.head - crate::body::NECK_Z)
         };
         let mut h = self.hair.build(&Head { face: &self.face }, &clear);
         h.hair.smooth_normals();
-        h.hair.blend_normals(0.35, ball_normal);
+        h.hair.blend_normals(0.50, ball_normal);
         // Tails hang on their own bones.
         let mut chains: Vec<Vec<u8>> = Vec::new();
         for (c, chain) in h.chains.iter().enumerate() {
@@ -214,7 +194,7 @@ impl Character {
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
-        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.28), [0.12, 0.06, 0.10], 0.3), line_mask: None, double_sided: false };
+        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         if !h.ties.pos.is_empty() {
             let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
@@ -263,7 +243,7 @@ impl Character {
                     .map(|j| {
                         let t = f64::from(j) / 9.0;
                         let r = (1.0 - t.powf(1.35)).max(0.015);
-                        let c = v(0.235 + 0.045 * t, 0.86 + puff + 0.30 * t, -0.16 + 0.015 * t);
+                        let c = v(0.215 + 0.045 * t, 0.875 + puff + 0.27 * t, -0.29 + 0.015 * t);
                         (0..16)
                             .map(|k| {
                                 let (sn, cs) = (f64::from(k) / 16.0 * 2.0 * PI).sin_cos();
@@ -288,9 +268,9 @@ impl Character {
         if let Some(c) = self.hair_bow {
             // On the ties of tied hair, otherwise on the side of the head.
             let spots: Vec<(Vec3, Vec3)> = match self.hair.tails {
-                Tails::Twin => vec![(v(0.455, 0.80, -0.20), v(0.45, 0.35, 1.0)), (v(-0.455, 0.80, -0.20), v(-0.45, 0.35, 1.0))],
-                Tails::Pony => vec![(v(0.0, 0.93, -0.64), v(0.0, 0.7, -1.0))],
-                Tails::None | Tails::Buns | Tails::LowTwin => vec![(v(0.285 + 0.6 * puff, 0.905 + 0.8 * puff, -0.10), v(0.75, 0.55, 0.75))],
+                Tails::Twin => vec![(v(0.40, 0.83, -0.32), v(0.45, 0.35, 1.0)), (v(-0.40, 0.83, -0.32), v(-0.45, 0.35, 1.0))],
+                Tails::Pony => vec![(v(0.0, 0.96, -0.78), v(0.0, 0.7, -1.0))],
+                Tails::None | Tails::Buns | Tails::LowTwin => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
             };
             let mut g = Mesh::default();
             for (at, face) in spots {

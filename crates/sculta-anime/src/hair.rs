@@ -8,8 +8,8 @@ use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
 /// The rounded volume the hair lies on, a little larger than the skull.
-const MID: Vec3 = Vec3 { x: 0.0, y: 0.56, z: -0.20 };
-const RADII: [f64; 4] = [0.389, 0.44, 0.306, 0.388];
+const MID: Vec3 = Vec3 { x: 0.0, y: 0.60, z: -0.335 };
+const RADII: [f64; 4] = [0.371, 0.402, 0.447, 0.441];
 /// Head heights per unit of `d` below the widest line of the head.
 const DROP: f64 = 0.5;
 
@@ -36,30 +36,88 @@ pub enum Tails {
     Buns,
 }
 
+/// Hair in parts that change on their own: fringe, sides, back, tied hair, and any extra locks.
+/// Lengths are in head heights below the middle of the head.
 #[derive(Debug, Clone)]
 pub struct Hair {
     pub color: Rgb,
     /// Colour the tips fade to.
     pub tips: Rgb,
+    /// Strength of the painted ring of light, 0 to 1.
+    pub shine: f64,
+    /// Extra room between skull and hair.
+    pub volume: f64,
     pub bangs: Bangs,
-    /// How far below the middle of the head the locks beside the face end, in head heights.
+    /// Length and width of the fringe locks, and degrees they are combed to the character's left.
+    pub bang_length: f64,
+    pub bang_width: f64,
+    pub bang_sweep: f64,
+    /// How far the locks beside the face fall, and how wide they are.
     pub sides: f64,
-    /// The same for the back: 0.4 is a short cut, 0.7 a bob, 2.5 reaches the waist.
+    pub side_width: f64,
+    /// The back: 0.45 is a short cut, 0.75 a bob, 2.5 reaches the waist.
     pub back: f64,
+    pub back_width: f64,
     pub tails: Tails,
-    /// Length of the tails.
     pub tail_length: f64,
+    pub tail_width: f64,
+    /// Up or down on the head, in head heights.
+    pub tail_y: f64,
     /// 0 smooth and combed, 1 wild and spiky.
     pub spiky: f64,
     /// Tips turn in (positive) or out (negative).
     pub curl: f64,
     /// Waves along long locks, 0 to 1.
     pub wave: f64,
-    /// Extra room between skull and hair.
-    pub volume: f64,
     /// A single stray lock standing on the crown.
     pub ahoge: bool,
     pub seed: i64,
+    pub extra: Vec<Extra>,
+}
+
+impl Default for Hair {
+    fn default() -> Self {
+        Self {
+            color: crate::paint::hex(0x7a4a3a),
+            tips: crate::paint::hex(0x9a6450),
+            shine: 0.75,
+            volume: 0.35,
+            bangs: Bangs::Straight,
+            bang_length: 1.0,
+            bang_width: 1.0,
+            bang_sweep: 0.0,
+            sides: 0.66,
+            side_width: 1.0,
+            back: 0.66,
+            back_width: 1.0,
+            tails: Tails::None,
+            tail_length: 1.8,
+            tail_width: 1.0,
+            tail_y: 0.0,
+            spiky: 0.0,
+            curl: 1.0,
+            wave: 0.0,
+            ahoge: false,
+            seed: 1,
+            extra: Vec::new(),
+        }
+    }
+}
+
+/// One lock placed by hand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Extra {
+    /// Degrees around the head at the forehead line, 0 front, 90 the character's left, 180 back.
+    pub angle: f64,
+    /// How far it falls below the middle of the head.
+    pub length: f64,
+    pub width: f64,
+    /// Degrees it drifts sideways on its way down.
+    pub sweep: f64,
+    /// How far it stands off the hair below it.
+    pub lift: f64,
+    /// Its tip turns in (positive) or out (negative).
+    pub curl: f64,
 }
 
 /// A lock: its middle line, the direction it faces and its size.
@@ -100,7 +158,7 @@ impl Hair {
     /// Point of the hair volume at angle `a` around the head (0 front, positive left), `d` from
     /// the crown (0) over the widest line (1) downwards, `lift` above the skull.
     fn shell(&self, a: f64, d: f64, lift: f64) -> Vec3 {
-        let g = 0.018 + 0.05 * self.volume + lift;
+        let g = 0.012 + 0.045 * self.volume + lift;
         let (s, c) = a.sin_cos();
         let rz = if c > 0.0 { RADII[2] } else { RADII[3] };
         let t = d.min(1.0) * PI / 2.0;
@@ -113,15 +171,16 @@ impl Hair {
         hash(self.seed * 1009 + k) * 2.0 - 1.0
     }
 
-    /// A lock lying on the volume from `(a0, d0)` to `(a1, d1)`; `curl` pulls its tip inwards.
-    fn draped(&self, id: i64, a: [f64; 2], d: [f64; 2], lift: f64, width: f64, curl: f64) -> Lock {
-        let n = 19 + (self.wave * 10.0).round() as usize;
+    /// A lock lying on the volume from angle `a[0]` to `a[1]` and from `d[0]` to `d[1]`. `hook`
+    /// degrees bend its last stretch sideways, `curl` pulls its tip inwards.
+    fn draped(&self, id: i64, a: [f64; 2], d: [f64; 2], lift: f64, width: f64, curl: f64, hook: f64) -> Lock {
+        let n = 24 + (self.wave * 8.0).round() as usize;
         let crowd = if d[1] > 1.6 { mix(1.0, 1.75, ((d[1] - 1.6) / 3.0).min(1.0)) } else { 1.0 };
         let path = (0..n)
             .map(|i| {
                 let t = (i as f64 / (n - 1) as f64).powf(crowd);
                 let k = mix(d[0], d[1], t);
-                let ang = mix(a[0], a[1], t.powf(1.35));
+                let ang = mix(a[0], a[1], t.powf(1.35)) + rad(hook) * ((t - 0.45) / 0.55).max(0.0).powi(2);
                 let p = self.shell(ang, k, lift * smooth(t * 3.0));
                 let below = (k - 1.0).max(0.0);
                 let len = (d[1] - 1.0).max(0.25);
@@ -132,7 +191,74 @@ impl Hair {
                 p - radial * (curl * end) + side * w + radial * (w * 0.6)
             })
             .collect();
-        Lock { path, crowd, d, width, thick: 0.30, root: 0.0, taper: 0.52, id }
+        Lock { path, crowd, d, width, thick: 0.26, root: 0.0, taper: 0.45, id }
+    }
+
+    /// Fringe locks: angle at the hairline and at the tip in degrees, fall, half width, lift, hook.
+    fn fringe(&self) -> Vec<[f64; 6]> {
+        match self.bangs {
+            Bangs::None => vec![],
+            // A soft curtain, longest between the eyes, with thin strands breaking its edge.
+            Bangs::Straight => vec![
+                [-47.0, -50.0, 0.200, 0.052, 0.010, -6.0],
+                [-37.0, -40.0, 0.150, 0.062, 0.024, 5.0],
+                [-26.0, -27.0, 0.118, 0.060, 0.012, 6.0],
+                [-15.0, -17.0, 0.150, 0.058, 0.026, 7.0],
+                [-5.0, -5.0, 0.195, 0.056, 0.014, 6.0],
+                [5.0, 3.0, 0.215, 0.052, 0.028, -5.0],
+                [15.0, 13.0, 0.160, 0.060, 0.012, -6.0],
+                [26.0, 27.0, 0.122, 0.060, 0.026, -6.0],
+                [37.0, 41.0, 0.155, 0.060, 0.012, -5.0],
+                [47.0, 51.0, 0.205, 0.052, 0.024, 6.0],
+                [-31.0, -30.0, 0.175, 0.020, 0.034, 8.0],
+                [-10.0, -13.0, 0.205, 0.018, 0.036, 6.0],
+                [10.0, 11.0, 0.185, 0.018, 0.036, -8.0],
+                [32.0, 32.0, 0.180, 0.020, 0.036, -7.0],
+            ],
+            // Long locks combed over from a parting on the right.
+            Bangs::Swept => vec![
+                [-50.0, -56.0, 0.260, 0.050, 0.012, -4.0],
+                [-41.0, -48.0, 0.205, 0.058, 0.026, -6.0],
+                [-32.0, -40.0, 0.150, 0.054, 0.012, -7.0],
+                [-23.0, -29.0, 0.110, 0.046, 0.028, -6.0],
+                [-13.0, 0.0, 0.140, 0.062, 0.014, 8.0],
+                [-4.0, 13.0, 0.155, 0.066, 0.030, 9.0],
+                [6.0, 25.0, 0.160, 0.066, 0.016, 9.0],
+                [16.0, 36.0, 0.180, 0.064, 0.032, 8.0],
+                [27.0, 46.0, 0.215, 0.060, 0.018, 7.0],
+                [39.0, 55.0, 0.270, 0.052, 0.030, 5.0],
+                [-17.0, -20.0, 0.170, 0.018, 0.038, -8.0],
+                [1.0, 20.0, 0.195, 0.018, 0.040, 9.0],
+                [22.0, 42.0, 0.235, 0.018, 0.040, 8.0],
+            ],
+            Bangs::Parted => vec![
+                [-48.0, -56.0, 0.300, 0.052, 0.012, -4.0],
+                [-39.0, -50.0, 0.235, 0.060, 0.026, -5.0],
+                [-29.0, -43.0, 0.175, 0.060, 0.014, -8.0],
+                [-17.0, -33.0, 0.115, 0.056, 0.030, -10.0],
+                [17.0, 33.0, 0.115, 0.056, 0.014, 10.0],
+                [29.0, 43.0, 0.175, 0.060, 0.030, 8.0],
+                [39.0, 50.0, 0.235, 0.060, 0.014, 5.0],
+                [48.0, 56.0, 0.300, 0.052, 0.026, 4.0],
+                [-3.0, -8.0, 0.200, 0.024, 0.034, -8.0],
+                [4.0, 5.0, 0.225, 0.028, 0.026, 7.0],
+                [-23.0, -36.0, 0.195, 0.018, 0.040, -9.0],
+                [23.0, 37.0, 0.205, 0.018, 0.040, 9.0],
+            ],
+            // Few large points of very different length.
+            Bangs::Spiky => vec![
+                [-48.0, -54.0, 0.235, 0.058, 0.012, -8.0],
+                [-36.0, -44.0, 0.150, 0.066, 0.030, -9.0],
+                [-23.0, -27.0, 0.205, 0.070, 0.016, -9.0],
+                [-10.0, -9.0, 0.120, 0.062, 0.034, 8.0],
+                [2.0, 5.0, 0.235, 0.072, 0.018, 9.0],
+                [15.0, 20.0, 0.135, 0.064, 0.036, 9.0],
+                [28.0, 34.0, 0.200, 0.068, 0.018, 9.0],
+                [41.0, 49.0, 0.150, 0.060, 0.032, 8.0],
+                [-16.0, -19.0, 0.250, 0.022, 0.042, -9.0],
+                [22.0, 27.0, 0.245, 0.022, 0.042, 9.0],
+            ],
+        }
     }
 
     fn locks(&self) -> Vec<Lock> {
@@ -144,108 +270,79 @@ impl Hair {
             id += 1;
             id
         };
-        let tied = matches!(self.tails, Tails::Twin | Tails::Pony | Tails::Buns | Tails::LowTwin);
+        let tied = self.tails != Tails::None;
 
         // Back, two layers: the lower one is longer and fills the gaps of the upper one.
-        let back = self.back;
         for layer in 0..if tied { 0 } else { 2 } {
-            let n = if layer == 0 { 11 } else { 10 };
+            let n = if layer == 0 { 15 } else { 14 };
             for i in 0..n {
                 let k = next();
-                let f = (i as f64 + 0.5) / f64::from(n);
-                let a = rad(mix(82.0, 278.0, f)) + rad(3.0) * self.rnd(k);
-                let short = if layer == 0 { 1.0 } else { mix(0.80, 0.62, sp) };
-                let len = back * short * (1.0 + (0.05 + 0.20 * sp) * self.rnd(k + 50));
+                let f = (f64::from(i) + 0.5) / f64::from(n);
+                let a = rad(mix(80.0, 280.0, f)) + rad(2.5) * self.rnd(k);
+                let short = if layer == 0 { 1.0 } else { mix(0.90, 0.66, sp) };
+                let len = self.back * short * (1.0 + (0.065 + 0.18 * sp) * self.rnd(k + 50));
                 // Hair at the nape follows the neck when it is short.
-                let tuck = mix(0.10, 0.06, (back / 1.5).min(1.0)) * self.curl;
-                let flick = -0.16 * sp * (0.6 + 0.4 * self.rnd(k + 90));
-                let lift = if layer == 0 { 0.0 } else { 0.022 + 0.03 * sp };
-                let twist = rad(7.0 * self.rnd(k + 20) * (0.5 + sp));
-                out.push(self.draped(k, [a - twist, a + twist], [0.05, end(len)], lift, 0.150 + 0.03 * sp, tuck + flick));
+                let tuck = mix(0.085, 0.045, (self.back / 1.6).min(1.0)) * self.curl;
+                let flick = -0.15 * sp * (0.6 + 0.4 * self.rnd(k + 90));
+                let lift = if layer == 0 { 0.0 } else { 0.014 + 0.03 * sp };
+                let drift = rad((4.0 + 7.0 * sp) * self.rnd(k + 20));
+                let w = (0.092 + 0.016 * self.rnd(k + 70) + 0.03 * sp) * self.back_width;
+                out.push(self.draped(k, [a, a + drift], [0.04, end(len)], lift, w, tuck + flick, 9.0 * self.rnd(k + 30)));
             }
         }
 
         // Wild hair has a third layer of spikes that stand off the head.
-        let spikes = if tied { 0 } else { (sp * 13.0).round() as i64 };
+        let spikes = if tied { 0 } else { (sp * 15.0).round() as i64 };
         for i in 0..spikes {
             let k = next();
             let a = (i as f64 + 0.5) / spikes as f64 * 2.0 * PI + PI / 9.0;
             let row = i % 2;
-            let (d0, d1) = if row == 0 { (0.10, 1.04) } else { (0.06, 0.78) };
-            let d1 = d1 + 0.10 * self.rnd(k) - if a.cos() > 0.4 { 0.12 } else { 0.0 };
-            let path: Vec<Vec3> = (0..16)
+            let (d0, d1) = if row == 0 { (0.10, 1.12) } else { (0.06, 0.72) };
+            let d1 = d1 + 0.12 * self.rnd(k) - if a.cos() > 0.4 { 0.14 } else { 0.0 };
+            let turn = rad(20.0) * self.rnd(k + 7);
+            let path: Vec<Vec3> = (0..18)
                 .map(|j| {
-                    let t = f64::from(j) / 15.0;
-                    let p = self.shell(a + rad(16.0) * self.rnd(k + 7) * t, mix(d0, d1, t), 0.03);
+                    let t = f64::from(j) / 17.0;
+                    let p = self.shell(a + turn * t * t, mix(d0, d1, t), 0.024);
                     let off = (p - MID).normalized();
-                    p + (off * 0.16 + v(0.0, if row == 0 { 0.05 } else { 0.10 }, 0.0)) * (sp * t.powf(2.2))
+                    p + (off * 0.105 + v(0.0, if row == 0 { 0.015 } else { 0.075 }, 0.0)) * (sp * t.powf(2.4))
                 })
                 .collect();
-            out.push(Lock { path, crowd: 1.0, d: [d0, d1 + 0.25], width: 0.120, thick: 0.45, root: 0.0, taper: 0.45, id: k });
+            out.push(Lock { path, crowd: 1.0, d: [d0, d1 + 0.25], width: 0.085 + 0.02 * self.rnd(k + 3), thick: 0.42, root: 0.0, taper: 0.38, id: k });
         }
 
-        // Sides, in front of the ears.
+        // Sides, in front of the ears: a few strands of different length, over a lock that closes
+        // the temple.
         for s in [1.0, -1.0] {
-            for (deg, len, w, lift) in [(68.0, 1.0, 0.105, 0.020), (54.0, 0.80, 0.075, 0.034)] {
+            let k = next();
+            out.push(self.draped(k, [rad(50.0) * s, rad(55.0) * s], [0.07, end(0.235 + 0.02 * self.rnd(k))], 0.0, 0.066, 0.055, 0.0));
+            for (deg, len, w, lift) in [(74.0, 1.0, 0.060, 0.010), (66.0, 0.93, 0.052, 0.022), (59.0, 0.80, 0.038, 0.012), (62.5, 1.06, 0.017, 0.034)] {
                 let k = next();
-                let l = self.sides * len * (1.0 + 0.08 * self.rnd(k));
+                let l = self.sides * len * (1.0 + 0.05 * self.rnd(k));
                 let a = rad(deg) * s;
-                out.push(self.draped(k, [a * 0.92, a * 1.02], [0.08, end(l)], lift, w, 0.035 * self.curl - 0.05 * sp));
+                let w = w * self.side_width;
+                out.push(self.draped(k, [a * 0.94, a], [0.07, end(l)], lift, w, 0.030 * self.curl - 0.05 * sp, -5.0 * s));
             }
         }
 
-        // Fringe: angle at the forehead, where it ends, width.
-        let rows: Vec<(f64, f64, f64, f64)> = match self.bangs {
-            Bangs::None => vec![],
-            Bangs::Straight => (0..7)
-                .map(|i| {
-                    let x = f64::from(i) - 3.0;
-                    let uneven = 0.030 * self.rnd(700 + i64::from(i));
-                    (x * 13.5, x * 14.0 + 3.0 * self.rnd(720 + i64::from(i)), 0.095 + 0.030 * (x * x / 9.0) + uneven, 0.106)
-                })
-                .collect(),
-            Bangs::Swept => vec![
-                (-46.0, -52.0, 0.17, 0.100),
-                (-34.0, -44.0, 0.12, 0.105),
-                (-22.0, -30.0, 0.085, 0.110),
-                (-10.0, -14.0, 0.075, 0.110),
-                (2.0, 5.0, 0.095, 0.115),
-                (14.0, 25.0, 0.090, 0.120),
-                (25.0, 42.0, 0.125, 0.115),
-                (38.0, 54.0, 0.19, 0.100),
-            ],
-            Bangs::Parted => vec![
-                (-44.0, -56.0, 0.22, 0.110),
-                (-30.0, -47.0, 0.15, 0.120),
-                (-14.0, -33.0, 0.07, 0.115),
-                (14.0, 33.0, 0.07, 0.115),
-                (30.0, 47.0, 0.15, 0.120),
-                (44.0, 56.0, 0.22, 0.110),
-                (1.0, 6.0, 0.14, 0.042),
-            ],
-            Bangs::Spiky => vec![
-                (-46.0, -55.0, 0.18, 0.110),
-                (-31.0, -40.0, 0.11, 0.120),
-                (-17.0, -20.0, 0.16, 0.115),
-                (-3.0, -2.0, 0.09, 0.110),
-                (11.0, 8.0, 0.19, 0.120),
-                (25.0, 31.0, 0.10, 0.115),
-                (39.0, 48.0, 0.17, 0.115),
-            ],
-        };
-        for (i, (a0, a1, fall, w)) in rows.into_iter().enumerate() {
+        for [a0, a1, fall, w, lift, hook] in self.fringe() {
             let k = next();
-            // Every other lock lies on top, so the fringe reads as clumps and not as a curtain.
-            let lift = if i % 2 == 0 { 0.014 } else { 0.036 };
-            let lock = self.draped(k, [rad(a0) * 0.8, rad(a1)], [0.06, end(fall)], lift, w, 0.050);
-            out.push(Lock { taper: 0.42, ..lock });
+            let fall = (0.60 - 0.496) + (fall - (0.60 - 0.496)) * self.bang_length + 0.012 * self.rnd(k);
+            let lock = self.draped(k, [rad(a0) * 0.85, rad(a1 + self.bang_sweep)], [0.05, end(fall)], lift, w * self.bang_width, 0.030, hook);
+            out.push(Lock { taper: if w < 0.03 { 0.30 } else { 0.40 }, ..lock });
+        }
+
+        for x in &self.extra {
+            let k = next();
+            out.push(self.draped(k, [rad(x.angle), rad(x.angle + x.sweep)], [0.06, end(x.length)], 0.020 + x.lift, x.width, 0.05 * x.curl, 0.0));
         }
 
         if self.ahoge {
             let k = next();
-            let bend = [v(-0.01, 1.0, -0.18), v(0.0, 1.08, -0.17), v(0.03, 1.155, -0.12), v(0.09, 1.185, -0.03), v(0.15, 1.165, 0.05), v(0.185, 1.11, 0.09)];
+            let y = 0.045 * self.volume;
+            let bend = [v(-0.01, 0.99 + y, -0.30), v(0.0, 1.07 + y, -0.29), v(0.03, 1.135 + y, -0.24), v(0.09, 1.16 + y, -0.15), v(0.15, 1.14 + y, -0.07), v(0.185, 1.09 + y, -0.03)];
             let path: Vec<Vec3> = (0..14).map(|i| spline3(&bend, f64::from(i) / 13.0 * 5.0)).collect();
-            out.push(Lock { path, crowd: 1.0, d: [0.8, 1.3], width: 0.030, thick: 0.45, root: 0.6, taper: 0.35, id: k });
+            out.push(Lock { path, crowd: 1.0, d: [0.8, 1.3], width: 0.024, thick: 0.45, root: 0.6, taper: 0.35, id: k });
         }
         out
     }
@@ -254,14 +351,15 @@ impl Hair {
     fn tails(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool) -> Vec3) {
         let len = self.tail_length;
         // Knot, way out of the head, sideways reach of the fall.
+        let up = self.tail_y;
         let knots: Vec<(Vec3, Vec3)> = match self.tails {
             Tails::None => vec![],
-            Tails::Twin => vec![(v(0.375, 0.74, -0.30), v(0.90, 0.42, -0.20)), (v(-0.375, 0.74, -0.30), v(-0.90, 0.42, -0.20))],
-            Tails::LowTwin => vec![(v(0.27, 0.16, -0.40), v(0.75, -0.35, 0.30)), (v(-0.27, 0.16, -0.40), v(-0.75, -0.35, 0.30))],
-            Tails::Pony => vec![(v(0.0, 0.84, -0.56), v(0.0, 0.42, -0.95))],
+            Tails::Twin => [1.0, -1.0].map(|s| (v(0.335 * s, 0.80 + up, -0.40), v(0.90 * s, 0.40, -0.25))).to_vec(),
+            Tails::LowTwin => [1.0, -1.0].map(|s| (v(0.235 * s, 0.20 + up, -0.60), v(0.75 * s, -0.35, 0.15))).to_vec(),
+            Tails::Pony => vec![(v(0.0, 0.86 + up, -0.735), v(0.0, 0.42, -0.95))],
             Tails::Buns => {
                 for s in [1.0, -1.0] {
-                    self.bun(parts, v(0.275 * s, 0.985 + 0.05 * self.volume, -0.21), 0.150, s);
+                    self.bun(parts, v(0.262 * s, 0.985 + 0.045 * self.volume + up, -0.335), 0.140 * self.tail_width, s);
                 }
                 return;
             }
@@ -269,7 +367,7 @@ impl Hair {
         for (n, (knot, out)) in knots.into_iter().enumerate() {
             let out = out.normalized();
             let across = if out.x.abs() < 0.1 { Vec3::X } else { Vec3::Z };
-            let reach = if self.tails == Tails::LowTwin { 0.12 } else { 0.21 };
+            let reach = if self.tails == Tails::LowTwin { 0.12 } else { 0.19 };
             let level = v(out.x, 0.0, out.z).normalized();
             let line: Chain = vec![
                 knot - out * 0.05,
@@ -280,13 +378,13 @@ impl Hair {
                 knot + level * (reach * 0.86) + v(0.0, -0.71 * len, 0.0),
                 knot + level * (reach * 1.10) + v(0.0, -len, 0.0),
             ];
-            let count = 8;
+            let count = 11;
             for i in 0..count {
                 let k = 400 + 20 * n as i64 + i;
                 // Around the bundle, plus one lock in its core.
                 let t = i as f64 / (count - 1) as f64 * 2.0 * PI;
                 let core = i == count - 1;
-                let spread = if core { 0.0 } else { 0.092 };
+                let spread = if core { 0.0 } else { 0.084 * self.tail_width };
                 let off = across * (t.cos() * spread) + out * (t.sin() * spread * 0.8);
                 let l = if core { 1.06 } else { 0.90 + 0.12 * self.rnd(k) };
                 let path: Vec<Vec3> = (0..20)
@@ -298,7 +396,7 @@ impl Hair {
                         p + off * (0.30 + 0.85 * open) + across * w - out * (self.curl * 0.10 * ramp(0.7, 1.0, f))
                     })
                     .collect();
-                self.add(parts, &Lock { path, crowd: 1.0, d: [0.55, 1.0 + len / DROP], width: 0.135, thick: 0.55, root: 0.30, taper: 0.50, id: k }, Some(parts.chains.len()), clear);
+                self.add(parts, &Lock { path, crowd: 1.0, d: [0.55, 1.0 + len / DROP], width: 0.088 * self.tail_width, thick: 0.55, root: 0.34, taper: 0.45, id: k }, Some(parts.chains.len()), clear);
             }
             // The tie, a ring around the knot.
             parts.ties.append(&torus(knot + out * 0.045, out, 0.066, 0.024));
@@ -354,14 +452,15 @@ impl Hair {
             let h = w * l.thick;
             rings.push(SECTION.iter().map(|s| l.path[i] + across * (s[0] * w) + out * (s[1] * h)).collect());
         }
-        let strip = (l.id * 37 % 64) as f64 / 64.0;
+        // Eight strips in the picture, each with its own strands and darker edges.
+        let strip = (l.id * 5 % 8) as f64 / 8.0;
         let m = crate::mesh::tube(
             &rings,
             |u, j| {
                 let d = mix(l.d[0], l.d[1], (j as f64 / (n - 1) as f64).powf(l.crowd));
                 // The section goes round: fold it so both faces show the same strands.
-                let x = 1.0 - (2.0 * ((u + 0.06).fract()) - 1.0).abs();
-                [(strip + 0.20 * x) as f32, shine_v(d) as f32]
+                let x = 1.0 - (2.0 * (u + 0.001).fract() - 1.0).abs();
+                [(strip + 0.125 * x) as f32, shine_v(d) as f32]
             },
             false,
             false,
@@ -377,18 +476,18 @@ impl Hair {
         let mut parts = HairParts::default();
         // The cap follows the skull down to the hairline: over the forehead, in front of the ear,
         // behind it and across the nape. Degrees from the front, and the loop of the head.
-        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [30.0, 14.4], [52.0, 13.2], [68.0, 10.4], [80.0, 9.6], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
+        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [30.0, 14.4], [48.0, 13.0], [60.0, 10.6], [78.0, 9.2], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
         let tied = self.tails != Tails::None;
-        let lift = if tied { 0.020 + 0.030 * self.volume } else { 0.012 };
+        let lift = if tied { 0.022 + 0.030 * self.volume } else { 0.010 };
         let rows: Vec<Vec<Vec3>> = (0..=12)
             .map(|j| {
                 let t = f64::from(j) / 12.0;
                 (0..=40)
                     .map(|i| {
                         let a = f64::from(i) / 40.0 * 2.0 * PI - PI;
-                        let r = mix(lookup(&HAIRLINE, a.abs().to_degrees())[1], 18.95, t);
+                        let r = mix(lookup(&HAIRLINE, a.abs().to_degrees())[1], 19.0, t);
                         let p = head.at(a, r);
-                        let out = v(p.x, (p.y - 0.45).max(0.0), p.z + 0.20).normalized();
+                        let out = v(p.x, (p.y - 0.45).max(0.0), p.z + 0.335).normalized();
                         // The edge sinks into the skin, so it reads as growing hair.
                         p + out * mix(-0.004, lift, smooth(t * 5.0))
                     })
@@ -436,26 +535,29 @@ fn shine_d(w: f64) -> f64 {
     if w > 0.45 { (1.0 - w) / 0.55 * 1.2 } else { 1.2 + (0.45 - w) / 0.45 * 6.0 }
 }
 
-/// Strands, a jagged ring of light around the head, darker roots and fading tips.
+/// Calm strands, a soft ring of light around the head, deeper roots and fading tips.
 pub fn paint_hair(h: &Hair) -> Image {
     let c = h.color;
-    let dark = mix3(times(c, 0.62), [0.20, 0.10, 0.28], 0.18);
-    let glow = mix3(c.map(|k| (k * 1.35 + 0.10).min(1.0)), [1.0, 0.99, 0.97], 0.30);
+    let dark = mix3(times(c, 0.66), [0.22, 0.12, 0.26], 0.14);
+    let glow = mix3(c.map(|k| (k * 1.40 + 0.09).min(1.0)), [1.0, 0.98, 0.96], 0.22);
     let reach = 1.0 + h.back.max(if h.tails == Tails::None { 0.0 } else { h.tail_length }).max(0.6) / DROP;
     Image::paint(1024, 512, |u, w| {
         let d = shine_d(w);
         let x = u * 1024.0;
-        let mut p = mix3(c, h.tips, 0.9 * ramp(reach * 0.45, reach * 0.95, d));
-        p = mix3(p, dark, 0.50 * (1.0 - ramp(0.05, 0.42, d)));
-        // Fine strands: a few darker and lighter lines, strongest near the roots and tips.
-        let fine = noise(x / 5.0, 3) * 0.6 + noise(x / 13.0, 7) * 0.4;
-        p = mix3(p, dark, 0.55 * ramp(0.62, 0.80, fine));
-        p = mix3(p, glow, 0.16 * ramp(0.60, 0.80, 1.0 - fine));
-        // The ring of light, with teeth.
-        let teeth = noise(x / 9.0, 11) * 0.65 + noise(x / 3.5, 13) * 0.35;
-        let (top, low) = (0.555 + 0.06 * noise(x / 40.0, 5), 0.64 + 0.15 * teeth);
-        let band = edge(top - d + 0.03 * teeth, 0.03) * edge(d - low, 0.03);
-        mix3(p, glow, 0.92 * band * ramp(0.18, 0.42, teeth))
+        let mut p = mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d));
+        p = mix3(p, dark, 0.42 * (1.0 - ramp(0.0, 0.55, d)));
+        // Few, soft strands.
+        let fine = noise(x / 7.0, 3) * 0.55 + noise(x / 19.0, 7) * 0.45;
+        p = mix3(p, dark, 0.26 * ramp(0.58, 0.82, fine));
+        p = mix3(p, glow, 0.13 * ramp(0.60, 0.84, 1.0 - fine));
+        // The edges of a lock are a little deeper, which keeps neighbours apart.
+        let edge_of = (u * 8.0).fract();
+        p = mix3(p, dark, 0.38 * (1.0 - ramp(0.0, 0.10, edge_of.min(1.0 - edge_of))));
+        // The ring of light has long, fine teeth and fades at both ends.
+        let teeth = noise(x / 11.0, 11) * 0.6 + noise(x / 4.0, 13) * 0.4;
+        let (top, low) = (0.52 + 0.05 * noise(x / 40.0, 5), 0.60 + 0.17 * teeth);
+        let band = edge(top - d, 0.07) * edge(d - low, 0.05);
+        mix3(p, glow, h.shine * band * ramp(0.15, 0.55, teeth))
     })
 }
 
