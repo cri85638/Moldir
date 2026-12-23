@@ -76,3 +76,7 @@ inherits = "release"
 lto = true
 codegen-units = 1
 strip = "symbols"
+
+# Characters paint megapixel textures; unoptimised that takes most of the test time.
+[profile.dev.package.sculta-anime]
+opt-level = 2

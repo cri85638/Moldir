@@ -1,0 +1,17 @@
+# Anime characters
+
+Each script is one `character()` call. Render the sheet and write the rigged model:
+
+```bash
+sculta eval --strict --size 700 --out aoi.vrm --render aoi.png examples/anime/aoi.sculta
+```
+
+| Script | Shows |
+| --- | --- |
+| [`aoi.sculta`](aoi.sculta) | Twin tails, sweater, plaid skirt, peace sign |
+| [`yuki.sculta`](yuki.sculta) | Long straight hair, blazer and tie |
+| [`ryu.sculta`](ryu.sculta) | Boy with spiky hair, scarf and a sword modelled in Sculta |
+| [`mio.sculta`](mio.sculta) | Ponytail, sailor uniform, walking |
+| [`mini.sculta`](mini.sculta) | Chibi with cat ears |
+
+`.vrm` is VRM 1.0 and needs a reader for that version, such as UniVRM in Unity, the VRM add-on for Blender, or three.js with `@pixiv/three-vrm` (the one these files were tested with). The same file named `.glb` opens in any glTF viewer, without toon shading.

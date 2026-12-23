@@ -1318,6 +1318,9 @@ impl Scene {
         size: usize,
         view: &str,
     ) -> Result<Vec<u8>, SceneError> {
+        if let Some(png) = self.avatar_scene_picture(view, size, crate::render::RenderMode::Shaded) {
+            return Ok(png);
+        }
         let mesh = self.merged_scene_mesh()?;
         crate::render::render_view_png_bytes(&mesh, size, view).map_err(SceneError::OpFailed)
     }
@@ -1840,7 +1843,12 @@ impl Scene {
     /// (`glb`, `gltf`, `obj`, `stl`, `3mf`, `ply`, `off`, `step`, `stp`, `png`, `svg`).
     pub fn export_scene_bytes(&self, ext: &str) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
-        match ext.trim_start_matches('.').to_lowercase().as_str() {
+        let ext = ext.trim_start_matches('.').to_lowercase();
+        if let Some(a) = self.lone_avatar().filter(|_| matches!(ext.as_str(), "vrm" | "glb")) {
+            return Ok(a.file());
+        }
+        match ext.as_str() {
+            "vrm" => Err(SceneError::OpFailed(NO_AVATAR.into())),
             "glb" => self.export_scene_glb_bytes(true),
             "gltf" => {
                 let glb = self.export_scene_glb_bytes(true)?;
@@ -2007,13 +2015,7 @@ impl Scene {
             .and_then(|s| s.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
-        if let Some(a) = self.lone_avatar().filter(|_| matches!(ext.as_str(), "vrm" | "glb")) {
-            let bytes = a.file();
-            std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
-            return Ok(bytes.len());
-        }
         match ext.as_str() {
-            "vrm" => Err(SceneError::OpFailed(NO_AVATAR.into())),
             "blend" => {
                 let bytes = self.export_scene_glb_bytes(true)?;
                 crate::export::write_blend_from_glb_bytes(&bytes, path)
@@ -2023,7 +2025,7 @@ impl Scene {
                     .unwrap_or(0);
                 Ok(len)
             }
-            "glb" | "gltf" | "obj" | "3mf" | "stl" | "ply" | "off" | "usda" | "usdz" | "dae"
+            "glb" | "vrm" | "gltf" | "obj" | "3mf" | "stl" | "ply" | "off" | "usda" | "usdz" | "dae"
             | "amf" | "x3d" | "wrl" | "vox" | "dxf" | "step" | "stp" | "png" | "svg" => {
                 let bytes = self.export_scene_bytes(&ext)?;
                 std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
@@ -2810,6 +2812,12 @@ impl Scene {
         }
         let (first, others) = cast.split_first()?;
         first.picture(others, &props, view, size.clamp(128, 2048))
+    }
+
+    /// The preview a character draws of itself (`whole` for the scene around it too), or `None`
+    /// when the ordinary renderer should do it.
+    pub fn character_picture(&self, part: Option<&str>, whole: bool, view: &str, size: usize, mode: crate::render::RenderMode) -> Option<Vec<u8>> {
+        if whole { self.avatar_scene_picture(view, size, mode) } else { self.avatar_picture(part, view, size, mode) }
     }
 
     pub fn last_part_name(&self) -> Option<&str> {

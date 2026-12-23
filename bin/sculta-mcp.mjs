@@ -25,7 +25,8 @@ const SPEC_RESOURCE_TOPICS = [
   ["normals", "Smooth normals, tangents, UVs, and vertex color baking"],
   ["remesh", "Voxel remesh, topology repair, plane bisect, and asset load"],
   ["scene", "Multi-part hierarchy, assertions, lint intents, and instancing"],
-  ["organic", "People, animals and other soft shapes: human, quadruped, bird, fish, sculpt"],
+  ["anime", "Anime characters: body, face, hair, clothes, poses, props, .vrm"],
+  ["organic", "Animals and other soft shapes: quadruped, bird, fish, sculpt"],
 ];
 
 function buildPromptsList() {
@@ -204,7 +205,7 @@ function buildToolsSchema(specPipe) {
           part: { type: "string" },
           topic: {
             type: "string",
-            enum: ["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"],
+            enum: ["deform", "curves", "uv", "normals", "remesh", "scene", "anime", "organic", "stdlib", "limits"],
             description: "Spec topic.",
           },
         },
@@ -224,7 +225,7 @@ function buildToolsSchema(specPipe) {
     },
     {
       name: "export",
-      description: "Export .glb/.step/.3mf/.stl/.obj/.svg/.blend/.png (inline=false skips PNG embed).",
+      description: "Export .glb/.vrm/.step/.3mf/.stl/.obj/.svg/.blend/.png (inline=false skips PNG embed).",
       inputSchema: {
         type: "object",
         properties: {

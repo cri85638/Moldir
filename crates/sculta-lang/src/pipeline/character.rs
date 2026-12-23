@@ -36,7 +36,12 @@ impl Parser<'_> {
             args.push((k.clone(), arg));
         }
         args.sort_by(|a, b| a.0.cmp(&b.0));
-        let d = describe(base, &args).map_err(|e| format!("{ctx}: {e}"))?;
+        let mut d = describe(base, &args).map_err(|e| format!("{ctx}: {e}"))?;
+        if !kw.contains_key("name") {
+            if let Some(part) = self.current_target.as_deref() {
+                d.character.name = part.trim_start_matches('_').to_string();
+            }
+        }
         let mut worn = Vec::new();
         if let Some(w) = kw.get("wear") {
             let bad = || format!("{ctx}: wear= takes [(\"{}\", mesh), ...]", ANCHORS.join("|"));

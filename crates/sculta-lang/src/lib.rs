@@ -220,13 +220,14 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|seam|between(a,b)|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)
-Organic (face -Y; use topic organic first): human(height=1.75,pose=,hair=,outfit=) quadruped("dog|cat|horse|bear") bird("songbird|duck|eagle",wings=0) fish("trout|tropical|shark") sculpt(_clay+[blob(),limb()],sym="x")
+People: character("girl|boy|woman|man|chibi",hair=,top=,pose=) -> rigged .vrm; use topic anime first. Soft shapes (topic organic): quadruped("dog|cat|horse|bear") bird("songbird|duck|eagle",wings=0) fish("trout|tropical|shark") sculpt(_clay+[blob(),limb()],sym="x")
 Limits: 4096 stmts, 200k faces/part, 512 range/at/batch, 8192 comp, 16/2048 macro, 256 array (64 overlap); inst() for copies.
-Topics: deform(solidify,deform,smooth_add/cut) curves(bezier,nurbs,sweep,rect2d/fillet2d/cut2d) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,repair,bisect,load) scene(group,inst,assert,swing_clear) organic stdlib(cbore,heatset,snap,gusset,hinge,d_shaft,oring) limits"#;
+Topics: deform(solidify,deform,smooth_add/cut) curves(bezier,nurbs,sweep,rect2d/fillet2d/cut2d) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,repair,bisect,load) scene(group,inst,assert,swing_clear) anime organic stdlib(cbore,heatset,snap,gusset,hinge,d_shaft,oring) limits"#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.
 pub fn op_usage_hint(name: &str) -> Option<&'static str> {
     match name {
+        "character" => Some("character(\"girl|boy|woman|man|chibi\", hair=, hair_color=, eyes=, top=, bottom=, pose=, face=, wear=[(\"hand_r\", mesh)])"),
         "solidify" => Some("solidify(t, offset=-1.0, open_top=false)"),
         "deform" => Some("deform(\"bend\"|\"twist\"|\"taper\", axis=x|y|z, angle=45, factor=0.5, subdivs=0) | deform(\"curve\", path=[(x,y,z),...], axis=x|y|z) | deform(\"lattice\", corners=[8 pts]) | deform(\"noise\", amount=0.2, scale=1.0, octaves=4, seed=0)"),
         "bezier" => Some("bezier([(x,y,z),...], segs=24)"),
@@ -279,8 +280,27 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
     }
 }
 
-/// How to model people, animals and other soft shapes.
-const ORGANIC_TOPIC: &str = r#"Sculta-Pipe // Organic: people, animals, soft shapes as ONE watertight mesh:
+/// How to design an anime character with `character()`.
+const ANIME_TOPIC: &str = r##"Sculta-Pipe // Anime characters: rigged quad-mesh people with painted eyes, hair locks, clothes and toon ink lines:
+`hero = character("girl|boy|woman|man|chibi", key=value, ...)` as ONE public name. Everything has a good default: name only what makes this character different. Colours are "#rrggbb" (or (r,g,b) in 0..1). Metres, faces -Y, stands on z=0.
+FILES: `out=["hero.png","hero.vrm"]`. .vrm (VRM 1.0) and .glb hold the skeleton, 9 face expressions, swinging tails and toon materials, always in T-pose; pose= and face= only affect pictures and other formats. Move or turn with at=(x,y,z), rot=degrees, never with `| move`, `| mat` or booleans: those leave a plain mesh without rig, and textures and ink lines are lost in previews.
+PICTURES: view="quad" is a model sheet (front, 3/4, back, face, face 3/4), size=700 reads well; one side with "front|back|left|right|iso"; close-up "front@x,y,z,size" around the head/hand points in the reply. Several characters and props: scene=true.
+BODY: height=1.58, heads=5.8 (2.8 chibi, 6 teen, 7 adult), skin=.
+FACE: eyes=iris colour, eye_shape="round|sharp|sleepy|cat", eye_size=0.5..1.25, brow=, blush=0..1, face="calm|happy|angry|sad|relaxed|surprised|blink|aa".
+HAIR: hair="bob|short|long|hime|wavy|spiky|messy|twin_tails|low_twin|ponytail|buns" sets a whole style; then change single measures: bangs="straight|swept|parted|spiky|none", back= and sides= length below mid-head in head heights (0.4 nape, 0.7 chin, 1.2 shoulders, 2.5 waist), tail= length of tied hair, spiky=0..1, wave=0..1.5, curl=-2 out..2 in, volume=0..2, ahoge=true, seed=. Colours: hair_color=, tips= (a second hue at the ends).
+CLOTHES: top="sailor|shirt|tshirt|sweater|hoodie|blazer" (brings matching neck, trim and colours), top_color=, trim=, sleeves="short|long"|0.2..1; bottom="skirt|pants|shorts", bottom_color=, pattern="plain|plaid|stripes|hem" (skirt), hem=share of chin height (knee 0.37, default 0.455); socks="none|ankle|knee|thigh|tights", sock_color=; shoes="loafers|sneakers|boots", shoe_color=; neck="none|bow|tie|scarf", neck_color=.
+EXTRAS: glasses=true|colour, cat_ears=true, hair_bow=true|colour.
+POSE: pose="relaxed|stand|t|wave|hips|peace|walk".
+PROPS: wear=[("head|face|chest|back|hips|hand_l|hand_r", mesh), ...] fixes any Sculta mesh to the body, modelled around its own origin with its own mat() colours, in metres; the hand closes round it. In the hand -Y points forward and X runs along the arm. "head" is the crown, "face" the point between the eyes. Keep helpers private (_sword).
+DESIGN: 1 decide who it is and one thing to recognise them by from afar (hair silhouette, a prop, one odd colour); 2 pick three colours: a main one for the large clothes, a quiet second, one accent repeated in 2-3 small places (neck, trim, eyes or bow), and hair that stands out from the top; 3 render the sheet at size=700 and look: silhouette, then face, then colours; 4 change a few keys and render again, close-ups last.
+EXAMPLES:
+aoi = character("girl", hair="twin_tails", hair_color="#f2c14e", tips="#ff9d86", eyes="#2fa3a8", eye_shape="cat", ahoge=true, hair_bow=true, top="sweater", bottom_color="#7a3b4a", pattern="plaid", socks="tights", sock_color="#ffffff", pose="peace", face="happy")
+_blade = box(0.045,0.012,0.8, z0=0.10) | mat("steel", color=(0.85,0.9,0.97))
+_grip = union([box(0.2,0.035,0.03, at=(0,0,0.085)), cyl(0.014,0.2, z0=-0.12)]) | mat("grip", color=(0.3,0.18,0.16))
+ryu = character("boy", hair="spiky", hair_color="#e8e4f0", tips="#9fb4ff", eyes="#e0483e", top="hoodie", top_color="#30344a", trim="#e0483e", bottom_color="#22242f", neck="scarf", neck_color="#d8344a", shoes="boots", face="angry", wear=[("hand_r", rot(union([_blade,_grip]), 90, 0, 0))])"##;
+
+/// How to model animals, statues and other soft shapes.
+const ORGANIC_TOPIC: &str = r#"Sculta-Pipe // Organic: animals, statues, soft shapes as ONE watertight mesh (for anime or game people use topic anime instead):
 Figures face -Y, left is +X, stand on z=0, sizes in scene units (metres unless units() says otherwise). Soft volumes ("clay") stay soft in lists and _names; a public name or sculpt() fuses them once. Never chain smooth_add for a figure: it erodes thin limbs.
 READY-MADE, return clay, add your own pieces with +:
 - `human(height=1.75, heads=7.5 (child 5.5, cartoon 3.5), build=0.5 (0 thin..1 heavy), muscle=0.4, figure=0.4 (0 broad shoulders..1 wide hips), pose="stand|apose|tpose|walk|run|sit|wave", arm_l=/arm_r=(swing forward, out, bend[, twist 80=forearm up]), leg_l=/leg_r=(swing, out, bend), head=(turn, nod, tilt), lean=0, hair="short|bob|long|ponytail|bun|none", outfit="casual|sport|bodysuit", skin=, hair_color=, eyes=, top=, bottom=, shoes=)`
@@ -350,7 +370,8 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - `part | intent(\"seated\"|\"reveal\"|\"display\"|\"sheet\")` — declare intentional assembly contacts/reveals/thin backdrops so `lint` logs matching findings as `Info` while keeping `clean: true`.\n\
              - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
         ),
-        "organic" | "human" | "people" | "animal" | "animals" | "creature" | "sculpt" => Ok(ORGANIC_TOPIC),
+        "anime" | "character" | "characters" | "people" | "vrm" | "manga" | "chibi" => Ok(ANIME_TOPIC),
+        "organic" | "human" | "animal" | "animals" | "creature" | "sculpt" => Ok(ORGANIC_TOPIC),
         "stdlib" | "lib" | "library" | "hardware" | "macros" | "idioms" => Ok(
             "Sculta-Pipe // Lazy Industrial-Design Standard Library (copy-paste `def` macros; all strict-watertight):\n\
              # 1. Counterbored fastener cutter (extends +/-eps to avoid coplanar caps):\n\
@@ -380,7 +401,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Segment ranges: `bevel` segs 1..8; `revolve`/`pipe` segs 3..128; `loft` segs 8..128; `torus` segs 3..96, rings 3..48; `sphere` rings 3..48\n\
              - Imports (`load`/`load_scene`): 32 MB file size, 200,000 faces, 4,096 instances, 16,384 node visits; MCP frame limit 16 MiB"
         ),
-        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, organic, stdlib, limits)")),
+        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, anime, organic, stdlib, limits)")),
     }
 }
 

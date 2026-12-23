@@ -4,7 +4,7 @@
 //!   1. `eval`    — Execute transactional Sculta-Pipe code; returns compact state & spatial diff
 //!   2. `inspect` — Return scene invariants/tags or a domain topic spec without mutating state
 //!   3. `tx`      — Copy-on-write snapshot control (`checkpoint`, `rollback`, `undo`, `reset`)
-//!   4. `export`  — Export `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.blend` (via Blender bridge), or 4-view `.png`
+//!   4. `export`  — Export `.glb`, `.vrm` (characters), `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.blend` (via Blender bridge), or 4-view `.png`
 
 use sculta_core::invariants::DisplayVolume;
 use sculta_core::{Scene, SceneError};
@@ -98,7 +98,8 @@ const SPEC_RESOURCE_TOPICS: &[(&str, &str)] = &[
     ("normals", "Smooth normals, tangents, UVs, and vertex color baking"),
     ("remesh", "Voxel remesh, topology repair, plane bisect, and asset load"),
     ("scene", "Multi-part hierarchy, assertions, lint intents, and instancing"),
-    ("organic", "People, animals and other soft shapes: human, quadruped, bird, fish, sculpt"),
+    ("anime", "Anime characters: body, face, hair, clothes, poses, props, .vrm"),
+    ("organic", "Animals and other soft shapes: quadruped, bird, fish, sculpt"),
 ];
 
 fn prompts_list() -> Value {
@@ -273,7 +274,7 @@ fn tools_schema() -> Value {
                     "part": { "type": "string" },
                     "topic": {
                         "type": "string",
-                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"],
+                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene", "anime", "organic", "stdlib", "limits"],
                         "description": "Spec topic."
                     }
                 }
@@ -293,7 +294,7 @@ fn tools_schema() -> Value {
         },
         {
             "name": "export",
-            "description": "Export .glb/.step/.3mf/.stl/.obj/.svg/.blend/.png (inline=false skips PNG embed).",
+            "description": "Export .glb/.vrm/.step/.3mf/.stl/.obj/.svg/.blend/.png (inline=false skips PNG embed).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -539,6 +540,9 @@ fn export_single_path(
     } else {
         let inv = scene.export(&path, part).map_err(|e| format!("ERR: {e}"))?;
         scene.mark_exported();
+        if matches!(ext.as_str(), "vrm" | "glb") && scene.avatar(part).is_some() {
+            return Ok((format!("OK exported '{p}' rigged character, T-pose, {} faces", inv.faces), None));
+        }
         let msg = format!(
             "OK exported '{p}' V={} F={} WT={} NM={} vol={}",
             inv.verts,
@@ -1269,6 +1273,7 @@ mod tests {
                 "sculta://spec/normals",
                 "sculta://spec/remesh",
                 "sculta://spec/scene",
+                "sculta://spec/anime",
                 "sculta://spec/organic",
             ]
         );
@@ -1412,7 +1417,7 @@ mod tests {
         let topic_prop = &inspect["inputSchema"]["properties"]["topic"];
         assert_eq!(
             topic_prop["enum"],
-            json!(["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"])
+            json!(["deform", "curves", "uv", "normals", "remesh", "scene", "anime", "organic", "stdlib", "limits"])
         );
         assert!(topic_prop["description"].as_str().is_some());
 

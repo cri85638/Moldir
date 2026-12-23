@@ -9,13 +9,15 @@ Pure-Rust headless 3D modeling engine (~1.7 MB native / ~0.8 MB WASM). Evaluates
 
 ## 1. Interface & On-Demand Reference
 
-- **MCP (preferred):** `sculta-mcp --root <project-dir>` or `npx -y -p sculta-3d sculta-mcp --root <project-dir>` (`eval`, `inspect`, `tx`, `export`; optional `--log <path>` / `SCULTA_MCP_LOG` JSONL journal; `--root` / `SCULTA_MCP_ROOT` confines file I/O). `tools/list` already embeds the compact `Sculta-Pipe` reference. Load advanced topics only when needed: `inspect({ topic: "deform"|"curves"|"uv"|"remesh"|"scene"|"organic"|"stdlib"|"limits" })` or MCP `resources/read` (`sculta://spec/...`).
+- **MCP (preferred):** `sculta-mcp --root <project-dir>` or `npx -y -p sculta-3d sculta-mcp --root <project-dir>` (`eval`, `inspect`, `tx`, `export`; optional `--log <path>` / `SCULTA_MCP_LOG` JSONL journal; `--root` / `SCULTA_MCP_ROOT` confines file I/O). `tools/list` already embeds the compact `Sculta-Pipe` reference. Load advanced topics only when needed: `inspect({ topic: "deform"|"curves"|"uv"|"remesh"|"scene"|"anime"|"organic"|"stdlib"|"limits" })` or MCP `resources/read` (`sculta://spec/...`).
 - **CLI:** `sculta spec`, `sculta spec --topic <name>`, `sculta spec --gbnf`, `sculta lint --json <file>`, `sculta ledger <session.jsonl>`, `sculta convert <in> -o <out>`, or single-shot:
   ```bash
   sculta eval --strict --critique --scene --out scene.glb --render preview.png --draw blueprint.svg < script.sculta
   ```
 
-**People, animals and soft shapes** need a different way of working: use the `sculta-organic` skill, or read `inspect({ topic: "organic" })`. `human()`, `quadruped()`, `bird()`, `fish()` and `sculpt()` build a figure in one pass.
+**Anime and game people**: use the `sculta-anime` skill, or read `inspect({ topic: "anime" })`; one `character()` call gives a rigged `.vrm`.
+
+**Animals and soft shapes** need a different way of working: use the `sculta-organic` skill, or read `inspect({ topic: "organic" })`. `human()`, `quadruped()`, `bird()`, `fish()` and `sculpt()` build a figure in one pass.
 
 ## 2. Token-Efficient Workflow
 

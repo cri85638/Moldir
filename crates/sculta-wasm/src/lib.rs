@@ -544,7 +544,17 @@ pub unsafe extern "C" fn sculta_session_export(
         let Some(scene) = s.sessions.get_mut(&id) else {
             return s.set_err(format!("invalid session id {id}"));
         };
-        if ext == "glb" {
+        if ext == "vrm" && scene.avatar(part_opt.as_deref()).is_none() {
+            return s.set_err("a .vrm holds one character: export the part made by character(...), unchanged");
+        }
+        if let Some(png) = (ext == "png")
+            .then(|| scene.character_picture(part_opt.as_deref(), false, "quad", if size == 0 { 512 } else { size as usize }, sculta_core::RenderMode::Shaded))
+            .flatten()
+        {
+            scene.mark_rendered();
+            return s.set_ok_bytes(png);
+        }
+        if ext == "glb" || ext == "vrm" {
             return match scene.export_part_glb_bytes(part_opt.as_deref()) {
                 Ok(bytes) => {
                     scene.mark_exported();
@@ -670,11 +680,14 @@ pub unsafe extern "C" fn sculta_session_export_png_view(
         let Some(scene) = s.sessions.get(&id) else {
             return s.set_err(format!("invalid session id {id}"));
         };
+        let sz = if size == 0 { 512 } else { size as usize };
+        if let Some(png) = scene.character_picture(part_opt.as_deref(), false, &view, sz, sculta_core::RenderMode::Shaded) {
+            return s.set_ok_bytes(png);
+        }
         let mesh = match scene.merged_mesh(part_opt.as_deref()) {
             Ok(m) => m,
             Err(e) => return s.set_err(e.to_string()),
         };
-        let sz = if size == 0 { 512 } else { size as usize };
         match sculta_core::render::render_view_png_bytes(&mesh, sz, &view) {
             Ok(bytes) => s.set_ok_bytes(bytes),
             Err(e) => s.set_err(e),
@@ -793,10 +806,16 @@ pub unsafe extern "C" fn sculta_session_export_view_png_mode(
             unit_label: Some(scene.unit.symbol()),
             ..Default::default()
         };
-        let res = mesh.and_then(|m| {
-            sculta_core::render::render_view_png_with_options(&m, sz, &view, options)
-                .map_err(sculta_core::SceneError::OpFailed)
-        });
+        let drawn = scene.character_picture(part_opt.as_deref(), is_scene != 0, &view, sz, options.mode);
+        let res = drawn.map_or_else(
+            || {
+                mesh.and_then(|m| {
+                    sculta_core::render::render_view_png_with_options(&m, sz, &view, options)
+                        .map_err(sculta_core::SceneError::OpFailed)
+                })
+            },
+            Ok,
+        );
         match res {
             Ok(bytes) => {
                 if mark_rendered != 0 {
@@ -860,10 +879,16 @@ pub unsafe extern "C" fn sculta_session_export_view_png_opts(
             unit_label: Some(scene.unit.symbol()),
             ..Default::default()
         };
-        let res = mesh.and_then(|m| {
-            sculta_core::render::render_view_png_with_options(&m, sz, &view, options)
-                .map_err(sculta_core::SceneError::OpFailed)
-        });
+        let drawn = scene.character_picture(part_opt.as_deref(), is_scene != 0, &view, sz, options.mode);
+        let res = drawn.map_or_else(
+            || {
+                mesh.and_then(|m| {
+                    sculta_core::render::render_view_png_with_options(&m, sz, &view, options)
+                        .map_err(sculta_core::SceneError::OpFailed)
+                })
+            },
+            Ok,
+        );
         match res {
             Ok(bytes) => {
                 if mark_rendered != 0 {

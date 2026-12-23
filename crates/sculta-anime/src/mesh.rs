@@ -203,8 +203,8 @@ impl Mesh {
             let p = q.map(|i| self.pos[i as usize]);
             // Diagonals give the area-weighted normal of a quad, flat or not.
             let n = if q[2] == q[3] { (p[1] - p[0]).cross(p[2] - p[0]) } else { (p[2] - p[0]).cross(p[3] - p[1]) };
-            for i in 0..if q[2] == q[3] { 3 } else { 4 } {
-                *sum.entry(key(p[i])).or_insert(Vec3::ZERO) += n;
+            for corner in &p[..if q[2] == q[3] { 3 } else { 4 }] {
+                *sum.entry(key(*corner)).or_insert(Vec3::ZERO) += n;
             }
         }
         self.nrm = self.pos.iter().map(|p| sum.get(&key(*p)).map_or(Vec3::Y, |n| n.normalized())).collect();

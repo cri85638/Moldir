@@ -109,7 +109,7 @@ function printHelp() {
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
       `  sculta eval --scene --out scene.glb --render preview.png scene.sculta\n` +
-      `  sculta spec --topic deform   # also: curves, uv, remesh, scene, organic, stdlib\n\n` +
+      `  sculta spec --topic deform   # also: curves, uv, remesh, scene, anime, organic, stdlib\n\n` +
       `EXIT CODES:\n` +
       `  0  Success\n` +
       `  1  Script, I/O, or export error\n` +
@@ -424,7 +424,7 @@ async function main() {
     // Ask the engine for its format-specific diagnostic before opening any file.
     // This preserves JSON errors and conversion hints (e.g. FBX via GLB).
     if (outPaths.length > 1) {
-      const supported = new Set(["glb", "obj", "stl", "3mf", "step", "stp", "svg", "png", "blend"]);
+      const supported = new Set(["glb", "vrm", "obj", "stl", "3mf", "step", "stp", "svg", "png", "blend"]);
       for (const path of outPaths) {
         const ext = extname(path).slice(1).toLowerCase();
         if (supported.has(ext)) continue;

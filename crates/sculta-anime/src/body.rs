@@ -153,7 +153,7 @@ impl Figure {
     }
 
     pub fn arm_length(&self) -> f64 {
-        self.g(0.318)
+        self.girth * 0.3175
     }
 
     /// Point around the arm: `t` from shoulder to wrist (it may run past both), `k` in steps of
@@ -493,8 +493,8 @@ impl Figure {
     fn finger_skin(&self, bones: &[Bone], m: &Mesh, from: usize, skins: &mut [Skin]) {
         let id = |n: String| bones.iter().position(|b| b.name == n).expect("finger bone") as u8;
         let hand = id("leftHand".into());
-        for i in from..m.pos.len() {
-            let p = m.pos[i];
+        for (p, skin) in m.pos.iter().zip(skins).skip(from) {
+            let p = *p;
             // Nearest of the five centre lines, and how far along it.
             let near = |line: &dyn Fn(f64) -> Vec3| {
                 (0..=20).map(|k| f64::from(k) / 20.0).map(|t| ((line(t) - p).len(), t)).fold((f64::MAX, 0.0), |a, b| if b.0 < a.0 { b } else { a })
@@ -512,7 +512,7 @@ impl Figure {
             let on = ramp(0.0, 0.10, t);
             let (a, b) = (ramp(0.38, 0.52, t), ramp(0.68, 0.82, t));
             let bone = |j: usize| id(format!("left{name}{}", joints[j]));
-            skins[i] = pack(vec![(hand, 1.0 - on), (bone(0), on * (1.0 - a)), (bone(1), on * a * (1.0 - b)), (bone(2), on * b)]);
+            *skin = pack(vec![(hand, 1.0 - on), (bone(0), on * (1.0 - a)), (bone(1), on * a * (1.0 - b)), (bone(2), on * b)]);
         }
     }
 }

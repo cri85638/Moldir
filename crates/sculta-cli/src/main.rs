@@ -95,9 +95,10 @@ fn print_help() {
          \n\
          EXAMPLES:\n\
            sculta eval --scene --out scene.glb --render preview.png scene.sculta\n\
+           sculta eval --size 700 --out hero.vrm --render hero.png hero.sculta\n\
            sculta convert part.3mf part.glb\n\
            sculta convert --from-unit in --to-unit mm --from-up y model.obj -o model.stl,preview.png\n\
-           sculta spec --topic deform     # also: curves, uv, remesh, scene, organic, stdlib\n\
+           sculta spec --topic deform     # also: curves, uv, remesh, scene, anime, organic, stdlib\n\
          \n\
          EXIT CODES:\n\
            0  Success\n\

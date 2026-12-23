@@ -781,8 +781,9 @@ impl Tailor<'_> {
             out.push(Piece { name: "skirt", mesh, image, double_sided: true });
             // Plain shorts under every skirt.
             let mut m = Mesh::default();
-            let form = f.torso(0.003);
-            let ys = f.torso_rows(0.575, 0.72);
+            // Low and tight at the hips, where a raised leg would push them through the pleats.
+            let form = f.torso(-0.004);
+            let ys = f.torso_rows(0.575, 0.625);
             let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |_, _| [0.5, 0.5]);
             f.legs_half(&mut m, &rows[0], &[0.525, 0.505, 0.490], |_| 0.003, |_, _| [0.5, 0.5]);
             let mut m = m.both_sides();
@@ -942,9 +943,9 @@ impl Tailor<'_> {
         let band = top < 0.55;
         shares.extend(if band { vec![top - 0.024, top - 0.022, top] } else { vec![top] });
         let mut low: Option<Vec<u32>> = None;
-        for s in shares.iter().copied().chain([top - 0.002]).enumerate().map(|(i, s)| (i, s)).collect::<Vec<_>>() {
-            let (i, s) = s;
-            let grow = if i == shares.len() { -0.001 } else if band && s > top - 0.023 { 0.0042 } else { 0.0022 };
+        let count = shares.len();
+        for (i, s) in shares.into_iter().chain([top - 0.002]).enumerate() {
+            let grow = if i == count { -0.001 } else if band && s > top - 0.023 { 0.0042 } else { 0.0022 };
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
                     let mut p = f.leg(f.y(s), k as f64, grow);

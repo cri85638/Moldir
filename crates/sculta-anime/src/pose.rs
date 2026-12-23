@@ -45,7 +45,8 @@ pub fn named(name: &str) -> Option<Pose> {
             out.push((format!("right{b}"), [r[0], -r[1], -r[2]]));
         }
     };
-    let curl = |both: &mut dyn FnMut(&[(&str, [f64; 3])]), k: f64| {
+    type Both<'a> = dyn FnMut(&[(&str, [f64; 3])]) + 'a;
+    let curl = |both: &mut Both, k: f64| {
         for (f, extra) in [("Index", 0.0), ("Middle", 4.0), ("Ring", 8.0), ("Little", 12.0)] {
             for (j, w) in [("Proximal", 0.8), ("Intermediate", 1.2), ("Distal", 0.8)] {
                 both(&[(&format!("{f}{j}"), [0.0, 0.0, -(k + extra * k / 20.0) * w])]);

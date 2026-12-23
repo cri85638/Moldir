@@ -44,7 +44,7 @@ If your agent already has a shell tool, you don't even need MCP—pipe scripts d
 ```bash
 # 1. Read the compact zero-shot language spec (~485 o200k tokens) and optional topics
 sculta spec
-sculta spec --topic deform   # also: curves, uv, remesh, scene, organic, stdlib
+sculta spec --topic deform   # also: curves, uv, remesh, scene, anime, organic, stdlib
 
 # 2. Build, verify watertightness + zero-overhead critique, export CAD/mesh, and render a 4-view preview in ~15 ms
 #    (Add --scene for multi-part scripts so ALL named parts export/render together!)
@@ -105,7 +105,15 @@ Open `assembly.glb` in a glTF viewer. The scene tree should contain two independ
 
 ---
 
-### People, animals and other soft shapes
+### Anime characters
+
+`character()` builds a rigged, toon-shaded person from names and colours and exports `.vrm`. Read `inspect({ topic: "anime" })`, decide the silhouette and three colours, render the sheet at `size=700`, fix the weakest point, export. [`skills/sculta-anime/SKILL.md`](skills/sculta-anime/SKILL.md) has the method.
+
+```sculta
+aoi = character("girl", hair="twin_tails", hair_color="#f2c14e", tips="#ff9d86", eyes="#2fa3a8", top="sweater", bottom_color="#7a3b4a", pattern="plaid", pose="peace", face="happy")
+```
+
+### Animals and other soft shapes
 
 `human()`, `quadruped()`, `bird()` and `fish()` give a posed, coloured body with adjustable proportions; `sculpt()` fuses it with your own pieces into one watertight mesh. Read `inspect({ topic: "organic" })` first and work in stages (proportions, pose, face and hands, colour), looking at a render after each. [`skills/sculta-organic/SKILL.md`](skills/sculta-organic/SKILL.md) has the whole method.
 

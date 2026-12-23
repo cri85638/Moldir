@@ -66,7 +66,7 @@ What to set when you call the API yourself:
 - **Send the pictures back.** `eval` and `export` return every `.png` as an image block. Pass it on in the tool result; modelling a face without looking at it does not work. A 768 px close-up is enough.
 - **Keep the conversation append-only.** Its reasoning blocks are tied to the history that produced them, so add messages at the end and do not rewrite earlier ones.
 
-For people, animals and other soft shapes give the model [`skills/sculta-organic/SKILL.md`](../../skills/sculta-organic/SKILL.md). `bench/eval_mcp_ax.py --suite organic` measures how a model does on four such tasks.
+For anime characters give the model [`skills/sculta-anime/SKILL.md`](../../skills/sculta-anime/SKILL.md). For animals and other soft shapes give the model [`skills/sculta-organic/SKILL.md`](../../skills/sculta-organic/SKILL.md). `bench/eval_mcp_ax.py --suite organic` measures how a model does on four such tasks.
 
 ## Token-efficient agent sessions (batching, checkpoints, and progressive topic specs)
 
@@ -77,6 +77,7 @@ For people, animals and other soft shapes give the model [`skills/sculta-organic
    - `{"topic": "curves"}`: `bezier`, `nurbs`, `extrude2d(..., holes=...)`, `sweep`.
    - `{"topic": "uv"}` (alias `"normals"`): `smooth`, `flat`, `unwrap`, `decimate`.
    - `{"topic": "remesh"}`: `remesh`, `bisect`, `load`.
+   - `{"topic": "anime"}`: `character()` with every option, poses, props and the design method.
    - `{"topic": "organic"}`: `human`, `quadruped`, `bird`, `fish`, `sculpt` and close-up views.
    - `{"topic": "scene"}`: multi-part scene export & rendering (`export(..., scene: true)` for `.glb`, `.blend`, `.png`, and `.svg`), `_tmp` locals, and `del("name")`.
 4. **Preview once and export:** Call `export` with `{"path": "preview.png", "scene": true, "size": 512}` (or `{"path": "blueprint.svg", "scene": true}`) to visually verify all named scene parts together with their materials — no dummy boolean-merged assembly needed — then export the final asset (`{"path": "model.glb"}`, `{"path": "model.blend"}`, or `{"path": "scene.glb", "scene": true}`).
