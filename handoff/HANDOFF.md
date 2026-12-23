@@ -61,7 +61,7 @@ Las tallas grandes de pecho y glúteos son **solo para figuras adultas**. `Figur
 1. Recoger la opinión del usuario sobre la ronda 3 y seguir por ahí.
 2. Detalles pequeños que quedan: rayas del cuello marinero algo revueltas en lo alto del hombro, vistas de frente; la boca de la manga corta se ve poligonal con el brazo levantado (`strong`); un punto claro entre el pelo corto por detrás (Kai a 135°); a 75° asoma una raya de la pestaña del ojo lejano sin flequillo.
 3. El editor web (`extras/anime-editor/app.js`) aún no ofrece «Descalzo».
-4. `check_budgets.py --native target/release/sculta` falla en CI: 7,49 MB frente a un límite de 4,5 MB. Ya fallaba antes de la ronda 3 (7,39 MB). El WASM sí cabe (3 029 710 bytes de 3 200 000).
+4. `check_budgets.py --native target/release/sculta` falla en CI: 7,49 MB frente a un límite de 4,5 MB. Ya fallaba antes de la ronda 3 (7,39 MB). El WASM sí cabe (3 029 824 bytes de 3 200 000).
 5. Sin revisar: expresiones, física del pelo, los once peinados y otros visores.
 
 Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:wasm`, con `wasm-opt` en el PATH; viene en `S/deps/node_modules/.bin`).

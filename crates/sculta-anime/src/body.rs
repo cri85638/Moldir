@@ -743,10 +743,12 @@ impl Figure {
     /// The bare foot grown from the last ring of the leg: rings that swing from level at the ankle
     /// round the heel to upright at the instep, run forward to the ball and split into five toes.
     fn foot_mesh(&self, m: &mut Mesh, shin: &[u32]) {
-        let k = self.girth * mix(1.08, 1.19, self.male) * self.shape.feet;
+        let k = self.girth * mix(1.0, 1.08, self.male) * self.shape.feet;
+        // From the instep on it is longer and a little wider; the ankle fits the leg.
+        let ahead = |z: f64| 1.0 + 0.12 * ramp(0.0, 0.055, z);
         let floor = self.sole();
         let c = shin.iter().fold(Vec3::ZERO, |a, i| a + m.pos[*i as usize]) / LIMB as f64;
-        let at = |x: f64, y: f64, z: f64| v(c.x + x * k, floor + y * k, c.z + z * k);
+        let at = |x: f64, y: f64, z: f64| v(c.x + x * k * (0.5 + 0.5 * ahead(z)), floor + y * k, c.z + z * k * ahead(z));
         let ankle = (c.y - floor) / k;
         // A place on a ring: `x` from the inner side (-1) to the outer (1), `q` from the instep (0)
         // to the heel or the sole (1); it keeps the order of the ring of the leg.
@@ -829,7 +831,7 @@ impl Figure {
             // A little lower between two toes.
             let web = if (j < 11 && j % 2 == 0) || (j >= 11 && j % 2 == 1) { 0.90 } else { 1.0 };
             let y = floor + tall(s) * if up { mix(0.62, 1.0, side) * web } else { mix(0.28, 0.0, side) };
-            rim.push(m.vert(v(mix(left, right, s), y, c.z + (slant(s) + 0.002) * k), PLAIN));
+            rim.push(m.vert(v(mix(left, right, s), y, c.z + (slant(s) * ahead(1.0) + 0.002) * k), PLAIN));
         }
         // The ring of the leg starts at the inner front and runs outwards over the top.
         let turn = |p: Vec3| {
@@ -851,9 +853,9 @@ impl Figure {
             let (over, under) = (|j: usize| rim[2 * f + j], |j: usize| rim[21 - 2 * f - j]);
             let s = 0.5 * (SPLIT[f] + SPLIT[f + 1]);
             let half = 0.5 * (SPLIT[f + 1] - SPLIT[f]) * (right - left);
-            let long = [0.0290, 0.0288, 0.0265, 0.0240, 0.0210][f] * k;
+            let long = [0.0290, 0.0288, 0.0265, 0.0240, 0.0210][f] * ahead(1.0) * k;
             let r = [0.0090, 0.0058, 0.0055, 0.0052, 0.0050][f] * k;
-            let from = v(mix(left, right, s), floor + 0.5 * tall(s), c.z + slant(s) * k);
+            let from = v(mix(left, right, s), floor + 0.5 * tall(s), c.z + slant(s) * ahead(1.0) * k);
             // The big toe leans to the others, those lean back to it and bend down at their tips.
             let lean = [0.10, 0.02, -0.05, -0.12, -0.20][f];
             let line = |t: f64| from + v(lean * long * t, (r - 0.5 * tall(s)) * ramp(0.0, 0.8, t) + if f > 0 { 0.0022 * k * (PI * t).sin() } else { 0.0 }, long * t);
