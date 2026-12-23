@@ -293,7 +293,7 @@ PIECES (all take at=, rot=, color=, tag=, k= softness of the joint as a length):
 - `place(clay, at=, rot=, scale=)` moves finished clay; mesh ops (move, cut, mat) come after sculpt.
 FUSE: `part = sculpt(_clay + [...], sym="x", detail=1, k=, color=)`. sym="x" copies off-centre pieces to the other side. Cells shrink by themselves on fingers and eyes; detail=0.5 for quick drafts, 2 for finals.
 STAGES (render and look after each): 1 big masses and proportions at detail=0.5, view="quad"; 2 limbs and pose; 3 face, hands, feet with close-ups `view="front@x,y,z,size"` around the listed points; 4 colour and accessories at detail=1. Fix proportions before details.
-MATERIAL: colours are per vertex. `part | mat("skin", color=(1,1,1), roughness=0.7)` keeps them (another color tints everything); `mat("eyes", color=(1,1,1), roughness=0.1, faces="eyes")` by tag: head hair eyes lips arms hands legs torso top bottom shoes / body legs feet ears nose tail mane wings beak fins.
+MATERIAL: colours are per vertex and travel in .glb and .ply; .stl, .3mf and .obj keep only the shape. `part | mat("skin", color=(1,1,1), roughness=0.7)` keeps them (another color tints everything); `mat("eyes", color=(1,1,1), roughness=0.1, faces="eyes")` by tag: head hair eyes lips arms hands legs torso top bottom shoes / body legs feet ears nose tail mane wings beak fins.
 EXAMPLES:
 _p = human(pose="walk", hair="ponytail", top=(0.8,0.3,0.3))
 hiker = sculpt(_p + [block(0.28,0.16,0.42, at=(0,0.12,1.28), round=0.05, k=0.01, color=(0.3,0.4,0.2), tag="pack")])

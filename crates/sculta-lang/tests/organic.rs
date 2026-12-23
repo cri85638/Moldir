@@ -174,3 +174,47 @@ fn scripts_with_macros_of_the_same_name_keep_working() {
     assert!((a.aabb().center().x - 5.0).abs() < 1e-9);
     assert_eq!(s.get_part("human").unwrap().verts.len(), 8);
 }
+
+#[test]
+fn absurd_sizes_are_refused_quickly() {
+    let t = std::time::Instant::now();
+    for script in [
+        "a = blob(1e200)",
+        "a = blob(1e-200)",
+        "a = human(height=1e-300)",
+        "a = human(height=1e300)",
+        "a = sculpt(place([blob(1)], scale=1e300))",
+        "a = limb([(0,0,0,1),(1e300,0,0,1)])",
+    ] {
+        let e = fails(script);
+        assert!(e.contains("size"), "{script}: {e}");
+    }
+    let e = fails("a = sculpt([blob(1), paint(blob(1), color=(1,0,0), grow=1e9)])");
+    assert!(e.contains("grow"), "{e}");
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    // A softness beyond the figure's own size means no more than "as soft as possible".
+    eval("a = sculpt([blob(1), blob(1, at=(1,0,0))], k=1e300)");
+}
+
+#[test]
+fn pieces_too_small_to_show_are_reported() {
+    let (_, obs) = eval("a = sculpt([blob(20), blob(0.004, at=(20,0,0)), blob(0.004, at=(0,20,0))])");
+    let w = obs.warnings.join("\n");
+    assert!(w.contains("2 pieces are too small"), "{w}");
+    let (_, obs) = eval("a = sculpt([blob(1), blob(1, at=(1e6,0,0))])");
+    assert!(obs.warnings.join("\n").contains("too small"), "{:?}", obs.warnings);
+}
+
+#[test]
+fn a_placed_figure_is_not_mirrored_again() {
+    let (s, obs) = eval("a = sculpt(place(quadruped(\"dog\"), at=(3,0,0)), sym=\"x\", detail=0.4)");
+    assert!(obs.warnings.is_empty(), "{:?}", obs.warnings);
+    assert!(s.get_part("a").unwrap().aabb().min.x > 2.0);
+}
+
+#[test]
+fn sinking_a_painted_area_deeper_than_the_body_still_closes() {
+    let (s, _) = eval("a = sculpt([blob(1), paint(blob(0.5, at=(1,0,0)), color=(1,0,0), grow=-1.5)])");
+    let inv = MeshInvariants::compute(s.get_part("a").unwrap());
+    assert!(inv.watertight && inv.signed_volume < 4.18, "{inv:?}");
+}

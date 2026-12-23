@@ -387,9 +387,16 @@ impl Parser<'_> {
                     return Err(format!("{ctx}: scale must be a positive number (got {scale})"));
                 }
                 let (rot, at) = (rot()?, at()?);
+                // Left and right pairs mean the figure is whole: moving it off the middle must
+                // not make sym="x" copy the pieces that used to sit there.
+                let whole = clay.iter().any(|c| c.prims.len() > 1);
                 return Ok(Some(to_val(
                     clay.into_iter()
-                        .map(|c| c.scaled(scale).map_prims(|p| p.placed(&rot, Vec3::ZERO, at)))
+                        .map(|c| {
+                            let mut c = c.scaled(scale).map_prims(|p| p.placed(&rot, Vec3::ZERO, at));
+                            c.one_sided |= whole;
+                            c
+                        })
                         .collect(),
                 )));
             }
@@ -488,6 +495,12 @@ impl Parser<'_> {
             self.scene.push_warning(format!(
                 "{ctx}: detail lowered from {} to {:.2} to stay under {limit} faces; split the figure into parts for more",
                 opts.detail, made.detail
+            ));
+        }
+        if made.lost > 0 {
+            self.scene.push_warning(format!(
+                "{ctx}: {} pieces are too small for a figure of this size and may be missing; raise detail or make them a part of their own",
+                made.lost
             ));
         }
         if let [_, loose, ..] = made.islands.as_slice() {

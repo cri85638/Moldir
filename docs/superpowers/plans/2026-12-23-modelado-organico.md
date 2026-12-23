@@ -31,44 +31,44 @@
 ### Task 1: Campo implícito
 **Files:** Create `crates/sculta-core/src/organic/{mod.rs,field.rs}`; Modify `crates/sculta-core/src/lib.rs`
 **Produces:** `Clay { prims, role: Role, blend, blend_tip, color, soft, grow, tag }`; `Role::{Add,Carve,Paint}`; `Prim::{blob,limb,block}(…) -> Result<Prim,String>`; `Clay::mirrored_x()`; `Field::new(&[Clay]) -> Result<Field,String>`; `Field::eval(p) -> f64`; `Field::paint(p) -> ([f32;3], tag)`.
-- [ ] Pruebas: distancia de esfera y elipsoide en puntos conocidos; radio interpolado de `limb`; `limb` recta = cápsula; pareja simétrica da el mismo valor en `±x`; una talla resta; `grow` desplaza la superficie.
-- [ ] Implementar, pasar, commit.
+- [x] Pruebas: distancia de esfera y elipsoide en puntos conocidos; radio interpolado de `limb`; `limb` recta = cápsula; pareja simétrica da el mismo valor en `±x`; una talla resta; `grow` desplaza la superficie.
+- [x] Implementar, pasar, commit.
 
 ### Task 2: Malla adaptativa
 **Files:** Create `crates/sculta-core/src/organic/mesher.rs`; Test `crates/sculta-core/tests/organic_mesh.rs`
 **Produces:** `sculpt(&[Clay], &SculptOptions { detail, max_faces, op_id }) -> Result<Sculpted { mesh, cell_min, cell_max, reduced }, String>`.
-- [ ] Pruebas: esfera (volumen ±1 %); esfera grande + dedo fino de 1/40 (cerrada, el dedo conserva su diámetro ±10 %); 60 combinaciones aleatorias con semilla fija, todas `WT=ok NM=0 B=0`; simetría de vértices ≤ 1e-6; `max_faces` se respeta y `reduced=true`.
-- [ ] Implementar octree 2:1, nodos colgantes interpolados, reparación de celdas ambiguas, polígonos duales, color por esquina y etiquetas. Commit.
+- [x] Pruebas: esfera (volumen ±1 %); esfera grande + dedo fino de 1/40 (cerrada, el dedo conserva su diámetro ±10 %); 60 combinaciones aleatorias con semilla fija, todas `WT=ok NM=0 B=0`; simetría de vértices ≤ 1e-6; `max_faces` se respeta y `reduced=true`.
+- [x] Implementar octree 2:1, nodos colgantes interpolados, reparación de celdas ambiguas, polígonos duales, color por esquina y etiquetas. Commit.
 
 ### Task 3: Lenguaje
 **Files:** Create `crates/sculta-lang/src/organic_ops.rs`, `crates/sculta-lang/tests/organic.rs`; Modify `crates/sculta-lang/src/{pipeline.rs,lib.rs}`
 **Produces:** `blob`, `limb`, `block`, `carve`, `paint`, `sculpt(shapes, sym="none"|"x", k=, detail=1, color=)`; tema `organic`.
-- [ ] Pruebas: receta mínima; `sym="x"` duplica; errores del *Review Focus*; aviso de piezas sueltas; el resultado admite `mat`, `move`, `cut`.
-- [ ] Implementar y commit.
+- [x] Pruebas: receta mínima; `sym="x"` duplica; errores del *Review Focus*; aviso de piezas sueltas; el resultado admite `mat`, `move`, `cut`.
+- [x] Implementar y commit.
 
 ### Task 4: Persona
 **Files:** Create `crates/sculta-core/src/organic/{rig.rs,human.rs}`
 **Produces:** `HumanSpec` (altura, `heads`, `build`, `muscle`, `figure`, pose, extremidades, pelo, ropa, colores) → `Figure { clay, anchors }`; en el lenguaje `human(...)`.
-- [ ] Pruebas: altura exacta ±1,5 %; simetría sin pose; 5 dedos separados por mano (`section` con 10 contornos en T-pose); 2 contornos a media pierna; todas las poses cerradas y sin fundir mano y muslo; `units("mm")`.
-- [ ] Iterar mirando la imagen hasta que cara y manos se lean bien. Commit.
+- [x] Pruebas: altura exacta ±1,5 %; simetría sin pose; 5 dedos separados por mano (`section` con 10 contornos en T-pose); 2 contornos a media pierna; todas las poses cerradas y sin fundir mano y muslo; `units("mm")`.
+- [x] Iterar mirando la imagen hasta que cara y manos se lean bien. Commit.
 
 ### Task 5: Cuadrúpedo, ave y pez
 **Files:** Create `crates/sculta-core/src/organic/{quadruped.rs,bird.rs,fish.rs}`
 **Produces:** `quadruped("dog"|"cat"|"horse"|"bear", …)`, `bird("songbird"|"duck"|"eagle", …)`, `fish("trout"|"tropical"|"shark", …)`.
-- [ ] Pruebas: 4 contornos a media pata, 2 en ave; altura o largo ±3 %; todas las variantes cerradas; especie desconocida → error con la lista válida.
-- [ ] Iterar mirando la imagen. Commit.
+- [x] Pruebas: 4 contornos a media pata, 2 en ave; altura o largo ±3 %; todas las variantes cerradas; especie desconocida → error con la lista válida.
+- [x] Iterar mirando la imagen. Commit.
 
 ### Task 6: Primeros planos y puntos de referencia
 **Files:** Modify `crates/sculta-core/src/{render.rs,scene.rs}`, `crates/sculta-mcp/src/main.rs`, `crates/sculta-cli/src/main.rs`
-**Produces:** `focus=[x,y,z,size]` en `eval` y `export` (MCP) y `--focus x,y,z,size` (CLI); las bases informan sus puntos (`head`, `hand_l`…) en la respuesta.
-- [ ] Pruebas: el primer plano cambia el encuadre; `focus` inválido → error; presupuesto MCP.
-- [ ] Implementar y commit.
+**Produces:** vista de primer plano `view="front@x,y,z,size"` en MCP, CLI y WASM (se cambió `focus=` por esto: `view` ya viaja como texto por todos los clientes); las bases informan sus puntos (`head`, `hand_l`…) en la respuesta.
+- [x] Pruebas: el primer plano cambia el encuadre; `focus` inválido → error; presupuesto MCP.
+- [x] Implementar y commit.
 
 ### Task 7: Opus 5.6
-**Files:** Create `skills/sculta-organic/SKILL.md`, `bench/organic_tasks.py`, `bench/eval_organic.py`; Modify `skills/sculta/SKILL.md`, `AGENTS.md`, `README.md`, `llms.txt`, `docs/how-to/connect-ai-agents.md`, `docs/reference/language-and-formats.md`, `package.json`, `bench/eval_mcp_ax.py`, `bench/eval_matrix.py`, `wasm/sculta.wasm`
-- [ ] Arnés: sin `temperature` para Claude 4.7 o posterior, tope de salida mayor, modelo `claude-opus-5-6`.
-- [ ] Tareas orgánicas con verificación geométrica y modo sin red.
-- [ ] Recompilar WASM; batería completa, clippy, presupuestos. Commit.
+**Files:** Create `skills/sculta-organic/SKILL.md`, `bench/organic_tasks.py`, `bench/model_params.py` (las tareas se ejecutan con `eval_mcp_ax.py --suite organic`, sin un segundo arnés); Modify `skills/sculta/SKILL.md`, `AGENTS.md`, `README.md`, `llms.txt`, `docs/how-to/connect-ai-agents.md`, `docs/reference/language-and-formats.md`, `package.json`, `bench/eval_mcp_ax.py`, `bench/eval_matrix.py`, `wasm/sculta.wasm`
+- [x] Arnés: sin `temperature` para Claude 4.7 o posterior, tope de salida mayor, modelo `claude-opus-5-6`.
+- [x] Tareas orgánicas con verificación geométrica y modo sin red.
+- [x] Recompilar WASM; batería completa, clippy, presupuestos. Commit.
 
 ## Ejecución
 

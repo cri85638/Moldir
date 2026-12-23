@@ -52,6 +52,8 @@ pub struct Sculpted {
     pub cells: (f64, f64),
     /// The detail used, below the requested one when `max_faces` was in the way.
     pub detail: f64,
+    /// Volumes too small for the finest cells of a figure this size; they may be missing.
+    pub lost: usize,
     /// Bounds of every separate closed piece, largest first; a finished figure has one.
     pub islands: Vec<Aabb>,
 }
@@ -66,6 +68,9 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
     }
     let field = Field::new(clay, opts.blend, opts.color)?;
     let mut detail = opts.detail;
+    if detail > 1.0 {
+        detail = affordable(&field, detail, opts.max_faces);
+    }
     let mut open_left = 4;
     for _ in 0..24 {
         // How much to lower the detail when there are too many cells even to try.
@@ -75,7 +80,8 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
                 Some(mesh) if mesh.faces.len() <= opts.max_faces => {
                     let mut islands: Vec<Aabb> = shells(&mesh).1.into_iter().map(|s| s.bounds).collect();
                     islands.sort_by(|a, b| b.size().len().total_cmp(&a.size().len()));
-                    return Ok(Sculpted { cells: tree.cell_range(), mesh, detail, islands });
+                    let lost = field.smaller_than(2.4 * tree.unit);
+                    return Ok(Sculpted { cells: tree.cell_range(), mesh, detail, lost, islands });
                 }
                 // Faces go with the square of the detail.
                 Some(mesh) => shrink = (opts.max_faces as f64 / mesh.faces.len() as f64).sqrt() * 0.96,
@@ -91,6 +97,15 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
         detail *= shrink;
     }
     Err(format!("sculpt: the figure does not fit in {} faces", opts.max_faces))
+}
+
+/// The finest detail up to `wanted` that should fit in `max_faces`, judged from a quick draft:
+/// the number of faces goes with the square of the detail.
+fn affordable(field: &Field, wanted: f64, max_faces: usize) -> f64 {
+    const DRAFT: f64 = 0.6;
+    let Some(draft) = Octree::build(field, DRAFT, max_faces) else { return DRAFT };
+    let faces = draft.leaves.iter().filter(|l| !matches!(draft.mask(l), 0 | 255)).count() as f64;
+    wanted.min(DRAFT * (max_faces as f64 / faces.max(1.0)).sqrt())
 }
 
 /// Integer position in units of the finest cell.
@@ -192,19 +207,18 @@ impl Growth<'_> {
         let c = world(self.origin, self.unit, at) + Vec3::splat(half);
         let radius = half * 3f64.sqrt();
         let mut kept = Vec::new();
-        let (f, need) = self.field.survey(c, radius, from, self.share, self.edge, &mut kept);
-        let far = f.abs() > radius * 1.5;
-        if level < SKIP && far {
+        let (near, need) = self.field.survey(c, radius, from, self.share, self.edge, &mut kept);
+        if level < SKIP && !near {
             return;
         }
         let active: Arc<[u32]> = if kept.len() == from.len() { Arc::clone(from) } else { kept.into() };
-        if level < SKIP || level < FINEST && !far && need < 2.0 * half * 0.75 {
+        if level < SKIP || level < FINEST && near && need < 2.0 * half * 0.75 {
             for bit in 0..8 {
                 self.grow(corner(at, s / 2, bit), level + 1, &active, out);
             }
         } else {
             self.made.fetch_add(1, Ordering::Relaxed);
-            out.push(Leaf { at, level, active, quiet: far });
+            out.push(Leaf { at, level, active, quiet: !near });
         }
     }
 }

@@ -1,6 +1,6 @@
 ---
 name: sculta-organic
-description: Model people, animals, creatures, characters and other soft or rounded shapes with Sculta as watertight, coloured meshes (.glb, .stl, .3mf, .obj). Use for figurines, game or story characters, pets, wildlife, mascots, statues, toys, or any body with limbs, a face, fur markings, hair or clothes. For brackets, enclosures, gears and other mechanical parts use the `sculta` skill instead.
+description: Model people, animals, creatures, characters and other soft or rounded shapes with Sculta as watertight meshes, coloured in .glb and .ply, shape only in .stl, .3mf and .obj. Use for figurines, game or story characters, pets, wildlife, mascots, statues, toys, or any body with limbs, a face, fur markings, hair or clothes. For brackets, enclosures, gears and other mechanical parts use the `sculta` skill instead.
 ---
 
 # Sculta: people, animals and soft shapes
@@ -40,6 +40,7 @@ Say what is wrong in the picture before changing numbers, change one thing at a 
 - **Fingers, legs or ears fuse together.** The joint softness `k` is larger than the gap. Lower `k`, or `k_tip` for the far end of a limb.
 - **A joint shows a hard crease.** Raise `k` to about half the thinner piece's radius.
 - **Everything has a tint.** `mat(..., color=)` multiplies the painted colours: pass `color=(1,1,1)`.
+- **The colours are gone.** They travel in `.glb` and `.ply`. `.stl`, `.3mf` and `.obj` keep only the shape; say so when the figure is meant for a multicolour print.
 - **Only one side has the detail.** `sym="x"` mirrors pieces that are off centre. Pieces from the ready-made figures already have both sides.
 - **Flat, lifeless shape.** Real bodies taper: give `limb` a different radius at every point, and use `flat=` for chests, tails and fins.
 

@@ -6,6 +6,8 @@ use smallvec::SmallVec;
 /// Samples per stretch between two control points, only used to find where to start looking for
 /// the closest point of a limb.
 const LIMB_STEPS: usize = 4;
+/// Range the longest side of a figure has to be in, in model units.
+const SIZES: std::ops::RangeInclusive<f64> = 1e-9..=1e9;
 /// Most control points one limb accepts.
 pub const MAX_LIMB_POINTS: usize = 64;
 
@@ -113,8 +115,10 @@ enum Shape {
 #[derive(Debug, Clone, Copy)]
 pub struct Hit {
     pub d: f64,
-    /// Local thickness (radius) of the primitive there.
+    /// Local thickness (radius) that sets how fine the mesh must be, see [`grain`].
     pub size: f64,
+    /// Smallest half thickness there.
+    pub thin: f64,
     /// Position along a limb, `0` at the root and `1` at the tip (`0` for other shapes).
     pub s: f64,
     /// Length of the limb (infinite for other shapes, which have no far end).
@@ -336,13 +340,13 @@ impl Prim {
                 // Near the centre the first-order formula divides by zero; the true value there
                 // is minus the smallest radius.
                 let d = if k0 < 1e-6 { -smallest } else { (k0 * (k0 - 1.0) / k1).max(-smallest) };
-                Hit { d, size: grain(*radii), s: 0.0, len: f64::INFINITY }
+                Hit { d, size: grain(*radii), thin: smallest, s: 0.0, len: f64::INFINITY }
             }
             Shape::Block { center, half, round, rot } => {
                 let l = rot.inverse(p - *center);
                 let q = Vec3::new(l.x.abs(), l.y.abs(), l.z.abs()) - *half + Vec3::splat(*round);
                 let d = q.max(Vec3::ZERO).len() + q.x.max(q.y).max(q.z).min(0.0) - round;
-                Hit { d, size: grain(*half), s: 0.0, len: f64::INFINITY }
+                Hit { d, size: grain(*half), thin: min_axis(*half), s: 0.0, len: f64::INFINITY }
             }
             Shape::Limb { flat, rot, spans, len, .. } => {
                 let l = rot.inverse(p);
@@ -358,7 +362,7 @@ impl Prim {
                     let n = off / gap;
                     (gap - rad) / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
                 };
-                Hit { d, size: rad * grain(*flat), s: span.s[0] + (span.s[1] - span.s[0]) * t, len: *len }
+                Hit { d, size: rad * grain(*flat), thin: rad * narrow, s: span.s[0] + (span.s[1] - span.s[0]) * t, len: *len }
             }
         }
     }
@@ -577,6 +581,8 @@ struct Piece {
     clay: Clay,
     blend: f64,
     blend_tip: f64,
+    /// Width of the edge of a painted area. A raised one needs some, or its wall has no slope.
+    edge: f64,
     color: [f32; 3],
     /// Index into [`Field::tags`].
     tag: u16,
@@ -589,6 +595,7 @@ struct Piece {
 struct Touch {
     d: f64,
     size: f64,
+    thin: f64,
     /// Softness of the joint at the closest spot.
     k: f64,
     /// How fast `k` can change per unit of distance.
@@ -623,6 +630,20 @@ impl Field {
         if !clay.iter().any(|c| c.role == Role::Add) {
             return Err("sculpt: needs at least one blob, limb or block that adds volume".into());
         }
+        let mut bounds = Aabb::empty();
+        for p in clay.iter().filter(|c| c.role == Role::Add).flat_map(|c| &c.prims) {
+            bounds.min = bounds.min.min(p.bounds.min);
+            bounds.max = bounds.max.max(p.bounds.max);
+        }
+        let span = bounds.size();
+        let longest = span.x.max(span.y).max(span.z);
+        if !SIZES.contains(&longest) || !bounds.min.is_finite() || !bounds.max.is_finite() {
+            return Err(format!(
+                "sculpt: the size of the figure ({longest:.3e}) must be between {:e} and {:e}",
+                SIZES.start(),
+                SIZES.end()
+            ));
+        }
         let mut tags = vec!["skin".to_string()];
         let mut intern = |name: &str| {
             let i = tags.iter().position(|t| t == name).unwrap_or_else(|| {
@@ -632,7 +653,6 @@ impl Field {
             u16::try_from(i).map_err(|_| "sculpt: too many different tags".to_string())
         };
         let mut pieces = Vec::with_capacity(clay.len());
-        let mut bounds = Aabb::empty();
         let (mut blend_max, mut grow_max) = (0.0f64, 0.0f64);
         for c in clay {
             let k = c.blend.unwrap_or(blend);
@@ -642,28 +662,25 @@ impl Field {
                     return Err(format!("sculpt: {what} must be 0 or more (got {v})"));
                 }
             }
-            if !c.grow.is_finite() {
-                return Err("sculpt: grow must be finite".into());
+            if !c.grow.is_finite() || c.grow.abs() > longest {
+                return Err(format!("sculpt: grow ({}) must be smaller than the figure", c.grow));
             }
+            // Softer than the whole figure makes no difference, only a wider search.
+            let (k, k_tip) = (k.min(longest), k_tip.min(longest));
             let mut b = Aabb::empty();
             for p in &c.prims {
                 b.min = b.min.min(p.bounds.min);
                 b.max = b.max.max(p.bounds.max);
             }
-            match c.role {
-                Role::Add => {
-                    bounds.min = bounds.min.min(b.min);
-                    bounds.max = bounds.max.max(b.max);
-                }
-                Role::Paint => grow_max += c.grow.max(0.0),
-                Role::Carve => {}
-            }
-            if c.role != Role::Paint {
+            if c.role == Role::Paint {
+                grow_max += c.grow.max(0.0);
+            } else {
                 blend_max = blend_max.max(k).max(k_tip);
             }
             pieces.push(Piece {
                 blend: k,
                 blend_tip: k_tip,
+                edge: c.soft.unwrap_or(0.0).max(c.grow.abs() * 1.2),
                 color: c.color.unwrap_or(color),
                 tag: c.tag.as_deref().map_or(Ok(0), &mut intern)?,
                 only: c.only.iter().map(|t| intern(t)).collect::<Result<_, _>>()?,
@@ -685,6 +702,16 @@ impl Field {
         self.bounds
     }
 
+    /// How many added volumes measure less than `size` from corner to corner.
+    pub(crate) fn smaller_than(&self, size: f64) -> usize {
+        self.pieces
+            .iter()
+            .filter(|p| p.clay.role == Role::Add)
+            .flat_map(|p| &p.clay.prims)
+            .filter(|p| p.bounds.size().len() < size)
+            .count()
+    }
+
     #[must_use]
     pub fn tags(&self) -> &[String] {
         &self.tags
@@ -701,7 +728,7 @@ impl Field {
         let read = |prim: &Prim| {
             let h = prim.hit(p);
             let k = piece.blend + (piece.blend_tip - piece.blend) * smoothstep(h.s * 2.0);
-            Touch { d: h.d, size: h.size, k, dk: fall / h.len }
+            Touch { d: h.d, size: h.size, thin: h.thin, k, dk: fall / h.len }
         };
         let a = read(&piece.clay.prims[0]);
         let Some(twin) = piece.clay.prims.get(1) else { return a };
@@ -749,9 +776,7 @@ impl Field {
                 }
                 Role::Carve => f = -smin(-f, t.d, t.k),
                 Role::Paint => {
-                    // The edge of a raised area needs some width or the wall has no slope.
-                    let soft = piece.clay.soft.unwrap_or(0.0).max(piece.clay.grow.abs() * 1.2);
-                    let mut w = Self::cover(t.d, soft);
+                    let mut w = Self::cover(t.d, piece.edge);
                     if w > 0.0 && !piece.only.is_empty() {
                         w *= share(&near, &piece.only, self.blend_max * 0.25);
                     }
@@ -763,9 +788,9 @@ impl Field {
     }
 
     /// Measure a cell with centre `c` and half diagonal `radius` once, for everything the octree
-    /// asks: the value at the centre, the pieces of `from` that matter anywhere inside (left in
-    /// `out`), and the cell size the surface needs there. That size is a `share` of the thinnest
-    /// clay, or `edge` where colours change or something is carved.
+    /// asks: whether the surface can reach the cell, the pieces of `from` that matter anywhere
+    /// inside (left in `out`), and the cell size the surface needs there. That size is a `share`
+    /// of the thinnest clay, or `edge` where colours change or something is carved.
     pub(crate) fn survey(
         &self,
         c: Vec3,
@@ -774,7 +799,7 @@ impl Field {
         share: f64,
         edge: f64,
         out: &mut Vec<u32>,
-    ) -> (f64, f64) {
+    ) -> (bool, f64) {
         let mut seen: SmallVec<[Touch; 64]> = SmallVec::with_capacity(from.len());
         for &i in from {
             seen.push(Self::touch(&self.pieces[i as usize], c));
@@ -803,7 +828,7 @@ impl Field {
         let mut first: Option<(f64, [f32; 3])> = None;
         let mut second: Option<(f64, [f32; 3])> = None;
         out.clear();
-        let mut any_volume = false;
+        let (mut any_volume, mut steep) = (false, false);
         for (&i, t) in from.iter().zip(&seen) {
             let piece = &self.pieces[i as usize];
             let touches = t.d.abs() < close;
@@ -823,7 +848,8 @@ impl Field {
                 }
                 Role::Carve => {
                     if touches {
-                        need = need.min((t.size * share).max(edge * 0.5));
+                        // What a hollow leaves standing can be thinner than the hollow itself.
+                        need = need.min((t.thin * share).max(edge * 0.5));
                     }
                     t.d < reach + (-f).max(0.0)
                 }
@@ -831,11 +857,13 @@ impl Field {
                     if touches {
                         need = need.min(edge.min(t.size * share));
                     }
-                    t.d < reach + piece.clay.soft.unwrap_or(0.0)
+                    t.d < reach + piece.edge
                 }
             };
             if keep {
                 any_volume |= piece.clay.role == Role::Add;
+                let band = piece.edge * 0.5 + radius * 1.5;
+                steep |= piece.clay.role == Role::Paint && piece.clay.grow != 0.0 && t.d.abs() < band;
                 out.push(i);
             }
         }
@@ -849,7 +877,10 @@ impl Field {
                 need = need.min(edge);
             }
         }
-        (f, need)
+        // The value changes at most about as fast as the distance, but the edge of a raised or
+        // sunk area adds a slope of its own.
+        let near = f.abs() <= radius * if steep { 2.75 } else { 1.5 };
+        (near, need)
     }
 
     /// Colour and tag at a point on the surface, where the mesh has vertices `cell` apart. Near a
@@ -1096,6 +1127,10 @@ mod tests {
                 let mut c = ball((t * 1.7).sin(), (t * 2.3).cos(), (t * 0.9).sin(), 0.08 + 0.05 * (t * 3.1).sin().abs());
                 if i % 7 == 6 {
                     c.role = Role::Carve;
+                }
+                if i % 11 == 9 {
+                    c.role = Role::Paint;
+                    c.grow = 0.2 * (t * 5.3).sin();
                 }
                 c
             })
