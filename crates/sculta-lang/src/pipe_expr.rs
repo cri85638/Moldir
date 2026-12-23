@@ -126,6 +126,11 @@ pub(crate) fn expect_comp_list(val: Val, max_iters: usize, ctx: &str) -> Result<
                 "{ctx}: expected 'range(...)' or list after 'in', got a mesh"
             ));
         }
+        Val::Clay(_) => {
+            return Err(format!(
+                "{ctx}: expected 'range(...)' or list after 'in', got one soft volume"
+            ));
+        }
     };
     if items.len() > max_iters {
         return Err(format!(
@@ -156,6 +161,7 @@ pub(crate) fn unpack_comp_item(
             Err(format!("{at} is string \"{s}\", expected {want} {unit}"))
         }
         Val::Mesh(_) => Err(format!("{at} is a mesh, expected {want} {unit}")),
+        Val::Clay(_) => Err(format!("{at} is a soft volume, expected {want} {unit}")),
     }
 }
 

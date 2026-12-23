@@ -39,6 +39,7 @@ pub mod mesh;
 #[doc(hidden)]
 pub mod op_cache;
 pub mod ops;
+pub mod organic;
 pub mod primitives;
 pub mod quad_ring;
 pub mod remesh;

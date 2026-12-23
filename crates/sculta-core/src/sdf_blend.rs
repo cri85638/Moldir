@@ -298,7 +298,7 @@ const fn is_connected_q3(sub: u8) -> bool {
     vis == sub
 }
 
-const MANIFOLD_MASK: [bool; 256] = {
+pub(crate) const MANIFOLD_MASK: [bool; 256] = {
     let mut tbl = [false; 256];
     let mut m = 0usize;
     while m < 256 {

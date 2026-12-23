@@ -12,10 +12,13 @@ use sculta_core::boolean::BoolOp;
 use sculta_core::math::{Aabb, Vec3};
 use sculta_core::op_cache::{OpKey, OpKeyBuilder};
 use sculta_core::selector::{EdgeSelector, FaceSelector};
+use sculta_core::organic::Clay;
 use sculta_core::{PolyMesh, Scene};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::f64::consts::PI;
+
+mod organic;
 
 #[derive(Default)]
 struct ArgNames {
@@ -357,6 +360,8 @@ pub(crate) enum Val {
     /// Shared with the scene part and the variable it came from, so reading a part into a
     /// boolean costs no copy of its mesh.
     Mesh(Arc<PolyMesh>),
+    /// One soft volume waiting to be fused by `sculpt()`.
+    Clay(Arc<Clay>),
 }
 
 impl Val {
@@ -382,6 +387,10 @@ impl Val {
             Val::Mesh(m) => {
                 key.word(6);
                 key.mesh(m);
+            }
+            Val::Clay(c) => {
+                key.word(7);
+                key.debug(c);
             }
         }
     }
@@ -648,6 +657,7 @@ fn axis_letter(v: Option<&Val>, ctx: &str) -> Result<char, String> {
         Some(Val::Bool(b)) => b.to_string(),
         Some(Val::List(_)) => "a list".to_string(),
         Some(Val::Mesh(_)) => "a mesh".to_string(),
+        Some(Val::Clay(_)) => "a soft volume".to_string(),
     };
     Err(format!("{ctx}: invalid axis: got {got}, not x, y or z (quote the axis if a variable or part has that name)"))
 }
@@ -911,7 +921,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "include" => 1,
         "tangents" => 4,
         "decal_anchor" | "anchor" => 6,
-        _ => return None,
+        _ => return organic::max_positional(name),
     })
 }
 
@@ -1241,6 +1251,7 @@ fn is_bare_selector_kw(id: &str) -> bool {
 
 fn is_builtin_name(name: &str) -> bool {
     CALL_NAMES.contains(&name)
+        || organic::NAMES.contains(&name)
         || PIPE_OP_NAMES.contains(&name)
         || matches!(name, "def" | "assert" | "for" | "in" | "range")
         || is_reserved_constant(name)
@@ -1355,7 +1366,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "decal_anchor" | "anchor" => &[
             "part", "name", "size", "at", "origin", "normal", "up", "mode",
         ],
-        _ => return None,
+        _ => return organic::allowed_kwargs(name),
     })
 }
 
@@ -1488,7 +1499,7 @@ fn val_is_truthy(v: &Val) -> bool {
         Val::Num(n) => *n != 0.0,
         Val::Str(s) => !s.is_empty(),
         Val::List(xs) => !xs.is_empty(),
-        Val::BareAxis(_) | Val::Mesh(_) => true,
+        Val::BareAxis(_) | Val::Mesh(_) | Val::Clay(_) => true,
     }
 }
 
@@ -2078,6 +2089,12 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                // A public name is a scene part, so clay given one is sculpted; `_name` keeps it soft.
+                let val = if !name.starts_with('_') && organic::holds_clay(&val) {
+                    Val::Mesh(self.mesh_or_union(val, &format!("line {stmt_line}: {name}"))?)
+                } else {
+                    val
+                };
                 let stored_val = match val {
                     Val::Mesh(mut m) => {
                         if !name.starts_with('_') {
@@ -2146,6 +2163,11 @@ impl<'a> Parser<'a> {
         }
         let expr_start = self.pos;
         let (val, val_certs, val_checks) = self.parse_pipe_certified()?;
+        let val = if organic::holds_clay(&val) {
+            Val::Mesh(self.mesh_or_union(val, &format!("line {stmt_line}"))?)
+        } else {
+            val
+        };
         match val {
             // A single standalone mesh in an empty scene is the implicit result.
             Val::Mesh(m) if self.scene.last_part_name().is_none() => {
@@ -2592,6 +2614,15 @@ impl<'a> Parser<'a> {
                     cur = self.eval_macro_call(&op_name, mdef, call_pos, kw_args, line)?;
                     continue;
                 }
+                if organic::is_clay_pipe_op(&op_name) {
+                    first_pipe = false;
+                    pipe_certs = None;
+                    pipe_checks = (None, None);
+                    let mut args = vec![cur];
+                    args.extend(pos_args);
+                    cur = self.eval_call(&op_name, args, kw_args, &ArgNames::default(), line)?;
+                    continue;
+                }
                 if is_sketch_pipe_op(&op_name) {
                     first_pipe = false;
                     pipe_certs = None;
@@ -2850,6 +2881,7 @@ impl<'a> Parser<'a> {
                         Val::Str(_) => unreachable!(),
                         Val::BareAxis(_) => "axis",
                         Val::Mesh(_) => "mesh",
+                        Val::Clay(_) => "clay",
                         Val::List(_) => unreachable!(),
                     };
                     return Err(format!(
@@ -3449,6 +3481,10 @@ impl<'a> Parser<'a> {
         let get_num = |idx: usize, key: &str, def: Option<f64>| -> Result<f64, String> {
             get_num_any(idx, &[key], def)
         };
+
+        if let Some(out) = self.eval_organic(name, &pos, &kw, &ctx)? {
+            return Ok(out);
+        }
 
         // Math helpers & spatial inspection queries
         match name {
@@ -5135,6 +5171,7 @@ impl<'a> Parser<'a> {
             _ => {
                 // Some names are both a call and a pipe op (group, anchor): list each once.
                 let mut known: Vec<&str> = CALL_NAMES.to_vec();
+                known.extend(organic::NAMES);
                 known.extend(PIPE_OP_NAMES.iter().filter(|op| !CALL_NAMES.contains(op)));
                 return Err(format!(
                     "{ctx}: unknown function '{name}'{}",
@@ -5701,6 +5738,9 @@ impl<'a> Parser<'a> {
     /// `[cyl(...) for i in range(n)] | flat()` and `add([a, b])` work.
     fn mesh_or_union(&mut self, v: Val, ctx: &str) -> Result<Arc<PolyMesh>, String> {
         match v {
+            v if organic::holds_clay(&v) => {
+                self.sculpt_vals(&[v], &HashMap::new(), ctx).map(Arc::new)
+            }
             Val::List(items) => {
                 let mut meshes = mesh_list(items, ctx)?;
                 let first = meshes.remove(0);
