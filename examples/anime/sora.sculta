@@ -1,0 +1,4 @@
+sora = character("woman", [
+  hair("wavy", color="#a86a4a", tips="#cf9a6c"), eyes("sleepy", color="#4a8a6a"),
+  wear("shirt", color="#dfe8f4", sleeves=0.55), wear("pants", color="#4a4640"), wear("glasses"),
+], pose="hips")

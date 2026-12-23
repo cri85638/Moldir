@@ -202,9 +202,9 @@ impl Head<'_> {
         l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
         // Depth from the widest spot forwards stays, the back of the skull moves.
         l[5] = l[6] + (l[5] - l[6]) * (1.0 + head * (f.depth - 1.0));
-        for k in 0..3 {
-            let h = l[k];
-            l[k] = if h > 0.45 { 0.45 + (h - 0.45) * f.crown } else { h - 0.12 * (f.chin - 1.0) * (1.0 - ramp(0.0, 0.30, y)) * head * if k == 0 { 1.0 } else { 0.4 } };
+        for (k, at) in l.iter_mut().take(3).enumerate() {
+            let h = *at;
+            *at = if h > 0.45 { 0.45 + (h - 0.45) * f.crown } else { h - 0.12 * (f.chin - 1.0) * (1.0 - ramp(0.0, 0.30, y)) * head * if k == 0 { 1.0 } else { 0.4 } };
         }
         l
     }

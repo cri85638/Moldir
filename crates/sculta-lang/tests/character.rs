@@ -13,7 +13,7 @@ fn run(code: &str) -> Result<Scene, String> {
 
 #[test]
 fn a_character_draws_itself_and_writes_vrm() {
-    let s = run("hero = character(\"girl\", hair=\"ponytail\")").unwrap();
+    let s = run("hero = character(\"girl\", [hair(\"ponytail\")])").unwrap();
     let a = s.avatar(None).expect("a character");
     assert!(a.file().starts_with(b"glTF"));
     assert_eq!(s.export_part_glb_bytes(None).unwrap(), a.file());
@@ -38,7 +38,7 @@ fn changing_the_mesh_drops_the_rig() {
 
 #[test]
 fn placing_and_wearing() {
-    let s = run("_hat = cone(0.15, 0.02, 0.3, z0=0)\na = character(at=(1,2,0), rot=90, wear=[(\"head\", _hat)])").unwrap();
+    let s = run("_hat = cone(0.15, 0.02, 0.3, z0=0)\na = character(\"girl\", [prop(\"head\", _hat)], at=(1,2,0), rot=90)").unwrap();
     let m = s.get_part("a").unwrap();
     let (lo, hi) = m.verts.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p.x), r.1.max(p.x)));
     assert!((0.5 * (lo + hi) - 1.0).abs() < 0.2, "stands at x=1, got {lo}..{hi}");
@@ -47,12 +47,45 @@ fn placing_and_wearing() {
 }
 
 #[test]
+fn parts_are_values_that_can_be_kept_and_adjusted() {
+    let s = run("_look = [hair(\"bob\"), eyes(\"cat\", gap=1.05)]\na = character(\"girl\", _look)\nb = character(\"girl\", _look + [eyes(gap=0.95)])\nc = character(\"girl\", _look)").unwrap();
+    let iris = |n: &str| {
+        let m = s.get_part(n).unwrap();
+        let k = m.materials.iter().position(|m| m.name == "iris").unwrap();
+        m.faces.iter().filter(|f| usize::from(f.mat_id) == k).flat_map(|f| f.verts.iter().map(|v| m.verts[*v].x)).fold(0.0, f64::max)
+    };
+    assert!(iris("a") - iris("b") > 0.002 && (iris("a") - iris("c")).abs() < 1e-12);
+    let said = eval_script(&mut Scene::new(), Dialect::Pipe, "a = character(\"girl\", [body(legs=0.8)])").unwrap();
+    assert!(said.warnings.iter().any(|w| w.contains("legs=")), "{:?}", said.warnings);
+}
+
+/// The way an agent works: one short call per step, each on top of the last.
+#[test]
+fn a_finished_character_can_be_changed_part_by_part() {
+    let mut s = Scene::new();
+    s.strict_manifold = true;
+    let mut step = |code: &str| eval_script(&mut s, Dialect::Pipe, code).map(|o| o.text);
+    step("_hat = cone(0.15, 0.02, 0.3, z0=0)\na = character(\"girl\", [hair(\"bob\"), wear(\"hoodie\"), prop(\"head\", _hat)], show=\"body\")").unwrap();
+    step("a = character(a, show=\"bald\")").unwrap();
+    step("a = character(a, [eyes(gap=1.05)], pose=\"wave\")").unwrap();
+    step("b = character(a)").unwrap();
+    let direct = run("_hat = cone(0.15, 0.02, 0.3, z0=0)\na = character(\"girl\", [hair(\"bob\"), wear(\"hoodie\"), prop(\"head\", _hat), eyes(gap=1.05)], pose=\"wave\")").unwrap();
+    assert!(s.avatar(Some("a")).unwrap().file() == direct.avatar(Some("a")).unwrap().file());
+    assert_eq!(s.get_part("b").unwrap().verts, direct.get_part("a").unwrap().verts);
+    let e = eval_script(&mut s, Dialect::Pipe, "c = character(box(1,1,1))").unwrap_err();
+    assert!(e.contains("not a character"), "{e}");
+}
+
+#[test]
 fn errors_name_the_choices() {
     for (code, hint) in [
-        ("a = character(\"girl\", top=\"armor\")", "hoodie"),
-        ("a = character(\"girl\", wear=[(\"foot\", box(1,1,1))])", "hand_r"),
-        ("a = character(\"girl\", wear=box(1,1,1))", "hand_r"),
-        ("a = character(\"girl\", hat=true)", "hat"),
+        ("a = character(\"girl\", [wear(\"armor\")])", "hoodie"),
+        ("a = character(\"girl\", [prop(\"foot\", box(1,1,1))])", "hand_r"),
+        ("a = character(\"girl\", [prop(\"head\")])", "mesh"),
+        ("a = character(\"girl\", box(1,1,1))", "eyes()"),
+        ("a = character(\"girl\", [eyes(size=2)])", "width"),
+        ("a = character(\"girl\", hat=true)", "parts"),
+        ("a = character(\"girl\", show=\"feet\")", "bald"),
     ] {
         let e = run(code).err().unwrap_or_else(|| panic!("{code} should fail"));
         assert!(e.contains(hint), "{code}: {e}");
@@ -72,5 +105,5 @@ fn the_examples_work() {
         assert!(s.avatar(None).is_some(), "{}", f.display());
         seen += 1;
     }
-    assert_eq!(seen, 5);
+    assert_eq!(seen, 6);
 }

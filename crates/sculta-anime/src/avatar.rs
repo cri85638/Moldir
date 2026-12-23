@@ -9,6 +9,7 @@ use crate::{parts, toon, vrm};
 use sculta_core::math::Vec3;
 use sculta_core::mesh::{PolyMesh, Texture};
 use sculta_core::scene::Avatar;
+use std::sync::Arc;
 
 /// Places something can be fixed to: name, bone, and the offset from the bone in head heights
 /// or shares of the girth.
@@ -19,22 +20,26 @@ pub const ANCHORS: [&str; 7] = ["head", "face", "chest", "back", "hips", "hand_l
 pub struct Figure {
     rest: Model,
     shown: Model,
+    /// What it was made from, so that it can be changed part by part later.
+    pub design: Design,
 }
 
-/// How a character is shown: pose, face, which parts, and its place in the scene (`turn` in
-/// degrees about the vertical).
+/// Everything a character is made of.
+#[derive(Debug, Clone)]
+pub struct Design {
+    pub character: Character,
+    /// Props with the place each is fixed to.
+    pub props: Vec<(String, Arc<PolyMesh>)>,
+    pub pose: String,
+    pub face: String,
+}
+
+/// How a character is shown: which parts, and its place in the scene (`turn` in degrees about the
+/// vertical).
 pub struct Look<'a> {
-    pub pose: &'a str,
-    pub face: &'a str,
     pub show: &'a str,
     pub at: Vec3,
     pub turn: f64,
-}
-
-/// Something modelled in Sculta and where it goes.
-pub struct Worn<'a> {
-    pub anchor: String,
-    pub mesh: &'a PolyMesh,
 }
 
 fn from_scene(p: Vec3) -> Vec3 {
@@ -46,19 +51,20 @@ fn to_scene(p: Vec3) -> Vec3 {
 }
 
 impl Figure {
-    pub fn new(c: &Character, worn: &[Worn], look: &Look) -> Result<Self, String> {
+    pub fn new(design: Design, look: &Look) -> Result<Self, String> {
+        let c = &design.character;
         // A look at the body alone shows it as a plain mannequin.
         let mut rest = if look.show == "body" { c.mannequin() } else { c.build() };
         let mut grips = Vec::new();
-        for w in worn {
-            fix(&mut rest, w)?;
-            match w.anchor.as_str() {
+        for (anchor, mesh) in &design.props {
+            fix(&mut rest, anchor, mesh)?;
+            match anchor.as_str() {
                 "hand_l" => grips.push("left"),
                 "hand_r" => grips.push("right"),
                 _ => {}
             }
         }
-        let mut shown = parts::shown(&rest, look.pose, look.face, &grips)?;
+        let mut shown = parts::shown(&rest, &design.pose, &design.face, &grips)?;
         parts::keep(&mut shown, look.show)?;
         let (at, turn) = (look.at, look.turn);
         let (s, c) = turn.to_radians().sin_cos();
@@ -69,7 +75,7 @@ impl Figure {
             p.mesh.nrm.iter_mut().for_each(|n| *n = spin(*n));
         }
         shown.bones.iter_mut().for_each(|b| b.at = spin(b.at) + at);
-        Ok(Self { rest, shown })
+        Ok(Self { rest, shown, design })
     }
 
     pub fn triangles(&self) -> usize {
@@ -114,7 +120,7 @@ impl Figure {
 }
 
 /// Add a Sculta mesh to the model, stiff on its bone, with its own colours in two tones.
-fn fix(m: &mut Model, w: &Worn) -> Result<(), String> {
+fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
     let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
     let head = m.bones[bone("head")].at;
     let face = m.parts.iter().find(|p| p.name == "face").map(|p| {
@@ -132,7 +138,7 @@ fn fix(m: &mut Model, w: &Worn) -> Result<(), String> {
         let (a, b) = (m.bones[bone(&format!("{side}Hand"))].at, m.bones[bone(&format!("{side}MiddleProximal"))].at);
         a.lerp(b, 0.72) - Vec3::Y * 0.016
     };
-    let (name, at) = match w.anchor.as_str() {
+    let (name, at) = match anchor {
         "head" => ("head", v(0.0, top, head.z)),
         "face" => ("head", v(0.0, low + 0.39 * (top - low), front - 0.015)),
         "chest" => ("upperChest", body("upperChest", 1.0)),
@@ -143,7 +149,7 @@ fn fix(m: &mut Model, w: &Worn) -> Result<(), String> {
         other => return Err(format!("wear: \"{other}\" is not one of {}", ANCHORS.join("|"))),
     };
     let bone = bone(name) as u8;
-    let (mut g, toon) = inked(w.mesh, at, m.toons.iter().map(|t| t.line).fold(0.0, f64::max));
+    let (mut g, toon) = inked(mesh, at, m.toons.iter().map(|t| t.line).fold(0.0, f64::max));
     g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
     m.toons.push(toon);
     m.parts.push(Part { name: "worn", mesh: g, toon: m.toons.len() - 1 });

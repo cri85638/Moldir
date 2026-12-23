@@ -127,11 +127,11 @@ pub fn write(m: &Model) -> Vec<u8> {
     let mut images = Vec::new();
     let mut materials = Vec::new();
     for t in &m.toons {
-        let view = b.view(&t.image.png(), None);
+        let view = b.view(t.image.png(), None);
         images.push(json!({ "name": t.name, "mimeType": "image/png", "bufferView": view }));
         let tex = json!({ "index": images.len() - 1 });
         let mask = t.line_mask.as_ref().map(|i| {
-            let view = b.view(&i.png(), None);
+            let view = b.view(i.png(), None);
             images.push(json!({ "name": format!("{}_line", t.name), "mimeType": "image/png", "bufferView": view }));
             json!({ "index": images.len() - 1 })
         });

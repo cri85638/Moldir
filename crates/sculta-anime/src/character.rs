@@ -6,7 +6,7 @@ use crate::hair::{ball_normal, paint_hair, Hair, Tails};
 use crate::head::{self, egg_normal, Expression, Face, Head};
 use crate::mesh::{ramp, v, Mesh};
 use crate::model::{Bone, Model, Part, Shape, Toon};
-use crate::paint::{hex, mix3, times, tint, Image, Rgb};
+use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -73,11 +73,12 @@ impl Character {
         let body_paint = Image::flat(self.face.skin);
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
-        self.head(&mut m, &fig, line, ink, skin_shade);
-        self.hair(&mut m, &fig, line);
+        painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
+        painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
-        for Piece { name, mesh, image, double_sided } in tailor.build() {
-            let ink = times(average(&image), 0.38);
+        let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
+        for Piece { name, mesh, image, double_sided } in clothes {
+            let ink = times(image.average(), 0.38);
             self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
         }
         m
@@ -229,7 +230,7 @@ impl Character {
         let mut fix = |name: &'static str, mut g: Mesh, image: Image, both: bool| {
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
-            let ink = times(average(&image), 0.38);
+            let ink = times(image.average(), 0.38);
             self.add(m, name, g, Toon { name, image, shade: [0.76, 0.70, 0.82], line, ink, line_mask: None, double_sided: both });
         };
         if let Some(c) = self.glasses {
@@ -249,7 +250,7 @@ impl Character {
                 let rim: Vec<Vec3> = (0..=36).map(|i| at(f64::from(i) / 36.0)).collect();
                 g.append(&cord(&rim, |_| 0.0034));
                 let out = s * (ex + w);
-                let arm = [v(out, ey + 0.028, front(out)), v(s * 0.318, ey + 0.032, 0.0), v(s * 0.352, ey + 0.034, -0.12), v(s * 0.366, ey + 0.030, -0.27), v(s * 0.362, ey - 0.030, -0.36)];
+                let arm = [v(out, ey + 0.028, front(out)), v(s * 0.32, ey + 0.032, 0.0), v(s * 0.352, ey + 0.034, -0.12), v(s * 0.366, ey + 0.030, -0.27), v(s * 0.362, ey - 0.030, -0.36)];
                 g.append(&cord(&arm, |_| 0.0032));
             }
             let gap = ex - w;
@@ -303,9 +304,4 @@ impl Character {
             fix("hair_bow", g, Image::flat(c), true);
         }
     }
-}
-
-fn average(i: &Image) -> Rgb {
-    let n = i.px.len() as f64;
-    i.px.iter().fold([0.0; 3], |a, c| [a[0] + c[0] / n, a[1] + c[1] / n, a[2] + c[2] / n])
 }

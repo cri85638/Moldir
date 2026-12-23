@@ -1,5 +1,10 @@
-_blade = box(0.045,0.012,0.80, z0=0.10) | mat("steel", color=(0.85,0.90,0.97))
-_guard = box(0.20,0.035,0.030, at=(0,0,0.085)) | mat("gold", color=(0.93,0.72,0.28))
-_grip = cyl(0.014,0.20, z0=-0.12) | mat("leather", color=(0.30,0.18,0.16))
-_sword = rot(union([_blade,_guard,_grip]), 90, 0, 0)
-ryu = character("boy", hair="spiky", hair_color="#e8e4f0", tips="#9fb4ff", eyes="#e0483e", top="hoodie", top_color="#30344a", trim="#e0483e", bottom_color="#22242f", neck="scarf", neck_color="#d8344a", shoes="boots", pose="stand", face="angry", wear=[("hand_r", _sword)])
+_sword = rot(union([
+  box(0.036,0.008,0.74, z0=0.11) | mat("steel", color=(0.86,0.90,0.96)),
+  box(0.15,0.026,0.022, at=(0,0,0.10)) | mat("gold", color=(0.80,0.64,0.32)),
+  cyl(0.012,0.20, z0=-0.10) | mat("grip", color=(0.24,0.16,0.18)),
+]), 90, 0, 0)
+ryu = character("boy", [
+  eyes("sharp", color="#c8423a"), hair("spiky", color="#d9d6e4", tips="#9fb0ee"),
+  wear("hoodie", color="#343a52", trim="#c8423a"), wear("pants", color="#23252f"),
+  wear("scarf", color="#c23546"), wear("boots"), prop("hand_r", _sword),
+], pose="stand", face="angry")

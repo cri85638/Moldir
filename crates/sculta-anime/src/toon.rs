@@ -182,7 +182,7 @@ fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
 ///
 /// `single` adds close-ups of the face to the sheet.
 pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> {
-    let to_png = |w: usize, h: usize, px: Vec<Rgb>| crate::paint::Image { w, h, px }.png();
+    let to_png = |w: usize, h: usize, px: Vec<Rgb>| crate::paint::Image::from_pixels(w, h, &px).png().to_vec();
     let (view, spot) = sculta_core::render::parse_view(view).ok()?;
     let view = match view.as_str() {
         "quad" | "all" => "sheet",

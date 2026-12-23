@@ -1,1 +1,4 @@
-mio = character("girl", hair="ponytail", hair_color="#3b6b5a", tips="#7fc4a0", eyes="#d98a2b", top="sailor", trim="#2f6b57", bottom_color="#2f6b57", neck_color="#e8b33a", pattern="hem", pose="walk", face="happy")
+mio = character("girl", [
+  eyes(color="#c98a35"), hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"),
+  wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
+], pose="walk")

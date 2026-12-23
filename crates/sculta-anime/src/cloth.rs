@@ -801,10 +801,10 @@ impl Tailor<'_> {
             // Plain shorts under every skirt.
             let mut m = Mesh::default();
             // Low and tight at the hips, where a raised leg would push them through the pleats.
-            let form = f.torso(-0.004);
-            let ys = f.torso_rows(0.575, 0.625);
+            let form = f.torso(-0.005);
+            let ys = f.torso_rows(0.575, 0.612);
             let (rows, _) = f.torso_half(&mut m, &form, &ys, |_| 0.0, |_, _| [0.5, 0.5]);
-            f.legs_half(&mut m, &rows[0], &[0.525, 0.505, 0.490], |_| 0.003, |_, _| [0.5, 0.5]);
+            f.legs_half(&mut m, &rows[0], &[0.525, 0.512, 0.500], |_| 0.0015, |_, _| [0.5, 0.5]);
             let mut m = m.both_sides();
             self.weigh(&mut m);
             out.push(Piece { name: "undershorts", mesh: m, image: Image::flat(times(c, 0.45)), double_sided: true });
@@ -921,8 +921,10 @@ impl Tailor<'_> {
         let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));
         m.paint_skin(|p| -> Skin {
             let s = f.share(p.y);
-            let leg = 0.62 * (1.0 - ramp(0.44, 0.64, s));
-            let l = ramp(-0.05, 0.05, p.x / f.girth);
+            // The cloth over a thigh goes with it, the folds between the legs hang back.
+            let over = ramp(0.0, 0.045, p.x.abs() / f.girth);
+            let leg = mix(0.78, 0.86, over) * (1.0 - ramp(0.535, 0.655, s));
+            let l = ramp(-0.075, 0.075, p.x / f.girth);
             let up = 0.5 * ramp(0.70, 0.77, s);
             crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
         });

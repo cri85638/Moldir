@@ -2,13 +2,14 @@
 //! put together from parts.
 //!
 //! A part is a value of its own, so it can be named, kept in lists and overridden: a later part
-//! changes only what it names. The character is an ordinary mesh; a scene part that is given one
+//! changes only what it names. In place of a base name an existing character can be given, which
+//! is then changed: `hero = character(hero, [eyes(gap=1.05)])`. The character is an ordinary mesh; a scene part that is given one
 //! unchanged also gets the rigged figure behind it, which draws its own previews and writes
 //! `.vrm` and `.glb`.
 
 use super::{Parser, Val};
-use sculta_anime::avatar::{Figure, Look, Worn, ANCHORS};
-use sculta_anime::parts::{base, kind, Arg, Part, FACES, KINDS, SHOWS};
+use sculta_anime::avatar::{Design, Figure, Look, ANCHORS};
+use sculta_anime::parts::{base, kind, Arg, Part, BASES, FACES, KINDS, SHOWS};
 use sculta_core::math::Vec3;
 use sculta_core::PolyMesh;
 use std::collections::HashMap;
@@ -90,23 +91,39 @@ impl Parser<'_> {
             return Ok(Val::Piece(Arc::new(Piece::Part(Part::new(name, word, args).map_err(tell)?))));
         }
 
-        let who = pos.first().map_or(Ok("girl"), |v| v.as_str(ctx))?;
+        // A name, or a character made earlier, also in another call.
+        let mut design = match pos.first() {
+            Some(Val::Mesh(m)) => {
+                let made = self.avatars.iter().find(|a| Arc::ptr_eq(&a.0, m)).map(|a| &*a.1).or_else(|| self.scene.avatar_of(m));
+                let made = made.and_then(|a| a.as_any().downcast_ref::<Figure>());
+                made.ok_or_else(|| format!("{ctx}: that mesh is not a character, or was changed after it was made"))?.design.clone()
+            }
+            who => {
+                let who = who.map_or(Ok(BASES[0]), |v| v.as_str(ctx))?;
+                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into() }
+            }
+        };
         let mut pieces = Vec::new();
         for v in pos.get(1).into_iter().chain(kw.get("parts")) {
             collect(v, &mut pieces, ctx)?;
         }
-        let mut c = base(who).map_err(tell)?;
-        let mut worn = Vec::new();
+        let c = &mut design.character;
         for p in &pieces {
             match p {
                 Piece::Part(p) => c.apply(p).map_err(|e| format!("{ctx}: {}(): {e}", p.kind))?,
-                Piece::Prop(at, mesh) => worn.push(Worn { anchor: at.clone(), mesh }),
+                // One thing at a place: a new prop takes the old one's.
+                Piece::Prop(at, mesh) => {
+                    if pos.first().is_some_and(|v| matches!(v, Val::Mesh(_))) {
+                        design.props.retain(|p| p.0 != *at);
+                    }
+                    design.props.push((at.clone(), Arc::clone(mesh)));
+                }
             }
         }
-        if worn.len() > MAX_PROPS {
+        if design.props.len() > MAX_PROPS {
             return Err(format!("{ctx}: at most {MAX_PROPS} props; join some with add()"));
         }
-        let text = |k: &str, default: &'static str| kw.get(k).map_or(Ok(default.to_string()), |v| v.as_str(ctx).map(str::to_string));
+        let text = |k: &str, default: &str| kw.get(k).map_or(Ok(default.to_string()), |v| v.as_str(ctx).map(str::to_string));
         c.name = text("name", "")?;
         if c.name.is_empty() {
             c.name = self.current_target.as_deref().unwrap_or(NAME).trim_start_matches('_').to_string();
@@ -116,11 +133,11 @@ impl Parser<'_> {
             Val::List(_) => v.as_vec3(ctx).map(|r| r.z),
             _ => v.as_num(ctx),
         })?;
-        let (pose, face, show) = (text("pose", "relaxed")?, text("face", FACES[0])?, text("show", SHOWS[0])?);
-        let figure = Figure::new(&c, &worn, &Look { pose: &pose, face: &face, show: &show, at, turn }).map_err(tell)?;
         for w in c.odd_proportions() {
             self.scene.push_warning(tell(w));
         }
+        (design.pose, design.face) = (text("pose", &design.pose)?, text("face", &design.face)?);
+        let figure = Figure::new(design, &Look { show: &text("show", SHOWS[0])?, at, turn }).map_err(tell)?;
         let mesh = Arc::new(figure.mesh());
         self.avatars.push((Arc::clone(&mesh), Arc::new(figure)));
         Ok(Val::Mesh(mesh))

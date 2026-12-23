@@ -1,1 +1,7 @@
-aoi = character("girl", hair="twin_tails", hair_color="#f2c14e", tips="#ff9d86", eyes="#2fa3a8", eye_shape="cat", ahoge=true, hair_bow=true, top="sweater", bottom_color="#7a3b4a", pattern="plaid", socks="tights", sock_color="#ffffff", pose="peace", face="happy")
+_aoi = [
+  eyes("cat", color="#2fa3a8"),
+  hair("twin_tails", color="#eec05a", tips="#f29a86", ahoge=true),
+  wear("sweater"), wear("skirt", color="#7a3b4a", pattern="plaid"),
+  wear("socks", height="tights", color="#ffffff"), wear("hair_bow"),
+]
+aoi = character("girl", _aoi, pose="peace", face="happy")

@@ -2785,6 +2785,11 @@ impl Scene {
         Arc::ptr_eq(mesh, &self.parts.get(name)?.mesh).then_some(&**avatar)
     }
 
+    /// The character a mesh was handed out for, whatever its part is called.
+    pub fn avatar_of(&self, mesh: &Arc<PolyMesh>) -> Option<&dyn Avatar> {
+        self.meta.avatars.iter().find(|(name, (m, _))| Arc::ptr_eq(m, mesh) && self.avatar(Some(name)).is_some()).map(|(_, (_, a))| &**a)
+    }
+
     /// The character when it is all there is in the scene.
     fn lone_avatar(&self) -> Option<&dyn Avatar> {
         (self.parts.len() == 1 && self.instances.is_empty()).then(|| self.avatar(None)).flatten()

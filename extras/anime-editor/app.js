@@ -1,0 +1,151 @@
+// The editor page: every part of a character on its own tab, live.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const $ = (q) => document.querySelector(q);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// [key, label, low, high, step] for numbers, [key, label] for colours, [key, label, {value: text}] for choices.
+const TABS = [
+  ['Cuerpo', [['body', '', [['heads', 'Cabezas de alto', 2.6, 8.2, 0.1], ['height', 'Estatura (m)', 0.8, 2.1, 0.01], ['legs', 'Largo de piernas', 0.75, 1.2, 0.01], ['shoulders', 'Hombros', 0.75, 1.35, 0.01], ['chest', 'Pecho', 0.85, 1.25, 0.01], ['waist', 'Cintura', 0.75, 1.4, 0.01], ['hips', 'Cadera', 0.85, 1.25, 0.01], ['arms', 'Largo de brazos', 0.8, 1.2, 0.01], ['arm_width', 'Grosor de brazos', 0.7, 1.6, 0.01], ['leg_width', 'Grosor de piernas', 0.7, 1.5, 0.01], ['neck', 'Cuello', 0.75, 1.4, 0.01], ['hands', 'Manos', 0.7, 1.4, 0.01], ['feet', 'Pies', 0.7, 1.4, 0.01], ['male', 'Complexión masculina', 0, 1, 0.05], ['skin', 'Piel']]]]],
+  ['Cabeza', [['head', 'Forma', [['width', 'Ancho', 0.85, 1.15, 0.005], ['depth', 'Fondo del cráneo', 0.85, 1.15, 0.005], ['crown', 'Alto del cráneo', 0.85, 1.2, 0.005], ['cheeks', 'Mejillas', 0.88, 1.15, 0.005], ['jaw', 'Mandíbula', 0.85, 1.2, 0.005], ['chin', 'Largo de barbilla', 0.6, 1.5, 0.01], ['point', 'Barbilla en punta', 0, 1, 0.02], ['ears', 'Orejas', 0.6, 1.5, 0.01], ['blush', 'Rubor', 0, 1, 0.02]]], ['nose', 'Nariz', [['size', 'Tamaño', 0, 1.8, 0.02], ['y', 'Altura', -4, 4, 0.1]]], ['mouth', 'Boca', [['width', 'Ancho', 0.5, 1.8, 0.02], ['y', 'Altura', -4, 4, 0.1]]]]],
+  ['Ojos', [['eyes', '', [['word', 'Forma', { round: 'Redondos', gentle: 'Dulces', sharp: 'Afilados', sleepy: 'Somnolientos', cat: 'De gato' }], ['color', 'Color'], ['width', 'Ancho', 0.7, 1.4, 0.01], ['height', 'Alto', 0.55, 1.8, 0.01], ['gap', 'Separación', 0.85, 1.2, 0.005], ['y', 'Altura', -5, 5, 0.1], ['tilt', 'Inclinación', -12, 12, 0.5], ['lid', 'Párpado caído', 0, 0.6, 0.01], ['iris', 'Iris', 0.7, 1.25, 0.01], ['pupil', 'Pupila', 0.4, 1.7, 0.02], ['shine', 'Brillo', 0, 1.7, 0.02], ['lash', 'Pestañas', 0.4, 1.7, 0.02]]], ['brows', 'Cejas', [['size', 'Grosor', 0, 2.8, 0.05], ['y', 'Altura', -4, 5, 0.1], ['tilt', 'Inclinación', -20, 20, 0.5], ['color', 'Color']]]]],
+  ['Pelo', [['hair', '', [['word', 'Peinado', { bob: 'Melena', short: 'Corto', long: 'Largo', hime: 'Hime', wavy: 'Ondulado', spiky: 'De puntas', messy: 'Despeinado', twin_tails: 'Dos coletas', low_twin: 'Coletas bajas', ponytail: 'Cola de caballo', buns: 'Chongos' }], ['color', 'Color'], ['tips', 'Puntas'], ['volume', 'Volumen', 0, 1.6, 0.02], ['spiky', 'Picos', 0, 1, 0.02], ['wave', 'Ondas', 0, 1.5, 0.02], ['curl', 'Puntas hacia adentro', -2, 2, 0.05], ['shine', 'Brillo', 0, 1, 0.02], ['ahoge', 'Mechón rebelde', 'flag'], ['seed', 'Variación', 0, 40, 1]]], ['bangs', 'Fleco', [['word', 'Tipo', { straight: 'Recto', swept: 'De lado', parted: 'Partido', spiky: 'Picos', none: 'Sin fleco' }], ['length', 'Largo', 0, 3, 0.02], ['width', 'Grosor de mechón', 0.5, 1.8, 0.02], ['sweep', 'Peinado hacia un lado', -25, 25, 0.5]]], ['sidelocks', 'Mechones laterales', [['length', 'Largo', 0.1, 3, 0.02], ['width', 'Grosor', 0, 2.2, 0.02]]], ['hairback', 'Atrás', [['length', 'Largo', 0.3, 4, 0.02], ['width', 'Grosor de mechón', 0.6, 1.8, 0.02]]], ['tails', 'Coletas', [['word', 'Tipo', { none: 'Ninguna', twin: 'Dos altas', low_twin: 'Dos bajas', pony: 'Una', buns: 'Chongos' }], ['length', 'Largo', 0.4, 4, 0.02], ['width', 'Grosor', 0.5, 2.2, 0.02], ['y', 'Altura', -0.4, 0.15, 0.01]]]]],
+  ['Ropa', [['top', 'Arriba', [['word', 'Prenda', { sailor: 'Marinero', shirt: 'Camisa', tshirt: 'Playera', sweater: 'Suéter', hoodie: 'Sudadera', blazer: 'Saco' }], ['color', 'Color'], ['trim', 'Detalles'], ['sleeves', 'Largo de mangas', 0.2, 1, 0.01], ['fit', 'Holgura', 0.5, 2.2, 0.02]]], ['bottom', 'Abajo', [['word', 'Prenda', { skirt: 'Falda', pants: 'Pantalón', shorts: 'Short' }], ['color', 'Color'], ['pattern', 'Diseño', { plain: 'Liso', plaid: 'Cuadros', stripes: 'Rayas', hem: 'Línea en el borde' }], ['hem', 'Altura del borde', 0.1, 0.5, 0.005], ['flare', 'Vuelo', 0.6, 1.8, 0.02]]], ['socks', 'Calcetas', [['height', 'Altura', 0, 0.6, 0.01], ['color', 'Color']]], ['shoes', 'Zapatos', [['word', 'Tipo', { loafers: 'Mocasines', sneakers: 'Tenis', boots: 'Botas' }], ['color', 'Color']]], ['neckwear', 'Cuello', [['word', 'Tipo', { none: 'Nada', bow: 'Moño', tie: 'Corbata', scarf: 'Bufanda' }], ['color', 'Color'], ['size', 'Tamaño del moño', 0.5, 1.8, 0.02]]], ['extras', 'Accesorios', [['glasses', 'Lentes', 'flag'], ['cat_ears', 'Orejas de gato', 'flag'], ['hair_bow', 'Moño en el pelo', 'flag']]]]],
+];
+const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre', chibi: 'Chibi' };
+const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa' };
+
+// What the user changed: part -> key -> value. Everything else follows the base.
+let base = 'girl', state = {};
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const saved = (() => { try { return JSON.parse(localStorage.getItem('sculta-anime')); } catch { return null; } })();
+if (saved?.base in MEASURES) ({ base, state } = saved);
+
+/** The measures in force: base, then eye shape, hair style and garments, then single changes. */
+function values() {
+  const m = MEASURES[base], v = copy(m.start);
+  const eyes = m.eyes[state.eyes?.word], hair = m.hair[state.hair?.word];
+  if (eyes) Object.assign(v.eyes, eyes.eyes);
+  if (hair) for (const p of ['hair', 'bangs', 'sidelocks', 'hairback', 'tails']) Object.assign(v[p], hair[p]);
+  for (const p of ['top', 'bottom', 'shoes']) { const w = state[p]?.word; if (w && w !== v[p].word) { Object.assign(v[p], m.wear[w][p]); if (p === 'top') Object.assign(v.neckwear, m.wear[w].neckwear); } }
+  v.extras = {};
+  for (const [p, keys] of Object.entries(state)) Object.assign(v[p], keys);
+  return v;
+}
+
+const lit = (x) => typeof x === 'string' ? `"${x}"` : typeof x === 'number' ? String(+x.toFixed(3)) : String(x);
+/** The recipe in Sculta's language. */
+function recipe() {
+  const out = [], call = (name, word, keys) => out.push(`${name}(${[...(word ? [`"${word}"`] : []), ...Object.entries(keys).map(([k, v]) => `${k}=${lit(v)}`)].join(', ')})`);
+  for (const p of ['body', 'head', 'eyes', 'brows', 'nose', 'mouth', 'hair', 'bangs', 'sidelocks', 'hairback', 'tails']) {
+    const { word, ...keys } = state[p] ?? {};
+    if (word || Object.keys(keys).length) call(p, word, keys);
+  }
+  const v = values();
+  for (const p of ['top', 'bottom', 'shoes', 'neckwear']) {
+    const { word, ...keys } = state[p] ?? {};
+    if (!word && !Object.keys(keys).length) continue;
+    const w = word ?? v[p].word;
+    if (p === 'neckwear') { if (w === 'none') { call('wear', 'no_neckwear', {}); continue; } if (w !== 'bow') delete keys.size; }
+    if (p === 'bottom' && w !== 'skirt') delete keys.pattern;
+    if (p === 'bottom' && w === 'pants') delete keys.hem;
+    call('wear', w, keys);
+  }
+  if (Object.keys(state.socks ?? {}).length) call('wear', 'socks', state.socks);
+  for (const [k, on] of Object.entries(state.extras ?? {})) if (on) call('wear', k, {});
+  return `personaje = character("${base}", [\n  ${out.join(',\n  ')}\n])`;
+}
+
+// The engine runs beside the page, so moving a control never stalls it.
+const worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
+let busy = false, again = false, last = null, ready;
+window.ready = new Promise((r) => { ready = r; });
+function rebuild() {
+  try { localStorage.setItem('sculta-anime', JSON.stringify({ base, state })); } catch { /* private mode */ }
+  if (busy) { again = true; return; }
+  busy = true; $('#note').textContent = 'Actualizando…';
+  worker.postMessage(recipe());
+}
+worker.onmessage = async ({ data }) => {
+  busy = false;
+  if (data.error) { $('#note').textContent = data.error; } else { last = data.file; await show(data.file); $('#note').textContent = advice(data.warn ?? ''); ready(); }
+  if (again) { again = false; rebuild(); }
+};
+
+/** The engine's remarks on proportions, in the page's language. */
+const advice = (w) => /legs are/.test(w) ? 'Piernas fuera de lo habitual para esa cantidad de cabezas' : /heads tall/.test(w) ? 'Lo habitual son 6 a 7.5 cabezas' : /startled/.test(w) ? 'Ojos más altos que anchos: la mirada se ve asustada' : '';
+
+// The stage.
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, canvas: $('canvas') });
+const s = new THREE.Scene(); s.background = new THREE.Color(0xe6ebf5);
+const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitControls(cam, r.domElement); orbit.enableDamping = true;
+const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62); s.add(key, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
+const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
+let vrm, face = '', wire = false, framed = '', size = { top: 1.6, chin: 1.35 };
+const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
+new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
+
+async function show(buffer) {
+  const g = await loader.parseAsync(buffer.slice(0), '');
+  const old = vrm; vrm = g.userData.vrm; s.add(vrm.scene);
+  if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
+  vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
+  const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
+  if (!framed) frame('all');
+  pose(0);
+}
+function frame(what) {
+  framed = what; document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === what));
+  const head = size.top - size.chin, [mid, tall] = what === 'face' ? [size.chin + head * 0.42, head * 1.75] : cam.aspect < 1.25 ? [size.top * 0.51, size.top * 1.36] : [size.top * 0.53, size.top * 1.2];
+  const wide = what === 'face' ? tall * 0.8 : size.top * 0.62;
+  const d = Math.max(tall / 2, wide / 2 / cam.aspect) / Math.tan(11 * Math.PI / 180);
+  orbit.target.set(0, mid, 0); cam.position.set(d * 0.22, mid + d * 0.02, d * 0.975);
+}
+const bone = (n, x, y, z) => vrm.humanoid.getNormalizedBoneNode(n)?.rotation.set(x, y, z);
+function pose(dt) {
+  const t = performance.now() / 1000, a = Math.sin(t * 1.6);
+  bone('leftUpperArm', 0.05, 0, -1.16 - a * 0.02); bone('rightUpperArm', 0.05, 0, 1.16 + a * 0.02); bone('leftLowerArm', 0, -0.25, -0.08); bone('rightLowerArm', 0, 0.25, 0.08); bone('spine', 0.008 * a, 0, 0);
+  for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const j of ['Proximal', 'Intermediate', 'Distal']) { bone(`left${f}${j}`, 0, 0, -0.24); bone(`right${f}${j}`, 0, 0, 0.24); }
+  const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
+  e.setValue('blink', !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
+}
+let before = performance.now();
+r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) pose(dt); r.render(s, cam); });
+
+// The controls.
+let tab = 0, timer;
+const change = (p, k, v) => { (state[p] ??= {})[k] = v; clearTimeout(timer); timer = setTimeout(rebuild, 60); };
+/** A new shape, style or garment brings its own measures: single changes to them are dropped. */
+function choose(p, w) {
+  const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails'], top: ['neckwear'] }[p] ?? [];
+  const keep = Object.fromEntries(Object.entries(state[p] ?? {}).filter(([k]) => (p === 'hair' || p === 'eyes') && ['color', 'tips', 'ahoge', 'seed'].includes(k)));
+  drop.forEach((d) => delete state[d]); state[p] = { ...keep, word: w }; draw(); rebuild();
+}
+function draw() {
+  const v = values(), start = MEASURES[base].start;
+  $('#tabs').replaceChildren(...TABS.map(([name], i) => el('button', { textContent: name, className: i === tab ? 'on' : '', onclick: () => { tab = i; draw(); if (i === 0 || i === 4) frame('all'); else frame('face'); } })));
+  $('#panel').replaceChildren(...TABS[tab][1].map(([p, title, rows]) => {
+    const reset = el('button', { className: 'reset', textContent: 'Restablecer', onclick: () => { delete state[p]; draw(); rebuild(); } });
+    return el('section', {}, el('header', {}, el('h3', { textContent: title || TABS[tab][0] }), reset), ...rows.map(([k, label, low, high, step]) => {
+      const now = v[p]?.[k] ?? false;
+      if (low === 'flag') return el('label', { className: 'row' }, el('span', { textContent: label }), el('input', { type: 'checkbox', checked: now, onchange: (e) => change(p, k, e.target.checked) }));
+      if (low === undefined) return el('label', { className: 'row' }, el('span', { textContent: label }), el('input', { type: 'color', value: now, oninput: (e) => change(p, k, e.target.value) }));
+      if (typeof low === 'object') return el('div', { className: 'row pick' }, el('span', { textContent: label }), el('div', { className: 'chips' }, ...Object.entries(low).map(([w, t]) => el('button', { textContent: t, className: (k === 'word' && p === 'eyes' ? state.eyes?.word : k === 'word' && p === 'hair' ? state.hair?.word ?? (base === 'girl' || base === 'woman' || base === 'chibi' ? 'bob' : 'short') : now) === w ? 'on' : '', onclick: () => { if (k === 'word' && !['bangs', 'tails', 'neckwear'].includes(p)) choose(p, w); else { change(p, k, w); draw(); } } }))));
+      const out = el('output', { textContent: (+now).toFixed(step < 0.1 ? 2 : 1) });
+      const input = el('input', { type: 'range', min: low, max: high, step, value: now, oninput: (e) => { out.textContent = (+e.target.value).toFixed(step < 0.1 ? 2 : 1); change(p, k, +e.target.value); } });
+      out.title = 'Volver al valor inicial'; out.onclick = () => { if (state[p]) delete state[p][k]; draw(); rebuild(); };
+      return el('label', { className: 'row' }, el('span', { textContent: label }), input, out);
+    }));
+  }));
+  $('#base').replaceChildren(...Object.entries(BASES).map(([b, t]) => el('button', { textContent: t, className: b === base ? 'on' : '', onclick: () => { base = b; for (const p of ['body', 'head', 'eyes', 'brows', 'nose', 'mouth']) delete state[p]; framed = ''; draw(); rebuild(); } })));
+}
+$('#cast').replaceChildren(...Object.keys(CAST).map((n) => el('button', { textContent: n, onclick: () => { ({ base, state } = copy(CAST[n])); framed = ''; draw(); rebuild(); } })));
+$('#views').replaceChildren(...[['all', 'Cuerpo'], ['face', 'Cara']].map(([v, t]) => { const b = el('button', { textContent: t, onclick: () => frame(v) }); b.dataset.v = v; return b; }), el('button', { textContent: 'Malla', onclick: (e) => { wire = !wire; e.target.classList.toggle('on', wire); show(last); } }));
+$('#faces').replaceChildren(...Object.entries(FACES).map(([f, t]) => el('button', { textContent: t, className: f === face ? 'on' : '', onclick: (e) => { face = f; $('#faces').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } })));
+$('#save').onclick = () => { if (!last) return; const a = el('a', { href: URL.createObjectURL(new Blob([last])), download: 'personaje.vrm' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('#copy').onclick = async (e) => { const t = recipe(); try { await navigator.clipboard.writeText(t); } catch { const a = el('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } e.target.textContent = 'Copiada'; setTimeout(() => { e.target.textContent = 'Copiar receta'; }, 1400); };
+window.editor = { recipe, get state() { return state; } };
+draw(); rebuild();

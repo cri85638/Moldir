@@ -77,7 +77,7 @@ For anime characters give the model [`skills/sculta-anime/SKILL.md`](../../skill
    - `{"topic": "curves"}`: `bezier`, `nurbs`, `extrude2d(..., holes=...)`, `sweep`.
    - `{"topic": "uv"}` (alias `"normals"`): `smooth`, `flat`, `unwrap`, `decimate`.
    - `{"topic": "remesh"}`: `remesh`, `bisect`, `load`.
-   - `{"topic": "anime"}`: `character()` with every option, poses, props and the design method.
+   - `{"topic": "anime"}`: `character()` and its parts, poses, props and the part-by-part method.
    - `{"topic": "organic"}`: `human`, `quadruped`, `bird`, `fish`, `sculpt` and close-up views.
    - `{"topic": "scene"}`: multi-part scene export & rendering (`export(..., scene: true)` for `.glb`, `.blend`, `.png`, and `.svg`), `_tmp` locals, and `del("name")`.
 4. **Preview once and export:** Call `export` with `{"path": "preview.png", "scene": true, "size": 512}` (or `{"path": "blueprint.svg", "scene": true}`) to visually verify all named scene parts together with their materials — no dummy boolean-merged assembly needed — then export the final asset (`{"path": "model.glb"}`, `{"path": "model.blend"}`, or `{"path": "scene.glb", "scene": true}`).

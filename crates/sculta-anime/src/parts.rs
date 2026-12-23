@@ -481,5 +481,24 @@ pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
         return Err(format!("show=\"{show}\" is not one of {}", SHOWS.join("|")));
     }
     m.parts.retain(|p| wanted(p.name));
+    if matches!(show, "bald" | "head") {
+        // Only the neck of the body, so that the head fills the picture.
+        let face = m.parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p.y), r.1.max(p.y))));
+        let floor = face.map_or(f64::MIN, |(low, high)| low - 0.30 * (high - low));
+        for p in m.parts.iter_mut().filter(|p| p.name == "body") {
+            // The cut shows skin, not the inside of the ink line.
+            (m.toons[p.toon].line, m.toons[p.toon].double_sided) = (0.0, true);
+            let g = &mut p.mesh;
+            let quads = std::mem::take(&mut g.quads);
+            g.quads = quads.into_iter().filter(|q| q.iter().all(|i| g.pos[*i as usize].y > floor)).collect();
+            // Points nothing uses any more must not count for the frame.
+            let top = g.quads.first().map(|q| g.pos[q[0] as usize]);
+            let mut used = vec![false; g.pos.len()];
+            g.quads.iter().flatten().for_each(|i| used[*i as usize] = true);
+            if let Some(top) = top {
+                g.pos.iter_mut().zip(used).filter(|(_, u)| !u).for_each(|(p, _)| *p = top);
+            }
+        }
+    }
     Ok(())
 }

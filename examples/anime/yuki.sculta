@@ -1,1 +1,5 @@
-yuki = character("girl", hair="hime", hair_color="#2b2f4a", tips="#5a5fa8", eyes="#7a4fd0", top="blazer", bottom_color="#a8404a", pattern="plaid", socks="thigh", sock_color="#24242c", pose="relaxed")
+yuki = character("girl", [
+  body(heads=6.9), eyes("gentle", color="#7a58c8"),
+  hair("hime", color="#2f3558", tips="#5a66a8"),
+  wear("blazer"), wear("skirt", color="#8e3a44", pattern="plaid"), wear("socks", height="thigh", color="#26262e"),
+])

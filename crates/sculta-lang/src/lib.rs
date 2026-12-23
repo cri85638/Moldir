@@ -220,14 +220,14 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|seam|between(a,b)|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)
-People: character("girl|boy|woman|man|chibi",hair=,top=,pose=) -> rigged .vrm; use topic anime first. Soft shapes (topic organic): quadruped("dog|cat|horse|bear") bird("songbird|duck|eagle",wings=0) fish("trout|tropical|shark") sculpt(_clay+[blob(),limb()],sym="x")
+People: character("girl|boy|woman|man|chibi",[hair("bob"),eyes(),wear("hoodie")],pose=) -> rigged .vrm; use topic anime first. Soft shapes (topic organic): quadruped("dog|cat|horse|bear") bird("songbird|duck|eagle",wings=0) fish("trout|tropical|shark") sculpt(_clay+[blob(),limb()],sym="x")
 Limits: 4096 stmts, 200k faces/part, 512 range/at/batch, 8192 comp, 16/2048 macro, 256 array (64 overlap); inst() for copies.
 Topics: deform(solidify,deform,smooth_add/cut) curves(bezier,nurbs,sweep,rect2d/fillet2d/cut2d) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,repair,bisect,load) scene(group,inst,assert,swing_clear) anime organic stdlib(cbore,heatset,snap,gusset,hinge,d_shaft,oring) limits"#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.
 pub fn op_usage_hint(name: &str) -> Option<&'static str> {
     match name {
-        "character" => Some("character(\"girl|boy|woman|man|chibi\", hair=, hair_color=, eyes=, top=, bottom=, pose=, face=, wear=[(\"hand_r\", mesh)])"),
+        "character" => Some("character(\"girl|boy|woman|man|chibi\", [body(), head(), eyes(), hair(), bangs(), wear(\"hoodie\"), prop(\"hand_r\", mesh)], pose=, face=, show=)"),
         "solidify" => Some("solidify(t, offset=-1.0, open_top=false)"),
         "deform" => Some("deform(\"bend\"|\"twist\"|\"taper\", axis=x|y|z, angle=45, factor=0.5, subdivs=0) | deform(\"curve\", path=[(x,y,z),...], axis=x|y|z) | deform(\"lattice\", corners=[8 pts]) | deform(\"noise\", amount=0.2, scale=1.0, octaves=4, seed=0)"),
         "bezier" => Some("bezier([(x,y,z),...], segs=24)"),
@@ -281,23 +281,29 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
 }
 
 /// How to design an anime character with `character()`.
-const ANIME_TOPIC: &str = r##"Sculta-Pipe // Anime characters: rigged quad-mesh people with painted eyes, hair locks, clothes and toon ink lines:
-`hero = character("girl|boy|woman|man|chibi", key=value, ...)` as ONE public name. Everything has a good default: name only what makes this character different. Colours are "#rrggbb" (or (r,g,b) in 0..1). Metres, faces -Y, stands on z=0.
-FILES: `out=["hero.png","hero.vrm"]`. .vrm (VRM 1.0) and .glb hold the skeleton, 9 face expressions, swinging tails and toon materials, always in T-pose; pose= and face= only affect pictures and other formats. Move or turn with at=(x,y,z), rot=degrees, never with `| move`, `| mat` or booleans: those leave a plain mesh without rig, and textures and ink lines are lost in previews.
-PICTURES: view="quad" is a model sheet (front, 3/4, back, face, face 3/4), size=700 reads well; one side with "front|back|left|right|iso"; close-up "front@x,y,z,size" around the head/hand points in the reply. Several characters and props: scene=true.
-BODY: height=1.58, heads=5.8 (2.8 chibi, 6 teen, 7 adult), skin=.
-FACE: eyes=iris colour, eye_shape="round|sharp|sleepy|cat", eye_size=0.5..1.25, brow=, blush=0..1, face="calm|happy|angry|sad|relaxed|surprised|blink|aa".
-HAIR: hair="bob|short|long|hime|wavy|spiky|messy|twin_tails|low_twin|ponytail|buns" sets a whole style; then change single measures: bangs="straight|swept|parted|spiky|none", back= and sides= length below mid-head in head heights (0.4 nape, 0.7 chin, 1.2 shoulders, 2.5 waist), tail= length of tied hair, spiky=0..1, wave=0..1.5, curl=-2 out..2 in, volume=0..2, ahoge=true, seed=. Colours: hair_color=, tips= (a second hue at the ends).
-CLOTHES: top="sailor|shirt|tshirt|sweater|hoodie|blazer" (brings matching neck, trim and colours), top_color=, trim=, sleeves="short|long"|0.2..1; bottom="skirt|pants|shorts", bottom_color=, pattern="plain|plaid|stripes|hem" (skirt), hem=share of chin height (knee 0.37, default 0.455); socks="none|ankle|knee|thigh|tights", sock_color=; shoes="loafers|sneakers|boots", shoe_color=; neck="none|bow|tie|scarf", neck_color=.
-EXTRAS: glasses=true|colour, cat_ears=true, hair_bow=true|colour.
-POSE: pose="relaxed|stand|t|wave|hips|peace|walk".
-PROPS: wear=[("head|face|chest|back|hips|hand_l|hand_r", mesh), ...] fixes any Sculta mesh to the body, modelled around its own origin with its own mat() colours, in metres; the hand closes round it. In the hand -Y points forward and X runs along the arm. "head" is the crown, "face" the point between the eyes. Keep helpers private (_sword).
-DESIGN: 1 decide who it is and one thing to recognise them by from afar (hair silhouette, a prop, one odd colour); 2 pick three colours: a main one for the large clothes, a quiet second, one accent repeated in 2-3 small places (neck, trim, eyes or bow), and hair that stands out from the top; 3 render the sheet at size=700 and look: silhouette, then face, then colours; 4 change a few keys and render again, close-ups last.
+const ANIME_TOPIC: &str = r##"Sculta-Pipe // Anime characters, built from parts: rigged quad-mesh people with painted eyes, hair locks, clothes and ink lines:
+`hero = character("girl|boy|woman|man|chibi", [parts], pose=, face=, show=)` as ONE public name. The base already has professional proportions and a full look: name only what makes this character different. Each part is its own call with its own measures; parts apply in order and a later one changes only the keys it names. A finished character can stand in place of the base, also in a later eval, so an adjustment is one short line and everything else stays as it was:
+mio = character("girl", [hair("ponytail", color="#3d6b5c"), wear("sailor", trim="#2f6b57")])
+mio = character(mio, [eyes(gap=1.03)], pose="walk")
+PARTS (numbers are factors, 1 = usual, unless a range is given; colours "#rrggbb" or (r,g,b)):
+- `body(height=metres, heads=6.6, legs=, shoulders=, chest=, waist=, hips=, arms=, arm_width=, leg_width=, neck=, hands=, feet=, male=0..1, skin=)`; heads: 3 chibi, 6.6 teen, 7-7.3 adult
+- `head(width=, depth=, crown=, cheeks=, jaw=, chin=length, point=0 round..1 sharp, ears=, blush=0..1)`
+- `eyes("round|gentle|sharp|sleepy|cat", color=, width=, height=, gap=, y=-6..6, tilt=degrees, lid=0..0.7 lowered, iris=, pupil=, shine=, lash=, lash_color=)`
+- `brows(color=, size=, y=, tilt=)` `nose(size=, y=)` `mouth(width=, y=)`
+- `hair("bob|short|long|hime|wavy|spiky|messy|twin_tails|low_twin|ponytail|buns", color=, tips=second hue, volume=0..2, spiky=0..1, wave=0..1.5, curl=-2 out..2 in, shine=0..1, ahoge=true, seed=)` sets a whole style; then `bangs("straight|swept|parted|spiky|none", length=, width=, sweep=degrees)` `sidelocks(length=, width=)` `hairback(length=, width=)` `tails("none|twin|low_twin|pony|buns", length=, width=, y=)`. sidelocks/hairback/tails lengths are head heights below mid-head: 0.45 nape, 0.7 chin, 1.2 shoulders, 2.5 waist
+- `lock(angle=0 front 90 left 180 back, length=, width=0.05, sweep=degrees, lift=, curl=)` adds one lock by hand; repeat it for more
+- `wear("sailor|shirt|tshirt|sweater|hoodie|blazer", color=, trim=, sleeves="short|long"|0.2..1, fit=, hem=0.58..0.74)` `wear("skirt|pants|shorts", color=, pattern="plain|plaid|stripes|hem", hem=0.08..0.51 (knee 0.37), flare=)` `wear("socks", height="none|ankle|knee|thigh|tights", color=)` `wear("loafers|sneakers|boots", color=)` `wear("bow|tie|scarf|no_neckwear", color=, size=)` `wear("glasses|hair_bow", color=)` `wear("cat_ears")`. A top brings its own colours and neckwear, so put neckwear after it
+- `prop("head|face|chest|back|hips|hand_l|hand_r", mesh)` fixes any Sculta mesh, modelled around its own origin with its own mat() colours, in metres; the hand closes round it. In a hand -Y points forward and X runs along the arm. Keep helpers private (_sword)
+pose="relaxed|stand|t|wave|hips|peace|walk" face="calm|happy|angry|sad|relaxed|surprised|blink|aa" at=(x,y,z) rot=degrees. Faces -Y, stands on z=0.
+LOOK AT ONE PART: show="body" (grey mannequin for proportions) "bald" (face without hair) "head" "clothes" "all".
+FILES: `out=["hero.png","hero.vrm"]`. .vrm and .glb hold skeleton, 9 expressions, swinging tails and toon materials, always in T-pose; pose, face and show only affect pictures and other formats. Never `character(...) | move` or `| mat`: that leaves a plain mesh without rig.
+PICTURES: view="quad" is a model sheet (front, 3/4, back, two close-ups), size=700; "front|back|left|right|iso" one side; "front@x,y,z,size" close-up around the head/hand points in the reply. Several characters and props: scene=true.
+WORK PART BY PART, one render each: 1 body with show="body"; 2 face with show="bald"; 3 hair with show="head"; 4 clothes and three colours (a main one, a quiet second, one accent repeated in 2-3 small places; hair must stand out from the top); 5 pose, face, props. Fix a part before the next and never retune what already works. A WARN about proportions names the key to change.
 EXAMPLES:
-aoi = character("girl", hair="twin_tails", hair_color="#f2c14e", tips="#ff9d86", eyes="#2fa3a8", eye_shape="cat", ahoge=true, hair_bow=true, top="sweater", bottom_color="#7a3b4a", pattern="plaid", socks="tights", sock_color="#ffffff", pose="peace", face="happy")
-_blade = box(0.045,0.012,0.8, z0=0.10) | mat("steel", color=(0.85,0.9,0.97))
-_grip = union([box(0.2,0.035,0.03, at=(0,0,0.085)), cyl(0.014,0.2, z0=-0.12)]) | mat("grip", color=(0.3,0.18,0.16))
-ryu = character("boy", hair="spiky", hair_color="#e8e4f0", tips="#9fb4ff", eyes="#e0483e", top="hoodie", top_color="#30344a", trim="#e0483e", bottom_color="#22242f", neck="scarf", neck_color="#d8344a", shoes="boots", face="angry", wear=[("hand_r", rot(union([_blade,_grip]), 90, 0, 0))])"##;
+aoi = character("girl", [eyes("cat", color="#2fa3a8"), hair("twin_tails", color="#eec05a", tips="#f29a86", ahoge=true), wear("sweater"), wear("skirt", color="#7a3b4a", pattern="plaid"), wear("socks", height="tights", color="#ffffff"), wear("hair_bow")], pose="peace", face="happy")
+_blade = box(0.036,0.008,0.74, z0=0.11) | mat("steel", color=(0.86,0.90,0.96))
+_grip = union([box(0.15,0.026,0.022, at=(0,0,0.10)), cyl(0.012,0.20, z0=-0.10)]) | mat("grip", color=(0.24,0.16,0.18))
+ryu = character("boy", [eyes("sharp", color="#c8423a"), hair("spiky", color="#d9d6e4", tips="#9fb0ee"), wear("hoodie", color="#343a52", trim="#c8423a"), wear("pants", color="#23252f"), wear("scarf", color="#c23546"), wear("boots"), prop("hand_r", rot(union([_blade,_grip]), 90, 0, 0))], pose="stand", face="angry")"##;
 
 /// How to model animals, statues and other soft shapes.
 const ORGANIC_TOPIC: &str = r#"Sculta-Pipe // Organic: animals, statues, soft shapes as ONE watertight mesh (for anime or game people use topic anime instead):

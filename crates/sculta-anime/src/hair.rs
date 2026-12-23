@@ -173,6 +173,7 @@ impl Hair {
 
     /// A lock lying on the volume from angle `a[0]` to `a[1]` and from `d[0]` to `d[1]`. `hook`
     /// degrees bend its last stretch sideways, `curl` pulls its tip inwards.
+    #[expect(clippy::too_many_arguments, reason = "the measures of one lock")]
     fn draped(&self, id: i64, a: [f64; 2], d: [f64; 2], lift: f64, width: f64, curl: f64, hook: f64) -> Lock {
         let n = 28 + (self.wave * 8.0).round() as usize;
         let crowd = if d[1] > 1.6 { mix(1.0, 1.75, ((d[1] - 1.6) / 3.0).min(1.0)) } else { 1.0 };
@@ -287,7 +288,7 @@ impl Hair {
                 let lift = if layer == 0 { 0.0 } else { 0.014 + 0.03 * sp };
                 let drift = rad((4.0 + 7.0 * sp) * self.rnd(k + 20));
                 let w = (0.092 + 0.016 * self.rnd(k + 70) + 0.03 * sp) * self.back_width;
-                out.push(self.draped(k, [a, a + drift], [0.04, end(len)], lift, w, tuck + flick, 9.0 * self.rnd(k + 30)));
+                out.push(self.draped(k, [a, a + drift], [0.012, end(len)], lift, w, tuck + flick, 9.0 * self.rnd(k + 30)));
             }
         }
 
@@ -321,14 +322,14 @@ impl Hair {
                 let l = self.sides * len * (1.0 + 0.05 * self.rnd(k));
                 let a = rad(deg) * s;
                 let w = w * self.side_width;
-                out.push(self.draped(k, [a * 0.94, a], [0.07, end(l)], lift, w, 0.030 * self.curl - 0.05 * sp, -5.0 * s));
+                out.push(self.draped(k, [a * 0.94, a], [0.03, end(l)], lift, w, 0.030 * self.curl - 0.05 * sp, -5.0 * s));
             }
         }
 
         for [a0, a1, fall, w, lift, hook] in self.fringe() {
             let k = next();
             let fall = (0.60 - 0.496) + (fall - (0.60 - 0.496)) * self.bang_length + 0.012 * self.rnd(k);
-            let lock = self.draped(k, [rad(a0) * 0.85, rad(a1 + self.bang_sweep)], [0.05, end(fall)], lift, w * self.bang_width, 0.030, hook);
+            let lock = self.draped(k, [rad(a0) * 0.85, rad(a1 + self.bang_sweep)], [0.016, end(fall)], lift, w * self.bang_width, 0.030, hook);
             out.push(Lock { taper: if w < 0.03 { 0.30 } else { 0.40 }, ..lock });
         }
 
