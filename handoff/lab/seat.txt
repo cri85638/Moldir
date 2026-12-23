@@ -1,0 +1,3 @@
+g1 woman | body glutes=1.5 bust=1.5 | wear tshirt | wear pants color=#5a6478
+g2 woman | body glutes=3 bust=3 | wear shirt | wear pants color=#5a6478
+g3 woman | body glutes=3 bust=3 | wear sweater | wear skirt color=#8e3a44 pattern=plaid

@@ -1,0 +1,50 @@
+// lab cast.txt outdir view...   view: face|bald|body|full + angles, e.g. bald:0,45,90  full:0,45
+use sculta_anime::parts::{base, keep, shown, Arg, Part};
+use sculta_anime::toon::{draw, Shot};
+use sculta_core::math::Vec3;
+fn part(call: &str) -> Part {
+    let mut w = call.split_whitespace(); let name = w.next().unwrap();
+    let (k, word): (Vec<&str>, Vec<&str>) = w.partition(|w| w.contains('='));
+    let args = k.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| (k.to_string(), match v { "true" => Arg::Flag(true), t => t.parse().map_or_else(|_| Arg::Text(t.into()), Arg::Num) })).collect();
+    Part::new(name, word.first().map(|w| w.to_string()), args).unwrap_or_else(|e| panic!("{call}: {e}"))
+}
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let text = std::fs::read_to_string(&a[1]).unwrap(); let out = a[2].clone(); std::fs::create_dir_all(&out).unwrap();
+    let only: Option<Vec<String>> = std::env::var("ONLY").ok().map(|o| o.split(',').map(String::from).collect());
+    let size: usize = std::env::var("SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(420);
+    std::thread::scope(|s| for line in text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let (out, views) = (out.clone(), &a[3..]); let only = &only;
+        s.spawn(move || {
+            let mut it = line.split('|').map(str::trim); let mut head = it.next().unwrap().split_whitespace();
+            let (name, who) = (head.next().unwrap(), head.next().unwrap());
+            if only.as_ref().is_some_and(|o| !o.iter().any(|o| o == name)) { return; }
+            let opt: Vec<(&str, &str)> = head.filter_map(|h| h.split_once('=')).collect();
+            let get = |k: &str, d: &'static str| opt.iter().find(|o| o.0 == k).map_or(d.to_string(), |o| o.1.to_string());
+            let mut c = base(who).unwrap(); c.name = name.into();
+            for p in it { c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}")); }
+            let m = c.build(); std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&m)).unwrap();
+            let man = c.mannequin();
+            for v in views {
+                let (kind, angles) = v.split_once(':').unwrap();
+                let src = if kind == "body" { &man } else { &m };
+                let mut p = shown(src, &get("pose", "relaxed"), &get("face", "calm"), &[]).unwrap();
+                if kind == "bald" { keep(&mut p, "bald").unwrap(); }
+                let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
+                let [lo, hi] = p.bounds();
+                for ang in angles.split(',') {
+                    let (ang, up) = ang.split_once('^').map_or((ang, "0"), |x| x);
+                    let (around, up): (f64, f64) = (ang.parse().unwrap(), up.parse().unwrap());
+                    let (shot, w, h) = if matches!(kind, "body" | "full") { (Shot { around, up, at: Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), tall: (hi.y - lo.y) * 1.05 }, size * 10 / 16, size * 2 * 10 / 12) }
+                        else if kind == "bust" { (Shot { around, up, at: hb + Vec3::Y * (-0.55 * head_h), tall: 3.1 * head_h }, size, size) }
+                        else if kind == "hand" { let h = p.bones.iter().find(|b| b.name == "leftMiddleProximal").unwrap().at; (Shot { around, up, at: h, tall: 1.0 * head_h }, size, size) }
+                        else if kind == "arm" { let h = p.bones.iter().find(|b| b.name == "leftUpperArm").unwrap().at; (Shot { around, up, at: h - Vec3::Y * (0.25 * head_h), tall: 1.3 * head_h }, size, size) }
+                        else if kind == "eye" { (Shot { around, up, at: hb + Vec3::Y * (0.27 * head_h), tall: 0.62 * head_h }, size, size) }
+                        else { (Shot { around, up, at: hb + Vec3::Y * (0.33 * head_h), tall: 1.62 * head_h }, size, size) };
+                    let px = draw(&p, &shot, w, h);
+                    std::fs::write(format!("{out}/{name}_{kind}_{around}_{up}.png"), sculta_anime::paint::Image::from_pixels(w, h, &px).png()).unwrap();
+                }
+            }
+        });
+    });
+}

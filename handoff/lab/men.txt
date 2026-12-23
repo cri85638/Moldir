@@ -1,0 +1,4 @@
+p1 man pose=stand | wear tshirt color=#f2f2f4
+p2 man pose=casual | body muscle=1.4 | wear tshirt color=#303848 trim=#c8423a
+p3 man pose=strong | body muscle=2 | wear tshirt color=#c8d8e8
+p4 boy pose=stand | wear hoodie
