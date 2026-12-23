@@ -161,6 +161,15 @@ fn separate_pieces_are_counted_and_carving_can_empty_the_figure() {
 }
 
 #[test]
+fn a_sealed_bubble_is_filled() {
+    let mut hollow = ball([0.0; 3], 0.4);
+    hollow.role = Role::Carve;
+    let s = sculpt(&[ball([0.0; 3], 1.0), hollow], &opts()).unwrap();
+    assert_eq!(s.islands.len(), 1);
+    assert!(assert_closed(&s, "bubble").signed_volume > 4.1);
+}
+
+#[test]
 fn colours_and_tags_follow_the_clay() {
     let mut red = ball([0.0; 3], 1.0);
     red.color = Some([1.0, 0.0, 0.0]);

@@ -105,7 +105,7 @@ pub struct Prim {
 #[derive(Debug, Clone)]
 enum Shape {
     Blob { center: Vec3, radii: Vec3, rot: Rot },
-    Limb { ctrl: Vec<(Vec3, f64)>, curved: bool, flat: Vec3, rot: Rot, spans: Vec<Span> },
+    Limb { ctrl: Vec<(Vec3, f64)>, curved: bool, flat: Vec3, rot: Rot, spans: Vec<Span>, len: f64 },
     Block { center: Vec3, half: Vec3, round: f64, rot: Rot },
 }
 
@@ -117,6 +117,8 @@ pub struct Hit {
     pub size: f64,
     /// Position along a limb, `0` at the root and `1` at the tip (`0` for other shapes).
     pub s: f64,
+    /// Length of the limb (infinite for other shapes, which have no far end).
+    len: f64,
 }
 
 fn finite_positive(name: &str, what: &str, v: f64) -> Result<(), String> {
@@ -174,7 +176,7 @@ impl Prim {
         if ctrl.iter().all(|(p, _)| (*p - ctrl[0].0).len_sq() < 1e-24) {
             return Err("limb: all points are in the same place (use blob for a ball)".into());
         }
-        Ok(Self::build(Shape::Limb { ctrl: ctrl.to_vec(), curved, flat, rot, spans: Vec::new() }))
+        Ok(Self::build(Shape::Limb { ctrl: ctrl.to_vec(), curved, flat, rot, spans: Vec::new(), len: 0.0 }))
     }
 
     /// Box with rounded edges.
@@ -208,7 +210,8 @@ impl Prim {
         match &mut shape {
             Shape::Blob { center, radii, rot } => cover(*center, spread(rot, *radii)),
             Shape::Block { center, half, rot, .. } => cover(*center, spread(rot, *half)),
-            Shape::Limb { ctrl, curved, flat, rot, spans } => {
+            Shape::Limb { ctrl, curved, flat, rot, spans, len } => {
+                *len = ctrl.windows(2).map(|w| (w[1].0 - w[0].0).len()).sum();
                 let q: Vec<Vec3> = ctrl
                     .iter()
                     .map(|c| {
@@ -251,7 +254,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: rot.after(r),
-                spans: Vec::new(),
+                spans: Vec::new(), len: 0.0,
             },
         })
     }
@@ -271,7 +274,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: *rot,
-                spans: Vec::new(),
+                spans: Vec::new(), len: 0.0,
             },
         })
     }
@@ -291,7 +294,7 @@ impl Prim {
                 curved: *curved,
                 flat: *flat,
                 rot: rot.mirrored_x(),
-                spans: Vec::new(),
+                spans: Vec::new(), len: 0.0,
             },
         })
     }
@@ -323,29 +326,29 @@ impl Prim {
                 // Near the centre the first-order formula divides by zero; the true value there
                 // is minus the smallest radius.
                 let d = if k0 < 1e-6 { -smallest } else { (k0 * (k0 - 1.0) / k1).max(-smallest) };
-                Hit { d, size: smallest, s: 0.0 }
+                Hit { d, size: smallest, s: 0.0, len: f64::INFINITY }
             }
             Shape::Block { center, half, round, rot } => {
                 let l = rot.inverse(p - *center);
                 let q = Vec3::new(l.x.abs(), l.y.abs(), l.z.abs()) - *half + Vec3::splat(*round);
                 let d = q.max(Vec3::ZERO).len() + q.x.max(q.y).max(q.z).min(0.0) - round;
-                Hit { d, size: min_axis(*half), s: 0.0 }
+                Hit { d, size: min_axis(*half), s: 0.0, len: f64::INFINITY }
             }
-            Shape::Limb { flat, rot, spans, .. } => {
+            Shape::Limb { flat, rot, spans, len, .. } => {
                 let l = rot.inverse(p);
                 let q = Vec3::new(l.x / flat.x, l.y / flat.y, l.z / flat.z);
                 let (span, t) = closest_on_limb(spans, q);
                 let off = q - span.at(t);
                 let rad = span.radius(t);
                 let narrow = min_axis(*flat);
-                let len = off.len();
-                let d = if len < 1e-12 {
+                let gap = off.len();
+                let d = if gap < 1e-12 {
                     -rad * narrow
                 } else {
-                    let n = off / len;
-                    (len - rad) / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
+                    let n = off / gap;
+                    (gap - rad) / Vec3::new(n.x / flat.x, n.y / flat.y, n.z / flat.z).len()
                 };
-                Hit { d, size: rad * narrow, s: span.s[0] + (span.s[1] - span.s[0]) * t }
+                Hit { d, size: rad * narrow, s: span.s[0] + (span.s[1] - span.s[0]) * t, len: *len }
             }
         }
     }
@@ -502,8 +505,8 @@ pub struct Clay {
     pub soft: f64,
     /// How far a painted area is raised (clothes) or sunk (negative).
     pub grow: f64,
-    /// Restricts painting to clay carrying this tag.
-    pub only: Option<String>,
+    /// Restricts painting to clay carrying one of these tags (empty: all of it).
+    pub only: Vec<String>,
     /// Name given to the faces this piece produces.
     pub tag: Option<String>,
     /// The piece already belongs to one side (a posed arm), so `paired_x` leaves it alone.
@@ -521,7 +524,7 @@ impl Clay {
             color: None,
             soft: 0.0,
             grow: 0.0,
-            only: None,
+            only: Vec::new(),
             tag: None,
             one_sided: false,
         }
@@ -566,7 +569,7 @@ struct Piece {
     color: [f32; 3],
     /// Index into [`Field::tags`].
     tag: u16,
-    only: Option<u16>,
+    only: SmallVec<[u16; 2]>,
     bounds: Aabb,
 }
 
@@ -575,7 +578,10 @@ struct Piece {
 struct Touch {
     d: f64,
     size: f64,
+    /// Softness of the joint at the closest spot.
     k: f64,
+    /// How fast `k` can change per unit of distance.
+    dk: f64,
 }
 
 /// A whole figure as one implicit surface (negative inside).
@@ -649,14 +655,14 @@ impl Field {
                 blend_tip: k_tip,
                 color: c.color.unwrap_or(color),
                 tag: c.tag.as_deref().map_or(Ok(0), &mut intern)?,
-                only: c.only.as_deref().map(&mut intern).transpose()?,
+                only: c.only.iter().map(|t| intern(t)).collect::<Result<_, _>>()?,
                 bounds: b,
                 clay: c.clone(),
             });
         }
         let needs_share = pieces
             .iter()
-            .any(|p| p.clay.role == Role::Paint && p.clay.grow != 0.0 && p.only.is_some());
+            .any(|p| p.clay.role == Role::Paint && p.clay.grow != 0.0 && !p.only.is_empty());
         let pad = Vec3::splat(grow_max + blend_max * 0.25);
         bounds.min = bounds.min - pad;
         bounds.max += pad;
@@ -679,20 +685,18 @@ impl Field {
     }
 
     fn touch(piece: &Piece, p: Vec3) -> Touch {
-        let k_at = |s: f64| piece.blend + (piece.blend_tip - piece.blend) * smoothstep(s * 2.0);
-        let a = piece.clay.prims[0].hit(p);
-        let mut t = Touch { d: a.d, size: a.size, k: k_at(a.s) };
-        if let Some(twin) = piece.clay.prims.get(1) {
-            let b = twin.hit(p);
-            let kb = k_at(b.s);
-            let d = smin(a.d, b.d, 0.25 * t.k.min(kb));
-            if b.d < a.d {
-                t = Touch { d, size: b.size, k: kb };
-            } else {
-                t.d = d;
-            }
-        }
-        t
+        // The softness falls from root to middle, at most three times its drop per limb length.
+        let fall = (piece.blend_tip - piece.blend).abs() * 3.0;
+        let read = |prim: &Prim| {
+            let h = prim.hit(p);
+            let k = piece.blend + (piece.blend_tip - piece.blend) * smoothstep(h.s * 2.0);
+            Touch { d: h.d, size: h.size, k, dk: fall / h.len }
+        };
+        let a = read(&piece.clay.prims[0]);
+        let Some(twin) = piece.clay.prims.get(1) else { return a };
+        let b = read(twin);
+        let d = smin(a.d, b.d, 0.25 * a.k.min(b.k));
+        Touch { d, ..if b.d < a.d { b } else { a } }
     }
 
     /// How much of a painted area covers a spot at distance `d` from its edge.
@@ -709,7 +713,6 @@ impl Field {
         self.fold(active, |piece, f| {
             // A piece further away than its joint can reach leaves the value alone.
             let idle = piece.clay.role == Role::Add
-                && !self.needs_share
                 && f < f64::INFINITY
                 && box_distance(&piece.bounds, p) >= f + self.blend_max;
             (!idle).then(|| Self::touch(piece, p))
@@ -736,10 +739,10 @@ impl Field {
                 Role::Carve => f = -smin(-f, t.d, t.k),
                 Role::Paint => {
                     // The edge of a raised area needs some width or the wall has no slope.
-                    let soft = piece.clay.soft.max(piece.clay.grow.abs() * 0.75);
+                    let soft = piece.clay.soft.max(piece.clay.grow.abs() * 1.2);
                     let mut w = Self::cover(t.d, soft);
-                    if let (true, Some(only)) = (w > 0.0, piece.only) {
-                        w *= share(&near, only, self.blend_max * 0.25);
+                    if w > 0.0 && !piece.only.is_empty() {
+                        w *= share(&near, &piece.only, self.blend_max * 0.25);
                     }
                     f -= piece.clay.grow * w;
                 }
@@ -771,8 +774,19 @@ impl Field {
         };
         let mut next = from.iter().zip(&seen).filter(|(i, _)| solid(**i)).map(|(_, t)| *t);
         let f = self.fold(from, |_, _| next.next());
-        // The distances are first-order estimates, so leave slack beyond the exact bound.
-        let reach = 3.0 * radius + 1.5 * self.blend_max + self.grow_max;
+        // A piece matters while it is within a joint's softness of the surface. Only joints that
+        // can be at work in this cell count, with slack because distances are estimates.
+        let slack = 3.0 * radius;
+        let mut soft = 0.0f64;
+        for (&i, t) in from.iter().zip(&seen) {
+            let role = self.pieces[i as usize].clay.role;
+            let k = t.k + t.dk * slack;
+            let gap = if role == Role::Carve { t.d + f.min(0.0) } else { t.d - f };
+            if role != Role::Paint && gap < slack + k {
+                soft = soft.max(k);
+            }
+        }
+        let reach = slack + 1.25 * soft + self.grow_max;
         let close = radius * 1.5;
         let mut need = f64::INFINITY;
         let mut first: Option<(f64, [f32; 3])> = None;
@@ -827,39 +841,86 @@ impl Field {
         (f, need)
     }
 
-    /// Colour and tag at a point on the surface.
+    /// Colour and tag at a point on the surface, where the mesh has vertices `cell` apart. Near a
+    /// border the colour is the average over the cell, so edges come out clean, not stepped.
     #[must_use]
-    pub fn finish(&self, p: Vec3, active: &[u32]) -> Finish {
+    pub fn finish(&self, p: Vec3, cell: f64, active: &[u32]) -> Finish {
+        let (here, border) = self.finish_at(p, active);
+        if border > cell {
+            return here;
+        }
+        let mut sum = here.color.map(|c| 2.0 * f64::from(c));
+        for i in 0..8 {
+            let side = |bit: i32| if i >> bit & 1 == 0 { -0.45 * cell } else { 0.45 * cell };
+            let near = self.finish_at(p + Vec3::new(side(0), side(1), side(2)), active).0;
+            for (s, c) in sum.iter_mut().zip(near.color) {
+                *s += f64::from(c);
+            }
+        }
+        Finish { color: sum.map(|s| (s / 10.0) as f32), tag: here.tag }
+    }
+
+    /// Colour and tag at exactly `p`, and roughly how far away the colour changes.
+    fn finish_at(&self, p: Vec3, active: &[u32]) -> (Finish, f64) {
+        // Follow the figure as it is built: a volume owns the spot while it is the outermost one
+        // left there, so what shows through a carved opening belongs to the volume behind it.
+        let mut f = f64::INFINITY;
+        let mut owner = None;
         let mut near: SmallVec<[(f64, u32); 24]> = SmallVec::new();
         for &i in active {
             let piece = &self.pieces[i as usize];
-            if piece.clay.role == Role::Add {
-                near.push((Self::touch(piece, p).d, i));
+            match piece.clay.role {
+                Role::Add => {
+                    let d = Self::touch(piece, p).d;
+                    if d < f {
+                        (f, owner) = (d, Some(i));
+                    }
+                    near.push((d, i));
+                }
+                Role::Carve => {
+                    let cut = -Self::touch(piece, p).d;
+                    if cut > f {
+                        f = cut;
+                        // Volumes cut away here no longer compete for the spot.
+                        near.iter_mut().for_each(|n| n.0 = n.0.max(cut));
+                    }
+                }
+                Role::Paint => {}
             }
         }
-        let Some(&(best, owner)) = near.iter().min_by(|a, b| a.0.total_cmp(&b.0)) else {
-            return Finish { color: [0.8; 3], tag: 0 };
+        let Some(owner) = owner else {
+            return (Finish { color: [0.8; 3], tag: 0 }, f64::INFINITY);
         };
-        let mut sum = [0.0f64; 3];
-        let mut total = 0.0;
-        for &(d, i) in &near {
+        let mine = &self.pieces[owner as usize];
+        let mut border = f64::INFINITY;
+        let mut sum = mine.color.map(f64::from);
+        let mut total = 1.0;
+        for &(d, i) in near.iter().filter(|n| n.1 != owner) {
             let piece = &self.pieces[i as usize];
-            let soft = piece.clay.soft.max(self.pieces[owner as usize].clay.soft);
-            let w = if i == owner { 1.0 } else if soft > 0.0 { (1.0 - (d - best) / soft).max(0.0).powi(2) } else { 0.0 };
-            for (s, c) in sum.iter_mut().zip(piece.color) {
-                *s += w * f64::from(c);
-            }
-            total += w;
-        }
-        let mut color = sum.map(|s| s / total);
-        let mut tag = self.pieces[owner as usize].tag;
-        let owner_tag = tag;
-        for &i in active {
-            let piece = &self.pieces[i as usize];
-            if piece.clay.role != Role::Paint || piece.only.is_some_and(|t| t != owner_tag) {
+            if piece.color == mine.color {
                 continue;
             }
-            let w = Self::cover(Self::touch(piece, p).d, piece.clay.soft);
+            // Two surfaces that cross drift apart by up to twice the distance travelled.
+            border = border.min((d - f) * 0.5);
+            let soft = piece.clay.soft.max(mine.clay.soft);
+            if soft > 0.0 {
+                let w = smoothstep(1.0 - (d - f) / soft);
+                for (s, c) in sum.iter_mut().zip(piece.color) {
+                    *s += w * f64::from(c);
+                }
+                total += w;
+            }
+        }
+        let mut color = sum.map(|s| s / total);
+        let mut tag = mine.tag;
+        for &i in active {
+            let piece = &self.pieces[i as usize];
+            if piece.clay.role != Role::Paint || !(piece.only.is_empty() || piece.only.contains(&mine.tag)) {
+                continue;
+            }
+            let d = Self::touch(piece, p).d;
+            border = border.min(d.abs());
+            let w = Self::cover(d, piece.clay.soft);
             if w > 0.0 && piece.clay.color.is_some() {
                 for (c, target) in color.iter_mut().zip(piece.color) {
                     *c += (f64::from(target) - *c) * w;
@@ -869,19 +930,19 @@ impl Field {
                 tag = piece.tag;
             }
         }
-        Finish { color: color.map(|c| c as f32), tag }
+        (Finish { color: color.map(|c| c as f32), tag }, border)
     }
 }
 
-/// Part of the clay around a spot that carries `tag`, by closeness.
-fn share(near: &[(f64, u16)], tag: u16, soft: f64) -> f64 {
+/// Part of the clay around a spot that carries one of `tags`, by closeness.
+fn share(near: &[(f64, u16)], tags: &[u16], soft: f64) -> f64 {
     let best = near.iter().map(|n| n.0).fold(f64::INFINITY, f64::min);
     let soft = soft.max(1e-9);
     let (mut mine, mut total) = (0.0, 0.0);
     for &(d, t) in near {
         let w = (1.0 - (d - best) / soft).max(0.0);
         total += w;
-        if t == tag {
+        if tags.contains(&t) {
             mine += w;
         }
     }
@@ -1012,6 +1073,12 @@ mod tests {
         let clay: Vec<Clay> = (0..40)
             .map(|i| {
                 let t = f64::from(i);
+                if i % 3 == 1 {
+                    let a = Vec3::new((t * 1.3).sin(), (t * 0.7).cos(), (t * 1.9).sin());
+                    let b = a + Vec3::new((t * 2.9).cos(), (t * 1.1).sin(), 0.4) * 0.6;
+                    let l = Prim::limb(&[(a, 0.09), (b, 0.03)], false, Vec3::splat(1.0), Rot::IDENTITY);
+                    return Clay::new(l.unwrap());
+                }
                 let mut c = ball((t * 1.7).sin(), (t * 2.3).cos(), (t * 0.9).sin(), 0.08 + 0.05 * (t * 3.1).sin().abs());
                 if i % 7 == 6 {
                     c.role = Role::Carve;
@@ -1023,7 +1090,7 @@ mod tests {
         let all = f.all();
         let mut few = Vec::new();
         let mut dropped = 0;
-        for i in 0..400 {
+        for i in 0..4000 {
             let t = f64::from(i);
             let c = Vec3::new((t * 0.31).sin() * 1.2, (t * 0.47).cos() * 1.2, (t * 0.83).sin() * 1.2);
             f.survey(c, 0.05, &all, 0.3, 0.01, &mut few);
@@ -1043,13 +1110,25 @@ mod tests {
         let mut dye = ball(0.8, 0.0, 0.0, 1.0);
         dye.role = Role::Paint;
         dye.color = Some([1.0, 0.0, 0.0]);
-        dye.only = Some("body".into());
+        dye.only = vec!["body".into()];
         let f = Field::new(&[body, hand, dye], 0.0, [0.5; 3]).unwrap();
-        let on_body = f.finish(Vec3::new(0.5, 0.86, 0.0), &f.all());
-        let on_hand = f.finish(Vec3::new(1.6, 0.0, 0.0), &f.all());
+        let on_body = f.finish(Vec3::new(0.5, 0.86, 0.0), 0.0, &f.all());
+        let on_hand = f.finish(Vec3::new(1.6, 0.0, 0.0), 0.0, &f.all());
         assert_eq!(on_body.color, [1.0, 0.0, 0.0]);
         assert_eq!(on_hand.color, [0.5; 3]);
         assert_eq!(f.tags()[on_hand.tag as usize], "hand");
+    }
+
+    #[test]
+    fn what_shows_through_an_opening_keeps_its_own_colour() {
+        // An eyeball behind a carved lid.
+        let mut opening = ball(0.0, -1.1, 0.0, 0.5);
+        opening.role = Role::Carve;
+        let mut eye = ball(0.0, 0.0, 0.0, 1.0);
+        eye.color = Some([1.0; 3]);
+        let f = Field::new(&[ball(0.0, 0.0, 0.0, 1.1), opening, eye], 0.0, [0.5; 3]).unwrap();
+        assert_eq!(f.finish(Vec3::new(0.0, -1.0, 0.0), 0.0, &f.all()).color, [1.0; 3]);
+        assert_eq!(f.finish(Vec3::new(0.0, 1.1, 0.0), 0.0, &f.all()).color, [0.5; 3]);
     }
 
     #[test]

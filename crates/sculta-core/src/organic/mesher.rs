@@ -11,14 +11,15 @@
 //!    until they do (the same test `smooth_boolean` uses).
 //! 3. Space the search skipped is added back if a crossed edge turns out to touch it.
 
-use super::field::{Clay, Field};
+use super::field::{Clay, Field, Finish};
 use crate::fasthash::{map_with_capacity, set_with_capacity, FastMap, FastSet};
 use crate::invariants::MeshInvariants;
 use crate::math::{Aabb, Vec3};
 use crate::mesh::{Material, PolyMesh, Tag};
 use crate::sdf_blend::MANIFOLD_MASK;
 use smallvec::{smallvec, SmallVec};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 /// Levels above the coarsest leaf used to skip empty space.
 const SKIP: u32 = 3;
@@ -67,7 +68,8 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
     let field = Field::new(clay, opts.blend, opts.color)?;
     let mut detail = opts.detail;
     for _ in 0..24 {
-        // A budget overrun is noticed from the leaf count, before the expensive steps.
+        // How much to lower the detail when the mesh comes out too big: faces go with its square.
+        let mut shrink = 0.6;
         match Octree::build(&field, detail, opts.max_faces) {
             Ok(tree) => {
                 let mesh = tree.extract(&field, opts.op_id)?;
@@ -76,18 +78,29 @@ pub fn sculpt(clay: &[Clay], opts: &SculptOptions) -> Result<Sculpted, String> {
                     if !inv.watertight || inv.non_manifold_edges + inv.non_manifold_verts > 0 {
                         return Err(NOT_CLOSED.into());
                     }
-                    let islands = if inv.components > 1 { islands(&mesh) } else { vec![mesh.aabb()] };
+                    let mut islands: Vec<Aabb> = shells(&mesh).1.into_iter().map(|s| s.bounds).collect();
+                    islands.sort_by(|a, b| b.size().len().total_cmp(&a.size().len()));
                     return Ok(Sculpted { cells: tree.cell_range(), mesh, detail, islands });
                 }
+                shrink = (opts.max_faces as f64 / mesh.faces.len() as f64).sqrt() * 0.96;
             }
             Err(TooMany) => {}
         }
-        detail *= 0.8;
+        detail *= shrink;
     }
     Err(format!("sculpt: the figure does not fit in {} faces", opts.max_faces))
 }
 
 struct TooMany;
+
+/// What [`Octree::add_missing`] had to do.
+enum Missing {
+    Nothing,
+    /// Cells were there but had not been measured.
+    Values,
+    /// New cells joined the tree.
+    Cells,
+}
 
 /// Integer position in units of the finest cell.
 type Pos = [i32; 3];
@@ -105,7 +118,7 @@ fn unkey(k: u64) -> Pos {
 struct Leaf {
     at: Pos,
     level: u32,
-    active: Rc<[u32]>,
+    active: Arc<[u32]>,
     /// Too far from the surface to be crossed by it, so its corners are not worth measuring.
     quiet: bool,
 }
@@ -124,7 +137,89 @@ struct Octree {
     /// Leaf by corner position, one map per level.
     index: Vec<FastMap<u64, u32>>,
     nodes: FastMap<u64, Node>,
-    all: Rc<[u32]>,
+    /// Hanging nodes, each after the ones it is averaged from.
+    hanging: Vec<u64>,
+    all: Arc<[u32]>,
+}
+
+/// `f` of every item, in order, spread over the processor's cores where there are threads.
+fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from).min(8);
+        // Small chunks handed out on demand, because some parts of a figure cost far more.
+        let chunk = (items.len() / (cores * 8)).max(1);
+        if cores > 1 && items.len() >= 64 {
+            let chunks: Vec<&[T]> = items.chunks(chunk).collect();
+            let next = AtomicUsize::new(0);
+            let mut done: Vec<(usize, Vec<R>)> = std::thread::scope(|scope| {
+                let work = || {
+                    let mut mine = Vec::new();
+                    while let Some((i, c)) = {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        chunks.get(i).map(|c| (i, *c))
+                    } {
+                        mine.push((i, c.iter().map(&f).collect()));
+                    }
+                    mine
+                };
+                let helpers: Vec<_> = (1..cores).map(|_| scope.spawn(work)).collect();
+                let mut all = work();
+                for h in helpers {
+                    // A panic on a worker must not turn into a silently missing piece.
+                    all.extend(h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+                }
+                all
+            });
+            done.sort_unstable_by_key(|d| d.0);
+            return done.into_iter().flat_map(|d| d.1).collect();
+        }
+    }
+    items.iter().map(f).collect()
+}
+
+/// What growing the octree needs to know besides the cell.
+struct Growth<'a> {
+    field: &'a Field,
+    origin: Vec3,
+    unit: f64,
+    share: f64,
+    edge: f64,
+    /// Leaves made so far by every worker, and how many are too many.
+    made: AtomicUsize,
+    most: usize,
+}
+
+impl Growth<'_> {
+    fn grow(&self, at: Pos, level: u32, from: &Arc<[u32]>, out: &mut Vec<Leaf>) {
+        // Stopping early keeps a hopeless request from filling the memory.
+        if self.made.load(Ordering::Relaxed) > self.most {
+            return;
+        }
+        let s = side(level);
+        let half = f64::from(s) * self.unit * 0.5;
+        let c = world(self.origin, self.unit, at) + Vec3::splat(half);
+        let radius = half * 3f64.sqrt();
+        let mut kept = Vec::new();
+        let (f, need) = self.field.survey(c, radius, from, self.share, self.edge, &mut kept);
+        let far = f.abs() > radius * 1.5;
+        if level < SKIP && far {
+            return;
+        }
+        let active: Arc<[u32]> = if kept.len() == from.len() { Arc::clone(from) } else { kept.into() };
+        if level < SKIP || level < FINEST && !far && need < 2.0 * half * 0.75 {
+            for bit in 0..8 {
+                self.grow(corner(at, s / 2, bit), level + 1, &active, out);
+            }
+        } else {
+            self.made.fetch_add(1, Ordering::Relaxed);
+            out.push(Leaf { at, level, active, quiet: far });
+        }
+    }
+}
+
+fn world(origin: Vec3, unit: f64, p: Pos) -> Vec3 {
+    origin + Vec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) * unit
 }
 
 const fn side(level: u32) -> i32 {
@@ -160,65 +255,57 @@ impl Octree {
             leaves: Vec::new(),
             index: (0..=FINEST).map(|_| map_with_capacity(0)).collect(),
             nodes: map_with_capacity(0),
+            hanging: Vec::new(),
             all: field.all().into(),
         };
-        let edge = longest / (BASE_CELLS * 4.0 * detail);
-        let all = Rc::clone(&tree.all);
+        let mut blocks: Vec<Pos> = Vec::new();
         for x in 0..count[0] {
             for y in 0..count[1] {
-                for z in 0..count[2] {
-                    let at = [x, y, z].map(|c| c as i32 * side(0));
-                    tree.grow(field, at, 0, &all, CELL_SHARE / detail, edge);
-                }
+                blocks.extend((0..count[2]).map(|z| [x, y, z].map(|c| c as i32 * side(0))));
             }
         }
-        // Surface cells are about half of the leaves; this only stops hopeless requests early.
-        if tree.leaves.len() > max_faces.saturating_mul(6) {
+        let growth = Growth {
+            field,
+            origin,
+            unit,
+            share: CELL_SHARE / detail,
+            edge: longest / (BASE_CELLS * 4.0 * detail),
+            made: AtomicUsize::new(0),
+            // About one leaf in five meets the surface, so this many cannot fit.
+            most: max_faces.saturating_mul(10),
+        };
+        let grown = each(&blocks, |at| {
+            let mut out = Vec::new();
+            growth.grow(*at, 0, &tree.all, &mut out);
+            out
+        });
+        if growth.made.load(Ordering::Relaxed) > growth.most {
             return Err(TooMany);
+        }
+        for leaf in grown.into_iter().flatten() {
+            tree.insert(leaf);
         }
         tree.balance();
         tree.fill_nodes(field);
         for _ in 0..MAX_ROUNDS {
             tree.repair();
-            if !tree.add_missing() {
-                break;
+            match tree.add_missing() {
+                Missing::Nothing => break,
+                Missing::Values => {}
+                Missing::Cells => tree.balance(),
             }
-            tree.balance();
             tree.fill_nodes(field);
         }
         Ok(tree)
     }
 
     fn world(&self, p: Pos) -> Vec3 {
-        self.origin + Vec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) * self.unit
+        world(self.origin, self.unit, p)
     }
 
     fn insert(&mut self, leaf: Leaf) {
         self.index[leaf.level as usize].insert(key(leaf.at), self.leaves.len() as u32);
         self.leaves.push(leaf);
-    }
-
-    fn grow(&mut self, field: &Field, at: Pos, level: u32, from: &Rc<[u32]>, share: f64, edge: f64) {
-        let s = side(level);
-        let half = f64::from(s) * self.unit * 0.5;
-        let c = self.world(at) + Vec3::splat(half);
-        let radius = half * 3f64.sqrt();
-        let mut kept = Vec::new();
-        let (f, need) = field.survey(c, radius, from, share, edge, &mut kept);
-        let far = f.abs() > radius * 2.0;
-        if level < SKIP && far {
-            return;
-        }
-        let active: Rc<[u32]> = if kept.len() == from.len() { Rc::clone(from) } else { kept.into() };
-        let split = level < SKIP
-            || level < FINEST && !far && need < 2.0 * half * 0.75;
-        if split {
-            for bit in 0..8 {
-                self.grow(field, corner(at, s / 2, bit), level + 1, &active, share, edge);
-            }
-        } else {
-            self.insert(Leaf { at, level, active, quiet: far });
-        }
     }
 
     /// The leaf containing the unit cell at `p`.
@@ -252,14 +339,14 @@ impl Octree {
                     if big.level + 1 >= level {
                         break;
                     }
-                    let (b_at, b_level, active, quiet) = (big.at, big.level, Rc::clone(&big.active), big.quiet);
+                    let (b_at, b_level, active, quiet) = (big.at, big.level, Arc::clone(&big.active), big.quiet);
                     self.index[b_level as usize].remove(&key(b_at));
                     dead[j as usize] = true;
                     for bit in 0..8 {
                         work.push(self.leaves.len() as u32);
                         dead.push(false);
                         let at = corner(b_at, side(b_level + 1), bit);
-                        self.insert(Leaf { at, level: b_level + 1, active: Rc::clone(&active), quiet });
+                        self.insert(Leaf { at, level: b_level + 1, active: Arc::clone(&active), quiet });
                     }
                 }
             }
@@ -274,30 +361,57 @@ impl Octree {
         for (i, l) in self.leaves.iter().enumerate() {
             self.index[l.level as usize].insert(key(l.at), i as u32);
         }
+        // Splitting a cell can free a corner that hung on it, so those are worked out again.
+        self.nodes.retain(|_, n| n.from.is_empty());
+        self.hanging.clear();
     }
 
+    /// Work out the value at every corner of the leaves near the surface that lacks one.
     fn fill_nodes(&mut self, field: &Field) {
-        let mut nodes: FastMap<u64, Node> = map_with_capacity(self.leaves.len());
-        for leaf in self.leaves.iter().filter(|l| !l.quiet) {
+        let mut nodes = std::mem::replace(&mut self.nodes, map_with_capacity(0));
+        nodes.reserve(self.leaves.len());
+        let mut hanging = std::mem::take(&mut self.hanging);
+        let settled = hanging.len();
+        let mut measure: Vec<(Pos, u32)> = Vec::new();
+        for (i, leaf) in self.leaves.iter().enumerate().filter(|(_, l)| !l.quiet) {
             for bit in 0..8 {
-                self.fill_node(field, &mut nodes, corner(leaf.at, side(leaf.level), bit), leaf);
+                let p = corner(leaf.at, side(leaf.level), bit);
+                self.request(p, leaf.level, i as u32, &mut nodes, &mut hanging, &mut measure);
             }
         }
+        let values = each(&measure, |(p, leaf)| field.eval(self.world(*p), &self.leaves[*leaf as usize].active));
+        for ((p, _), v) in measure.iter().zip(values) {
+            nodes.insert(key(*p), Node { v, from: SmallVec::new() });
+        }
+        average(&mut nodes, &hanging[settled..]);
         self.nodes = nodes;
+        self.hanging = hanging;
     }
 
-    fn fill_node(&self, field: &Field, nodes: &mut FastMap<u64, Node>, p: Pos, leaf: &Leaf) {
+    fn request(
+        &self,
+        p: Pos,
+        level: u32,
+        leaf: u32,
+        nodes: &mut FastMap<u64, Node>,
+        hanging: &mut Vec<u64>,
+        measure: &mut Vec<(Pos, u32)>,
+    ) {
         if nodes.contains_key(&key(p)) {
             return;
         }
-        let from = self.hanging_from(p, leaf.level);
-        for q in &from {
-            // Usually there already; a far-away bigger cell leaves its corners to be filled here.
-            let (at, up) = (unkey(*q), Leaf { level: leaf.level - 1, active: Rc::clone(&leaf.active), ..*leaf });
-            self.fill_node(field, nodes, at, &up);
+        let from = self.hanging_from(p, level);
+        if from.is_empty() {
+            measure.push((p, leaf));
         }
-        let v = if from.is_empty() { field.eval(self.world(p), &leaf.active) } else { mean(nodes, &from) };
-        nodes.insert(key(p), Node { v, from });
+        nodes.insert(key(p), Node { v: f64::NAN, from: from.clone() });
+        if !from.is_empty() {
+            // Usually there already; a far-away bigger cell leaves its corners to be asked for here.
+            for q in &from {
+                self.request(unkey(*q), level - 1, leaf, nodes, hanging, measure);
+            }
+            hanging.push(key(p));
+        }
     }
 
     /// Corners of a bigger leaf that decide the value at `p`, if `p` lies on its edge or face.
@@ -331,6 +445,7 @@ impl Octree {
         out.iter().map(|q| key(*q)).collect()
     }
 
+    /// Which corners of a leaf are inside, one bit each.
     fn mask(&self, leaf: &Leaf) -> u8 {
         if leaf.quiet {
             return 0;
@@ -378,28 +493,12 @@ impl Octree {
                     }
                 }
             }
-            // Hanging nodes follow their corners, big cells first.
-            for i in 0..self.leaves.len() {
-                let (at, s) = (self.leaves[i].at, side(self.leaves[i].level));
-                if self.leaves[i].quiet {
-                    continue;
-                }
-                for bit in 0..8 {
-                    let k = key(corner(at, s, bit));
-                    if !self.nodes[&k].from.is_empty() {
-                        let v = mean(&self.nodes, &self.nodes[&k].from);
-                        if let Some(n) = self.nodes.get_mut(&k) {
-                            n.v = v;
-                        }
-                    }
-                }
-            }
+            average(&mut self.nodes, &self.hanging);
         }
     }
 
-    /// Add back skipped cells and wake quiet ones that a crossed edge touches. Returns whether
-    /// there were any.
-    fn add_missing(&mut self) -> bool {
+    /// Add back skipped cells and wake quiet ones that a crossed edge touches.
+    fn add_missing(&mut self) -> Missing {
         let mut missing: FastSet<u64> = set_with_capacity(0);
         let mut found: Vec<Pos> = Vec::new();
         let mut woken: Vec<u32> = Vec::new();
@@ -435,10 +534,14 @@ impl Octree {
             self.leaves[*j as usize].quiet = false;
         }
         for at in &found {
-            let active = Rc::clone(&self.all);
+            let active = Arc::clone(&self.all);
             self.insert(Leaf { at: *at, level: SKIP, active, quiet: false });
         }
-        !found.is_empty() || !woken.is_empty()
+        match (found.is_empty(), woken.is_empty()) {
+            (false, _) => Missing::Cells,
+            (true, false) => Missing::Values,
+            (true, true) => Missing::Nothing,
+        }
     }
 
     fn crosses(&self, start: Pos, axis: usize, s: i32) -> bool {
@@ -458,22 +561,22 @@ impl Octree {
     fn extract(&self, field: &Field, op_id: u32) -> Result<PolyMesh, String> {
         let mut mesh = PolyMesh::new();
         let mut vert_of = vec![u32::MAX; self.leaves.len()];
-        let mut finish = Vec::new();
-        for (i, leaf) in self.leaves.iter().enumerate() {
-            let mask = self.mask(leaf);
-            if mask == 0 || mask == 255 {
-                continue;
-            }
-            let p = self.place_vertex(field, leaf, mask);
-            vert_of[i] = mesh.add_vert(p) as u32;
-            finish.push(field.finish(p, &leaf.active));
+        let crossed: Vec<(usize, u8)> = self
+            .leaves
+            .iter()
+            .enumerate()
+            .map(|(i, leaf)| (i, self.mask(leaf)))
+            .filter(|(_, mask)| !matches!(mask, 0 | 255))
+            .collect();
+        let placed = each(&crossed, |&(i, mask)| {
+            let leaf = &self.leaves[i];
+            self.place_vertex(field, leaf, mask)
+        });
+        for (&(i, _), p) in crossed.iter().zip(&placed) {
+            vert_of[i] = mesh.add_vert(*p) as u32;
         }
-        let tags: Vec<Tag> = field.tags().iter().map(|t| Tag::from(t.as_str())).collect();
-        for leaf in &self.leaves {
-            let mask = self.mask(leaf);
-            if mask == 0 || mask == 255 {
-                continue;
-            }
+        for &(i, _) in &crossed {
+            let leaf = &self.leaves[i];
             let s = side(leaf.level);
             for axis in 0..3 {
                 for q in 0..4 {
@@ -508,22 +611,32 @@ impl Octree {
                     if ring.iter().any(|&v| v == u32::MAX as usize) || ring.len() < 3 {
                         return Err(NOT_CLOSED.into());
                     }
-                    let tag = majority(ring.iter().map(|&v| finish[v].tag));
-                    let colors = ring
-                        .iter()
-                        .map(|&v| {
-                            let c = finish[v].color;
-                            [c[0], c[1], c[2], 1.0]
-                        })
-                        .collect();
-                    let fi = mesh.add_face_with_tags(ring, op_id, None, std::slice::from_ref(&tags[tag as usize]));
-                    mesh.faces[fi].colors = colors;
+                    mesh.add_face(ring, op_id, None);
                 }
             }
         }
         if mesh.faces.is_empty() {
             return Err("sculpt: nothing is left (the carving removes every volume)".into());
         }
+        even_out(&mut mesh);
+        let spots: Vec<(Vec3, usize)> = mesh.verts.iter().copied().zip(crossed.iter().map(|c| c.0)).collect();
+        let finish: Vec<Finish> = each(&spots, |&(p, i)| {
+            let leaf = &self.leaves[i];
+            field.finish(p, f64::from(side(leaf.level)) * self.unit, &leaf.active)
+        });
+        let tags: Vec<Tag> = field.tags().iter().map(|t| Tag::from(t.as_str())).collect();
+        for f in &mut mesh.faces {
+            f.add_tag(&tags[majority(f.verts.iter().map(|&v| finish[v].tag)) as usize]);
+            f.colors = f
+                .verts
+                .iter()
+                .map(|&v| {
+                    let [r, g, b] = finish[v].color;
+                    [r, g, b, 1.0]
+                })
+                .collect();
+        }
+        drop_stray_shells(&mut mesh, f64::from(side(SKIP)) * self.unit);
         mesh.materials.push(Material {
             name: "clay".into(),
             color: [1.0; 4],
@@ -580,8 +693,41 @@ impl Octree {
     }
 }
 
-fn mean(nodes: &FastMap<u64, Node>, from: &[u64]) -> f64 {
-    from.iter().map(|k| nodes[k].v).sum::<f64>() / from.len() as f64
+/// Refresh the hanging nodes in `keys` from the corners they depend on.
+fn average(nodes: &mut FastMap<u64, Node>, keys: &[u64]) {
+    for k in keys {
+        let from = &nodes[k].from;
+        let v = from.iter().map(|q| nodes[q].v).sum::<f64>() / from.len() as f64;
+        if let Some(n) = nodes.get_mut(k) {
+            n.v = v;
+        }
+    }
+}
+
+/// Slide every vertex along the surface towards the middle of its neighbours. Where cell sizes
+/// change, vertices can end up almost on one line, and the sliver between them shades as a scratch.
+fn even_out(mesh: &mut PolyMesh) {
+    let n = mesh.verts.len();
+    for _ in 0..2 {
+        let mut middle = vec![(Vec3::ZERO, 0.0f64); n];
+        let mut normal = vec![Vec3::ZERO; n];
+        for f in &mesh.faces {
+            let k = f.verts.len();
+            for i in 0..k {
+                let (a, b, c) = (f.verts[(i + k - 1) % k], f.verts[i], f.verts[(i + 1) % k]);
+                let (pa, pb, pc) = (mesh.verts[a], mesh.verts[b], mesh.verts[c]);
+                // Each edge is met once from each of its two faces.
+                middle[b].0 += pa + pc;
+                middle[b].1 += 2.0;
+                normal[b] += (pc - pb).cross(pa - pb);
+            }
+        }
+        for (v, ((sum, count), nv)) in mesh.verts.iter_mut().zip(middle.iter().zip(&normal)) {
+            let shift = *sum / *count - *v;
+            let nv = nv.normalized();
+            *v += (shift - nv * shift.dot(nv)) * 0.5;
+        }
+    }
 }
 
 /// Edge `q` of a cell along `axis`: its first corner, and a unit cell in each of the four
@@ -614,7 +760,42 @@ fn majority(tags: impl Iterator<Item = u16>) -> u16 {
     seen.iter().rev().max_by_key(|s| s.1).map_or(0, |s| s.0)
 }
 
-fn islands(mesh: &PolyMesh) -> Vec<Aabb> {
+/// Remove closed shells nobody asked for: sealed bubbles inside the clay, and specks smaller than
+/// `speck` left where a carving grazes a surface.
+fn drop_stray_shells(mesh: &mut PolyMesh, speck: f64) {
+    let (shell_of, shells) = shells(mesh);
+    if shells.len() < 2 {
+        return;
+    }
+    let largest = shells.iter().map(|s| s.volume).fold(0.0, f64::max);
+    let keep: Vec<bool> =
+        shells.iter().map(|s| s.volume > 0.0 && (s.bounds.size().len() > speck || s.volume == largest)).collect();
+    if keep.iter().all(|k| *k) {
+        return;
+    }
+    let mut new_index = vec![usize::MAX; mesh.verts.len()];
+    let mut kept = 0;
+    for (v, s) in shell_of.iter().enumerate() {
+        if keep[*s] {
+            new_index[v] = kept;
+            mesh.verts[kept] = mesh.verts[v];
+            kept += 1;
+        }
+    }
+    mesh.verts.truncate(kept);
+    mesh.faces.retain_mut(|f| {
+        f.verts.iter_mut().for_each(|v| *v = new_index[*v]);
+        f.verts[0] != usize::MAX
+    });
+}
+
+struct Shell {
+    bounds: Aabb,
+    volume: f64,
+}
+
+/// The closed pieces of a mesh, and which one every vertex belongs to.
+fn shells(mesh: &PolyMesh) -> (Vec<usize>, Vec<Shell>) {
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
             parent[i] = parent[parent[i]];
@@ -630,15 +811,23 @@ fn islands(mesh: &PolyMesh) -> Vec<Aabb> {
         }
     }
     let mut slot = vec![usize::MAX; parent.len()];
-    let mut out: Vec<Aabb> = Vec::new();
+    let mut out: Vec<Shell> = Vec::new();
+    let mut shell_of = Vec::with_capacity(parent.len());
     for (v, p) in mesh.verts.iter().enumerate() {
         let r = root(&mut parent, v);
         if slot[r] == usize::MAX {
             slot[r] = out.len();
-            out.push(Aabb::empty());
+            out.push(Shell { bounds: Aabb::empty(), volume: 0.0 });
         }
-        out[slot[r]].include(*p);
+        out[slot[r]].bounds.include(*p);
+        shell_of.push(slot[r]);
     }
-    out.sort_by(|a, b| b.size().len().total_cmp(&a.size().len()));
-    out
+    for f in &mesh.faces {
+        let shell = &mut out[shell_of[f.verts[0]]];
+        let a = mesh.verts[f.verts[0]];
+        for w in f.verts[1..].windows(2) {
+            shell.volume += a.dot(mesh.verts[w[0]].cross(mesh.verts[w[1]])) / 6.0;
+        }
+    }
+    (shell_of, out)
 }

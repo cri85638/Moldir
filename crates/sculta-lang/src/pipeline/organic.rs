@@ -8,7 +8,8 @@ use super::{NamedArgs, Parser, Val};
 use sculta_core::math::Vec3;
 use sculta_core::op_cache::OpKeyBuilder;
 use sculta_core::organic::field::Rot;
-use sculta_core::organic::{sculpt, Clay, Prim, Role, SculptOptions};
+use sculta_core::organic::human::{self, Arm, Hair, Human, Leg, Outfit};
+use sculta_core::organic::{sculpt, Clay, Figure, Prim, Role, SculptOptions};
 use sculta_core::PolyMesh;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,7 +22,7 @@ const MAX_CLAY: usize = 1024;
 const DEFAULT_BLEND: f64 = 0.02;
 const DEFAULT_COLOR: [f32; 3] = [0.80, 0.66, 0.56];
 
-pub(super) const NAMES: &[&str] = &["blob", "limb", "block", "carve", "paint", "place", "sculpt"];
+pub(super) const NAMES: &[&str] = &["blob", "limb", "block", "carve", "paint", "place", "sculpt", "human"];
 
 pub(super) fn is_clay_pipe_op(name: &str) -> bool {
     matches!(name, "carve" | "paint" | "place" | "sculpt")
@@ -32,6 +33,7 @@ pub(super) fn max_positional(name: &str) -> Option<usize> {
         "blob" | "block" => 3,
         "limb" | "carve" | "place" => 1,
         "paint" => 2,
+        "human" => 1,
         _ => return None,
     })
 }
@@ -45,6 +47,10 @@ pub(super) fn allowed_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "paint" => &["shape", "color", "soft", "grow", "on", "tag"],
         "place" => &["shapes", "at", "rot", "rotate", "scale"],
         "sculpt" => &["shapes", "sym", "k", "detail", "color", "at", "rot", "rotate"],
+        "human" => &[
+            "height", "heads", "build", "muscle", "figure", "pose", "arm_l", "arm_r", "leg_l", "leg_r", "head", "lean",
+            "hair", "outfit", "skin", "hair_color", "eyes", "top", "bottom", "shoes", "at", "rot", "rotate",
+        ],
         _ => return None,
     })
 }
@@ -89,8 +95,82 @@ fn point(kw: &Kwargs, names: &[&str], ctx: &str) -> Result<Option<Vec3>, String>
 }
 
 fn color(kw: &Kwargs, ctx: &str) -> Result<Option<[f32; 3]>, String> {
-    let c = kw.get("color").map(|v| v.as_rgba(ctx)).transpose()?;
+    named_color(kw, "color", ctx)
+}
+
+fn named_color(kw: &Kwargs, name: &str, ctx: &str) -> Result<Option<[f32; 3]>, String> {
+    let c = kw.get(name).map(|v| v.as_rgba(ctx)).transpose()?;
     Ok(c.map(|c| [c[0], c[1], c[2]].map(|v| v.clamp(0.0, 1.0))))
+}
+
+/// The entry of `values` at the position `name` has in `names`.
+fn choose<T: Copy>(kw: &Kwargs, key: &str, names: &[&str], values: &[T], ctx: &str) -> Result<Option<T>, String> {
+    let Some(given) = text(kw, key, ctx)? else { return Ok(None) };
+    names
+        .iter()
+        .position(|n| *n == given)
+        .and_then(|i| values.get(i).copied())
+        .map(Some)
+        .ok_or_else(|| format!("{ctx}: unknown {key} '{given}' (use {})", names.join(", ")))
+}
+
+/// Overwrite `slot` when the call names it.
+fn set<T>(slot: &mut T, value: Option<T>) {
+    if let Some(v) = value {
+        *slot = v;
+    }
+}
+
+fn human_spec(pos: &[Val], kw: &Kwargs, metre: f64, ctx: &str) -> Result<Human, String> {
+    let mut h = Human::default();
+    h.height *= metre;
+    if let Some(v) = pos.first() {
+        h.height = v.as_num(ctx)?;
+    }
+    if let Some(p) = text(kw, "pose", ctx)? {
+        h.pose(&p).map_err(|e| format!("{ctx}: {e}"))?;
+    }
+    for (slot, key) in [
+        (&mut h.height, "height"),
+        (&mut h.heads, "heads"),
+        (&mut h.build, "build"),
+        (&mut h.muscle, "muscle"),
+        (&mut h.figure, "figure"),
+        (&mut h.lean, "lean"),
+    ] {
+        set(slot, number(kw, &[key], ctx)?);
+    }
+    for (side, key) in ["arm_l", "arm_r"].into_iter().enumerate() {
+        if let Some(v) = kw.get(key) {
+            let bad = || format!("{ctx}: {key} must be (swing, out, bend) or (swing, out, bend, twist) in degrees");
+            let Val::List(a) = v else { return Err(bad()) };
+            let a = a.iter().map(|x| x.as_num(ctx)).collect::<Result<Vec<_>, _>>()?;
+            h.arms[side] = match a[..] {
+                [swing, out, bend] => Arm { swing, out, bend, twist: 0.0 },
+                [swing, out, bend, twist] => Arm { swing, out, bend, twist },
+                _ => return Err(bad()),
+            };
+        }
+    }
+    for (side, key) in ["leg_l", "leg_r"].into_iter().enumerate() {
+        set(&mut h.legs[side], point(kw, &[key], ctx)?.map(|a| Leg { swing: a.x, out: a.y, bend: a.z }));
+    }
+    set(&mut h.head, point(kw, &["head"], ctx)?.map(Vec3::to_array));
+    let hair = [Hair::Short, Hair::Bob, Hair::Long, Hair::Ponytail, Hair::Bun, Hair::None];
+    set(&mut h.hair, choose(kw, "hair", human::HAIR, &hair, ctx)?);
+    let outfits = [Outfit::Casual, Outfit::Sport, Outfit::Bodysuit];
+    set(&mut h.outfit, choose(kw, "outfit", human::OUTFITS, &outfits, ctx)?);
+    for (slot, key) in [
+        (&mut h.skin, "skin"),
+        (&mut h.hair_color, "hair_color"),
+        (&mut h.eyes, "eyes"),
+        (&mut h.top, "top"),
+        (&mut h.bottom, "bottom"),
+        (&mut h.shoes, "shoes"),
+    ] {
+        set(slot, named_color(kw, key, ctx)?);
+    }
+    Ok(h)
 }
 
 fn text(kw: &Kwargs, name: &str, ctx: &str) -> Result<Option<String>, String> {
@@ -166,7 +246,14 @@ impl Parser<'_> {
                 };
                 let (soft, grow, k) =
                     (number(kw, &["soft"], ctx)?, number(kw, &["grow"], ctx)?, number(kw, &["k"], ctx)?);
-                let (only, tag) = (text(kw, "on", ctx)?, text(kw, "tag", ctx)?);
+                let tag = text(kw, "tag", ctx)?;
+                let only: Vec<String> = match kw.get("on") {
+                    None => Vec::new(),
+                    Some(Val::List(items)) => {
+                        items.iter().map(|v| v.as_str(ctx).map(str::to_string)).collect::<Result<_, _>>()?
+                    }
+                    Some(v) => vec![v.as_str(ctx)?.to_string()],
+                };
                 if name == "paint" && tint.is_none() && grow.is_none() && tag.is_none() {
                     return Err(format!("{ctx}: needs color=(r,g,b), grow= or tag="));
                 }
@@ -180,7 +267,7 @@ impl Parser<'_> {
                         c.color = tint;
                         c.soft = soft.unwrap_or(0.0);
                         c.grow = grow.unwrap_or(0.0);
-                        c.only = only.clone();
+                        c.only.clone_from(&only);
                         c.tag = tag.clone();
                     }
                 }
@@ -200,6 +287,11 @@ impl Parser<'_> {
                         .collect(),
                 )));
             }
+            "human" => {
+                let spec = human_spec(pos, kw, 1.0 / self.scene.unit.meters_per_unit(), ctx)?;
+                let figure = spec.build().map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Some(self.figure_val(name, figure, spec.skin, &rot()?, at()?)));
+            }
             "sculpt" => {
                 let mut shapes = pos.to_vec();
                 shapes.extend(kw.get("shapes").cloned());
@@ -215,6 +307,24 @@ impl Parser<'_> {
         c.soft = number(kw, &["soft"], ctx)?.unwrap_or(0.0);
         c.tag = text(kw, "tag", ctx)?;
         Ok(Some(Val::Clay(Arc::new(c))))
+    }
+
+    /// Place a ready-made figure and tell the caller where its main points ended up.
+    fn figure_val(&mut self, name: &str, figure: Figure, base: [f32; 3], rot: &Rot, at: Vec3) -> Val {
+        let mut figure = figure.placed(rot, at);
+        for c in figure.clay.iter_mut().filter(|c| c.role == Role::Add) {
+            c.color.get_or_insert(base);
+        }
+        let size = figure.anchors.iter().map(|a| a.1.len()).fold(0.0, f64::max);
+        // Four significant digits of the figure's size are plenty to aim at a face.
+        let digits = (3.0 - size.max(1e-6).log10().floor()).clamp(0.0, 6.0) as usize;
+        let places: Vec<String> = figure
+            .anchors
+            .iter()
+            .map(|(n, p)| format!("{n}=({:.digits$},{:.digits$},{:.digits$})", p.x + 0.0, p.y + 0.0, p.z + 0.0))
+            .collect();
+        self.scene.push_note(format!("{name} points: {}", places.join(" ")));
+        to_val(figure.clay)
     }
 
     /// Fuse soft volumes into one mesh, with the options `sculpt()` takes.
