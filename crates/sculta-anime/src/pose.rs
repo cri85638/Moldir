@@ -1,0 +1,200 @@
+//! Bending a finished model: bone rotations, face shapes, and a few ready poses.
+
+use crate::mesh::Mesh;
+use crate::model::{Bone, Model};
+use sculta_core::math::Vec3;
+
+type M3 = [[f64; 3]; 3];
+
+fn mul(a: &M3, b: &M3) -> M3 {
+    let mut o = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            o[i][j] = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    o
+}
+
+fn apply(m: &M3, p: Vec3) -> Vec3 {
+    let p = p.to_array();
+    Vec3::from_array([0, 1, 2].map(|i| (0..3).map(|k| m[i][k] * p[k]).sum()))
+}
+
+/// Turn about X, then Y, then Z, in degrees.
+fn turn(d: [f64; 3]) -> M3 {
+    let [(sx, cx), (sy, cy), (sz, cz)] = d.map(|a| a.to_radians().sin_cos());
+    let x = [[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]];
+    let y = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
+    let z = [[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]];
+    mul(&z, &mul(&y, &x))
+}
+
+/// Bone name and its turn. For the left side the arm hangs down with a negative turn about Z;
+/// `both` entries are mirrored to the right.
+pub type Pose = Vec<(String, [f64; 3])>;
+
+pub const POSES: [&str; 7] = ["t", "stand", "relaxed", "wave", "hips", "peace", "walk"];
+
+/// A ready pose by name.
+pub fn named(name: &str) -> Option<Pose> {
+    let mut out: Pose = Vec::new();
+    let mut both = |list: &[(&str, [f64; 3])]| {
+        for (b, r) in list {
+            out.push((format!("left{b}"), *r));
+            out.push((format!("right{b}"), [r[0], -r[1], -r[2]]));
+        }
+    };
+    let curl = |both: &mut dyn FnMut(&[(&str, [f64; 3])]), k: f64| {
+        for (f, extra) in [("Index", 0.0), ("Middle", 4.0), ("Ring", 8.0), ("Little", 12.0)] {
+            for (j, w) in [("Proximal", 0.8), ("Intermediate", 1.2), ("Distal", 0.8)] {
+                both(&[(&format!("{f}{j}"), [0.0, 0.0, -(k + extra * k / 20.0) * w])]);
+            }
+        }
+    };
+    match name {
+        "t" => {}
+        "stand" => {
+            both(&[("Shoulder", [0.0, 0.0, -4.0]), ("UpperArm", [0.0, 0.0, -66.0]), ("LowerArm", [0.0, -10.0, -4.0])]);
+            curl(&mut both, 12.0);
+        }
+        "relaxed" => {
+            both(&[("Shoulder", [0.0, 0.0, -4.0])]);
+            curl(&mut both, 16.0);
+            for (b, r) in [
+                ("leftUpperArm", [6.0, 0.0, -67.0]),
+                ("leftLowerArm", [0.0, -18.0, -4.0]),
+                ("rightUpperArm", [4.0, 0.0, 65.0]),
+                ("rightLowerArm", [0.0, 14.0, 4.0]),
+                ("hips", [0.0, 0.0, -2.0]),
+                ("spine", [0.0, 0.0, 3.0]),
+                ("upperChest", [0.0, 3.0, 1.5]),
+                ("head", [2.0, -4.0, -4.0]),
+                ("leftUpperLeg", [-3.0, 4.0, 5.0]),
+                ("leftLowerLeg", [7.0, 0.0, 0.0]),
+                ("leftFoot", [-4.0, 6.0, -3.0]),
+                ("rightUpperLeg", [0.0, -5.0, 0.5]),
+                ("rightFoot", [0.0, -4.0, 1.5]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        "wave" => {
+            both(&[("Shoulder", [0.0, 0.0, -2.0])]);
+            for (b, r) in [
+                ("leftUpperArm", [4.0, 0.0, -66.0]),
+                ("leftLowerArm", [0.0, -16.0, -4.0]),
+                ("rightShoulder", [0.0, 0.0, -8.0]),
+                ("rightUpperArm", [0.0, 22.0, 34.0]),
+                ("rightLowerArm", [-70.0, 10.0, -122.0]),
+                ("rightHand", [0.0, 0.0, 8.0]),
+                ("spine", [0.0, 0.0, -3.0]),
+                ("head", [0.0, 0.0, 6.0]),
+                ("leftUpperLeg", [0.0, 4.0, 2.0]),
+                ("rightUpperLeg", [0.0, -4.0, 0.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        "hips" => {
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 5.0]), ("Foot", [0.0, 6.0, -5.0])]);
+            curl(&mut both, 14.0);
+            out.push(("head".into(), [0.0, 0.0, -3.0]));
+        }
+        "peace" => {
+            both(&[("Shoulder", [0.0, 0.0, -3.0])]);
+            for (b, r) in [
+                ("rightUpperArm", [4.0, 0.0, 66.0]),
+                ("rightLowerArm", [0.0, 16.0, 4.0]),
+                ("leftUpperArm", [0.0, -42.0, -52.0]),
+                ("leftLowerArm", [70.0, -20.0, 128.0]),
+                ("leftRingProximal", [0.0, 0.0, -84.0]),
+                ("leftRingIntermediate", [0.0, 0.0, -92.0]),
+                ("leftLittleProximal", [0.0, 0.0, -84.0]),
+                ("leftLittleIntermediate", [0.0, 0.0, -92.0]),
+                ("leftThumbMetacarpal", [0.0, 34.0, -20.0]),
+                ("leftThumbProximal", [0.0, 40.0, 0.0]),
+                ("leftIndexProximal", [0.0, -9.0, 4.0]),
+                ("leftMiddleProximal", [0.0, 7.0, 4.0]),
+                ("spine", [0.0, 0.0, 3.0]),
+                ("head", [0.0, -4.0, -8.0]),
+                ("leftUpperLeg", [-8.0, 4.0, 3.0]),
+                ("leftLowerLeg", [16.0, 0.0, 0.0]),
+                ("rightUpperLeg", [0.0, -5.0, -1.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        "walk" => {
+            for (b, r) in [
+                ("leftUpperArm", [34.0, 0.0, -68.0]),
+                ("leftLowerArm", [0.0, -14.0, -6.0]),
+                ("rightUpperArm", [-30.0, 0.0, 68.0]),
+                ("rightLowerArm", [0.0, 34.0, 6.0]),
+                ("leftUpperLeg", [-24.0, 0.0, 1.0]),
+                ("leftLowerLeg", [8.0, 0.0, 0.0]),
+                ("leftFoot", [10.0, 0.0, 0.0]),
+                ("rightUpperLeg", [18.0, 0.0, -1.0]),
+                ("rightLowerLeg", [26.0, 0.0, 0.0]),
+                ("rightFoot", [16.0, 0.0, 0.0]),
+                ("spine", [3.0, 6.0, 0.0]),
+                ("head", [-2.0, -5.0, 0.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+impl Model {
+    /// The model bent by `pose` with the given face shapes mixed in; its skeleton moves along.
+    #[must_use]
+    pub fn posed(&self, pose: &Pose, shapes: &[(&str, f64)]) -> Self {
+        let mut spin: Vec<M3> = Vec::with_capacity(self.bones.len());
+        let mut at: Vec<Vec3> = Vec::with_capacity(self.bones.len());
+        for b in &self.bones {
+            let own = pose.iter().filter(|(n, _)| *n == b.name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
+            let own = turn(own);
+            match b.parent {
+                None => {
+                    spin.push(own);
+                    at.push(b.at);
+                }
+                Some(p) => {
+                    spin.push(mul(&spin[p], &own));
+                    at.push(at[p] + apply(&spin[p], b.at - self.bones[p].at));
+                }
+            }
+        }
+        let mut out = self.clone();
+        for (k, part) in out.parts.iter_mut().enumerate() {
+            let m: &mut Mesh = &mut part.mesh;
+            for (name, w) in shapes {
+                let moves = self.shapes.iter().find(|s| s.name == *name).and_then(|s| s.moves.iter().find(|(p, _)| *p == k));
+                if let Some((_, d)) = moves {
+                    m.pos.iter_mut().zip(d).for_each(|(p, d)| *p += *d * *w);
+                }
+            }
+            for i in 0..m.skin.len() {
+                let (p, n) = (m.pos[i], m.nrm[i]);
+                let (mut q, mut r) = (Vec3::ZERO, Vec3::ZERO);
+                for (b, w) in m.skin[i] {
+                    if w > 0.0 {
+                        let b = b as usize;
+                        q += (at[b] + apply(&spin[b], p - self.bones[b].at)) * f64::from(w);
+                        r += apply(&spin[b], n) * f64::from(w);
+                    }
+                }
+                m.pos[i] = q;
+                m.nrm[i] = r.normalized();
+            }
+        }
+        // Stand on the ground whatever the legs do.
+        let low = out.bounds()[0].y;
+        out.parts.iter_mut().flat_map(|p| &mut p.mesh.pos).for_each(|p| p.y -= low);
+        out.bones = self.bones.iter().zip(at).map(|(b, at)| Bone { at: at - Vec3::Y * low, ..b.clone() }).collect();
+        out
+    }
+}

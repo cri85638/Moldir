@@ -1,0 +1,15 @@
+[package]
+name = "sculta-anime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Anime characters for Sculta: quad meshes, painted eyes, hair locks, clothes, skeleton, toon render and VRM export"
+
+[dependencies]
+sculta-core = { path = "../sculta-core" }
+serde_json = "1.0"
+
+[lints]
+workspace = true
