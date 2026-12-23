@@ -237,7 +237,7 @@ impl Tailor<'_> {
         b.down *= if self.tucked() { 1.2 } else { mix(1.5, 2.9, c.loose) };
         b.out *= mix(0.98, 0.84, c.loose);
         // Women's tops are cut to the waist.
-        let loose = c.loose * mix(0.36, 1.0, f.male);
+        let loose = c.loose * mix(0.24, 1.0, f.male);
         let chest = lookup(&form.0, f.y(0.862));
         let band = self.band();
         let tucked = self.tucked() && c.hem < band - 0.029;
@@ -326,7 +326,8 @@ impl Tailor<'_> {
         m.stitch(last, &high, false);
 
         // Sleeve.
-        let mut ring = rim;
+        // The armhole belongs to both pictures, so it is there twice.
+        let mut ring: Vec<u32> = rim.iter().enumerate().map(|(k, i)| m.vert(m.pos[*i as usize], sleeve_uv(0.0, k as f64 / LIMB as f64))).collect();
         let end = c.sleeve;
         let long = end > 0.75;
         let mut ts: Vec<f64> = [0.03, 0.06, 0.09, 0.13, 0.18, 0.26, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03).collect();

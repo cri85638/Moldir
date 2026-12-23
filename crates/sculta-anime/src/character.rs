@@ -127,10 +127,16 @@ impl Character {
                     g.nrm = whole.nrm[..cut].to_vec();
                     // One clean shadow on the face; behind the cheeks the head is itself again.
                     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.34, -0.20, p.z)).normalized();
+                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.26, -0.12, p.z)).normalized();
                     }
                 }
-                "neck" => g.nrm = whole.nrm[cut..].to_vec(),
+                "neck" => {
+                    g.nrm = whole.nrm[cut..].to_vec();
+                    // The underside of the jaw is still face.
+                    for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
+                        *n = n.lerp(egg_normal(*p).normalized(), 0.75 * ramp(-0.26, -0.12, p.z) * ramp(-0.02, 0.04, p.y)).normalized();
+                    }
+                }
                 _ => g.smooth_normals(),
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
@@ -138,7 +144,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
                 "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "neck" => (head::paint_body(f.skin, f.jaw), shade, line, None),
+                "neck" => (head::paint_body(f.skin, f.jaw), shade, line, Some(head::neck_mask(f.jaw))),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),

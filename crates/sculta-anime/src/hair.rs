@@ -234,7 +234,7 @@ impl Hair {
     fn clump(&self, out: &mut Vec<Lock>, id: i64, a: [f64; 2], d: [f64; 2], lift: f64, width: f64, curl: f64, hook: f64) {
         let main = self.draped(id, a, d, lift, width, curl, hook);
         let under = lift <= 0.012 * self.spiky + 1e-9;
-        out.push(Lock { under, taper: mix(0.52, 0.94, self.blunt), end: 0.86 * self.blunt, ..main });
+        out.push(Lock { under, taper: mix(0.52, 0.90, self.blunt), end: 0.26 * self.blunt, ..main });
         if width < 0.05 {
             return;
         }
@@ -350,7 +350,7 @@ impl Hair {
                 let beat = (i + 3 * step + self.seed.rem_euclid(8) as usize) % 8;
                 let f = (i as f64 + 0.5) / count as f64;
                 let a = rad(mix(76.0, 284.0, f)) + rad(4.0) * self.rnd(k);
-                let uneven = mix(mix(0.16, 1.0, self.layers.max(sp)), 0.07, self.blunt);
+                let uneven = mix(mix(0.16, 1.0, self.layers.max(sp)), 0.11, self.blunt);
                 // The hem hangs lowest in the middle.
                 let arc = 1.0 - 0.10 * ramp(0.9, 2.0, self.back) * (2.0 * f - 1.0).powi(2);
                 let spread = 0.21 * ramp(0.9, 1.9, self.back) * (a - PI);
@@ -466,11 +466,11 @@ impl Hair {
                     .map(|j| {
                         let t = f64::from(j) / 9.0;
                         let a = rad(deg + (deg - 180.0) * -0.10 * t + 5.0 * self.rnd(k + 20) * t * t);
-                        let p = head.at(a, (row + 1.2 - (1.2 + long) * t).max(0.8));
+                        let p = head.at(a, (row + 1.9 - (1.9 + long) * t).max(0.8));
                         p + v(p.x, 0.0, p.z - MID.z).normalized() * (0.010 * (PI * mix(0.15, 0.95, t)).sin() - 0.018 * (1.0 - smooth(t * 3.0)))
                     })
                     .collect();
-                Lock { path, steps: Vec::new(), d: [1.0, 1.5], width: 0.034 + 0.008 * self.rnd(k + 60), thick: 0.22, root: 0.45, taper: 0.36, end: 0.0, id: k, under: false }
+                Lock { path, steps: Vec::new(), d: [1.0, 1.5], width: 0.034 + 0.008 * self.rnd(k + 60), thick: 0.22, root: 0.60, taper: 0.46, end: 0.0, id: k, under: false }
             })
             .collect()
     }
@@ -746,7 +746,7 @@ pub fn paint_hair(h: &Hair) -> Image {
     Image::paint(1024, 512, |u, w| {
         let d = shine_d(w);
         let x = u * 1024.0;
-        let c = if u < 0.125 { times(c, 0.80) } else { c };
+        let c = if u < 0.125 { times(c, mix(0.80, 0.90, h.spiky)) } else { c };
         let mut p = mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d));
         p = mix3(p, dark, 0.42 * (1.0 - ramp(0.0, 0.55, d)));
         // Few, soft strands.

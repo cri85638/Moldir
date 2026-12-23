@@ -706,7 +706,7 @@ fn inner_corner(h: &Head, e: &Expression, f: f64) -> [f64; 2] {
 
 /// The edge of the jaw seen from the side: how far behind the chin, and how high over it for a
 /// woman and for a strong man. It hangs almost level under the chin, then rises to the ear lobe.
-const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0.024, 0.044], [0.20, 0.054, 0.080], [0.25, 0.093, 0.124], [0.30, 0.138, 0.186], [0.34, 0.180, 0.240], [0.38, 0.226, 0.290], [0.60, 0.300, 0.360]];
+const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0.024, 0.044], [0.20, 0.054, 0.080], [0.25, 0.093, 0.124], [0.30, 0.138, 0.186], [0.335, 0.176, 0.234], [0.365, 0.200, 0.262], [0.60, 0.210, 0.275]];
 
 /// The neck in a side view: skin above the edge of the jaw, below it the shadow the head throws,
 /// which ends on a curve that rises to the ear, and a fine line between them. `back` is the
@@ -714,16 +714,27 @@ const JAW_EDGE: [[f64; 3]; 9] = [[0.0, 0.0, 0.0], [0.10, 0.010, 0.018], [0.15, 0
 fn neck_shade(skin: Rgb, jaw: f64, back: f64, h: f64) -> Rgb {
     let [_, soft, strong] = lookup(&JAW_EDGE, back);
     let edge_at = mix(soft, strong, jaw);
-    let low = -0.125 + 0.050 * ramp(0.16, 0.30, back) + 0.36 * ramp(0.27, 0.47, back);
+    // It closes to a point behind the ear lobe.
+    let low = -0.125 + 0.050 * ramp(0.16, 0.30, back) + (0.300 + 0.065 * jaw) * ramp(0.235, 0.385, back);
     let c = mix3(skin, tint(skin, [0.965, 0.835, 0.810]), edge(h - edge_at, 0.004) * edge(low - h, 0.010));
-    let line = (h - edge_at).abs() * 0.80 - 0.0020 * (ramp(0.15, 0.20, back) * ramp(0.385, 0.33, back)).sqrt();
-    mix3(c, tint(skin, [0.72, 0.50, 0.48]), 0.85 * edge(line, 0.0022) * ramp(0.14, 0.18, back) * ramp(0.39, 0.35, back))
+    let line = (h - edge_at).abs() * 0.80 - 0.0019 * (ramp(0.13, 0.19, back) * ramp(0.375, 0.31, back)).sqrt();
+    mix3(c, tint(skin, [0.66, 0.42, 0.42]), 0.90 * edge(line, 0.0022) * ramp(0.12, 0.17, back) * ramp(0.375, 0.34, back))
 }
 
 /// Skin of the body: plain, with the neck at its upper end.
 pub fn paint_body(skin: Rgb, jaw: f64) -> Image {
     let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
     Image::paint(1024, 1024, |u, w| neck_shade(skin, jaw, u, w - 0.6))
+}
+
+/// Where the neck gets an ink line: not between the seam of the jaw and its drawn edge, where a
+/// second line would run beside the drawn one.
+pub fn neck_mask(jaw: f64) -> Image {
+    let jaw = ((jaw - 1.0) / 0.12).clamp(0.0, 1.0);
+    Image::paint(512, 512, |u, w| {
+        let [_, soft, strong] = lookup(&JAW_EDGE, u);
+        if u > 0.15 && u < 0.42 && w - 0.6 > mix(soft, strong, jaw) - 0.030 { [0.0; 3] } else { [1.0; 3] }
+    })
 }
 
 /// Place in that picture of a point of the neck, in the head's own coordinates.
