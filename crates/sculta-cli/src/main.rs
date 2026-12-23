@@ -73,7 +73,7 @@ fn print_help() {
                                  (default without --scene exports ONLY the last-modified part)\n\
            --out, -o FILE        Write a mesh or PNG. Repeat or separate paths with commas for eval and lint.\n\
            --render PNG          Render studio preview PNG (combine with --scene for full assembly)\n\
-           --view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n\
+           --view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad), or a close-up front@x,y,z,size\n\
            --mode MODE           Preview mode: shaded|section|wire|scale (default: shaded)\n\
            --aa                  Enable 2x supersampled antialiasing on PNG previews\n\
            --size PX             Preview PNG size in pixels (default: 512)\n\
@@ -97,7 +97,7 @@ fn print_help() {
            sculta eval --scene --out scene.glb --render preview.png scene.sculta\n\
            sculta convert part.3mf part.glb\n\
            sculta convert --from-unit in --to-unit mm --from-up y model.obj -o model.stl,preview.png\n\
-           sculta spec --topic deform     # also: curves, uv, remesh, scene, stdlib\n\
+           sculta spec --topic deform     # also: curves, uv, remesh, scene, organic, stdlib\n\
          \n\
          EXIT CODES:\n\
            0  Success\n\

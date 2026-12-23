@@ -25,6 +25,7 @@ const SPEC_RESOURCE_TOPICS = [
   ["normals", "Smooth normals, tangents, UVs, and vertex color baking"],
   ["remesh", "Voxel remesh, topology repair, plane bisect, and asset load"],
   ["scene", "Multi-part hierarchy, assertions, lint intents, and instancing"],
+  ["organic", "People, animals and other soft shapes: human, quadruped, bird, fish, sculpt"],
 ];
 
 function buildPromptsList() {
@@ -163,6 +164,8 @@ function readResource(uri, specPipe, engine) {
   };
 }
 
+const VIEW_HELP = "quad|front|back|right|left|top|iso; close-up: front@x,y,z,size";
+
 function buildToolsSchema(specPipe) {
   return [
     {
@@ -182,10 +185,7 @@ function buildToolsSchema(specPipe) {
           scene: { type: "boolean", description: "All parts." },
           size: { type: "integer" },
           strict: { type: "boolean" },
-          view: {
-            type: "string",
-            enum: ["quad", "front", "back", "right", "left", "top", "iso"],
-          },
+          view: { type: "string", description: VIEW_HELP },
           mode: {
             type: "string",
             enum: ["shaded", "section", "wire", "scale"],
@@ -204,7 +204,7 @@ function buildToolsSchema(specPipe) {
           part: { type: "string" },
           topic: {
             type: "string",
-            enum: ["deform", "curves", "uv", "normals", "remesh", "scene", "stdlib", "limits"],
+            enum: ["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"],
             description: "Spec topic.",
           },
         },
@@ -234,7 +234,7 @@ function buildToolsSchema(specPipe) {
           paths: { type: "array", items: { type: "string" } },
           scene: { type: "boolean", description: "All parts." },
           size: { type: "integer", description: "PNG px." },
-          view: { type: "string", description: "quad|front|back|right|left|top|iso" },
+          view: { type: "string", description: VIEW_HELP },
           mode: { type: "string", enum: ["shaded", "section", "wire", "scale"] },
         },
       },
@@ -618,7 +618,8 @@ function exportOptions(args, paths) {
     if (size < 0 || size > 0xffffffff) {
       throw new Error(`'size' must be a non-negative 32-bit integer, got ${size}`);
     }
-    if (!renderViews.has(view.toLowerCase())) {
+    // A close-up (`front@x,y,z,size`) has its numbers checked by the engine.
+    if (!renderViews.has(view.split("@")[0].trim().toLowerCase())) {
       throw new Error("'view' must name a preview angle: quad, front, back, right, left, top, or iso");
     }
   }

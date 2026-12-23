@@ -188,3 +188,23 @@ fn colours_and_tags_follow_the_clay() {
         }
     }
 }
+
+#[test]
+fn a_close_up_frames_the_spot_asked_for() {
+    use sculta_core::render::{parse_view, render_view_png_bytes};
+    let mut dot = ball([0.9, 0.0, 0.0], 0.15);
+    dot.color = Some([1.0, 0.0, 0.0]);
+    let s = sculpt(&[ball([0.0; 3], 1.0), dot], &opts()).unwrap();
+    let whole = render_view_png_bytes(&s.mesh, 256, "front").unwrap();
+    let near = render_view_png_bytes(&s.mesh, 256, "front@0.9,0,0,0.3").unwrap();
+    let away = render_view_png_bytes(&s.mesh, 256, "front@0.9,0,0,30").unwrap();
+    assert!(whole != near && near != away);
+    // Far away almost everything is background, which compresses to nothing.
+    assert!(away.len() < whole.len());
+
+    assert_eq!(parse_view(" ISO ").unwrap(), ("iso".into(), None));
+    assert_eq!(parse_view("front@(1, -2, 3.5, 0.2)").unwrap(), ("front".into(), Some([1.0, -2.0, 3.5, 0.2])));
+    for bad in ["front@1,2,3", "front@1,2,3,0", "front@a,b,c,d", "front@1,2,3,4,5", "side", "front@1,2,x,3,4"] {
+        assert!(parse_view(bad).is_err(), "{bad}");
+    }
+}

@@ -191,6 +191,13 @@ fn text(kw: &Kwargs, name: &str, ctx: &str) -> Result<Option<String>, String> {
     kw.get(name).map(|v| v.as_str(ctx).map(str::to_string)).transpose()
 }
 
+/// `(x,y,z)` rounded for a message, without the minus sign rounding can leave on a zero.
+fn coords(p: Vec3, digits: usize) -> String {
+    let unit = 10f64.powi(digits as i32);
+    let [x, y, z] = p.to_array().map(|v| (v * unit).round() / unit + 0.0);
+    format!("({x:.digits$},{y:.digits$},{z:.digits$})")
+}
+
 /// `(x, y, z, r)` points.
 fn limb_points(v: &Val, ctx: &str) -> Result<Vec<(Vec3, f64)>, String> {
     let bad = || format!("{ctx}: expected [(x, y, z, r), ...], a radius r at every point");
@@ -426,7 +433,7 @@ impl Parser<'_> {
         let places: Vec<String> = figure
             .anchors
             .iter()
-            .map(|(n, p)| format!("{n}=({:.digits$},{:.digits$},{:.digits$})", p.x + 0.0, p.y + 0.0, p.z + 0.0))
+            .map(|(n, p)| format!("{n}={}", coords(*p, digits)))
             .collect();
         self.scene.push_note(format!("{name} points: {}", places.join(" ")));
         to_val(figure.clay)
@@ -486,8 +493,9 @@ impl Parser<'_> {
         if let [_, loose, ..] = made.islands.as_slice() {
             let c = loose.center();
             self.scene.push_warning(format!(
-                "{ctx}: {} separate pieces; one near ({:.3},{:.3},{:.3}) does not touch the rest. Overlap it or raise its k",
-                made.islands.len(), c.x, c.y, c.z
+                "{ctx}: {} separate pieces; one near {} does not touch the rest. Overlap it or raise its k",
+                made.islands.len(),
+                coords(c, 3)
             ));
         }
         let mut mesh = made.mesh;

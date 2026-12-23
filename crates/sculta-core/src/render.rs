@@ -1306,6 +1306,37 @@ pub struct PreviewOptions {
     pub aa: bool,
     /// Optional explicit dihedral crease-angle threshold in degrees for feature-edge lines (#788).
     pub crease_angle_deg: Option<f64>,
+    /// Frame a close-up instead of the whole model: centre `[x, y, z]` and the span shown.
+    pub focus: Option<[f64; 4]>,
+}
+
+/// Split a view request into its preset name and close-up: `front` or `front@x,y,z,size`, where
+/// `size` is how much of the model the picture spans, in model units.
+///
+/// # Errors
+/// Explains the accepted forms when the name is unknown or the close-up is not four numbers.
+pub fn parse_view(view: &str) -> Result<(String, Option<[f64; 4]>), String> {
+    let (name, spot) = view.split_once('@').map_or((view, None), |(n, s)| (n, Some(s)));
+    let name = name.trim().to_ascii_lowercase();
+    if !matches!(
+        name.as_str(),
+        "quad" | "all" | "front" | "f" | "back" | "b" | "right" | "r" | "left" | "l" | "top" | "t" | "iso" | "hero"
+    ) {
+        return Err(format!(
+            "unknown render view '{name}' (expected quad|front|back|right|left|top|iso, or a close-up like front@x,y,z,size)"
+        ));
+    }
+    let Some(spot) = spot else { return Ok((name, None)) };
+    let numbers: Vec<f64> = spot
+        .trim_matches(|c: char| c.is_whitespace() || "()[]".contains(c))
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .filter(|n: &f64| n.is_finite())
+        .collect();
+    match numbers[..] {
+        [x, y, z, size] if size > 0.0 && spot.matches(',').count() == 3 => Ok((name, Some([x, y, z, size]))),
+        _ => Err(format!("close-up '{view}' needs a centre and a positive size: {name}@x,y,z,size")),
+    }
 }
 
 fn render_views_to_png(
@@ -1594,7 +1625,14 @@ fn render_framebuffer(
                 let ssf = ss as f64;
                 let vpw1 = (orig_vp.2 - orig_vp.0) as f64;
                 let vph1 = (orig_vp.3 - orig_vp.1) as f64;
-                let (u_min, u_max, v_min, v_max, d_min, d_max) = project_view_bounds(&mesh.verts, cam);
+                let (mut u_min, mut u_max, mut v_min, mut v_max, d_min, d_max) =
+                    project_view_bounds(&mesh.verts, cam);
+                if let Some([x, y, z, size]) = options.focus {
+                    let c = Vec3::new(x, y, z);
+                    let (u, v) = (c.dot(cam.right), c.dot(cam.up));
+                    (u_min, u_max) = (u - size * 0.5, u + size * 0.5);
+                    (v_min, v_max) = (v - size * 0.5, v + size * 0.5);
+                }
                 let u_mid = 0.5 * (u_min + u_max);
                 let v_mid = 0.5 * (v_min + v_max);
                 let u_span = (u_max - u_min).max(1e-4);
@@ -1971,7 +2009,8 @@ pub fn render_view_png_with_options(
 ) -> Result<Vec<u8>, String> {
     let size = size.clamp(128, 2048);
     let vp = (0, 0, size as i32, size as i32);
-    let view_lc = view.to_ascii_lowercase();
+    let (view_lc, focus) = parse_view(view)?;
+    let options = PreviewOptions { focus: focus.or(options.focus), ..options };
     let sectioned: Option<PolyMesh> = if options.mode == RenderMode::Section {
         let bb = mesh.aabb();
         if bb.is_valid() {

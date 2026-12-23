@@ -220,8 +220,9 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|seam|between(a,b)|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)
+Organic (face -Y; use topic organic first): human(height=1.75,pose=,hair=,outfit=) quadruped("dog|cat|horse|bear") bird("songbird|duck|eagle",wings=0) fish("trout|tropical|shark") sculpt(_clay+[blob(),limb()],sym="x")
 Limits: 4096 stmts, 200k faces/part, 512 range/at/batch, 8192 comp, 16/2048 macro, 256 array (64 overlap); inst() for copies.
-Topics: deform(solidify,deform,smooth_add/cut) curves(bezier,nurbs,sweep,rect2d/fillet2d/cut2d) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,repair,bisect,load) scene(group,inst,assert,swing_clear) stdlib(cbore,heatset,snap,gusset,hinge,d_shaft,oring) limits"#;
+Topics: deform(solidify,deform,smooth_add/cut) curves(bezier,nurbs,sweep,rect2d/fillet2d/cut2d) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,repair,bisect,load) scene(group,inst,assert,swing_clear) organic stdlib(cbore,heatset,snap,gusset,hinge,d_shaft,oring) limits"#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.
 pub fn op_usage_hint(name: &str) -> Option<&'static str> {
@@ -241,6 +242,17 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         "smooth_add" | "sadd" => Some("smooth_add(other, r, voxel_size=0.0, at=)"),
         "smooth_cut" | "scut" => Some("smooth_cut(other, r, voxel_size=0.0, at=)"),
         "smooth_intersect" | "sintersect" => Some("smooth_intersect(other, r, voxel_size=0.0, at=)"),
+        "blob" => Some("blob(rx, ry=rx, rz=ry, at=, rot=, k=, color=, tag=)"),
+        "limb" => Some("limb([(x,y,z,r),...], flat=(1,1,1), curved=true, k=, k_tip=, color=, tag=)"),
+        "block" => Some("block(sx, sy, sz, round=, at=, rot=, k=, color=, tag=)"),
+        "carve" => Some("carve(blob|limb|block, k=)"),
+        "paint" => Some("paint(blob|limb|block, color=(r,g,b), soft=0, grow=0, on=\"tag\"|[\"a\",\"b\"])"),
+        "place" => Some("place(clay, at=(x,y,z), rot=(rx,ry,rz), scale=1)"),
+        "sculpt" => Some("sculpt([clay,...], sym=\"none\"|\"x\", k=, detail=1, color=(r,g,b))"),
+        "human" => Some("human(height=1.75, heads=7.5, build=0.5, muscle=0.4, figure=0.4, pose=\"stand\", arm_l=(swing,out,bend[,twist]), leg_l=(swing,out,bend), head=(turn,nod,tilt), hair=, outfit=, skin=, top=, bottom=)"),
+        "quadruped" => Some("quadruped(\"dog\"|\"cat\"|\"horse\"|\"bear\", height=, pose=\"stand\"|\"walk\"|\"run\"|\"sit\", build=0.5, body=1, leg=1, neck=1, head=1, snout=1, ear=1, tail=1, floppy=, markings=, color=, color2=)"),
+        "bird" => Some("bird(\"songbird\"|\"duck\"|\"eagle\", height=, wings=0, build=0.5, neck=1, head=1, beak=1, leg=1, tail=1, color=, color2=, hood=, horn=)"),
+        "fish" => Some("fish(\"trout\"|\"tropical\"|\"shark\", length=, build=0.5, fins=1, tail=1, bend=0, color=, color2=, fin_color=)"),
         "rect2d" => Some("rect2d(w, h, at=(0,0), r=0, segs=8)"),
         "circle2d" => Some("circle2d(r, at=(0,0), segs=32)"),
         "ellipse2d" => Some("ellipse2d(rx, ry, at=(0,0), segs=32)"),
@@ -266,6 +278,26 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// How to model people, animals and other soft shapes.
+const ORGANIC_TOPIC: &str = r#"Sculta-Pipe // Organic: people, animals, soft shapes as ONE watertight mesh:
+Figures face -Y, left is +X, stand on z=0, sizes in scene units (metres unless units() says otherwise). Soft volumes ("clay") stay soft in lists and _names; a public name or sculpt() fuses them once. Never chain smooth_add for a figure: it erodes thin limbs.
+READY-MADE, return clay, add your own pieces with +:
+- `human(height=1.75, heads=7.5 (child 5.5, cartoon 3.5), build=0.5 (0 thin..1 heavy), muscle=0.4, figure=0.4 (0 broad shoulders..1 wide hips), pose="stand|apose|tpose|walk|run|sit|wave", arm_l=/arm_r=(swing forward, out, bend[, twist 80=forearm up]), leg_l=/leg_r=(swing, out, bend), head=(turn, nod, tilt), lean=0, hair="short|bob|long|ponytail|bun|none", outfit="casual|sport|bodysuit", skin=, hair_color=, eyes=, top=, bottom=, shoes=)`
+- `quadruped("dog|cat|horse|bear", height=withers, pose="stand|walk|run|sit", build=0.5, body= leg= neck= head= snout= ear= tail= (length factors, 1 = usual, 0.4..2.5), floppy=true, markings="plain|belly|stripes|patches|socks", color=, color2=, dark=, eyes=)`. Other species: start from the nearest one and change the factors (fox: dog, tail=1.3; donkey: horse, ear=2, leg=0.85).
+- `bird("songbird|duck|eagle", height=, wings=0 folded..1 spread, build= neck= head= beak= leg= tail=, color=, color2=belly, hood=head, horn=beak+legs)`; `fish("trout|tropical|shark", length=, build= fins= tail=, bend=degrees, color=, color2=, fin_color=)`
+The reply lists `points:` (head, face, hand_l, nose, back...): use them to place additions and close-ups.
+PIECES (all take at=, rot=, color=, tag=, k= softness of the joint as a length):
+- `blob(rx,ry,rz)` mass; `limb([(x,y,z,r),...], flat=(1.4,0.8,1), k_tip=)` smooth tapered tube with r at every point, root first (k applies at the root, k_tip at the tip); `block(sx,sy,sz, round=)`.
+- `carve(piece, k=)` removes; `paint(piece, color=, soft=edge width, grow=raise(+)/sink(-), on="tag")` colours what it covers (clothes, spots, lips). Order matters: carve and paint act on what comes before them.
+- `place(clay, at=, rot=, scale=)` moves finished clay; mesh ops (move, cut, mat) come after sculpt.
+FUSE: `part = sculpt(_clay + [...], sym="x", detail=1, k=, color=)`. sym="x" copies off-centre pieces to the other side. Cells shrink by themselves on fingers and eyes; detail=0.5 for quick drafts, 2 for finals.
+STAGES (render and look after each): 1 big masses and proportions at detail=0.5, view="quad"; 2 limbs and pose; 3 face, hands, feet with close-ups `view="front@x,y,z,size"` around the listed points; 4 colour and accessories at detail=1. Fix proportions before details.
+MATERIAL: colours are per vertex. `part | mat("skin", color=(1,1,1), roughness=0.7)` keeps them (another color tints everything); `mat("eyes", color=(1,1,1), roughness=0.1, faces="eyes")` by tag: head hair eyes lips arms hands legs torso top bottom shoes / body legs feet ears nose tail mane wings beak fins.
+EXAMPLES:
+_p = human(pose="walk", hair="ponytail", top=(0.8,0.3,0.3))
+hiker = sculpt(_p + [block(0.28,0.16,0.42, at=(0,0.12,1.28), round=0.05, k=0.01, color=(0.3,0.4,0.2), tag="pack")])
+snowman = sculpt([blob(0.5, at=(0,0,0.45)), blob(0.36, at=(0,0,1.15)), blob(0.25, at=(0,0,1.65)), limb([(0,-0.22,1.65,0.04),(0,-0.45,1.63,0.008)], k=0, color=(0.95,0.5,0.1)), blob(0.03, at=(0.09,-0.225,1.73), k=0, color=(0.05,0.05,0.05)), limb([(0.3,0,1.2,0.02),(0.75,0,1.45,0.012)], k=0.01, color=(0.35,0.22,0.12))], sym="x", k=0.04, color=(0.95,0.97,1))"#;
 
 /// Progressive on-demand domain specs (loaded only when requested).
 pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
@@ -318,6 +350,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - `part | intent(\"seated\"|\"reveal\"|\"display\"|\"sheet\")` — declare intentional assembly contacts/reveals/thin backdrops so `lint` logs matching findings as `Info` while keeping `clean: true`.\n\
              - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
         ),
+        "organic" | "human" | "people" | "animal" | "animals" | "creature" | "sculpt" => Ok(ORGANIC_TOPIC),
         "stdlib" | "lib" | "library" | "hardware" | "macros" | "idioms" => Ok(
             "Sculta-Pipe // Lazy Industrial-Design Standard Library (copy-paste `def` macros; all strict-watertight):\n\
              # 1. Counterbored fastener cutter (extends +/-eps to avoid coplanar caps):\n\
@@ -347,7 +380,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Segment ranges: `bevel` segs 1..8; `revolve`/`pipe` segs 3..128; `loft` segs 8..128; `torus` segs 3..96, rings 3..48; `sphere` rings 3..48\n\
              - Imports (`load`/`load_scene`): 32 MB file size, 200,000 faces, 4,096 instances, 16,384 node visits; MCP frame limit 16 MiB"
         ),
-        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, stdlib, limits)")),
+        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, organic, stdlib, limits)")),
     }
 }
 

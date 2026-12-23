@@ -98,6 +98,7 @@ const SPEC_RESOURCE_TOPICS: &[(&str, &str)] = &[
     ("normals", "Smooth normals, tangents, UVs, and vertex color baking"),
     ("remesh", "Voxel remesh, topology repair, plane bisect, and asset load"),
     ("scene", "Multi-part hierarchy, assertions, lint intents, and instancing"),
+    ("organic", "People, animals and other soft shapes: human, quadruped, bird, fish, sculpt"),
 ];
 
 fn prompts_list() -> Value {
@@ -239,6 +240,8 @@ fn resource_read(uri: &str) -> Result<Value, String> {
     ))
 }
 
+const VIEW_HELP: &str = "quad|front|back|right|left|top|iso; close-up: front@x,y,z,size";
+
 fn tools_schema() -> Value {
     json!([
         {
@@ -255,7 +258,7 @@ fn tools_schema() -> Value {
                     "scene": { "type": "boolean", "description": "All parts." },
                     "size": { "type": "integer" },
                     "strict": { "type": "boolean" },
-                    "view": { "type": "string", "enum": ["quad", "front", "back", "right", "left", "top", "iso"] }
+                    "view": { "type": "string", "description": VIEW_HELP }
                 },
                 "required": ["code"]
             }
@@ -270,7 +273,7 @@ fn tools_schema() -> Value {
                     "part": { "type": "string" },
                     "topic": {
                         "type": "string",
-                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene", "stdlib", "limits"],
+                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"],
                         "description": "Spec topic."
                     }
                 }
@@ -300,7 +303,7 @@ fn tools_schema() -> Value {
                     "paths": { "type": "array", "items": { "type": "string" } },
                     "scene": { "type": "boolean", "description": "All parts." },
                     "size": { "type": "integer", "description": "PNG px." },
-                    "view": { "type": "string", "description": "quad|front|back|right|left|top|iso" },
+                    "view": { "type": "string", "description": VIEW_HELP },
                     "mode": { "type": "string", "enum": ["shaded", "section", "wire", "scale"] }
                 }
             }
@@ -414,10 +417,12 @@ fn export_options<'a>(args: &'a Value, paths: &[String]) -> Result<ExportOptions
         if !(0.0..=u32::MAX as f64).contains(&size) {
             return Err(format!("ERR: 'size' must be a non-negative 32-bit integer, got {size}"));
         }
-        if !matches!(view.to_ascii_lowercase().as_str(),
-            "quad" | "all" | "front" | "f" | "back" | "b" | "right" | "r" | "left" | "l" | "top" | "t" | "iso" | "hero"
-        ) {
-            return Err("ERR: 'view' must name a preview angle: quad, front, back, right, left, top, or iso".into());
+        if let Err(e) = sculta_core::render::parse_view(view) {
+            return Err(if view.contains('@') {
+                format!("ERR: {e}")
+            } else {
+                "ERR: 'view' must name a preview angle: quad, front, back, right, left, top, or iso".into()
+            });
         }
     }
     Ok(ExportOptions { part, is_scene, size: size as usize, view, mode, inline })
@@ -1406,7 +1411,7 @@ mod tests {
         let topic_prop = &inspect["inputSchema"]["properties"]["topic"];
         assert_eq!(
             topic_prop["enum"],
-            json!(["deform", "curves", "uv", "normals", "remesh", "scene", "stdlib", "limits"])
+            json!(["deform", "curves", "uv", "normals", "remesh", "scene", "organic", "stdlib", "limits"])
         );
         assert!(topic_prop["description"].as_str().is_some());
 
@@ -2109,8 +2114,8 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         assert_eq!(eval_tool["inputSchema"]["properties"]["part"]["type"], json!("string"));
         assert!(eval_tool["inputSchema"]["properties"]["out"]["description"].as_str().is_some());
         assert_eq!(
-            eval_tool["inputSchema"]["properties"]["view"]["enum"],
-            json!(["quad", "front", "back", "right", "left", "top", "iso"])
+            eval_tool["inputSchema"]["properties"]["view"]["description"],
+            json!("quad|front|back|right|left|top|iso; close-up: front@x,y,z,size")
         );
 
         let tmp_dir = std::env::temp_dir().join(format!("sculta-mcp-ax-{}", std::process::id()));
