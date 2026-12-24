@@ -51,7 +51,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Color piel plano:** la capa base ya no se pinta en los adultos. De hombros a muslos su piel es de un solo color, lisa como un muñeco (`plain` en `skin.rs`, `Colours::under` es `None`). El control «Capa base» se quitó del editor. En la piel de los adolescentes la capa sigue pintada.
 - **Busto:** crecía solo hacia delante sobre una base fija; relleno 0,53 en corte vertical, y un cono tiene 0,50. Ahora crece en todas direcciones (`Growth`, `Placing::spread` en `body.rs`): la piel de las costillas se abre alrededor, la base se ensancha y la forma se redondea (`fuller`). Relleno 0,72; media esfera, 0,79. Lo mide `cono`. La tela lo sigue (`form` en `cloth.rs`).
 - **Edición proporcional en todo el cuerpo:** lo que cada punto se mueve respecto al mismo cuerpo sin ajustes se reparte entre sus vecinos (`even_out`, `EVEN` rondas). Manos y pies se mueven enteros; estatura, cabezas y largos de brazos y piernas no la necesitan. Lo mide `suave`; pliegues con músculo a tope: de 28° a 5°.
-- **Marcas:** fuera todas las de los brazos y los trazos de músculo del torso; el tono de la textura en los brazos del hombre, al 20 %. Quedan clavículas, ombligo, columna y rodillas.
+- **Marcas (cambió en la tercera vuelta):** fuera todas las de los brazos y los trazos de músculo del torso; el tono de la textura en los brazos del hombre, al 20 %. Quedan clavículas, ombligo, columna y rodillas.
 - **«Pies»** no hacía nada descalzo; arreglado.
 - **Lo que NO se hizo, y no se hace: quitarle la camisa al Chico.** Es menor. Se le dijo y se le ofreció la base Hombre.
 - Sin mirar: el cuerpo sin ropa, comprobado solo con números. Pregúntale qué ve.
@@ -68,6 +68,18 @@ Vuelve a valer la regla de no enseñar ni abrir ninguna imagen del cuerpo sin ro
 - **Axila:** la piel ya no se amontona (`CORNER` en `Placing::spread`): las aristas más encogidas pasan de 0,60 a 0,85 de su largo.
 - **Puntas:** a la talla 3 estaban a 115 mm del centro; ahora a 88 (83 en la normal). `Growth::x`.
 - Lo mide `redondo` (en `S/lab/examples`) y lo vigila `a_bust_is_round_from_the_side`. 47/47 pruebas; WASM de 3 461 170 bytes.
+
+### Ronda 14, tercera vuelta: rampa y contornos. Entregados, SIN APROBAR
+
+Mandó una captura marcada en rojo, de lado, con el busto grande:
+
+> «Ahora tiene el fallo de que tiene un tope así, y no es como antes una transición tipo rampa suave»
+
+> «También al hombre y mujer musculosos les faltan los contornos del abdomen y al hombre del pecho, sobre las marcas de los brazos si ponlas pero no marcadas, que estén difuminada pero clara»
+
+- **Rampa:** el escalón lo hizo el relleno de la segunda vuelta (`UPPER`, ya quitado). Sobre la punta hay ahora una sola pendiente desde las clavículas (`Placing::slope`, `SLOPE`), y la piel de alrededor se reparte dos veces más. A la talla 3, quiebro de lado: 37° con el escalón, 24° antes de él, 21° ahora. **No volver a rellenar la parte de arriba hasta el borde.** La talla 1 vuelve a tener su perfil de siempre. Mide `rampa`; vigila `a_bust_is_round_from_the_side`.
+- **Contornos:** sombras anchas sin línea (`Curve::haze`, `Marks::belly`, `chest`, `arm` en `skin.rs`): abdomen y brazos en los dos, pecho en el hombre. Crecen con `muscle`, de 0,45 a 1,7, solo en adultos. Fuerza: `muscle(skin)`; anchura: `HAZE`. Los brazos se miraron con playera; abdomen y pecho no se han visto. Vigila `muscles_lie_in_soft_shades`.
+- 48/48 pruebas; WASM de 3 466 034 bytes.
 
 ### Ronda 13: lo que pidió
 

@@ -163,7 +163,7 @@ impl Character {
         }
         let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: self.outfit.top != Top::Sailor };
         let s = &self.shape;
-        let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
+        let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         self.bust(&mut m, &fig);

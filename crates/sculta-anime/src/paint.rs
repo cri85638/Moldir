@@ -248,6 +248,25 @@ impl Curve {
         Self { pts, low, high }
     }
 
+    /// A shade without an edge along the stroke: strongest in the middle where the stroke is widest,
+    /// gone at `wide` from it and at its thin ends.
+    pub fn haze(&self, p: [f64; 2], wide: f64) -> f64 {
+        if (0..2).any(|k| p[k] < self.low[k] - wide || p[k] > self.high[k] + wide) {
+            return 0.0;
+        }
+        let most = self.pts.iter().map(|q| q[2]).fold(1e-9, f64::max);
+        self.pts
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
+                let far = ((p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t) / wide).min(1.0);
+                (crate::mesh::mix(a[2], b[2], t) / most).sqrt() * (1.0 - far * far).powi(2)
+            })
+            .fold(0.0, f64::max)
+    }
+
     /// 1 on the stroke, 0 beside it.
     pub fn at(&self, p: [f64; 2], soft: f64) -> f64 {
         if p[0] < self.low[0] || p[0] > self.high[0] || p[1] < self.low[1] || p[1] > self.high[1] { 0.0 } else { edge(stroke(p, &self.pts), soft) }

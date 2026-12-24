@@ -107,10 +107,15 @@ fn plain(at: Vec3, male: bool) -> f64 {
     leg.max(arm)
 }
 
-/// The few marks an inker gives bare skin: collar bones, the furrow of the spine and the knees. The
-/// muscles of a trained body show by their form alone.
+/// The few marks an inker gives bare skin: collar bones, the furrow of the spine and the knees, and
+/// on a trained body its muscles, in soft shades without a line.
 struct Marks {
     lines: [Curve; 6],
+    belly: Vec<Curve>,
+    chest: Vec<Curve>,
+    arm: Vec<(Curve, Option<bool>)>,
+    /// How much of the muscles shows: from a trained body on, all of it on the strongest.
+    strong: f64,
     /// Where the points of the torso lie, once for a coarse net: the picture asks many times.
     net: Vec<Vec3>,
     girth: f64,
@@ -132,6 +137,22 @@ impl Marks {
                 Curve::new(&[[0.0, 0.9000, 0.0002], [0.0, 0.8200, 0.0014], [0.0, 0.7300, 0.0018], [0.0, 0.6750, 0.0002]]),
                 Curve::new(&[[0.0340, 0.9050, 0.0002], [0.0300, 0.8700, 0.0014], [0.0400, 0.8400, 0.0014], [0.0580, 0.8450, 0.0002]]),
             ],
+            // The middle, the flanks, the three furrows across and the groin, where the form has them.
+            belly: vec![
+                Curve::new(&[[0.0, 0.8150, 0.0002], [0.0, 0.7900, 0.0012], [0.0, 0.7600, 0.0010], [0.0, 0.7000, 0.0008], [0.0, 0.6750, 0.0002]]),
+                Curve::new(&[[0.0450, 0.8020, 0.0002], [0.0440, 0.7650, 0.0014], [0.0410, 0.7100, 0.0014], [0.0330, 0.6550, 0.0002]]),
+                Curve::new(&[[0.0030, 0.7690, 0.0004], [0.0180, 0.7670, 0.0010], [0.0350, 0.7730, 0.0002]]),
+                Curve::new(&[[0.0030, 0.7350, 0.0004], [0.0180, 0.7330, 0.0010], [0.0350, 0.7360, 0.0002]]),
+                Curve::new(&[[0.0030, 0.7030, 0.0002], [0.0180, 0.7010, 0.0007], [0.0320, 0.7050, 0.0002]]),
+                Curve::new(&[[0.0800, 0.6900, 0.0002], [0.0640, 0.6560, 0.0014], [0.0430, 0.6180, 0.0002]]),
+            ],
+            // The lower edge of the plates and the furrow between them.
+            chest: vec![
+                Curve::new(&[[0.0040, 0.8280, 0.0004], [0.0200, 0.8180, 0.0016], [0.0400, 0.8150, 0.0022], [0.0600, 0.8190, 0.0020], [0.0800, 0.8330, 0.0010], [0.0930, 0.8520, 0.0002]]),
+                Curve::new(&[[0.0, 0.9080, 0.0002], [0.0, 0.8700, 0.0014], [0.0, 0.8300, 0.0006]]),
+            ],
+            arm: arm_marks(),
+            strong: ramp(0.45, 1.70, fig.shape.muscle) * if fig.whole() { 1.0 } else { 0.0 },
             net: (0..=NET[1]).flat_map(|j| (0..=NET[0]).map(move |i| (i, j))).map(|(i, j)| form.at(PI * i as f64 / NET[0] as f64, plain.y(0.56 + 0.44 * j as f64 / NET[1] as f64))).collect(),
             girth: plain.girth,
             male: fig.male,
@@ -151,7 +172,8 @@ impl Marks {
         let (shade, ink) = (tint(skin, [0.965, 0.830, 0.800]), tint(skin, [0.80, 0.56, 0.52]));
         let marks = &self.lines;
         match at {
-            Spot::End | Spot::Arm(..) => skin,
+            Spot::End => skin,
+            Spot::Arm(round, t) => arm_shade(skin, &self.arm, self.strong, round, t),
             Spot::Leg(a, share) => {
                 // Round the leg in shares of its girth, and up from the middle of the knee.
                 let q = [a * 0.032, (share - 0.372) * 0.80];
@@ -169,7 +191,12 @@ impl Marks {
                     // Collar bones, from the pit of the neck to the shoulders.
                     let wide = mix(1.0, 1.22, self.male);
                     let bone = marks[3].at([q[0] / wide, share], 0.0022);
-                    mix3(mix3(skin, shade, 0.9 * bone), ink, 0.35 * bone)
+                    let mut c = skin;
+                    if self.strong > 0.0 {
+                        let most = |l: &[Curve]| l.iter().map(|m| m.haze(q, HAZE)).fold(0.0, f64::max);
+                        c = mix3(c, muscle(skin), self.strong * most(&self.belly).max(self.male * most(&self.chest)));
+                    }
+                    mix3(mix3(c, tint(c, [0.965, 0.830, 0.800]), 0.9 * bone), ink, 0.35 * bone)
                 } else {
                     let spine = marks[4].at(q, 0.0022);
                     let blade = marks[5].at(q, 0.0022);
@@ -178,4 +205,40 @@ impl Marks {
             }
         }
     }
+}
+
+/// How far the shade of a muscle runs out to each side, in shares of the girth.
+const HAZE: f64 = 0.0130;
+
+/// The darkest place in such a shade.
+fn muscle(skin: Rgb) -> Rgb {
+    tint(skin, [0.945, 0.815, 0.775])
+}
+
+/// Where they lie: once around, or on the outer (true) or the inner side alone.
+fn arm_marks() -> Vec<(Curve, Option<bool>)> {
+    vec![
+        (Curve::new(&[[0.000, 0.232, 0.0022], [0.026, 0.228, 0.0030], [0.050, 0.210, 0.0004]]), None),
+        (Curve::new(&[[0.150, 0.188, 0.0022], [0.128, 0.194, 0.0032], [0.108, 0.176, 0.0024], [0.098, 0.146, 0.0003]]), None),
+        (Curve::new(&[[0.150, 0.262, 0.0016], [0.132, 0.266, 0.0016], [0.116, 0.260, 0.0002]]), None),
+        (Curve::new(&[[0.016, 0.066, 0.0003], [0.044, 0.112, 0.0026], [0.073, 0.150, 0.0040], [0.104, 0.116, 0.0026], [0.134, 0.072, 0.0003]]), Some(true)),
+        (Curve::new(&[[0.073, 0.150, 0.0044], [0.068, 0.186, 0.0036], [0.060, 0.224, 0.0003]]), Some(true)),
+        (Curve::new(&[[0.066, 0.244, 0.0004], [0.048, 0.284, 0.0030], [0.030, 0.336, 0.0016], [0.022, 0.380, 0.0002]]), Some(true)),
+        (Curve::new(&[[0.106, 0.262, 0.0003], [0.098, 0.306, 0.0024], [0.090, 0.366, 0.0002]]), Some(true)),
+        (Curve::new(&[[0.074, 0.110, 0.0003], [0.072, 0.160, 0.0034], [0.060, 0.226, 0.0003]]), Some(false)),
+    ]
+}
+
+/// A trained arm in soft shades: the point of the shoulder muscle, the furrow between biceps and
+/// triceps, their lower ends and the long muscles of the forearm. `round` goes once around from the
+/// inner front over the back, `t` from the shoulder to the wrist.
+fn arm_shade(skin: Rgb, marks: &[(Curve, Option<bool>)], strong: f64, round: f64, t: f64) -> Rgb {
+    if strong <= 0.0 {
+        return skin;
+    }
+    // From the front (0) over the outer or the inner side to the back (1).
+    let (outer, q) = if round < 0.35 { (false, 0.30 + 2.0 * round) } else if round > 0.85 { (false, 2.0 * round - 1.7) } else { (true, 1.7 - 2.0 * round) };
+    let p = [q * 0.15, crate::body::even(t) * 0.50];
+    let side = |own: bool| marks.iter().filter(|m| m.1.is_none_or(|o| o == own)).map(|m| m.0.haze(p, 1.95 * HAZE)).fold(0.0, f64::max);
+    mix3(skin, muscle(skin), 0.62 * strong * side(outer))
 }

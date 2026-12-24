@@ -447,12 +447,14 @@ struct Growth {
     up: f64,
     down: f64,
     round: f64,
+    /// What is over the usual size.
+    more: f64,
 }
 
 impl Growth {
     fn of(size: f64) -> Self {
         let m = (size - 1.0).max(0.0);
-        Self { out: 0.0150 * m * (1.0 - 0.04 * m), x: -0.0030 * m, y: 0.0035 * m, outer: 1.0 + 0.15 * m, up: 1.0 + 0.13 * m, down: 1.0 + 0.09 * m, round: 0.75 * m / (0.6 + m) }
+        Self { out: 0.0150 * m * (1.0 - 0.04 * m), x: -0.0030 * m, y: 0.0035 * m, outer: 1.0 + 0.15 * m, up: 1.0 + 0.13 * m, down: 1.0 + 0.09 * m, round: 0.75 * m / (0.6 + m), more: m }
     }
 }
 
@@ -957,6 +959,14 @@ impl Figure {
         // Hands and feet move in one piece.
         let soft: Vec<f64> = src.points.iter().zip(&shares).map(|(p, share)| (1.0 - ramp(0.86, 0.96, if p.at.y > 0.80 { along(p.at.x) } else { 0.0 })) * ramp(0.055, 0.110, *share)).collect();
         even_out(&mut moved, src, &soft);
+        // Above a full bust the skin is drawn along as far as the collar bones and the armpit.
+        let full = ramp(0.0, 0.6, self.shape.bust.min(Self::fullest(&self.shape)) - 1.0) * if man { 0.0 } else { 1.0 };
+        if full > 0.0 {
+            let drawn: Vec<f64> = src.points.iter().zip(&shares).map(|(p, share)| full * ramp(0.862, 0.885, *share) * ramp(-0.030, 0.005, p.at.z) * (1.0 - ramp(0.105, 0.150, p.at.x))).collect();
+            for _ in 0..2 {
+                even_out(&mut moved, src, &drawn);
+            }
+        }
         let mut m = Mesh::default();
         for ((p, a), d) in src.points.iter().zip(&start).zip(&moved) {
             let mut at = *a + *d;
@@ -1329,10 +1339,14 @@ struct Placing<'a> {
     bust: Option<Spread>,
 }
 
-/// How much the bust of the finished body is rounded all over, see [`Growth::round`], and how much
-/// more above its middle, where the slope would run straight from the chest to the tip.
+/// How much the bust of the finished body is rounded all over, see [`Growth::round`].
 const ROUNDER: f64 = 0.20;
-const UPPER: f64 = 0.65;
+/// The tip of the bust, sideways and up, and how much of its length goes forwards.
+const TIP: [f64; 2] = [0.0540, 0.8560];
+const FORWARD: f64 = 0.93;
+/// The slope above it: its reach to the middle and to the side, the height where it begins, and how
+/// softly.
+const SLOPE: [f64; 4] = [0.0560, 0.0560, 0.9420, 1.8];
 /// How much less the skin is drawn towards the armpit than to the side or upwards.
 const CORNER: f64 = 1.2;
 
@@ -1397,6 +1411,7 @@ impl<'a> Placing<'a> {
         torso += v(if p.at.x == 0.0 { 0.0 } else { way.sin() }, 0.0, way.cos()) * muscle;
         if let Some(s) = &self.bust {
             torso += self.spread(s, p, raw - p.bust * unit * s.size, unit, y, |r| (r.x / (b[1] * scale)).atan2(depth(r.z)));
+            torso.z += self.slope(s, torso) * ramp(0.15, 0.55, way.cos());
         }
         if !*grown {
             // Teenagers keep a plain figure.
@@ -1443,6 +1458,25 @@ impl<'a> Placing<'a> {
         (at, ways)
     }
 
+    /// What a place above the middle of a bust lacks to lie on one soft slope: from the collar bones the
+    /// skin leaves the ribs little by little, runs down evenly and turns over into the round of the
+    /// tip. Nowhere does the bust begin with a step.
+    fn slope(&self, s: &Spread, p: Vec3) -> f64 {
+        let (fig, g) = (self.fig, &s.grow);
+        let high = self.most * (fig.girth * self.base.reach() / self.base.girth) * s.size * FORWARD + fig.g(g.out);
+        let (x, y) = (fig.g(TIP[0]), fig.y(TIP[1]) + g.y * fig.chin);
+        let dx = (p.x - x) / fig.g(if p.x < x { SLOPE[0] } else { SLOPE[1] * g.outer });
+        let dy = (p.y - y) / (fig.y(SLOPE[2]) - y);
+        if dy <= 0.0 || p.x > fig.g(0.080) {
+            return 0.0;
+        }
+        let ribs = self.ribs.at(self.ribs.angle(p.x, p.y), p.y).z;
+        let own = (1.0 - dx * dx - dy * dy).max(0.0).powf(SLOPE[3] + 0.45 * (2.0 - g.more).max(0.0));
+        // Beside it, and at the usual size, the form of the finished body goes on.
+        let near = ramp(-0.10, 0.90, g.more) * ramp(0.02, 0.45, dy) * (1.0 - ramp(0.058, 0.080, p.x / fig.girth));
+        (ribs + high * own - p.z) * near
+    }
+
     /// How far a full bust moves a point: the skin of the ribs spreads out from under it, less and
     /// less with the distance, and what stands out grows as a whole and gets rounder. `rib` is the
     /// point of the finished body without its bust.
@@ -1467,7 +1501,7 @@ impl<'a> Placing<'a> {
         } else {
             // What comes on top points forwards: the two do not part further with their size.
             let most = self.most * unit;
-            let more = p.bust * unit * s.size * ((most + self.fig.g(g.out)) / most * fuller(long / self.most, g.round + UPPER * s.size / g.up.powi(5) * ramp(-0.05, 0.50, q[1])) / (long / self.most) - 1.0);
+            let more = p.bust * unit * s.size * ((most + self.fig.g(g.out)) / most * fuller(long / self.most, g.round) / (long / self.most) - 1.0);
             v(0.30 * more.x, more.y, more.z)
         };
         let mut d = slid + out;

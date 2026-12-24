@@ -1181,8 +1181,9 @@ fn over_the_skin(m: &Model, painted: &Model, mut see: impl FnMut(sculta_core::ma
 fn a_grown_up_is_of_one_plain_colour() {
     const SKIN: [f64; 3] = [0.968, 0.851, 0.769];
     for who in ["woman", "man"] {
-        for build in grown_builds(who).into_iter().chain(["body muscle=2".into()]) {
-            let c = design(who, &[&build, "body skin=#f7d9c4", "wear no_top", "wear no_bottom", "wear barefoot"]);
+        for build in grown_builds(who) {
+            // A trained body has soft shades on its muscles, see below.
+            let c = design(who, &[&build, "body muscle=0.4 skin=#f7d9c4", "wear no_top", "wear no_bottom", "wear barefoot"]);
             let (m, f) = (c.build(), Figure::new(c.settled().shape));
             let mut seen = [0; 2];
             over_the_skin(&m, &m, |p, c| {
@@ -1201,6 +1202,53 @@ fn a_grown_up_is_of_one_plain_colour() {
             });
             assert!(seen[0] > 400 && (who == "woman" || seen[1] > 1000), "{who}, {build}: {seen:?}");
         }
+    }
+}
+
+/// The muscles of a trained grown-up lie in soft shades: clear to see, never dark, and without an
+/// edge anywhere.
+#[test]
+fn muscles_lie_in_soft_shades() {
+    const SKIN: [f64; 3] = [0.968, 0.851, 0.769];
+    for who in ["woman", "man"] {
+        let c = design(who, &["body muscle=2 skin=#f7d9c4", "wear no_top", "wear no_bottom", "wear barefoot"]);
+        let (m, f) = (c.build(), Figure::new(c.settled().shape));
+        let (mut belly, mut chest, mut arm) = (0.0f64, 0.0f64, 0.0f64);
+        over_the_skin(&m, &m, |p, c| {
+            let (share, dark) = (f.share(p.y), SKIN[1] - c[1]);
+            let along = (p.x.abs() - f.shoulder().x) / f.arm_length();
+            if p.z > 0.0 && (0.70..0.80).contains(&share) && (f.g(0.012)..f.g(0.060)).contains(&p.x.abs()) {
+                belly = belly.max(dark);
+            }
+            if p.z > 0.0 && (0.805..0.84).contains(&share) && (f.g(0.020)..f.g(0.070)).contains(&p.x.abs()) {
+                chest = chest.max(dark);
+            }
+            if (0.15..0.85).contains(&along) {
+                arm = arm.max(dark);
+            }
+        });
+        for (name, dark) in [("belly", belly), ("arm", arm)].into_iter().chain((who == "man").then_some(("chest", chest))) {
+            assert!((0.07..0.24).contains(&dark), "{who}: the shade on the {name} is {dark:.3} deep");
+        }
+        // From one point of the picture to the next the colour changes little.
+        let plain = design(who, &["body muscle=0 skin=#f7d9c4", "wear no_top", "wear no_bottom", "wear barefoot"]).build();
+        let [with, without] = [&m, &plain].map(|m| &m.toons[m.parts.iter().find(|p| p.name == "body").expect("body").toon].image);
+        let shade = |u: f64, w: f64| without.sample(u, w)[1] - with.sample(u, w)[1];
+        let mut most = (0.0f64, 0.0, 0.0);
+        for i in 0..400 {
+            for j in 0..300 {
+                // The front of the trunk below the collar bones without the navel, and the upper arm.
+                for (u, w) in [(0.02 + 0.12 * f64::from(i) / 400.0, 0.36 + 0.40 * f64::from(j) / 300.0), (0.75 + 0.20 * f64::from(i) / 400.0, 0.52 + 0.30 * f64::from(j) / 300.0)] {
+                    if u < 0.05 && (0.30..0.48).contains(&w) {
+                        continue;
+                    }
+                    let step = |x: f64, y: f64| (shade(u, w) - shade(u + x, w + y)).abs();
+                    let own = step(1.0 / 2048.0, 0.0).max(step(0.0, 1.0 / 1024.0));
+                    most = if own > most.0 { (own, u, w) } else { most };
+                }
+            }
+        }
+        assert!(most.0 < 0.035, "{who}: a step in a shade, {most:.3?}");
     }
 }
 
@@ -1329,8 +1377,8 @@ fn measures_leave_no_edges() {
     }
 }
 
-/// Seen from the side the chest runs down to the tip of the bust in a round line, not a straight one,
-/// and the two do not part from each other when they grow.
+/// Seen from the side the chest runs down to the tip of a full bust on one soft slope that turns
+/// over into the round of the tip, without a step where it begins, and the two do not part from each other when they grow.
 #[test]
 fn a_bust_is_round_from_the_side() {
     // The middle of the rings of the net: the point where most edges meet.
@@ -1361,9 +1409,15 @@ fn a_bust_is_round_from_the_side() {
         };
         let top = tip.y + 0.089;
         let (low, high) = (side(tip.y), side(top));
-        for t in [0.2, 0.3, 0.4, 0.5, 0.6] {
+        for t in [0.2, 0.3, 0.4, 0.5] {
             let over = side(tip.y + 0.089 * t) - (low + (high - low) * t);
-            assert!(over > 0.004, "bust={size}: {:.1} mm over the straight line at {t}", 1000.0 * over);
+            assert!(size < 1.3 || over > 0.003, "bust={size}: {:.1} mm over the straight line at {t}", 1000.0 * over);
+        }
+        // It leaves the chest on a slope, without a step: four millimetres on, the line turns little.
+        let line: Vec<f64> = (0..27).map(|i| side(tip.y + 0.004 * f64::from(i))).collect();
+        let slope: Vec<f64> = line.windows(3).map(|w| ((w[0] - w[2]) / 0.008).atan().to_degrees()).collect();
+        for (i, w) in slope.windows(5).enumerate() {
+            assert!(w[0] - w[4] < 26.0, "bust={size}: a step of {:.0} degrees {} mm over the tip", w[0] - w[4], 4 * i + 12);
         }
     }
 }
