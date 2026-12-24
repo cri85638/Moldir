@@ -59,9 +59,9 @@ Le gusta el estado actual como base, pero quiere seguir con el pelo. **No dijo q
 - `messy` justo de perfil: la parte de atrás del lado es la zona más lisa (se le ofreció añadir mechones ahí y no contestó).
 - Sora y Rei de perfil: queda piel a la vista junto a la mandíbula y el cuello, entre los mechones de la cara y la melena.
 - `hime` es el peinado que más roza el cuerpo (0,055 %).
-- En Aoi y Mio, la goma de la coleta entra 14 a 22 mm en la cabeza en reposo (el medidor lo marca como `tail>head`; no se ve en las imágenes).
+- En Aoi y Mio, el arranque de la coleta entra 14 a 22 mm en la cabeza en reposo (`tail>head` en el medidor). Puede ser normal, porque nace ahí; no se ha mirado de cerca.
 - Los laterales de `wavy` rozan el brazo al girar (hasta 23 mm en la prueba, dentro de su límite).
-- No se le preguntó si quiere más o menos movimiento en alguna zona después de ver el vídeo; no puso pegas.
+- Se le preguntó si quería más o menos movimiento en flequillo, lados o melena y no contestó a eso.
 
 
 Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
