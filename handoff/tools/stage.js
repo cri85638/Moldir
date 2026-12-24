@@ -56,12 +56,12 @@ window.isReady = true;
 window.arms = (deg) => { for (const [n, s] of [['leftUpperArm', -1], ['rightUpperArm', 1]]) { const b = vrm.humanoid.getNormalizedBoneNode(n); b.rotation.z = s * deg * Math.PI / 180 * (vrm.meta?.metaVersion === '0' ? -1 : 1); } vrm.update(0); scene.updateMatrixWorld(true); return bone('leftUpperArm'); };
 window.where = (n) => bone(n);
 // Lineas de la malla sin las diagonales de los cuadros, con lo de detras tapado. Nunca un solido.
-window.wire = ({ around = 0, up = 0, at, tall, w = 700, h = 700, only = 'body|neck|skin', px = 1, ink = 0x24406e }) => {
+window.wire = ({ around = 0, up = 0, at, tall, w = 700, h = 700, only = 'body|neck|skin', px = 1, ink = 0x24406e, hair = false }) => {
   const add = [], hid = [];
   for (const m of meshes) {
     const names = m.name + [].concat(m.material).map((x) => x.name).join(' ');
     hid.push([m, m.visible]); m.visible = false;
-    if (!new RegExp(only, 'i').test(names) || isHair(m) || /outline$/i.test(m.name)) continue;
+    if (!new RegExp(only, 'i').test(names) || (!hair && isHair(m)) || /outline$/i.test(m.name)) continue;
     const g0 = m.geometry, idx = g0.index.array, gr = g0.groups[0]; const from = gr?.start ?? 0, to = gr ? from + gr.count : idx.length;
     const n = g0.attributes.position.count, P = new Float32Array(n * 3), v = new V(); const used = new Set();
     for (let i = from; i < to; i++) used.add(idx[i]);

@@ -62,6 +62,8 @@ Al ver el primer torso modelado a mano dijo:
 
 **Herramientas:** `S/tools/cp.sh torso "woman man"` compila y deja los maniquíes en `S/ya` (repartos en `lab/bodies.txt`); `S/tools/mallas.sh "fem woman" 0.80 0.46 "0,45,90,180" salida.png` y `malladetalle.mjs` sacan las mallas; `S/tools/barro.sh sal "woman man"` las cuatro posturas del brazo; `S/tools/tabla.py`, `seccion.py` y `busto.py` comparan cortes; `S/tools/licencias.py` lista las licencias; `S/tools/pruebas_partes.sh filtro` pasa solo algunas pruebas.
 
+**Pidió ver todos los cuerpos** («Muéstrame tus múltiples modelos de cuerpo de hombre y de mujer para los diferentes personajes, todos en malla»). Se le mandaron tres hojas: seis cuerpos de mujer adulta, seis de hombre adulto (`lab/cuerpos.txt`; Sora, Rei, Kai y ejemplos de los controles) y los siete personajes vestidos en malla. A los adolescentes se les enseña siempre vestidos. Se hacen con `MAN=1 MANVRM=1 lab cuerpos.txt ../cu`, `SIZE=64 VRM=1 lab cast.txt ../cu full:0`, `mallavarias.mjs` y `reparto.py`. Defecto visto y contado: en los cuerpos anchos la cintura crece a los lados con un escalón sobre la cadera y falta barriga delante.
+
 **Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
 
 ### Ojos y cejas: aprobados
