@@ -62,7 +62,15 @@ impl Character {
     /// The nearest character that looks good: whatever was asked for, all measures stay within what
     /// finished ones have.
     pub fn settled(&self) -> Self {
-        Self { face: self.face.settled(), ..self.clone() }
+        let shape = self.shape.settled();
+        // The face goes with the body: fuller in the cheeks on a stout one, a little hollow on a
+        // slim one, with a stronger jaw on a trained one.
+        let flesh = 0.5 * (shape.arm_width + shape.leg_width) - 1.0 + 0.5 * (shape.waist - 1.04).max(0.0);
+        let (more, less, firm) = ((flesh - 0.04).clamp(0.0, 0.30), (-flesh - 0.04).clamp(0.0, 0.14), (shape.muscle - 1.2).clamp(0.0, 0.8));
+        let mut face = self.face;
+        face.cheeks += 0.16 * more - 0.18 * less;
+        face.jaw += 0.24 * more + 0.05 * firm * shape.male;
+        Self { shape, face: face.settled(), ..self.clone() }
     }
 
     pub fn build(&self) -> Model {

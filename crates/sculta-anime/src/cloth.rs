@@ -235,12 +235,15 @@ impl Tailor<'_> {
         let b = &mut form.1;
         let soft = 1.0 - f.male;
         // A full bust holds the cloth out further and lets less of it hang below.
-        let more = (b.out / f.g(0.0225) - 1.0).max(0.0);
+        let more = b.more / f.g(0.0235);
         b.span = mix(mix(0.28, 0.86, c.loose) / (1.0 + 0.35 * more), 0.80, f.male);
         b.wide *= mix(1.04, mix(1.26, 1.12, (0.6 * more).min(1.0)), c.loose);
         b.up *= 1.12;
         b.down *= if self.tucked() { 1.2 } else { mix(1.5, 2.9, c.loose) } * mix(0.7, 1.0, soft);
         b.out *= mix(0.98, 0.84, c.loose);
+        // Over a full one it lies on top and falls from there, the straighter the looser it is.
+        b.reach[2] *= 1.08;
+        b.reach[3] *= if self.tucked() { 1.15 } else { mix(1.3, 2.4, c.loose) };
         form.2.down *= mix(1.2, 2.2, c.loose);
         // Women's tops are cut to the waist.
         // So are those of a man who has something to show.
@@ -467,7 +470,7 @@ impl Tailor<'_> {
         // Where the cloth turns under the bust it lies in a soft shade, with a fold to each side.
         // On a trained man the lower edge of the chest muscles shows instead.
         let (male, muscle) = (self.fig.male, self.fig.shape.muscle.min(1.6) * self.fig.male);
-        let size = form.1.out / self.fig.g(0.0225) * (1.0 - male);
+        let size = (form.1.out + form.1.more) / self.fig.g(0.0235) * (1.0 - male);
         let (full, large) = (size.min(1.2), 1.0 + 0.30 * (size - 1.0).max(0.0));
         let (turn, apex) = (form.angle(form.1.x, form.1.y), self.fig.share(form.1.y));
         let common = move |s: Spot, mut p: Rgb| -> Rgb {

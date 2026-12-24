@@ -82,6 +82,26 @@ Las hojas se hacen con `MAN=1 MANVRM=1 lab cuerpos.txt ../cu`, `SIZE=64 VRM=1 la
 
 **Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
 
+### Ronda 13: ajustes del editor que nunca salgan feos, busto, tipos, cuerpo bajo la ropa y físicas (EN CURSO)
+
+El usuario descargó el editor en su computadora y escribió:
+
+> «Claudio. Mira, descargué en mi computadora el editor de personajes y me puse a jugar un poco con él. Veo muchísimas fallas. Para empezar, cuando se hacen, por ejemplo, los ajustes de nariz, boca, cráneo, todo eso, la mayoría de los ajustes están muy mal. Tiene muchos problemas de que hace atrocidades muy feas. Entonces no sé si hay forma de corregir eso, porque salen caras de repente muy feas, muy antiestéticas. Me gustaría que absolutamente todo lo que salga sea generalmente estético, bonito a la vista. También, por ejemplo, el busto de la mujer, cuando se agranda, no lo hace muy bien respecto a lo humanamente normal. Queda muy caído y muy hacia abajo. Queda extraño. También me gustaría que corrijas todo eso. No me gusta. Intenta probar algo como en Blender, la opción que da de que cuando mueves un polígono, los de alrededor también como que se mueven para que sea más natural el movimiento. No sé si eso puede ayudar. Luego las físicas, les falta un poco las físicas, y de momento hay que ignorar completamente la ropa. De momento quiero que al cuerpo le des textura completamente, a los dos, hombre y mujer, en todas sus variaciones, porque se les va a poder quitar y poner la ropa, y queda raro que en tus modelos abajo de la ropa está vacío, no hay cuerpo. Entonces, que el modelo del cuerpo siempre esté ahí, incluso con la ropa. Le vas a dar textura, pero no quiero que muestres absolutamente nada de eso en el chat. Lo vas a dejar únicamente para el archivo. No quiero que abras ninguna imagen en la que se vea el personaje sin ropa dentro del chat. Todo debe quedar en el archivo que voy a abrir para el editor. Investiga con más modelos profesionales cómo funciona los tipos de cuerpo, como el atlético, el delgado, qué cambia y cómo puedes adaptarlo mejor al nuestro. También investiga cómo hacer eso de los ajustes y que no queden raros. No sé si poner una limitante o algo, pero ajusta todo eso.»
+
+> «Aquí no me gusta el cambio de cómo se afinó el mentón, redondeado queda mejor, corrije y continúa en lo que estés»
+
+> «Antes de que hagas la parte de la textura del cuerpo haz un guardado se seguridad»
+
+**Regla fija nueva: no abrir ni enviar NINGUNA imagen del cuerpo sin ropa** (tampoco malla, barro ni la textura suelta). Se comprueba con números y pruebas; para mirar, solo personajes vestidos (`S/tools/vestidos.sh`).
+
+**Hecho:**
+
+- **Cabeza (`bend.rs`):** la cabeza se construye siempre como la CC0 terminada y cada medida es un campo suave que arrastra piel, orejas, ojos, cejas, boca, pelo y gafas (como la edición proporcional de Blender). `Face::limits()` da el margen de cada medida, sacado de 10 cabezas VRoid y de los controles de MakeHuman; `Face::settled()` modera combinaciones extremas, evita contornos huecos y separa labios, nariz, cejas y pestañas. El mentón redondo reproduce el contorno aprobado (medir con `S/tools/menton.py`); una barbilla larga o bajo mandíbula fina también queda redonda.
+- **Busto:** lo que pasa de 1 es una cúpula sobre las mismas costillas (`Swell::dome`): crece hacia delante y arriba, con el pliegue fijo. Medir con `cargo run --release --example busto` y `--example liso`.
+- **Tipos:** `BUILDS` por sexo con las medidas de MakeHuman; brazos y piernas engordan en la carne y casi nada en codo, muñeca, rodilla y tobillo (`arm_flesh`, `leg_flesh`); `Shape::LIMITS` y `Shape::settled()` mantienen el cuerpo proporcionado; mejillas y mandíbula acompañan al cuerpo (`Character::settled`).
+
+**Falta (en este orden):** cuerpo completo y con textura bajo la ropa de los adultos, con capa base lisa pintada (top y short), prendas que se quitan y se ponen (solo adultos; a los adolescentes no se les quita la ropa y su piel tapada no va en el archivo); más físicas (en VRoid el busto lleva freno 0,05 y el nuestro 0,22 a 0,28); controles del editor con los márgenes nuevos; editor, pruebas y entrega.
+
 ### Ojos y cejas: aprobados
 
 > «Bien me gustó y apruebo por completo los ojos y cejas»

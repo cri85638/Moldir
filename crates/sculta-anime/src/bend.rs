@@ -54,7 +54,8 @@ impl Bend {
         // The cheeks stand out forwards and to the side, the corner of the jaw to the side and, on
         // a strong one, down.
         let cheek = 0.36 * (f.cheeks - 1.0) * pull(q, [0.285, 0.225, -0.070], 0.02, 0.27);
-        let jaw = 0.30 * (f.jaw - 1.0) * pull(q, [0.250, 0.115, -0.190], 0.03, 0.26);
+        // A strong one widens all of the lower face, a slender one is drawn in below the ears.
+        let jaw = if f.jaw > 1.0 { 0.30 * (f.jaw - 1.0) * pull(q, [0.250, 0.115, -0.190], 0.03, 0.26) } else { 0.27 * (f.jaw - 1.0) * pull(q, [0.275, 0.160, -0.200], 0.02, 0.215) };
         v(s * (wide + 0.93 * cheek + jaw), high - 0.22 * jaw, deep + 0.36 * cheek)
     }
 
@@ -68,13 +69,18 @@ impl Bend {
         let flat = v(0.42 * q.x, q.y, q.z);
         let long = 0.130 * (f.chin - 1.0) * pull(flat, [0.0, 0.005, -0.010], 0.035, 0.27);
         d += v(0.0, -long, 0.16 * long);
-        let thin = f.point - 0.5;
+        // The lips keep their width whatever the chin does.
+        let lips = 1.0 - 0.9 * pull(q, [0.0, self.lip, 0.090], 0.070, 0.140);
+        // A long one, or one under a slender jaw or wide cheeks, stays as round as any.
+        let round = (0.5 - f.point).max(0.0) + 0.6 * (f.chin - 1.0).max(0.0) + 0.9 * (1.0 - f.jaw).max(0.0) + 0.5 * (f.cheeks - 1.0).max(0.0);
+        let thin = (f.point - 0.5).max(0.0);
+        // Round is a U: broad from the tip up into the jaw, whose edge hangs lower beside it. The
+        // numbers give back the outline of the round chins this head has had from the start.
+        d.x += 0.96 * round * p.x * pull(q, [0.0, 0.108, -0.010], 0.076, 0.340) * lips;
+        d.y -= 0.0694 * round * pull(q, [0.1715, 0.0462, -0.050], 0.006, 0.203);
+        // Pointed is a V with a slightly longer tip, which stays round itself.
         let tip = pull(q, [0.0, 0.030, -0.010], 0.05, 0.215);
-        // A long one is broader too, or its tip would be drawn out.
-        let slim = if thin < 0.0 { 0.85 * thin } else { 0.50 * thin } - 0.9 * (f.chin - 1.0).max(0.0);
-        d += v(-slim * p.x * tip, -0.016 * thin * tip, 0.0);
-        // Round is a U: the edge beside the tip comes down to its height.
-        d.y += 0.034 * thin.min(0.0) * pull(q, [0.088, 0.035, -0.030], 0.02, 0.115);
+        d += v(-0.30 * thin * p.x * tip * lips, -0.012 * thin * tip, 0.0);
         // The nose, out of the face, and up or down with its bridge.
         let nose = pull(q, [0.0, 0.234, 0.120], 0.012, 0.105);
         d += v(0.22 * (f.nose - 1.0) * p.x * nose, 0.0, 0.036 * (f.nose - 1.0) * nose);
@@ -168,6 +174,14 @@ fn hollow(edge: &[Vec3]) -> f64 {
 }
 
 impl Face {
+    /// How hollow the outline of the plain head is, and that of this face.
+    pub fn hollows(&self) -> [f64; 2] {
+        let plain = Face { kin: self.kin, ..Self::default() };
+        let edge = Head { face: &plain, neck: [NECK; 3], tuck: 0.0 }.outline();
+        let b = Bend::new(self);
+        [hollow(&edge), hollow(&edge.iter().map(|p| b.skin(*p)).collect::<Vec<_>>())]
+    }
+
     /// Note the present eyes and brows as where they rest.
     pub fn at_home(mut self) -> Self {
         self.home = Home {
@@ -193,9 +207,9 @@ impl Face {
             at("head", "depth", 1.0, 0.87, 1.13),
             at("head", "crown", 1.0, 0.91, 1.12),
             at("head", "cheeks", 1.0, 0.87, 1.13),
-            at("head", "jaw", 1.0, 0.87, 1.17),
+            at("head", "jaw", 1.0, 0.86, 1.15),
             at("head", "chin", 1.0, 0.76, 1.26),
-            at("head", "point", 0.4, 0.0, 1.0),
+            at("head", "point", 0.5, 0.0, 1.0),
             at("head", "ears", 1.0, 0.78, 1.25),
             at("nose", "size", 1.0, 0.40, 1.50),
             at("nose", "y", 0.0, -2.0, 2.0),
@@ -270,7 +284,8 @@ impl Face {
         // knob of the chin, goes back until there is none.
         let plain = Face { kin: f.kin, ..Self::default() };
         let edge = Head { face: &plain, neck: [NECK; 3], tuck: 0.0 }.outline();
-        let most = hollow(&edge) + 0.0022;
+        // As much as the finished faces of the cast have.
+        let most = hollow(&edge) + 0.0095;
         for _ in 0..12 {
             let b = Bend::new(&f);
             if hollow(&edge.iter().map(|p| b.skin(*p)).collect::<Vec<_>>()) <= most {

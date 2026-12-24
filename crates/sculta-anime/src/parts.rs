@@ -90,22 +90,24 @@ const GARMENTS: [&str; 21] = [
     "no_neckwear", "glasses", "cat_ears", "hair_bow",
 ];
 
-/// Kinds of body, each as factors of the usual one of its base: height, heads, shoulders, ribs,
-/// waist, hips, arms' and legs' thickness, neck; then bust and seat, and muscle on top of its own.
+/// Kinds of body, each as factors of the usual one of its base, a woman's and a man's: height,
+/// heads, shoulders, ribs, waist, hips, arms' and legs' thickness, neck; then bust and seat, and
+/// muscle on top of its own. They follow what the same kinds have on finished realistic bodies:
+/// bones hardly change, flesh does, and a trained woman gets a slimmer waist where a man does not.
 struct Build {
     name: &'static str,
-    by: [f64; 9],
+    by: [[f64; 9]; 2],
     full: [f64; 2],
     muscle: f64,
 }
 
 const BUILDS: [Build; 6] = [
-    Build { name: "slim", by: [1.03, 1.04, 0.95, 0.94, 0.94, 0.91, 0.86, 0.86, 0.96], full: [0.55, 0.65], muscle: -0.5 },
-    Build { name: "athletic", by: [1.02, 1.01, 1.06, 1.03, 0.97, 0.97, 1.0, 1.0, 1.03], full: [0.80, 1.40], muscle: 0.6 },
-    Build { name: "muscular", by: [1.04, 1.03, 1.12, 1.10, 1.0, 1.0, 1.05, 1.06, 1.12], full: [0.80, 1.60], muscle: 1.2 },
-    Build { name: "curvy", by: [0.97, 1.0, 1.0, 1.02, 0.98, 1.09, 1.06, 1.11, 1.0], full: [1.75, 2.30], muscle: 0.0 },
-    Build { name: "stout", by: [0.99, 0.99, 1.04, 1.14, 1.42, 1.14, 1.30, 1.26, 1.12], full: [1.50, 1.70], muscle: -0.1 },
-    Build { name: "petite", by: [0.93, 0.975, 0.94, 0.96, 0.98, 0.96, 0.92, 0.93, 0.96], full: [0.70, 0.80], muscle: -0.1 },
+    Build { name: "slim", by: [[1.03, 1.04, 0.97, 0.95, 0.93, 0.92, 0.88, 0.87, 0.95], [1.03, 1.04, 0.95, 0.94, 0.95, 0.95, 0.86, 0.88, 0.92]], full: [0.55, 0.65], muscle: -0.5 },
+    Build { name: "athletic", by: [[1.02, 1.01, 1.03, 1.02, 0.94, 0.96, 1.03, 1.01, 1.03], [1.02, 1.01, 1.05, 1.04, 0.98, 0.96, 1.03, 0.99, 1.03]], full: [0.80, 1.35], muscle: 0.6 },
+    Build { name: "muscular", by: [[1.04, 1.03, 1.08, 1.06, 0.94, 0.96, 1.09, 1.06, 1.10], [1.04, 1.03, 1.11, 1.09, 1.01, 0.98, 1.10, 1.05, 1.13]], full: [0.80, 1.50], muscle: 1.2 },
+    Build { name: "curvy", by: [[0.97, 1.0, 1.0, 1.03, 0.97, 1.08, 1.06, 1.10, 1.02]; 2], full: [1.75, 2.30], muscle: 0.0 },
+    Build { name: "stout", by: [[0.99, 0.99, 1.03, 1.12, 1.38, 1.14, 1.23, 1.22, 1.10], [0.99, 0.99, 1.04, 1.12, 1.40, 1.11, 1.21, 1.20, 1.13]], full: [1.50, 1.70], muscle: -0.1 },
+    Build { name: "petite", by: [[0.93, 0.975, 0.95, 0.96, 0.97, 0.96, 0.94, 0.95, 0.96]; 2], full: [0.70, 0.80], muscle: -0.1 },
 ];
 const BUILD_NAMES: [&str; BUILDS.len()] = {
     let mut out = [""; BUILDS.len()];
@@ -249,7 +251,7 @@ impl Character {
                         return Err("\"curvy\" is for the base \"woman\"; others take slim|athletic|muscular|stout|petite".into());
                     }
                     let slots = [&mut s.height, &mut s.heads, &mut s.shoulders, &mut s.chest, &mut s.waist, &mut s.hips, &mut s.arm_width, &mut s.leg_width, &mut s.neck];
-                    slots.into_iter().zip(b.by).for_each(|(slot, k)| *slot *= k);
+                    slots.into_iter().zip(b.by[usize::from(!woman)]).for_each(|(slot, k)| *slot *= k);
                     // Of a teenager only the frame changes.
                     if s.adult && woman {
                         (s.bust, s.glutes) = (s.bust * b.full[0], s.glutes * b.full[1]);
