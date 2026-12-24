@@ -3,6 +3,7 @@
 
 use sculta_anime::body::{Figure, Shape};
 use sculta_anime::character::Character;
+use sculta_anime::cloth::{Shoes, Top};
 use sculta_anime::parts::{base, kind, Part, BASES};
 use serde_json::{json, Map, Value};
 
@@ -25,10 +26,10 @@ fn values(c: &Character) -> Value {
         "hairback": { "length": h.back, "width": h.back_width },
         "tails": { "word": match format!("{:?}", h.tails).as_str() { "LowTwin" => "low_twin".to_string(), "HalfUp" => "half_up".to_string(), t => t.to_lowercase() }, "length": h.tail_length, "width": h.tail_width, "y": h.tail_y, "braided": h.braided, "wrapped": h.wrapped, "knotted": h.knotted },
         "braids": { "word": h.plaits.first().map_or("none".to_string(), |p| format!("{p:?}").to_lowercase()), "width": h.plait_width },
-        "top": { "word": format!("{:?}", o.top).to_lowercase(), "color": hex(o.top_color), "trim": hex(o.trim), "sleeves": o.sleeve, "fit": o.fit },
+        "top": { "word": format!("{:?}", o.top).to_lowercase(), "color": hex(o.top_color), "trim": hex(o.trim), "sleeves": o.sleeve, "fit": o.fit, "hem": if o.top_hem > 0.0 { o.top_hem } else { match o.top { Top::Tunic => 0.43, Top::Gown => 0.04, _ => 0.66 } } },
         "bottom": { "word": format!("{:?}", o.bottom).to_lowercase(), "color": hex(o.bottom_color), "pattern": format!("{:?}", o.pattern).to_lowercase(), "hem": o.hem, "flare": o.flare },
         "socks": { "height": o.socks, "color": hex(o.sock_color) },
-        "shoes": { "word": format!("{:?}", o.shoes).to_lowercase(), "color": hex(o.shoe_color) },
+        "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color) },
         "neckwear": { "word": format!("{:?}", o.neck).to_lowercase(), "color": hex(o.neck_color), "size": o.neck_size }
     })
 }

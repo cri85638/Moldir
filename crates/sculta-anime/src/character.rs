@@ -161,7 +161,7 @@ impl Character {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: self.outfit.top != Top::Sailor };
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) };
         let s = &self.shape;
         let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });

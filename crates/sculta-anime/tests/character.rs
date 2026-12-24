@@ -42,7 +42,7 @@ fn bone(m: &Model, name: &str) -> [f64; 3] {
 }
 
 fn check(m: &Model, what: &str) {
-    assert!((15_000..78_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
+    assert!((15_000..82_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
     sound(m, what);
 }
 
@@ -1127,7 +1127,7 @@ fn grown_builds(who: &str) -> Vec<String> {
 /// teenager only the skin that shows is in the file.
 #[test]
 fn grown_ups_are_whole_under_their_clothes() {
-    const CLOTHES: [&[&str]; 5] = [&["wear tshirt", "wear pants"], &["wear shirt", "wear skirt", "wear loafers"], &["wear sweater", "wear pants", "wear boots"], &["wear hoodie", "wear shorts", "wear sneakers"], &["wear blazer", "wear pants", "wear sneakers"]];
+    const CLOTHES: [&[&str]; 7] = [&["wear tunic", "wear riding_boots"], &["wear gown"], &["wear tshirt", "wear pants"], &["wear shirt", "wear skirt", "wear loafers"], &["wear sweater", "wear pants", "wear boots"], &["wear hoodie", "wear shorts", "wear sneakers"], &["wear blazer", "wear pants", "wear sneakers"]];
     for who in ["woman", "man"] {
         for (i, build) in grown_builds(who).iter().enumerate() {
             let parts: Vec<&str> = std::iter::once(build.as_str()).chain(CLOTHES[i % CLOTHES.len()].iter().copied()).collect();
@@ -1201,6 +1201,66 @@ fn a_grown_up_is_of_one_plain_colour() {
                 }
             });
             assert!(seen[0] > 400 && (who == "woman" || seen[1] > 1000), "{who}, {build}: {seen:?}");
+        }
+    }
+}
+
+/// Medieval clothes hang together: linen shows at neck and wrists, the belt lies over torso and skirt
+/// all round, the skirt reaches as low as asked, and hose go into the shoes.
+#[test]
+fn medieval_clothes_hang_together() {
+    for who in ["girl", "boy", "woman", "man"] {
+        for (name, hem) in [("tunic", 0.42), ("gown", 0.04), ("tunic", 0.30), ("gown", 0.20)] {
+            let c = design(who, &[&format!("wear {name} hem={hem}")]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            check(&m, &format!("{who} in a {name}"));
+            for part in ["top", "border", "shirt", "skirt", "belt", "belt_end", "buckle", "trousers", "shoes"] {
+                assert!(m.parts.iter().any(|p| p.name == part), "{who}, {name}: no {part}");
+            }
+            let skirt = piece(&m, "skirt");
+            let low = skirt.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+            assert!((low - f.y(hem)).abs() < 0.012, "{who}, {name}: the hem hangs at {low:.3}, not {:.3}", f.y(hem));
+            // In every direction the belt is the outermost at its height.
+            let belt = piece(&m, "belt");
+            let far = |g: &Mesh, a: f64, low: f64, high: f64| g.pos.iter().filter(|p| (low..high).contains(&p.y) && ((p.x.atan2(p.z + 0.018) - a).abs()) < 0.10).map(|p| p.x.hypot(p.z + 0.018)).fold(0.0, f64::max);
+            for k in 0..24 {
+                let a = (f64::from(k) / 24.0 - 0.5) * 5.6;
+                let here: Vec<f64> = belt.pos.iter().filter(|p| (p.x.atan2(p.z + 0.018) - a).abs() < 0.10).map(|p| p.y).collect();
+                let (low, high) = here.iter().fold((f64::MAX, f64::MIN), |r, y| (r.0.min(*y), r.1.max(*y)));
+                let mid = 0.5 * (low + high);
+                let (out, under) = (far(belt, a, low, high + 1e-6), far(skirt, a, mid - 0.004, mid + 0.02).max(far(piece(&m, "top"), a, mid - 0.004, mid + 0.006)));
+                assert!(out > under, "{who}, {name}: the belt sinks in at {:.0} degrees, {:.1} mm", a.to_degrees(), 1000.0 * (under - out));
+            }
+        }
+        // They come off and change places with others.
+        let m = design(who, &["wear gown", "wear shirt", "wear pants", "wear sneakers"]).build();
+        assert!(!m.parts.iter().any(|p| matches!(p.name, "skirt" | "belt" | "border")), "{who}: something of the gown is left");
+    }
+}
+
+/// Shoulder and armpit of every top are cut from the skin: no gap opens there and no face folds over
+/// in the rest pose.
+#[test]
+fn sleeves_grow_out_of_the_torso() {
+    for who in ["woman", "man", "girl"] {
+        for top in ["shirt", "tshirt", "sweater", "hoodie", "blazer", "sailor", "tunic"] {
+            let c = design(who, &[&format!("wear {top}")]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            let g = piece(&m, "top");
+            let s = f.shoulder();
+            let near = |p: sculta_core::math::Vec3| (p.x - s.x).abs() < f.g(0.040) && (p.y - s.y).abs() < f.g(0.050);
+            let key = |i: u32| { let p = g.pos[i as usize]; [p.x, p.y, p.z].map(|c| (c * 1e6).round() as i64) };
+            let mut open: std::collections::HashMap<_, i32> = std::collections::HashMap::new();
+            for t in g.triangles().filter(|t| t.iter().all(|i| near(g.pos[*i as usize]))) {
+                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    *open.entry((key(t[a]), key(t[b]))).or_insert(0) += 1;
+                    *open.entry((key(t[b]), key(t[a]))).or_insert(0) -= 1;
+                }
+            }
+            // Edges of one face alone lie at the limit of the region looked at.
+            let inner = |k: [i64; 3]| { let p = sculta_core::math::Vec3::from_array(k.map(|c| c as f64 / 1e6)); (p.x - s.x).abs() < f.g(0.018) && (p.y - s.y).abs() < f.g(0.028) };
+            let gaps: Vec<_> = open.iter().filter(|((a, b), n)| **n > 0 && inner(*a) && inner(*b)).map(|(e, _)| *e).collect();
+            assert!(gaps.is_empty(), "{who}, {top}: open edges at the shoulder, {gaps:?}");
         }
     }
 }

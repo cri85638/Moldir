@@ -94,6 +94,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Bare feet | `wear("barefoot")`; `wear("socks")` after it for socks alone |
 | Hands | `character(..., hands="fist")` or `hands=("open", "point")` for left and right: `relaxed open fist point peace thumbs_up ok rock grab`; a prop in a hand closes it |
 | Skeleton | `.vrm` holds every bone an animator needs: three joints per finger, one per toe, eyes, a forearm that twists with the hand |
+| Medieval clothes | `wear("tunic")`, `wear("gown")` with `color=`, `trim=` (embroidery), `hem=`; they bring linen, belt, `hose` and `turnshoes`; `riding_boots` for travellers. They go with the medieval hair styles |
 | Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |
 | Shirt worn loose | `wear("shirt", hem=0.70)` |

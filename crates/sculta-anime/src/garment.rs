@@ -1,0 +1,456 @@
+//! Cloth cut from the skin itself: the net of a finished body, lifted off it, so that shoulders and
+//! armpits lie and bend in cloth as they do in skin. A garment is sliced along clean lines, opened
+//! where it opens, and its edges are turned in.
+
+use crate::body::{pack, Net};
+use crate::mesh::{v, Mesh, Uv};
+use sculta_core::math::Vec3;
+use std::collections::HashMap;
+
+/// A point of the cloth with its place on the body it was cut from.
+#[derive(Debug, Clone)]
+pub struct Point {
+    pub at: Vec3,
+    /// The place on the skin below, and the way out of it.
+    pub skin: Vec3,
+    pub out: Vec3,
+    /// Way round the torso, 0 in front to pi behind; position on the body; how far down the arm;
+    /// way round the leg.
+    pub way: f64,
+    pub share: f64,
+    pub arm: f64,
+    pub leg: f64,
+    pub pull: Vec<(u8, f64)>,
+}
+
+impl Point {
+    /// Adds up pulls of the same bone.
+    pub fn gather(&mut self) {
+        let mut one: Vec<(u8, f64)> = Vec::new();
+        for (b, w) in self.pull.drain(..) {
+            match one.iter_mut().find(|e| e.0 == b) {
+                Some(e) => e.1 += w,
+                None => one.push((b, w)),
+            }
+        }
+        self.pull = one;
+    }
+
+    fn mixed(of: &[(&Self, f64)]) -> Self {
+        let sum = |f: &dyn Fn(&Self) -> f64| of.iter().map(|(p, k)| f(p) * k).sum::<f64>();
+        let place = |f: &dyn Fn(&Self) -> Vec3| {
+            let q = of.iter().fold(Vec3::ZERO, |a, (p, k)| a + f(p) * *k);
+            // What lies between two points of the middle line lies on it.
+            if of.iter().all(|(p, _)| f(p).x == 0.0) { v(0.0, q.y, q.z) } else { q }
+        };
+        let mut pull: Vec<(u8, f64)> = Vec::new();
+        for (b, w) in of.iter().flat_map(|(p, k)| p.pull.iter().map(move |e| (e.0, e.1 * k))) {
+            match pull.iter_mut().find(|e| e.0 == b) {
+                Some(e) => e.1 += w,
+                None => pull.push((b, w)),
+            }
+        }
+        // Round a leg the way may pass its end.
+        let first = of[0].0.leg;
+        let near = |a: f64| a - ((a - first) / std::f64::consts::TAU).round() * std::f64::consts::TAU;
+        Self { at: place(&|p| p.at), skin: place(&|p| p.skin), out: place(&|p| p.out), way: sum(&|p| p.way), share: sum(&|p| p.share), arm: sum(&|p| p.arm), leg: sum(&|p| near(p.leg)), pull }
+    }
+}
+
+/// The left half of a garment.
+#[derive(Debug, Clone, Default)]
+pub struct Cloth {
+    pub points: Vec<Point>,
+    /// Corners counter-clockwise from outside, three or more.
+    pub faces: Vec<Vec<u32>>,
+    /// How many of the faces are cloth; the rest line its edges.
+    outer: usize,
+}
+
+impl Cloth {
+    /// The skin where `keep` says so for all corners of a face.
+    pub fn new(net: &Net, keep: impl Fn(&Point) -> bool) -> Self {
+        let points: Vec<Point> = (0..net.pos.len())
+            .map(|i| Point {
+                at: net.pos[i],
+                skin: net.pos[i],
+                out: Vec3::ZERO,
+                way: net.turn[i][0].clamp(0.0, std::f64::consts::PI),
+                share: net.share[i],
+                arm: net.arm[i],
+                leg: net.turn[i][1],
+                pull: net.skin[i].iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1))).collect(),
+            })
+            .collect();
+        let faces = net.faces.iter().filter(|q| q.iter().all(|i| keep(&points[*i as usize]))).map(|q| if q[2] == q[3] { q[..3].to_vec() } else { q.to_vec() }).collect();
+        let mut c = Self { points, faces, outer: 0 };
+        c.tidy();
+        c.outwards();
+        c
+    }
+
+    /// Leaves out what no face uses.
+    fn tidy(&mut self) {
+        let mut to: HashMap<u32, u32> = HashMap::new();
+        let mut points = Vec::new();
+        for i in self.faces.iter_mut().flatten() {
+            let n = to.len() as u32;
+            let new = *to.entry(*i).or_insert(n);
+            if new == n && new as usize == points.len() {
+                points.push(self.points[*i as usize].clone());
+            }
+            *i = new;
+        }
+        self.points = points;
+    }
+
+    /// Sets the way out of the skin from the skin itself.
+    fn outwards(&mut self) {
+        let mut sum = vec![Vec3::ZERO; self.points.len()];
+        for f in &self.faces {
+            let p: Vec<Vec3> = f.iter().map(|i| self.points[*i as usize].skin).collect();
+            let n = (1..p.len() - 1).fold(Vec3::ZERO, |a, i| a + (p[i] - p[0]).cross(p[i + 1] - p[0]));
+            f.iter().for_each(|i| sum[*i as usize] += n);
+        }
+        for (p, n) in self.points.iter_mut().zip(sum) {
+            // On the middle line both halves meet.
+            p.out = if p.skin.x == 0.0 { v(0.0, n.y, n.z) } else { n }.normalized();
+        }
+    }
+
+    fn edges(&self) -> HashMap<(u32, u32), Vec<usize>> {
+        let mut e: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+        for (n, f) in self.faces.iter().enumerate() {
+            for (a, b) in f.iter().zip(f.iter().cycle().skip(1)) {
+                e.entry((*a.min(b), *a.max(b))).or_default().push(n);
+            }
+        }
+        e
+    }
+
+    /// Makes the net twice as fine where `there` says so for a corner of a face, and rounds it, as
+    /// modelling programs do.
+    pub fn finer(&mut self, there: impl Fn(&Point) -> bool) {
+        let fine: Vec<bool> = self.faces.iter().map(|f| f.iter().any(|i| there(&self.points[*i as usize]))).collect();
+        let edges = self.edges();
+        let old = self.points.clone();
+        let middles: Vec<Option<u32>> = self
+            .faces
+            .iter()
+            .zip(&fine)
+            .map(|(f, on)| {
+                on.then(|| {
+                    let k = 1.0 / f.len() as f64;
+                    self.points.push(Point::mixed(&f.iter().map(|i| (&old[*i as usize], k)).collect::<Vec<_>>()));
+                    (self.points.len() - 1) as u32
+                })
+            })
+            .collect();
+        let mut half: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut order: Vec<(&(u32, u32), &Vec<usize>)> = edges.iter().filter(|(_, f)| f.iter().any(|f| fine[*f])).collect();
+        order.sort_unstable_by_key(|e| *e.0);
+        for (e, faces) in order {
+            let (a, b) = (&old[e.0 as usize], &old[e.1 as usize]);
+            let inside = faces.len() == 2 && faces.iter().all(|f| fine[*f]);
+            let p = if inside {
+                let [c, d] = [middles[faces[0]], middles[faces[1]]].map(|m| self.points[m.expect("fine") as usize].clone());
+                Point::mixed(&[(a, 0.25), (b, 0.25), (&c, 0.25), (&d, 0.25)])
+            } else {
+                Point::mixed(&[(a, 0.5), (b, 0.5)])
+            };
+            self.points.push(p);
+            half.insert(*e, (self.points.len() - 1) as u32);
+        }
+        // Old points move towards what surrounds them, where all of that is fine.
+        let mut around: HashMap<u32, (Vec<usize>, Vec<u32>, bool)> = HashMap::new();
+        for ((a, b), faces) in &edges {
+            for (i, o) in [(a, b), (b, a)] {
+                let e = around.entry(*i).or_insert((Vec::new(), Vec::new(), true));
+                e.1.push(*o);
+                e.0.extend(faces);
+                e.2 &= faces.len() == 2 && faces.iter().all(|f| fine[*f]);
+            }
+        }
+        for (i, (mut faces, mut to, whole)) in around {
+            if !whole {
+                continue;
+            }
+            faces.sort_unstable();
+            faces.dedup();
+            to.sort_unstable();
+            let n = to.len() as f64;
+            let mids: Vec<Point> = faces.iter().map(|f| self.points[middles[*f].expect("fine") as usize].clone()).collect();
+            let mut of: Vec<(&Point, f64)> = vec![(&old[i as usize], (n - 2.0) / n)];
+            of.extend(mids.iter().map(|m| (m, 1.0 / (n * faces.len() as f64))));
+            of.extend(to.iter().map(|o| (&old[*o as usize], 1.0 / (n * n))));
+            self.points[i as usize] = Point::mixed(&of);
+        }
+        let key = |a: u32, b: u32| (a.min(b), a.max(b));
+        let mut faces = Vec::with_capacity(4 * self.faces.len());
+        for (f, mid) in self.faces.iter().zip(&middles) {
+            let n = f.len();
+            if let Some(mid) = mid {
+                for k in 0..n {
+                    let (last, next) = (f[(k + n - 1) % n], f[(k + 1) % n]);
+                    faces.push(vec![f[k], half[&key(f[k], next)], *mid, half[&key(last, f[k])]]);
+                }
+            } else {
+                // A neighbour takes the new points of its edges in.
+                faces.push((0..n).flat_map(|k| std::iter::once(f[k]).chain(half.get(&key(f[k], f[(k + 1) % n])).copied())).collect());
+            }
+        }
+        self.faces = faces;
+        self.outwards();
+    }
+
+    /// Draws a line of points where `far` passes zero, so that the cloth can turn or end there.
+    pub fn slice(&mut self, far: impl Fn(&Point) -> f64) {
+        const NEAR: f64 = 1e-7;
+        let mut d: Vec<f64> = self.points.iter().map(&far).collect();
+        d.iter_mut().filter(|d| d.abs() < NEAR).for_each(|d| *d = 0.0);
+        let mut cut: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut faces = Vec::with_capacity(self.faces.len());
+        for f in std::mem::take(&mut self.faces) {
+            if !(f.iter().any(|i| d[*i as usize] < 0.0) && f.iter().any(|i| d[*i as usize] > 0.0)) {
+                faces.push(f);
+                continue;
+            }
+            let mut ring: Vec<u32> = Vec::with_capacity(f.len() + 2);
+            for (a, b) in f.iter().zip(f.iter().cycle().skip(1)) {
+                ring.push(*a);
+                let (da, db) = (d[*a as usize], d[*b as usize]);
+                if da * db < 0.0 {
+                    let new = *cut.entry((*a.min(b), *a.max(b))).or_insert_with(|| {
+                        let t = da / (da - db);
+                        self.points.push(Point::mixed(&[(&self.points[*a as usize], 1.0 - t), (&self.points[*b as usize], t)]));
+                        d.push(0.0);
+                        (self.points.len() - 1) as u32
+                    });
+                    ring.push(new);
+                }
+            }
+            for side in [1.0, -1.0] {
+                let part: Vec<u32> = ring.iter().copied().filter(|i| d[*i as usize] * side >= 0.0).collect();
+                if part.len() > 2 {
+                    faces.push(part);
+                }
+            }
+        }
+        self.faces = faces;
+    }
+
+    /// Cuts away where `far` is below zero.
+    pub fn cut(&mut self, far: impl Fn(&Point) -> f64) {
+        self.slice(&far);
+        let points = &self.points;
+        self.faces.retain(|f| f.iter().map(|i| far(&points[*i as usize])).sum::<f64>() > 1e-9);
+        self.tidy();
+    }
+
+    /// Moves every point to where `f` puts it.
+    pub fn shape(&mut self, f: impl Fn(&Point) -> Vec3) {
+        for p in &mut self.points {
+            let at = f(p);
+            p.at = if p.skin.x == 0.0 { v(0.0, at.y, at.z) } else { v(at.x.max(0.0), at.y, at.z) };
+        }
+    }
+
+    /// Evens the cloth out `rounds` times as far as `soft` says, 0 to 1: it spans hollows and lies
+    /// smooth over what stands out.
+    pub fn iron(&mut self, rounds: usize, soft: impl Fn(&Point) -> f64) {
+        let k: Vec<f64> = self.points.iter().map(soft).collect();
+        let edges = self.edges();
+        let mut near: Vec<Vec<u32>> = vec![Vec::new(); self.points.len()];
+        let mut rim = vec![false; self.points.len()];
+        for ((a, b), faces) in &edges {
+            near[*a as usize].push(*b);
+            near[*b as usize].push(*a);
+            let middle = [a, b].iter().all(|i| self.points[**i as usize].skin.x == 0.0);
+            if faces.len() == 1 && !middle {
+                (rim[*a as usize], rim[*b as usize]) = (true, true);
+            }
+        }
+        near.iter_mut().for_each(|n| n.sort_unstable());
+        for _ in 0..rounds {
+            let old: Vec<Vec3> = self.points.iter().map(|p| p.at).collect();
+            for i in (0..old.len()).filter(|i| k[*i] > 0.0 && !near[*i].is_empty() && !rim[*i]) {
+                let line = self.points[i].skin.x == 0.0;
+                let (sum, n) = near[i].iter().fold((Vec3::ZERO, 0.0), |(s, n), j| {
+                    let w = if line && self.points[*j as usize].skin.x != 0.0 { 2.0 } else { 1.0 };
+                    (s + old[*j as usize] * w, n + w)
+                });
+                let q = old[i].lerp(sum / n, 0.5 * k[i]);
+                self.points[i].at = if line { v(0.0, q.y, q.z) } else { q };
+            }
+        }
+    }
+
+    /// Edges that belong to one face alone, as that face runs, without the middle line.
+    fn rim(&self) -> Vec<(u32, u32)> {
+        let mut used: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+        let sides = |f: &[u32]| f.iter().copied().zip(f.iter().copied().cycle().skip(1)).take(f.len()).collect::<Vec<_>>();
+        for f in &self.faces {
+            used.extend(sides(f));
+        }
+        self.faces.iter().flat_map(|f| sides(f)).filter(|(a, b)| !used.contains(&(*b, *a)) && !(self.points[*a as usize].at.x == 0.0 && self.points[*b as usize].at.x == 0.0)).collect()
+    }
+
+    /// The points along an open edge that starts on the middle line, or at an opening beside it, in
+    /// front where `there` holds, in the order in which they follow each other to the back.
+    pub fn edge(&self, there: impl Fn(&Point) -> bool) -> Vec<u32> {
+        let mut next: HashMap<u32, u32> = HashMap::new();
+        for (a, b) in self.rim() {
+            if there(&self.points[a as usize]) && there(&self.points[b as usize]) {
+                // Seen from outside an upper edge runs from right to left, from the back to the front.
+                next.insert(b, a);
+            }
+        }
+        let ends: std::collections::HashSet<u32> = next.values().copied().collect();
+        let Some(first) = next.keys().filter(|i| !ends.contains(i)).min_by(|a, b| self.points[**a as usize].way.total_cmp(&self.points[**b as usize].way)) else { return Vec::new() };
+        let mut out = vec![*first];
+        while let Some(n) = next.get(out.last().expect("not empty")).filter(|_| out.len() <= next.len()) {
+            out.push(*n);
+        }
+        out
+    }
+
+    /// Which way the cloth comes to a point of its edge.
+    pub fn arrives(&self, row: &[u32]) -> Vec<Vec3> {
+        let on: std::collections::HashSet<u32> = row.iter().copied().collect();
+        let mut from: HashMap<u32, Vec3> = HashMap::new();
+        for f in self.faces.iter().filter(|f| f.iter().any(|i| on.contains(i))) {
+            for i in f.iter().filter(|i| on.contains(i)) {
+                for o in f.iter().filter(|o| !on.contains(o)) {
+                    *from.entry(*i).or_insert(Vec3::ZERO) += (self.points[*i as usize].at - self.points[*o as usize].at).normalized();
+                }
+            }
+        }
+        row.iter().map(|i| from.get(i).map_or(Vec3::Y, |d| if self.points[*i as usize].at.x == 0.0 { v(0.0, d.y, d.z) } else { *d }.normalized())).collect()
+    }
+
+    /// Goes on from an edge with one more row of points, above it seen from outside.
+    pub fn grow(&mut self, row: &[u32], next: Vec<Point>) -> Vec<u32> {
+        let first = self.points.len() as u32;
+        self.points.extend(next);
+        let new: Vec<u32> = (0..row.len() as u32).map(|i| first + i).collect();
+        for i in 0..row.len() - 1 {
+            self.faces.push(vec![row[i], row[i + 1], new[i + 1], new[i]]);
+        }
+        new
+    }
+
+    /// Lifts it off what it lies on.
+    pub fn raise(&mut self, by: f64) {
+        let mut sum = vec![Vec3::ZERO; self.points.len()];
+        for f in &self.faces {
+            let p: Vec<Vec3> = f.iter().map(|i| self.points[*i as usize].at).collect();
+            let n = (1..p.len() - 1).fold(Vec3::ZERO, |a, i| a + (p[i] - p[0]).cross(p[i + 1] - p[0]));
+            f.iter().for_each(|i| sum[*i as usize] += n);
+        }
+        for (p, n) in self.points.iter_mut().zip(sum) {
+            let q = p.at + n.normalized() * by;
+            p.at = if p.at.x == 0.0 { v(0.0, q.y, q.z) } else { q };
+        }
+    }
+
+    /// Gives the cloth an inside of its own where `there` holds for a whole face, `thick` behind it.
+    /// Call it after [`Cloth::hem`].
+    pub fn line(&mut self, thick: f64, there: impl Fn(&Point) -> bool) {
+        let mut sum = vec![Vec3::ZERO; self.points.len()];
+        for f in &self.faces[..self.outer] {
+            let p: Vec<Vec3> = f.iter().map(|i| self.points[*i as usize].at).collect();
+            let n = (1..p.len() - 1).fold(Vec3::ZERO, |a, i| a + (p[i] - p[0]).cross(p[i + 1] - p[0]));
+            f.iter().for_each(|i| sum[*i as usize] += n);
+        }
+        let mut inside: HashMap<u32, u32> = HashMap::new();
+        for n in 0..self.outer {
+            if !self.faces[n].iter().all(|i| there(&self.points[*i as usize])) {
+                continue;
+            }
+            let back: Vec<u32> = self.faces[n]
+                .clone()
+                .into_iter()
+                .rev()
+                .map(|i| {
+                    *inside.entry(i).or_insert_with(|| {
+                        let p = &self.points[i as usize];
+                        let q = crate::garment::Point { at: p.at - sum[i as usize].normalized() * thick, ..p.clone() };
+                        self.points.push(q);
+                        (self.points.len() - 1) as u32
+                    })
+                })
+                .collect();
+            self.faces.push(back);
+        }
+    }
+
+    /// Turns all open edges in: cloth has thickness, and what is seen of its inside is lined.
+    /// `deep` says how far the lining goes back from an edge.
+    pub fn hem(&mut self, thick: f64, deep: impl Fn(&Point) -> f64) {
+        let rim = self.rim();
+        self.outer = self.faces.len();
+        let mut sum = vec![Vec3::ZERO; self.points.len()];
+        for f in &self.faces {
+            let p: Vec<Vec3> = f.iter().map(|i| self.points[*i as usize].at).collect();
+            let n = (1..p.len() - 1).fold(Vec3::ZERO, |a, i| a + (p[i] - p[0]).cross(p[i + 1] - p[0]));
+            f.iter().for_each(|i| sum[*i as usize] += n);
+        }
+        // The way back into the cloth from each point of an edge.
+        let mut back: HashMap<u32, Vec3> = HashMap::new();
+        for (a, b) in &rim {
+            let (p, q) = (self.points[*a as usize].at, self.points[*b as usize].at);
+            for i in [a, b] {
+                *back.entry(*i).or_insert(Vec3::ZERO) += sum[*i as usize].normalized().cross(q - p);
+            }
+        }
+        let mut lined: HashMap<u32, [u32; 2]> = HashMap::new();
+        let mut order: Vec<u32> = back.keys().copied().collect();
+        order.sort_unstable();
+        for i in order {
+            let p = self.points[i as usize].clone();
+            let line = p.at.x == 0.0;
+            let flat = |d: Vec3| if line { v(0.0, d.y, d.z) } else { d };
+            let (n, d) = (flat(sum[i as usize]).normalized(), flat(back[&i]).normalized());
+            let far = deep(&p);
+            let make = |at: Vec3| Point { at: if line { v(0.0, at.y, at.z) } else { v(at.x.max(0.0), at.y, at.z) }, ..p.clone() };
+            let (one, two) = (make(p.at - n * thick), make(p.at - n * (thick + 0.0020) + d * far));
+            self.points.extend([one, two]);
+            let k = self.points.len() as u32;
+            lined.insert(i, [k - 2, k - 1]);
+        }
+        for (a, b) in rim {
+            let ([a1, a2], [b1, b2]) = (lined[&a], lined[&b]);
+            self.faces.push(vec![b, a, a1, b1]);
+            self.faces.push(vec![b1, a1, a2, b2]);
+        }
+    }
+
+    /// The finished left half. `kind` sorts the faces, told whether one is lining, and `uv` gives
+    /// every corner its place in the picture for the kind of its face.
+    pub fn mesh(&self, kind: impl Fn(&[&Point], bool) -> u8, uv: impl Fn(u8, &Point) -> Uv) -> Mesh {
+        let mut m = Mesh::default();
+        let mut twins: HashMap<(u32, u8), u32> = HashMap::new();
+        for (n, f) in self.faces.iter().enumerate() {
+            let k = kind(&f.iter().map(|i| &self.points[*i as usize]).collect::<Vec<_>>(), n >= self.outer);
+            let ids: Vec<u32> = f
+                .iter()
+                .map(|i| {
+                    *twins.entry((*i, k)).or_insert_with(|| {
+                        let p = &self.points[*i as usize];
+                        m.skin.push(pack(p.pull.clone()));
+                        m.vert(p.at, uv(k, p))
+                    })
+                })
+                .collect();
+            let n = ids.len();
+            if n == 3 {
+                m.tri(ids[0], ids[1], ids[2]);
+            } else {
+                // More corners than four come from a cut: split them from the first one.
+                m.quad(ids[0], ids[1], ids[2], ids[3]);
+                (3..n - 1).for_each(|i| m.tri(ids[0], ids[i], ids[i + 1]));
+            }
+        }
+        m
+    }
+}

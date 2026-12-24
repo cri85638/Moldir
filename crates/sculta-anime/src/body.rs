@@ -992,23 +992,14 @@ impl Figure {
         self.y(0.960) - self.sole()
     }
 
-    /// The skin: one mesh from the neck to fingertips and, when `bare`, to the toes; otherwise it
-    /// ends inside the shoe. `keep` drops what clothes hide. It ends in `collar`, the left half of a
-    /// ring round the neck of the head from the front to the back: places, and which way the neck
-    /// comes down there.
-    ///
-    /// The points are those of a body made by hand, a woman's or a man's, see [`Placing`]: with
-    /// plain measures nothing changes.
-    pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> (Mesh, Vec<Patch>) {
+    /// Every point of the finished body where it lies on this figure, the left half, with the pull of
+    /// the bones; its way round the torso, the leg and the arm; and its position on the body.
+    fn points(&self, bones: &[Bone]) -> (Mesh, Vec<[f64; 3]>, Vec<f64>) {
         let man = self.male > 0.5;
         let all = crate::bodies::bodies();
         let src = &all.two[usize::from(man)];
         let base = Self::model(man);
         let plain = Self::new(Shape { legs: 1.0, ..self.shape });
-        // Places along the arm.
-        let [sh, el, wr] = src.arm;
-        let along = |x: f64| if x < el.x { ELBOW * (x - sh.x) / (el.x - sh.x) } else { ELBOW + (1.0 - ELBOW) * (x - el.x) / (wr.x - el.x) };
-        let is_arm = |i: usize| src.points[i].at.y > 0.80 && along(src.points[i].at.x) > 0.02;
         let shares: Vec<f64> = src.points.iter().map(|p| plain.share(plain.sole() + p.at.y * plain.reach())).collect();
         let grown = Self::fullest(&self.shape) > 1.0;
         // Every measure takes along what lies around it, as proportional editing does in a modelling
@@ -1027,7 +1018,7 @@ impl Figure {
             turn.push(ways);
         }
         // Hands and feet move in one piece.
-        let soft: Vec<f64> = src.points.iter().zip(&shares).map(|(p, share)| (1.0 - ramp(0.86, 0.96, if p.at.y > 0.80 { along(p.at.x) } else { 0.0 })) * ramp(0.055, 0.110, *share)).collect();
+        let soft: Vec<f64> = src.points.iter().zip(&shares).map(|(p, share)| (1.0 - ramp(0.86, 0.96, if p.at.y > 0.80 { along(src, p.at.x) } else { 0.0 })) * ramp(0.055, 0.110, *share)).collect();
         even_out(&mut moved, src, &soft);
         // Above a full bust the skin is drawn along as far as the collar bones and the armpit.
         let full = ramp(0.0, 0.6, self.shape.bust.min(Self::fullest(&self.shape)) - 1.0) * if man { 0.0 } else { 1.0 };
@@ -1052,6 +1043,34 @@ impl Figure {
             self.twisted(bones, at, &mut pull);
             m.skin.push(pack(pull));
         }
+        (m, turn, shares)
+    }
+
+    /// The skin of the left half from the hips to the wrist, for clothes to be cut from.
+    pub fn net(&self, bones: &[Bone]) -> Net {
+        let src = &crate::bodies::bodies().two[usize::from(self.male > 0.5)];
+        let (m, turn, share) = self.points(bones);
+        let arm = src.points.iter().map(|p| if p.at.y > 0.80 { along(src, p.at.x) } else { -1.0 }).collect();
+        let faces = src.quads.iter().filter(|(_, piece)| *piece == crate::bodies::Piece::Body).map(|q| q.0).collect();
+        Net { pos: m.pos, skin: m.skin, turn, share, arm, faces }
+    }
+
+    /// The skin: one mesh from the neck to fingertips and, when `bare`, to the toes; otherwise it
+    /// ends inside the shoe. `keep` drops what clothes hide. It ends in `collar`, the left half of a
+    /// ring round the neck of the head from the front to the back: places, and which way the neck
+    /// comes down there.
+    ///
+    /// The points are those of a body made by hand, a woman's or a man's, see [`Placing`]: with
+    /// plain measures nothing changes.
+    pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> (Mesh, Vec<Patch>) {
+        let man = self.male > 0.5;
+        let all = crate::bodies::bodies();
+        let src = &all.two[usize::from(man)];
+        let grown = Self::fullest(&self.shape) > 1.0;
+        // Places along the arm.
+        let along = |x: f64| along(src, x);
+        let is_arm = |i: usize| src.points[i].at.y > 0.80 && along(src.points[i].at.x) > 0.02;
+        let (mut m, turn, shares) = self.points(bones);
         // Torso, legs and arms have their own places in the picture of the skin: a point where two
         // of them meet is there twice, and so is one where the picture of the arm closes.
         let mut twins: std::collections::HashMap<(u32, u8), u32> = std::collections::HashMap::new();
@@ -1361,6 +1380,25 @@ impl Figure {
     pub fn sole(&self) -> f64 {
         self.g(0.0085)
     }
+}
+
+/// See [`Figure::net`].
+pub struct Net {
+    pub pos: Vec<Vec3>,
+    pub skin: Vec<Skin>,
+    /// Way round the torso from the front, round the leg and round the arm.
+    pub turn: Vec<[f64; 3]>,
+    /// Position on the body.
+    pub share: Vec<f64>,
+    /// How far down the arm, 0 shoulder to 1 wrist; below zero on the torso.
+    pub arm: Vec<f64>,
+    pub faces: Vec<[u32; 4]>,
+}
+
+/// How far down the arm of a finished body a place lies.
+fn along(src: &crate::bodies::Body, x: f64) -> f64 {
+    let [sh, el, wr] = src.arm;
+    if x < el.x { ELBOW * (x - sh.x) / (el.x - sh.x) } else { ELBOW + (1.0 - ELBOW) * (x - el.x) / (wr.x - el.x) }
 }
 
 /// Rounds in which a move is shared with the neighbours.

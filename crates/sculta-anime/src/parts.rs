@@ -85,8 +85,8 @@ const BROW_NAMES: [&str; eyes::BROWS.len()] = {
     out
 };
 
-const GARMENTS: [&str; 23] = [
-    "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
+const GARMENTS: [&str; 28] = [
+    "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom",
 ];
 
@@ -587,7 +587,7 @@ impl Character {
         };
         let o = &mut self.outfit;
         match name {
-            "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" => {
+            "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "tunic" | "gown" => {
                 only(&["color", "trim", "sleeves", "fit", "hem"])?;
                 let top = match name {
                     "sailor" => Top::Sailor,
@@ -595,6 +595,8 @@ impl Character {
                     "tshirt" => Top::TShirt,
                     "sweater" => Top::Sweater,
                     "hoodie" => Top::Hoodie,
+                    "tunic" => Top::Tunic,
+                    "gown" => Top::Gown,
                     _ => Top::Blazer,
                 };
                 // A new garment brings its own colours and neck; the same one is only adjusted.
@@ -607,10 +609,19 @@ impl Character {
                         Top::Sweater => (hex(0xf2dfc0), hex(0x7a3b4a), Neck::Bow),
                         Top::Hoodie => (hex(0xe8a05a), hex(0xfff3e0), Neck::None),
                         Top::Blazer => (hex(0x2f3a5f), hex(0xb03040), Neck::Tie),
+                        Top::Tunic => (hex(0x4f7a5c), hex(0xe0bd68), Neck::None),
+                        Top::Gown => (hex(0x8c2f45), hex(0xe0bd68), Neck::None),
                         Top::None => (o.top_color, o.trim, o.neck),
                     };
                     if top == Top::TShirt {
                         o.sleeve = 0.32;
+                    }
+                    // What belongs to another age is changed as well.
+                    if matches!(top, Top::Tunic | Top::Gown) && o.bottom != Bottom::Hose {
+                        (o.bottom, o.bottom_color, o.socks) = (Bottom::Hose, hex(if top == Top::Gown { 0x5d3b46 } else { 0x5b4a42 }), 0.0);
+                    }
+                    if matches!(top, Top::Tunic | Top::Gown) && !matches!(o.shoes, Shoes::Turnshoes | Shoes::Riding | Shoes::None) {
+                        (o.shoes, o.shoe_color) = (Shoes::Turnshoes, hex(0x6e4a32));
                     }
                 }
                 match get("sleeves") {
@@ -620,9 +631,17 @@ impl Character {
                     Some(a @ Arg::Num(_)) => o.sleeve = number("sleeves", a, 0.2, 1.0)?,
                     Some(_) => return Err("sleeves= takes \"short\", \"long\" or a share of the arm from 0.2 to 1".into()),
                 }
-                numbers(part, &mut [("fit", &mut o.fit, 0.4, 2.5), ("hem", &mut o.top_hem, 0.58, 0.74)])?;
+                let skirted = matches!(top, Top::Tunic | Top::Gown);
+                numbers(part, &mut [("fit", &mut o.fit, 0.4, 2.5), ("hem", &mut o.top_hem, if skirted { 0.03 } else { 0.58 }, if skirted { 0.55 } else { 0.74 })])?;
                 paint("trim", &mut o.trim)?;
                 paint("color", &mut o.top_color)
+            }
+            "hose" => {
+                only(&["color"])?;
+                if o.bottom != Bottom::Hose {
+                    (o.bottom, o.bottom_color, o.socks) = (Bottom::Hose, hex(0x5b4a42), 0.0);
+                }
+                paint("color", &mut o.bottom_color)
             }
             "skirt" | "pants" | "shorts" => {
                 only(&["color", "pattern", "hem", "flare"])?;
@@ -649,11 +668,13 @@ impl Character {
                 }
                 paint("color", &mut o.sock_color)
             }
-            "loafers" | "sneakers" | "boots" => {
+            "loafers" | "sneakers" | "boots" | "turnshoes" | "riding_boots" => {
                 only(&["color"])?;
                 let (shoes, c) = match name {
                     "loafers" => (Shoes::Loafers, hex(0x6b3a2a)),
                     "sneakers" => (Shoes::Sneakers, hex(0xb8443c)),
+                    "turnshoes" => (Shoes::Turnshoes, hex(0x6e4a32)),
+                    "riding_boots" => (Shoes::Riding, hex(0x5a3c2a)),
                     _ => (Shoes::Boots, hex(0x4a3f4f)),
                 };
                 if shoes != o.shoes {

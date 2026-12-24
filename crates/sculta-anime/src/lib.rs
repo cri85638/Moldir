@@ -10,6 +10,7 @@ pub mod cloth;
 pub mod eyes;
 pub mod fit;
 pub mod hair;
+pub mod garment;
 pub mod head;
 pub mod kin;
 pub mod lashes;
