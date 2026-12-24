@@ -245,7 +245,8 @@ fn women_and_men_have_their_own_bodies() {
         let out = |c: &Character| (0..12).map(|i| torso(c, 0.70 + 0.005 * f64::from(i), 0.036)[1]).fold(0.0, f64::max) - torso(c, 0.665, 0.036)[1];
         assert!(out(her) > bust && out(him) < 0.006, "bust {:.4} and {:.4}", out(her), out(him));
     }
-    assert!(torso(&woman, 0.735, 0.036)[1] > torso(&girl, 0.735, 0.036)[1], "a grown woman has the fuller figure");
+    let full = |c: &Character| (0..20).map(|i| torso(c, 0.70 + 0.005 * f64::from(i), 0.036)[1]).fold(0.0, f64::max);
+    assert!(full(&woman) > full(&girl) + 0.003, "a grown woman has the fuller figure");
     for top in ["sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer"] {
         // Side view: how far the cloth stands out at the chest over the same place at the waist.
         let shape = |who: &str| {

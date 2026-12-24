@@ -76,7 +76,8 @@ impl Bend {
         let thin = (f.point - 0.5).max(0.0);
         // Round is a U: broad from the tip up into the jaw, whose edge hangs lower beside it. The
         // numbers give back the outline of the round chins this head has had from the start.
-        d.x += 0.96 * round * p.x * pull(q, [0.0, 0.108, -0.010], 0.076, 0.340) * lips;
+        // It ends below the eyes.
+        d.x += 0.96 * round * p.x * pull(q, [0.0, 0.108, -0.010], 0.076, 0.340) * lips * ramp(0.33, 0.25, p.y);
         d.y -= 0.0694 * round * pull(q, [0.1715, 0.0462, -0.050], 0.006, 0.203);
         // Pointed is a V with a slightly longer tip, which stays round itself.
         let tip = pull(q, [0.0, 0.030, -0.010], 0.05, 0.215);
