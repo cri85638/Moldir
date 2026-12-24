@@ -268,7 +268,18 @@ impl Head<'_> {
         let (x, y) = (w * s, mix(yf, ys, self.rise(s.abs(), r, climb)));
         let fall = mix(lookup(&FALL_JAW, s.abs())[1], lookup(&FALL, s.abs())[1], ramp(JAW, 8.0, r) + 1.0 - ramp(2.0, 3.4, r));
         let col = FRONT.windows(2).position(|k| s.abs() <= k[1]).map_or(17.0, |i| i as f64 + (s.abs() - FRONT[i]) / (FRONT[i + 1] - FRONT[i]));
-        v(x, y, zf - (zf - zw) * fall + self.relief(x, y)) + self.fit(col, r, s)
+        let p = v(x, y, zf - (zf - zw) * fall + self.relief(x, y)) + self.fit(col, r, s);
+        v(p.x * (1.0 + self.round_chin(p.y) * ramp(2.4, 3.4, r)), p.y, p.z)
+    }
+
+    /// How much wider the tip of the chin is than that of the plain head, `y` over the chin: a
+    /// round chin is a U, a sharp one a V. A long chin gets broader too, or its tip would be drawn
+    /// out to a point.
+    fn round_chin(&self, y: f64) -> f64 {
+        let f = self.face;
+        let long = f.chin - 1.0;
+        let wide = 0.90 * (0.5 - f.point) + 1.2 * long.max(0.0);
+        wide * ramp(0.16, 0.02, y + 0.12 * long)
     }
 
     /// The way from the plain surface to that of the finished heads it follows.

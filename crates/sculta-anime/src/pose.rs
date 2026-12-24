@@ -209,6 +209,16 @@ pub fn named(name: &str) -> Option<Pose> {
     Some(out)
 }
 
+/// How far the eyes turn at most, in degrees: sideways, up and down.
+pub const LOOK: [f64; 2] = [9.0, 5.5];
+
+/// Turn the eyes: to the character's left (1) or right (-1), up (1) or down (-1).
+pub fn look(p: &mut Pose, to: [f64; 2]) {
+    for eye in ["leftEye", "rightEye"] {
+        p.push((eye.into(), [-LOOK[1] * to[1], LOOK[0] * to[0], 0.0]));
+    }
+}
+
 /// Close one hand around something; it replaces what the pose does with those fingers.
 pub fn grip(p: &mut Pose, side: &str) {
     let s = if side == "left" { 1.0 } else { -1.0 };

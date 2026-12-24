@@ -120,6 +120,11 @@ impl Character {
         let bones = m.bones.clone();
         let f = &self.face;
         let h = Head { face: f, neck: fig.neck(), tuck: self.hair.over_ears() };
+        // Each eye turns on a bone of its own.
+        let eyes = [("leftEye", 1.0), ("rightEye", -1.0)].map(|(name, side)| {
+            m.bones.push(Bone { name: name.into(), parent: Some(bone as usize), at: fig.head_at(h.pivot(side)), human: true });
+            (m.bones.len() - 1) as u8
+        });
         let calm = Expression::CALM;
         let build = |e: &Expression| {
             let p = h.build(e);
@@ -145,6 +150,13 @@ impl Character {
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+            if matches!(name, "eye_white" | "iris" | "eye_shine") {
+                // The light on the eye follows only half the way: it belongs to the lamp.
+                let own = if name == "eye_shine" { 0.6 } else { 1.0 };
+                for (s, p) in g.skin.iter_mut().zip(&g.pos) {
+                    *s = [(eyes[usize::from(p.x < 0.0)], own), (bone, 1.0 - own), (0, 0.0), (0, 0.0)];
+                }
+            }
             if name == "neck" {
                 // The jaw goes with the head, the neck bends with the body it grows out of.
                 for ((s, p), uv) in g.skin.iter_mut().zip(&g.pos).zip(&g.uv) {

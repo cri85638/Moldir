@@ -192,6 +192,8 @@ pub fn write(m: &Model) -> Vec<u8> {
 
     let roots: Vec<usize> = (0..nodes.len()).filter(|i| *i >= bones || m.bones[*i].parent.is_none()).collect();
     let mut used = vec!["KHR_materials_unlit", "VRMC_vrm", "VRMC_materials_mtoon"];
+    // Whoever stands 30 degrees aside is looked at as far as the eyes turn.
+    let reach = |k: usize| json!({ "inputMaxValue": 30.0, "outputScale": crate::pose::LOOK[k] });
     let mut ext = json!({
         "VRMC_vrm": {
             "specVersion": "1.0",
@@ -207,6 +209,14 @@ pub fn write(m: &Model) -> Vec<u8> {
                 "modification": "allowModificationRedistribution"
             },
             "humanoid": { "humanBones": human },
+            "lookAt": {
+                "offsetFromHeadBone": [0.0, 0.06, 0.0],
+                "type": "bone",
+                "rangeMapHorizontalInner": reach(0),
+                "rangeMapHorizontalOuter": reach(0),
+                "rangeMapVerticalDown": reach(1),
+                "rangeMapVerticalUp": reach(1)
+            },
             "expressions": { "preset": preset }
         }
     });

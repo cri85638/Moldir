@@ -1,5 +1,5 @@
 // lab cast.txt outdir view...   view: face|bald|body|full + angles, e.g. bald:0,45,90  full:0,45
-use sculta_anime::parts::{base, keep, shown, Arg, Part};
+use sculta_anime::parts::{base, keep, Arg, Part};
 use sculta_anime::toon::{draw, Shot};
 use sculta_core::math::Vec3;
 fn part(call: &str) -> Part {
@@ -45,7 +45,8 @@ fn main() {
             for v in views {
                 let (kind, angles) = v.split_once(':').unwrap();
                 let src = if kind == "body" || (std::env::var("MAN").is_ok() && kind != "full") { &man } else { &m };
-                let mut p = shown(src, &get("pose", if only_head { "t" } else { "relaxed" }), &get("face", "calm"), &[]).unwrap();
+                let to: Vec<f64> = get("look", "0,0").split(',').map(|v| v.parse().unwrap()).collect();
+                let mut p = sculta_anime::parts::looking(src, &get("pose", if only_head { "t" } else { "relaxed" }), &get("face", "calm"), &[], [to[0], to[1]]).unwrap();
                 if matches!(kind, "bald" | "ojo" | "lado") { keep(&mut p, "bald").unwrap(); }
                 let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
                 let [lo, hi] = p.bounds();

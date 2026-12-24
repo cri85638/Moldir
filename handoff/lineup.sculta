@@ -7,7 +7,7 @@ _aoi = [
 ]
 aoi = character("girl", _aoi, pose="peace", face="happy", at=(0,0,0), rot=12)
 yuki = character("girl", [
-  body(heads=6.9), head(width=0.965, chin=1.1, point=0.8, cheeks=0.96, blush=0.15), nose(size=1.1), mouth(width=0.85),
+  body(heads=6.9), head(width=0.965, chin=1.05, point=0.3, cheeks=0.96, blush=0.15), nose(size=1.1), mouth(width=0.85),
   eyes("regal"), iris("amethyst"),
   hair("hime", color="#2f3558", tips="#5a66a8"), brows("wistful", size=0.9, tilt=-6),
   wear("blazer"), wear("skirt", color="#8e3a44", pattern="plaid"), wear("socks", height="thigh", color="#26262e"),
@@ -30,7 +30,7 @@ mio = character("girl", [
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
 ], pose="walk", at=(2.52,0,0), rot=-34)
 sora = character("woman", [
-  head(width=0.98, jaw=0.97, chin=1.14, point=0.62, cheeks=0.95), nose(size=1.15), mouth(width=1.2, y=-0.3),
+  head(width=0.98, jaw=0.97, chin=1.07, point=0.3, cheeks=0.95), nose(size=1.15), mouth(width=1.2, y=-0.3),
   hair("wavy", color="#a86a4a", tips="#cf9a6c"), brows("arched"), eyes("hooded"), iris("jade"),
   wear("shirt", color="#dfe8f4", sleeves=0.55), wear("pants", color="#4a4640"), wear("glasses"),
 ], pose="hips", at=(3.28,0,0), rot=-16)
@@ -41,7 +41,7 @@ kai = character("man", [
   wear("tshirt", color="#2c3444", trim="#c8843a"), wear("pants", color="#6a5a48"), wear("sneakers", color="#e8e4dc"),
 ], pose="casual", at=(4.10,0,0), rot=-10)
 rei = character("woman", [
-  body(height=1.70, bust=2, glutes=2, waist=0.95), head(width=0.98, chin=1.08, point=0.6), mouth(width=1.2),
+  body(height=1.70, bust=2, glutes=2, waist=0.95), head(width=0.98, chin=1.04, point=0.25), mouth(width=1.2),
   eyes("siren"), iris("wine"),
   hair("long", color="#3a2a3a", tips="#8a4a6a"), brows("leaf"),
   wear("sweater", color="#b8485a", trim="#f2e6d8"), wear("no_neckwear"), wear("pants", color="#2c2c38"),

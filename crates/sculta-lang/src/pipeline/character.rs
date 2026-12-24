@@ -23,7 +23,7 @@ pub(crate) enum Piece {
 }
 
 const NAME: &str = "character";
-const KEYS: &[&str] = &["parts", "pose", "face", "show", "name", "at", "rot"];
+const KEYS: &[&str] = &["parts", "pose", "face", "look", "show", "name", "at", "rot"];
 /// Most parts in one character, and most props.
 const MAX_PARTS: usize = 256;
 const MAX_PROPS: usize = 32;
@@ -100,7 +100,7 @@ impl Parser<'_> {
             }
             who => {
                 let who = who.map_or(Ok(BASES[0]), |v| v.as_str(ctx))?;
-                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into() }
+                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into(), look: [0.0; 2] }
             }
         };
         let mut pieces = Vec::new();
@@ -137,6 +137,27 @@ impl Parser<'_> {
             self.scene.push_warning(tell(w));
         }
         (design.pose, design.face) = (text("pose", &design.pose)?, text("face", &design.face)?);
+        match kw.get("look") {
+            None => {}
+            Some(Val::Str(s)) => {
+                design.look = match s.as_str() {
+                    "ahead" => [0.0, 0.0],
+                    "left" => [1.0, 0.0],
+                    "right" => [-1.0, 0.0],
+                    "up" => [0.0, 1.0],
+                    "down" => [0.0, -1.0],
+                    _ => return Err(format!("{ctx}: look=\"{s}\" is not one of ahead|left|right|up|down, or (left, up) from -1 to 1")),
+                }
+            }
+            Some(Val::List(l)) if l.len() == 2 => {
+                let to = [l[0].as_num(ctx)?, l[1].as_num(ctx)?];
+                if to.iter().any(|v| !(-1.0..=1.0).contains(v)) {
+                    return Err(format!("{ctx}: look=(left, up) takes numbers from -1 to 1"));
+                }
+                design.look = to;
+            }
+            Some(_) => return Err(format!("{ctx}: look= takes ahead|left|right|up|down, or (left, up) from -1 to 1")),
+        }
         let figure = Figure::new(design, &Look { show: &text("show", SHOWS[0])?, at, turn }).map_err(tell)?;
         let mesh = Arc::new(figure.mesh());
         self.avatars.push((Arc::clone(&mesh), Arc::new(figure)));

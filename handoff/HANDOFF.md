@@ -26,13 +26,15 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 **No pases a otra parte hasta que el usuario apruebe la actual.** Vamos por la **cabeza**.
 
-### Ojos y cejas: hechos, a la espera de su aprobación
+### Ojos y cejas: aprobados
+
+> «Bien me gustó y apruebo por completo los ojos y cejas»
 
 > «Vamos a perfeccionar la cabeza, quiero que hagas que los ojos tengan profundidad, que no se vean planos, además de muchas variaciones en cuanto a forma y color, que una capa sea la variación de la forma y otra la variación del color, que también tenga una variedad de cejas amplia»
 
 > «Los ojos que llevas si me gustan, pero también me gustaría que pusieras de este estilo» (con tres láminas de ojos anime: cuñas y alas gruesas, picos, nube, pestañas sueltas, trazo fino, rasgados, delineado ahumado, párpado con sombra, iris planos o con círculos, pupila de punto)
 
-Se le enseñaron diez hojas con todo. **Falta que apruebe los ojos y la cabeza.** Lo que hay:
+Se le enseñaron diez hojas con todo. Lo que hay:
 
 - **Forma:** `eyes("palabra")`, 40. Las 19 primeras llevan las pestañas pintadas de la cabeza CC0 (las que ya le gustaban); las 21 siguientes tienen contorno propio (`Lids`) y pestañas dibujadas. Claves `peak top bottom inner outer fold shadow`.
 - **Pestañas:** `lashes("palabra")`, 18 (`src/lashes.rs`, tabla `INKS`): banda, ala, picos y pestañas inferiores hechos con números. Cada forma trae las suyas y se pueden cambiar aparte.
@@ -40,6 +42,13 @@ Se le enseñaron diez hojas con todo. **Falta que apruebe los ojos y la cabeza.*
 - **Cejas:** `brows("palabra")`, 29: 19 con pelos y 10 de borde limpio (desde `CLEAN`), `slit=` para el corte.
 - **Profundidad:** globo hundido (`sink`), iris en cuenco (`BOWL`), brillo flotante (`shine`), pared oscura arriba y piel abajo (`RIM`), delineado pintado en la piel junto al párpado (`Spot::rim`) y un borde que no se estira al cerrar (`hem` en `eye_rings`). El rubor de los ojos sigue su tamaño y su sitio (`Spot::unmoved`).
 - Los siete personajes de ejemplo y el editor web ya los usan (pestañas «Ojos», «Color» y «Cejas»).
+
+### Mirada móvil y barbilla: hechas, a la espera de su aprobación
+
+> «Si, añade la la mirada móvil, pero también quiero ver algo de un ajuste en la cabeza porque noté que la barbilla está muy puntiaguda en algunos personajes femeninos como yuki, sora y reí»
+
+- **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
+- **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
 
 ### Después, en este orden
 
@@ -61,7 +70,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 2 | Sombra del cuello suave, caras sin picos, pecho y glúteos mucho más grandes en mujeres, hombres con pectorales y brazos marcados y menos tiesos, cuello natural de lado | Hecha |
 | 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
-| 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha; pendiente de su aprobación |
+| 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
+| 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha; pendiente de su aprobación |
 
 ### Cabeza nueva (ronda 4)
 
@@ -71,7 +81,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 31/31 pruebas de `sculta-anime`, 8/8 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 131 027 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio: 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 33/33 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 135 063 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -144,4 +154,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están hechos y falta mi aprobación; después toca el pelo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla están hechas y falta mi aprobación; después toca el pelo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

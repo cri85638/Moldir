@@ -167,7 +167,7 @@ pub fn base(name: &str) -> Result<Character, String> {
         "girl" => {}
         "woman" => {
             (s.height, s.heads, s.bust, s.glutes, s.waist, s.hips, s.adult) = (1.66, 7.1, 1.0, 1.0, 1.0, 1.0, true);
-            (f.eye_height, f.chin, f.blush) = (0.93, 1.05, 0.15);
+            (f.eye_height, f.chin, f.point, f.blush) = (0.93, 1.03, 0.35, 0.15);
             (o.top, o.neck) = (Top::Shirt, Neck::None);
         }
         "boy" | "man" => {
@@ -592,6 +592,11 @@ impl Character {
 
 /// The model bent into a named pose with a named face; `grips` are the hands that hold something.
 pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model, String> {
+    looking(m, pose, face, grips, [0.0; 2])
+}
+
+/// The same with the eyes turned, see [`pose::look`].
+pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) -> Result<Model, String> {
     let mut p = pose::named(pose).ok_or_else(|| format!("pose=\"{pose}\" is not one of {}", pose::POSES.join("|")))?;
     if !FACES.contains(&face) {
         return Err(format!("face=\"{face}\" is not one of {}", FACES.join("|")));
@@ -599,6 +604,7 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
     for g in grips {
         pose::grip(&mut p, g);
     }
+    pose::look(&mut p, to);
     Ok(m.posed(&p, &[(face, 1.0)]))
 }
 

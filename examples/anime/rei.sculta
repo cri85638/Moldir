@@ -1,5 +1,5 @@
 rei = character("woman", [
-  body(height=1.70, bust=2, glutes=2, waist=0.95), head(width=0.98, chin=1.08, point=0.6), mouth(width=1.2),
+  body(height=1.70, bust=2, glutes=2, waist=0.95), head(width=0.98, chin=1.04, point=0.25), mouth(width=1.2),
   eyes("siren"), iris("wine"),
   hair("long", color="#3a2a3a", tips="#8a4a6a"), brows("leaf"),
   wear("sweater", color="#b8485a", trim="#f2e6d8"), wear("no_neckwear"), wear("pants", color="#2c2c38"),

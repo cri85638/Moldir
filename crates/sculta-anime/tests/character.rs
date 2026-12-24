@@ -6,7 +6,7 @@ use sculta_anime::character::Character;
 use sculta_anime::head::eye;
 use sculta_anime::mesh::Mesh;
 use sculta_anime::model::Model;
-use sculta_anime::parts::{base, keep, shown, Arg, Part, BASES, FACES, KINDS, SHOWS};
+use sculta_anime::parts::{base, keep, looking, shown, Arg, Part, BASES, FACES, KINDS, SHOWS};
 use sculta_anime::{pose, vrm};
 use std::f64::consts::PI;
 
@@ -182,6 +182,21 @@ fn the_jaw_is_not_pushed_up_behind_the_chin() {
             let y = underside(&m, &c, x, z).unwrap_or_else(|| panic!("{who}: nothing above {x}, {z}"));
             assert!((-0.02..=most).contains(&y), "{who}: the jaw at x={x} z={z} is {y:.3} above the chin, at most {most} is usual");
         }
+    }
+}
+
+/// The chin of a woman ends in a curve, not in a point: a little above its tip the face already has
+/// some width, also when the chin is long.
+#[test]
+fn chins_of_women_are_round() {
+    for parts in [&["nose"][..], &["head chin=1.05 point=0.3"], &["head chin=1.15"], &["head chin=1.07 point=0.3 jaw=0.97 cheeks=0.95"]] {
+        let c = design("woman", parts);
+        let m = head("woman", parts);
+        let unit = c.shape.height / c.shape.heads;
+        let face = &piece(&m, "face").pos;
+        let tip = face.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        let wide = |h: f64| face.iter().filter(|p| (p.y - tip) / unit < h).map(|p| p.x).fold(0.0, f64::max) / unit;
+        assert!(wide(0.02) > 0.050, "{parts:?}: the chin is {:.3} wide", wide(0.02));
     }
 }
 
@@ -537,6 +552,35 @@ fn opening(m: &Model) -> [f64; 2] {
     let step = 0.01 * size;
     let reach = |x: f64, y: f64| (0..400).map(f64::from).find(|i| hidden(face, sculta_core::math::Vec3::new(mid.x + x * i * step, mid.y + y * i * step, deep))).expect("skin around the eye") * step;
     [reach(1.0, 0.0) + reach(-1.0, 0.0), reach(0.0, 1.0) + reach(0.0, -1.0)]
+}
+
+/// Eyes turn on bones of their own: the iris goes where they look, both the same way, and nothing
+/// of the ball comes through the skin beside the lids.
+#[test]
+fn eyes_look_around_under_the_lids() {
+    for (i, w) in words("eyes").iter().enumerate() {
+        let who = BASES[i % BASES.len()];
+        let m = head(who, &[&format!("eyes {w}")]);
+        let mid = |m: &Model, left: bool| { let l: Vec<_> = piece(m, "iris").pos.iter().filter(|p| (p.x > 0.0) == left).collect(); l.iter().fold(sculta_core::math::Vec3::ZERO, |a, p| a + **p) * (1.0 / l.len() as f64) };
+        let ahead = shown(&m, "t", "calm", &[]).expect("ahead");
+        for to in [[0.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0], [1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
+            let p = looking(&m, "t", "calm", &[], to).expect("look");
+            for left in [true, false] {
+                let d = mid(&p, left) - mid(&ahead, left);
+                assert!((d.x - 0.004 * to[0]) * to[0] >= 0.0 && (d.y - 0.002 * to[1]) * to[1] >= 0.0, "{who}, {w}, {to:?}: moved {d:?}");
+            }
+            let face = piece(&p, "face");
+            for part in ["eye_white", "iris"] {
+                let g = piece(&p, part);
+                for q in &g.quads {
+                    let c = q.iter().fold(sculta_core::math::Vec3::ZERO, |a, i| a + g.pos[*i as usize]) * 0.25;
+                    // Skin a little behind it means that it has come through.
+                    let deeper = c - sculta_core::math::Vec3::Z * 0.012;
+                    assert!(hidden(face, c) || !hidden(face, deeper), "{who}, {w}, {to:?}: the {part} comes through the skin at {c:?}");
+                }
+            }
+        }
+    }
 }
 
 /// Shut eyes are shut in every shape: hardly anything of the iris is left between the lids, and

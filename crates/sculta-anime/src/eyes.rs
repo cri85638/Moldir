@@ -337,11 +337,15 @@ fn iris_at(f: &Face) -> [[f64; 2]; 2] {
 }
 
 /// How deep the lids reach in, in head heights.
-pub(crate) const LID: f64 = 0.018;
+pub(crate) const LID: f64 = 0.045;
 
 /// How far the ball lies behind the face at a place in eye units: it bulges in the middle.
-fn sink(e: [f64; 2]) -> f64 {
-    0.0045 + 0.0060 * (0.85 * e[0] * e[0] + 0.32 * e[1] * e[1]).min(1.35)
+fn sink(f: &Face, e: [f64; 2]) -> f64 {
+    // Under the lids it falls away, so that a turning eye stays below the skin.
+    // The wider the eye, the further its corners swing out.
+    let wide = (f.eye_width - 1.0).max(0.0);
+    let under = if e[0] < 0.0 { 0.068 } else { 0.115 } * (1.0 + 3.0 * wide) * (e[0].abs() - 0.95 + 1.1 * wide).max(0.0) + 0.055 * (e[1].abs() - 0.82).max(0.0);
+    0.0045 + 0.0060 * (0.85 * e[0] * e[0] + 0.32 * e[1] * e[1]).min(1.35) + under
 }
 
 /// Depth of the bowl of the iris under its rim.
@@ -400,9 +404,21 @@ impl Head<'_> {
         [c[0] + x * q + y * s, c[1] + (y * q - x * s) / k]
     }
 
+    /// The point an eye turns about: behind its middle, straight into the face, so that the turning
+    /// eye slides along under the lids.
+    pub(crate) fn pivot(&self, side: f64) -> Vec3 {
+        const DEEP: f64 = 0.17;
+        let at = |x: f64, y: f64| self.eye_point(side, [x, y], 0.0);
+        let out = (at(0.6, 0.0) - at(-0.6, 0.0)).cross(at(0.0, 0.6) - at(0.0, -0.6)).normalized();
+        at(0.0, 0.0) - out * (DEEP * out.z.signum())
+    }
+
     /// The white, from the rim of the iris outwards.
     pub(crate) fn white(&self, side: f64) -> Mesh {
         const SEG: usize = 32;
+        let f = self.face;
+        let half = eye(f.kin)[1];
+        let room = [1.05 + 0.030 / (half[0] * f.eye_width), 1.10 + 0.021 / (half[1] * f.eye_height)];
         let mut m = Mesh::default();
         let mut low: Option<Vec<u32>> = None;
         for k in [0.0, 0.12, 0.30, 0.55, 0.80, 1.0] {
@@ -413,9 +429,10 @@ impl Head<'_> {
                     // Out to a frame well behind the lids.
                     let to = |p: f64, d: f64, lim: f64| if d > 1e-6 { ((lim - p) / d).max(0.0) } else if d < -1e-6 { ((-lim - p) / d).max(0.0) } else { 9.0 };
                     let d = [q, s * 1.2];
-                    let far = to(rim[0], d[0], 1.22).min(to(rim[1], d[1], 1.45)).max(0.04);
+                    // Far enough that no edge shows when the eye turns.
+                    let far = to(rim[0], d[0], room[0]).min(to(rim[1], d[1], room[1])).max(0.04);
                     let e = [rim[0] + d[0] * far * k, rim[1] + d[1] * far * k];
-                    m.vert(self.eye_point(side, e, sink(e)), [(0.5 + e[0] / 3.0) as f32, (0.5 + e[1] / 4.0) as f32])
+                    m.vert(self.eye_point(side, e, sink(self.face, e)), [(0.5 + e[0] / 3.0).clamp(0.01, 0.99) as f32, (0.5 + e[1] / 4.0).clamp(0.01, 0.99) as f32])
                 })
                 .collect();
             if let Some(l) = low {
@@ -438,7 +455,7 @@ impl Head<'_> {
             let e = self.on_iris(x, y);
             let q = (x * x + y * y).min(1.0);
             // The rim lies on the ball everywhere, the bottom of the bowl under its middle.
-            let back = mix(sink(c), sink(e), q) + BOWL * (1.0 - q).powf(0.8);
+            let back = mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).powf(0.8);
             // Each eye has its half of the picture, not mirrored: both catch the same light.
             let half = if side > 0.0 { 0.75 } else { 0.25 };
             m.vert(self.eye_point(side, e, back), [(half + 0.25 * x * side) as f32, (0.5 + 0.5 * y) as f32])

@@ -86,6 +86,8 @@ fn errors_name_the_choices() {
         ("a = character(\"girl\", [eyes(size=2)])", "width"),
         ("a = character(\"girl\", hat=true)", "parts"),
         ("a = character(\"girl\", show=\"feet\")", "bald"),
+        ("a = character(\"girl\", look=\"back\")", "ahead"),
+        ("a = character(\"girl\", look=(2,0))", "-1 to 1"),
     ] {
         let e = run(code).err().unwrap_or_else(|| panic!("{code} should fail"));
         assert!(e.contains(hint), "{code}: {e}");
@@ -118,4 +120,15 @@ fn the_help_names_every_part_word_and_key() {
             assert!(has(w), "{part}: {w} is not in the topic");
         }
     }
+}
+
+/// The eyes turn in pictures; the file keeps them straight and says how far they can go.
+#[test]
+fn eyes_look_where_they_are_told() {
+    let s = run("a = character(\"girl\", look=\"left\")\nb = character(\"girl\")\nc = character(b, [], look=(1, 0))").unwrap();
+    let [a, b, c] = ["a", "b", "c"].map(|n| s.avatar(Some(n)).unwrap());
+    let quad = |x: &dyn sculta_core::scene::Avatar| x.picture(&[], &[], "front", 300);
+    assert!(quad(a) != quad(b) && quad(a) == quad(c));
+    let text = String::from_utf8_lossy(&a.file()).into_owned();
+    assert!(text.contains("leftEye") && text.contains("rangeMapHorizontalInner"));
 }

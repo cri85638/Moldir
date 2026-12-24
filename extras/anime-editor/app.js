@@ -88,7 +88,7 @@ const s = new THREE.Scene(); s.background = new THREE.Color(0xe6ebf5);
 const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitControls(cam, r.domElement); orbit.enableDamping = true;
 const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62); s.add(key, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
 const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
-let vrm, face = '', wire = false, framed = '', size = { top: 1.6, chin: 1.35 };
+let vrm, face = '', wire = false, follow = false, framed = '', size = { top: 1.6, chin: 1.35 };
 const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
 new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
 
@@ -98,9 +98,12 @@ async function show(buffer) {
   if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
   vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
+  watch();
   if (!framed) frame('all');
   pose(0);
 }
+/** The eyes follow the viewer round the figure, or look ahead. */
+function watch() { if (!vrm?.lookAt) return; vrm.lookAt.target = follow ? cam : null; if (!follow) vrm.lookAt.reset(); }
 function frame(what) {
   framed = what; document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.v === what));
   const head = size.top - size.chin, [mid, tall] = what === 'face' ? [size.chin + head * 0.42, head * 1.75] : cam.aspect < 1.25 ? [size.top * 0.51, size.top * 1.36] : [size.top * 0.53, size.top * 1.2];
@@ -150,7 +153,7 @@ function draw() {
   $('#base').replaceChildren(...Object.entries(BASES).map(([b, t]) => el('button', { textContent: t, className: b === base ? 'on' : '', onclick: () => { base = b; for (const p of ['body', 'head', 'eyes', 'lashes', 'iris', 'brows', 'nose', 'mouth']) delete state[p]; framed = ''; draw(); rebuild(); } })));
 }
 $('#cast').replaceChildren(...Object.keys(CAST).map((n) => el('button', { textContent: n, onclick: () => { ({ base, state } = copy(CAST[n])); framed = ''; draw(); rebuild(); } })));
-$('#views').replaceChildren(...[['all', 'Cuerpo'], ['face', 'Cara']].map(([v, t]) => { const b = el('button', { textContent: t, onclick: () => frame(v) }); b.dataset.v = v; return b; }), el('button', { textContent: 'Malla', onclick: (e) => { wire = !wire; e.target.classList.toggle('on', wire); show(last); } }));
+$('#views').replaceChildren(...[['all', 'Cuerpo'], ['face', 'Cara']].map(([v, t]) => { const b = el('button', { textContent: t, onclick: () => frame(v) }); b.dataset.v = v; return b; }), el('button', { textContent: 'Te mira', onclick: (e) => { follow = !follow; e.target.classList.toggle('on', follow); watch(); } }), el('button', { textContent: 'Malla', onclick: (e) => { wire = !wire; e.target.classList.toggle('on', wire); show(last); } }));
 $('#faces').replaceChildren(...Object.entries(FACES).map(([f, t]) => el('button', { textContent: t, className: f === face ? 'on' : '', onclick: (e) => { face = f; $('#faces').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } })));
 $('#save').onclick = () => { if (!last) return; const a = el('a', { href: URL.createObjectURL(new Blob([last])), download: 'personaje.vrm' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('#copy').onclick = async (e) => { const t = recipe(); try { await navigator.clipboard.writeText(t); } catch { const a = el('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } e.target.textContent = 'Copiada'; setTimeout(() => { e.target.textContent = 'Copiar receta'; }, 1400); };
