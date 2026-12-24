@@ -9,7 +9,7 @@ A character is a base (`"girl"`, `"boy"`, `"woman"`, `"man"`) and a list of part
 
 ```sculta
 _mio = [
-  head(jaw=1.05, chin=0.96), brows(size=1.5, tilt=2), eyes("gentle", color="#c98a35"),
+  head(jaw=1.05, chin=0.96), eyes("doll"), iris("honey", light="triple"), brows("comma"),
   hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"),
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
 ]
@@ -21,6 +21,19 @@ Parts apply in order and a later one changes only the keys it names. A finished 
 ```sculta
 mio = character(mio, [eyes(gap=1.03), bangs(length=0.8)])
 ```
+
+## Eyes: shape, colour and brows are separate layers
+
+Choose each on its own; changing one never touches the others.
+
+| Layer | Part | Families |
+| --- | --- | --- |
+| Shape of the lids, with lashes that suit it | `eyes("...")`, 40 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren languid lady glam diva smoky`; heroes: `hero hooded flat` |
+| Other lashes on any shape | `lashes("...")`, 18 | thick `wedge heavy smoky bar`, winged `wing liner fang burst`, single `hairs glam feather split`, playful `cloud thorns crown`, least `line` |
+| Colour | `iris("...")`, 40 | one tone `sky emerald amber ruby`, two tones `sunset ocean candy aurora forest`, special `galaxy flame white neon`; then `style=`, `pupil=`, `light=`, and `left="ruby"` for one odd eye |
+| Brows | `brows("...")`, 29 | with hairs `natural thick bushy fierce worried`; clean strokes `ribbon leaf bow comma bean slash corner slit` |
+
+Every word is only a starting point: `eyes("siren", tilt=4, peak=0.3)`, `lashes(wing=1.4, lower=0)`, `brows("leaf", arch=0.8)`. Drawn shapes such as `siren` or `idol` carry a fold and lashes below the eye; the first nineteen keep the painted lashes of the head. Judge eyes with `show="bald"` and at 45 degrees, where their depth shows.
 
 ## Work in this order, one picture each
 
@@ -59,8 +72,11 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Wish | Change |
 | --- | --- |
 | Younger, cuter | `body(heads=6.2)`, `eyes("round")`, `head(blush=0.55, chin=0.92)` |
-| Older, cooler | base `"woman"` or `"man"`, `eyes("sharp")` |
-| Gentle | `eyes("gentle")`, `brows(tilt=-4)` |
+| Older, cooler | base `"woman"` or `"man"`, `eyes("sharp")`, `eyes("siren")` or `eyes("blade")` |
+| Dreamy or magical eyes | `iris("galaxy", light="sparkle")`, `eyes("magical")` |
+| Cat or monster eyes | `iris("amber", pupil="slit")`, `eyes("vixen")` or `eyes("serpent")` |
+| Make-up | `eyes("diva", shadow="#b0708a")`, `lashes("glam")` |
+| Gentle | `eyes("gentle")`, `brows("wistful")` |
 | Energetic | `hair("twin_tails", ahoge=true)` or `hair("spiky")`, warm accent, `pose="wave"` |
 | Taller look | `body(legs=1.05, heads=7.1)` |
 | Fringe covers the eyes | `bangs(length=0.8)` |
@@ -83,7 +99,7 @@ Model them around their own origin with ordinary parts and `mat()` colours, keep
 
 - `character(...) | move(...)`, `| mat(...)` or a boolean leaves a plain mesh without rig. Use `at=`, `rot=` and the parts.
 - Do not judge a character by `WT` or lint: it is skin and cloth, not a solid. Judge the picture.
-- Two characters with the same base and only other colours are the same person. Change the head, brows, nose and mouth a little too: `head(width=0.97, chin=1.1, point=0.8)`, `brows(tilt=-3, size=0.8)`, `mouth(width=0.85)`.
+- Two characters with the same base and only other colours are the same person. Change the head, brows, nose and mouth a little too: `head(width=0.97, chin=1.1, point=0.8)`, `eyes("regal")`, `brows("wistful")`, `mouth(width=0.85)`.
 - Look at the head at 45 degrees and from behind, not only from the front.
 - Do not name every key. Values you did not choose on purpose make characters look random.
 - It draws stylised people in the garments listed. Armour, dresses and robots need props or are outside what it does.

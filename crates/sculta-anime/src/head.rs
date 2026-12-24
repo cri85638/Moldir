@@ -7,9 +7,9 @@
 //! below the middle and about as wide as the gap between them.
 
 use crate::body::{spot, Figure, Spot};
-use crate::kin::{blend, near};
+use crate::kin::near;
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
-use crate::paint::{edge, hex, mix3, oval, stroke, times, tint, Curve, Image, Rgb};
+use crate::paint::{edge, hex, mix3, oval, stroke, tint, Curve, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -122,8 +122,9 @@ pub struct Face {
     pub chin: f64,
     pub point: f64,
     pub ears: f64,
-    // The eyes.
-    pub iris: Rgb,
+    // The eyes: how the lids are cut, and apart from that everything about their colour.
+    pub cut: crate::eyes::Cut,
+    pub gaze: crate::eyes::Gaze,
     pub eye_width: f64,
     pub eye_height: f64,
     /// Distance between the eyes.
@@ -141,8 +142,16 @@ pub struct Face {
     pub lash_size: f64,
     /// Which way the outer lashes point: up (positive) or down.
     pub flick: f64,
+    /// How the lashes are drawn, or as on the head, and for the drawn ones how much there is of
+    /// the band, the wing, the length of the spikes and what lies below the eye.
+    pub ink: Option<&'static crate::lashes::Ink>,
+    pub lash_cut: [f64; 4],
+    /// The fold over the lid, 1 the usual one, and the colour on the lid.
+    pub fold: f64,
+    pub shadow: Option<Rgb>,
     // Brows, nose, mouth.
     pub brow: Rgb,
+    pub brow_cut: crate::eyes::BrowCut,
     pub brow_y: f64,
     pub brow_size: f64,
     pub brow_tilt: f64,
@@ -167,7 +176,8 @@ impl Default for Face {
             chin: 1.0,
             point: 0.5,
             ears: 1.0,
-            iris: hex(0x4a86c8),
+            cut: Default::default(),
+            gaze: Default::default(),
             eye_width: 1.0,
             eye_height: 1.0,
             eye_gap: 1.0,
@@ -180,7 +190,12 @@ impl Default for Face {
             lash: hex(0x33191c),
             lash_size: 1.0,
             flick: 0.0,
+            ink: None,
+            lash_cut: [1.0; 4],
+            fold: 1.0,
+            shadow: None,
             brow: hex(0x6b4a3f),
+            brow_cut: Default::default(),
             brow_y: 0.0,
             brow_size: 1.0,
             brow_tilt: 0.0,
@@ -193,10 +208,7 @@ impl Default for Face {
     }
 }
 
-/// Middle and half size of the opening of the left eye before anything is changed.
-pub fn eye(kin: f64) -> [[f64; 2]; 2] {
-    [0, 1].map(|i| blend(kin, |k| k.eye[i]))
-}
+pub use crate::eyes::eye;
 
 pub struct Head<'a> {
     pub face: &'a Face,
@@ -214,6 +226,8 @@ pub struct HeadParts {
     pub neck: Mesh,
     pub white: Mesh,
     pub iris: Mesh,
+    /// The light on the eyes.
+    pub shine: Mesh,
     pub lash: Mesh,
     pub brow: Mesh,
     /// Thin lines on the skin: the fold of the lid.
@@ -317,25 +331,23 @@ impl Head<'_> {
     }
 
     /// Eye units to front-view position, on the left side (`side = 1`) or the right.
-    fn eye_at(&self, side: f64, e: [f64; 2]) -> [f64; 2] {
-        let f = self.face;
-        let [at, half] = eye(f.kin);
-        let (x, y) = (e[0] * half[0] * f.eye_width, e[1] * half[1] * f.eye_height);
-        let (s, c) = f.eye_tilt.to_radians().sin_cos();
-        [side * (at[0] * f.eye_gap * f.width + x * c - y * s), at[1] + 0.01 * f.eye_y + x * s + y * c]
+    pub(crate) fn eye_at(&self, side: f64, e: [f64; 2]) -> [f64; 2] {
+        self.eye_flat(side, self.flat(e))
     }
 
-    /// Height of the lids at `x`, in eye units, after the expression has moved them.
-    fn lids(&self, e: &Expression, t: f64) -> [[f64; 2]; 2] {
-        let [a, b] = crate::kin::kin();
-        let lid = |x: &[[f64; 2]], y: &[[f64; 2]]| { let (p, q) = (spline(x, t * 8.0), spline(y, t * 8.0)); [mix(p[0], q[0], self.face.kin), mix(p[1], q[1], self.face.kin)] };
-        let (up, low) = (lid(&a.upper, &b.upper), lid(&a.lower, &b.lower));
-        let shut = 1.0 - e.eyes * (1.0 - 0.6 * self.face.lid);
-        // Closed lids meet on the lower lid, or on an arch when the eyes smile.
-        let arch = (1.0 - (2.0 * t - 1.0).powi(2)) * 0.75 - 0.45;
-        let meet = mix(low[1] + 0.12, arch, e.joy);
-        let gap = 0.02;
-        [[mix(up[0], low[0], shut), mix(up[1], meet + gap, shut)], [low[0], mix(low[1], meet - gap, shut)]]
+    /// Eye units in head heights from the middle of the eye, still as on the left side.
+    pub(crate) fn flat(&self, e: [f64; 2]) -> [f64; 2] {
+        let f = self.face;
+        let [_, half] = eye(f.kin);
+        let (x, y) = (e[0] * half[0] * f.eye_width, e[1] * half[1] * f.eye_height);
+        let (s, c) = f.eye_tilt.to_radians().sin_cos();
+        [x * c - y * s, x * s + y * c]
+    }
+
+    pub(crate) fn eye_flat(&self, side: f64, p: [f64; 2]) -> [f64; 2] {
+        let f = self.face;
+        let [at, _] = eye(f.kin);
+        [side * (at[0] * f.eye_gap * f.width + p[0]), at[1] + 0.01 * f.eye_y + p[1]]
     }
 
     pub fn build(&self, e: &Expression) -> HeadParts {
@@ -344,14 +356,16 @@ impl Head<'_> {
         let mut brow = Mesh::default();
         let mut white = Mesh::default();
         let mut iris = Mesh::default();
+        let mut shine = Mesh::default();
         for side in [1.0, -1.0] {
             white.append(&self.white(side));
             iris.append(&self.iris(side));
+            shine.append(&self.shine(side));
             lash.append(&self.lashes(side, e));
             line.append(&self.fold(side, e));
             brow.append(&self.brow(side, e));
         }
-        HeadParts { skin: self.skull(e), neck: self.under(), white, iris, lash, brow, line, mouth: self.mouth(e) }
+        HeadParts { skin: self.skull(e), neck: self.under(), white, iris, shine, lash, brow, line, mouth: self.mouth(e) }
     }
 
     /// Angles of the columns of the head: once round from the front to the left.
@@ -451,37 +465,74 @@ impl Head<'_> {
             .chain((0..60).rev().map(|i| self.lids(e, f64::from(i) / 60.0)[1]))
             .collect();
         let n = rim.len();
-        // Same share of the way round for the square rim and the almond: corners to corners.
-        let target: Vec<[f64; 2]> = (0..n)
-            .map(|k| {
-                // Rim order: 8 along the bottom, 4 up the outside, 8 back along the top, 4 down.
-                let t = match k {
-                    0..=8 => 61.0 + 59.0 - mix(7.0, 53.0, k as f64 / 8.0),
-                    9..=11 => return self.eye_at(side, outer_corner(self, e, (k as f64 - 8.0) / 4.0)),
-                    12..=20 => mix(53.0, 7.0, (k as f64 - 12.0) / 8.0),
-                    _ => return self.eye_at(side, inner_corner(self, e, (k as f64 - 20.0) / 4.0)),
-                };
-                let i = (t.floor() as usize).min(lid.len() - 1);
-                let j = (i + 1) % lid.len();
-                let f = t - t.floor();
-                self.eye_at(side, [mix(lid[i][0], lid[j][0], f), mix(lid[i][1], lid[j][1], f)])
-            })
-            .collect();
+        // Same share of the way round for the square rim and the almond: corners to corners. The
+        // rim goes 8 along the bottom, 4 up the outside, 8 back along the top and 4 down.
+        let target = |k: f64| -> [f64; 2] {
+            let t = match k {
+                k if k <= 8.0 => 61.0 + 59.0 - mix(7.0, 53.0, k / 8.0),
+                k if k < 12.0 => return self.eye_at(side, outer_corner(self, e, (k - 8.0) / 4.0)),
+                k if k <= 20.0 => mix(53.0, 7.0, (k - 12.0) / 8.0),
+                _ => return self.eye_at(side, inner_corner(self, e, (k - 20.0) / 4.0)),
+            };
+            let i = (t.floor() as usize).min(lid.len() - 1);
+            let j = (i + 1) % lid.len();
+            let f = t - t.floor();
+            self.eye_at(side, [mix(lid[i][0], lid[j][0], f), mix(lid[i][1], lid[j][1], f)])
+        };
+        let face = |m: &mut Mesh, a: u32, b: u32, c: u32, d: u32| if side > 0.0 { m.quad(a, b, c, d) } else { m.quad(d, c, b, a) };
         let mut last = rim.to_vec();
-        for (step, sink) in [(0.36, 0.0), (0.72, 0.0), (1.0, 0.0), (1.0, 0.012)] {
+        for step in [0.36, 0.72] {
             let ring: Vec<u32> = (0..n)
                 .map(|k| {
-                    let p = m.pos[rim[k] as usize];
-                    let (x, y) = (mix(p.x, target[k][0], step), mix(p.y, target[k][1], step));
-                    let q = self.on_face(x, y) - Vec3::Z * sink;
+                    let (p, t) = (m.pos[rim[k] as usize], target(k as f64));
+                    let q = self.on_face(mix(p.x, t[0], step), mix(p.y, t[1], step));
                     m.vert(q, skin_uv(q, false))
                 })
                 .collect();
             for k in 0..n {
-                let (a, b, c, d) = (last[k], last[(k + 1) % n], ring[(k + 1) % n], ring[k]);
-                if side > 0.0 { m.quad(a, b, c, d) } else { m.quad(d, c, b, a) }
+                face(m, last[k], last[(k + 1) % n], ring[(k + 1) % n], ring[k]);
             }
             last = ring;
+        }
+        // Twice as many points along the lids themselves, then their wall: dark under the upper
+        // lashes, skin at the lower lid.
+        let fine: Vec<[f64; 2]> = (0..2 * n).map(|k| target(0.5 * k as f64)).collect();
+        let up = |k: usize| { let k = 0.5 * k as f64; (ramp(9.0, 11.5, k) * ramp(23.0, 18.5, k)) as f32 };
+        // The black beside the upper lid goes with it: a hem of fixed width that never stretches.
+        let hem: Vec<[f64; 2]> = (0..2 * n)
+            .map(|k| {
+                let (a, t, b) = (fine[(k + 2 * n - 1) % (2 * n)], fine[k], fine[(k + 1) % (2 * n)]);
+                let (x, y) = ((b[1] - a[1]) * side, (a[0] - b[0]) * side);
+                let (p, q) = (m.pos[last[k / 2] as usize], m.pos[last[(k / 2 + k % 2) % n] as usize]);
+                let room = (0.5 * (p.x + q.x) - t[0]).hypot(0.5 * (p.y + q.y) - t[1]);
+                let w = (0.45 * room).min(0.0062) / x.hypot(y).max(1e-9);
+                [t[0] + x * w, t[1] + y * w]
+            })
+            .collect();
+        let hem: Vec<u32> = hem.iter().map(|t| { let q = self.on_face(t[0], t[1]); m.vert(q, skin_uv(q, false)) }).collect();
+        let rows = [None, Some(0.0), Some(crate::eyes::LID)].map(|deep| -> Vec<u32> {
+            fine.iter()
+                .enumerate()
+                .map(|(k, t)| {
+                    let q = self.on_face(t[0], t[1]);
+                    match deep {
+                        None => m.vert(q, skin_uv(q, false)),
+                        Some(d) => m.vert(q - Vec3::Z * d, [RIM[0], RIM[1] + (RIM[2] - RIM[1]) * up(k)]),
+                    }
+                })
+                .collect()
+        });
+        for k in 0..n {
+            let (a, b, o) = (last[k], last[(k + 1) % n], &hem);
+            let (p, q, r) = (o[2 * k], o[2 * k + 1], o[(2 * k + 2) % (2 * n)]);
+            for t in [[a, q, p], [a, b, q], [b, r, q]] {
+                if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[0], t[2], t[1]) }
+            }
+        }
+        for k in 0..2 * n {
+            let i = (k + 1) % (2 * n);
+            face(m, hem[k], hem[i], rows[0][i], rows[0][k]);
+            face(m, rows[1][k], rows[1][i], rows[2][i], rows[2][k]);
         }
     }
 
@@ -520,104 +571,27 @@ impl Head<'_> {
         m
     }
 
-    fn white(&self, side: f64) -> Mesh {
-        let rows: Vec<Vec<[f64; 2]>> = (0..=8)
-            .map(|j| (0..=10).map(|i| self.eye_at(side, [mix(-1.10, 1.08, f64::from(i) / 10.0), mix(-1.12, 1.10, f64::from(j) / 8.0)])).collect())
-            .collect();
-        self.patch(&rows, |_, _| -0.0075, side)
-    }
-
-    /// The iris is a disc of its own a little in front of the white.
-    fn iris(&self, side: f64) -> Mesh {
-        const SEG: usize = 32;
-        let k = self.face.iris_size;
-        // The iris stays round when the lids close in on it.
-        let tall = self.face.eye_height;
-        let (cx, cy, rx, ry) = (-0.18, mix(0.153, 0.230, self.face.kin), mix(0.671, 0.620, self.face.kin) * k, mix(1.189, 1.143, self.face.kin) * k * mix(1.0, tall, 0.45) / tall);
-        let mut m = Mesh::default();
-        let put = |x: f64, y: f64, m: &mut Mesh| {
-            let p = self.eye_at(side, [cx + x * rx, cy + y * ry]);
-            // The picture is not mirrored: both eyes catch the same light.
-            m.vert(self.on_face(p[0], p[1]) - Vec3::Z * 0.0045, [(0.5 + 0.5 * x * side) as f32, (0.5 + 0.5 * y) as f32])
-        };
-        let c = put(0.0, 0.0, &mut m);
-        let rings = [0.35, 0.7, 1.0];
-        for r in rings {
-            for i in 0..SEG {
-                let (s, k) = (i as f64 / SEG as f64 * 2.0 * PI).sin_cos();
-                put(k * r, s * r, &mut m);
-            }
-        }
-        let id = |j: usize, i: usize| (1 + j * SEG + i % SEG) as u32;
-        for i in 0..SEG {
-            m.tri(c, id(0, i), id(0, i + 1));
-            for j in 0..rings.len() - 1 {
-                m.quad(id(j, i), id(j + 1, i), id(j + 1, i + 1), id(j, i + 1));
-            }
-        }
-        if side < 0.0 {
-            m.quads.iter_mut().for_each(|q| if q[2] == q[3] { q.swap(0, 1) } else { q.reverse() });
-        }
-        m
-    }
-
-    /// The lashes: the drawn shape of the upper ones with their points, and the fine lower line.
-    /// Every point keeps its place beside the lid it is nearest to, so they close with the eye.
-    fn lashes(&self, side: f64, e: &Expression) -> Mesh {
-        let (kin, f) = (near(self.face.kin), self.face);
-        let [at, half] = kin.eye;
-        let calm: Vec<[[f64; 2]; 2]> = (0..=48).map(|i| { let t = f64::from(i) / 6.0; [spline(&kin.upper, t), spline(&kin.lower, t)] }).collect();
-        let now: Vec<[[f64; 2]; 2]> = (0..=48).map(|i| self.lids(e, f64::from(i) / 48.0)).collect();
-        let open = e.eyes.clamp(0.0, 1.0);
-        let mut m = Mesh::default();
-        for p in &kin.lash.at {
-            let q = [(p[0] - at[0]) / half[0], (p[1] - at[1]) / half[1]];
-            let far = |i: usize, k: usize| { let l = calm[i][k]; (l[0] - q[0]).hypot((l[1] - q[1]) * half[1] / half[0]) };
-            let best = |k: usize| (0..calm.len()).min_by(|a, b| far(*a, k).total_cmp(&far(*b, k))).unwrap_or(0);
-            let (u, l) = (best(0), best(1));
-            // Only the thin line under the eye belongs to the lower lid.
-            let (i, k) = if q[1] < -0.55 && q[0] < 0.75 { (l, 1) } else { (u, 0) };
-            let size = f.lash_size * if k == 0 { mix(0.62, 1.0, open) } else { 1.0 };
-            let off = [(q[0] - calm[i][k][0]) * size, (q[1] - calm[i][k][1]) * size + if k == 0 { 0.5 * f.flick * ramp(0.7, 1.5, q[0]) } else { 0.0 }];
-            // What hangs down at the outer corner folds up with the eye.
-            let off = [off[0], if off[1] < 0.0 && k == 0 { off[1] * mix(0.25, 1.0, open) } else { off[1] }];
-            let s = self.eye_at(side, [now[i][k][0] + off[0], now[i][k][1] + off[1]]);
-            m.vert(self.on_face(s[0], s[1]) + Vec3::Z * if k == 0 { 0.0075 } else { 0.004 }, [0.5, 0.5]);
-        }
-        for t in &kin.lash.tris {
-            if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
-        }
-        m
-    }
-
-    /// The fold above the upper lid, a thin skin-coloured line.
+    /// The fold above the upper lid, a thin line of the colour of the skin, or a darker one with a
+    /// second beside it.
     fn fold(&self, side: f64, e: &Expression) -> Mesh {
-        let mut rows = [Vec::new(), Vec::new()];
-        for i in 0..=14 {
-            let f = f64::from(i) / 14.0;
-            let p = self.lids(e, mix(0.12, 0.80, f))[0];
-            let y = p[1] + mix(0.62, 0.86, f);
-            let thick = 0.026 * (PI * mix(0.04, 0.96, f)).sin();
-            rows[0].push(self.eye_at(side, [p[0] * 1.02, y]));
-            rows[1].push(self.eye_at(side, [p[0] * 1.02, y + thick]));
-        }
-        self.patch(&rows, |_, _| 0.003, side)
-    }
-
-    fn brow(&self, side: f64, e: &Expression) -> Mesh {
-        let (kin, f) = (near(self.face.kin), self.face);
-        let all = &kin.brow.at;
-        let (x0, x1) = all.iter().fold((1.0, 0.0), |a: (f64, f64), p| (a.0.min(p[0]), a.1.max(p[0])));
+        let f = self.face;
         let mut m = Mesh::default();
-        for p in all {
-            // The middle of the stroke here: size makes it thicker, not longer.
-            let (low, high) = all.iter().filter(|q| (q[0] - p[0]).abs() < 0.014).fold((1.0, 0.0), |a: (f64, f64), q| (a.0.min(q[1]), a.1.max(q[1])));
-            let (mid, t) = (0.5 * (low + high), (p[0] - x0) / (x1 - x0));
-            let y = mid + (p[1] - mid) * f.brow_size + 0.01 * (f.brow_y + f.eye_y) + f.brow_tilt.to_radians() * (p[0] - 0.16) + 0.026 * e.brow + 0.042 * e.brow_slant * (t - 0.45);
-            m.vert(self.on_face(side * p[0] * f.width, y) + Vec3::Z * 0.005, [0.5, 0.5]);
-        }
-        for t in &kin.brow.tris {
-            if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
+        let mut line = |from: f64, to: f64, high: [f64; 2], thick: f64| {
+            let mut rows = [Vec::new(), Vec::new()];
+            for i in 0..=14 {
+                let q = f64::from(i) / 14.0;
+                let p = self.lids(e, mix(from, to, q))[0];
+                let y = p[1] + mix(high[0], high[1], q) * f.eye_height.powf(-0.7);
+                let thick = thick * (PI * mix(0.04, 0.96, q)).sin();
+                rows[0].push(self.eye_at(side, [p[0] * 1.02, y]));
+                rows[1].push(self.eye_at(side, [p[0] * 1.02, y + thick]));
+            }
+            // Without a fold the line stays behind the skin: every face has the same parts.
+            m.append(&self.patch(&rows, |_, _| if f.fold > 0.05 { 0.003 } else { -0.012 }, side));
+        };
+        line(0.12, 0.80, [0.62, 0.86], 0.026 * f.fold.max(0.05));
+        if f.fold > 1.45 {
+            line(0.62, 0.92, [0.94, 0.98], 0.020 * f.fold);
         }
         m
     }
@@ -820,6 +794,9 @@ fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
     if behind { [0.99, 0.5] } else { [(p.x + 0.5) as f32, p.y.clamp(0.005, 0.99) as f32] }
 }
 
+/// Place in that picture of the walls of the lids: sideways, then the lower and the upper lid.
+const RIM: [f32; 3] = [0.95, 0.28, 0.39];
+
 /// The ear has the lower right corner of the picture: the left end and the top of its place, and its
 /// size.
 const EAR: [[f64; 2]; 2] = [[0.895, 0.205], [0.098, 0.198]];
@@ -832,15 +809,26 @@ pub fn paint_skin(f: &Face) -> Image {
     let (nose, lip) = (0.01 * f.nose_y, mix(0.1345, 0.1565, f.kin) + 0.01 * f.mouth_y);
     let ear = near(f.kin);
     let at = eye(f.kin)[0];
+    let spot = crate::eyes::Spot::new(f);
     Image::paint(1024, 1024, |u, y| {
         let q = [(u - EAR[0][0]) / EAR[1][0], (EAR[0][1] - y) / EAR[1][1]];
         if (-0.02..=1.02).contains(&q[0]) && (-0.02..=1.02).contains(&q[1]) {
             return tint(f.skin, ear.ear_pic.at(q[0], q[1]));
         }
+        if u > 0.90 && (0.25..0.42).contains(&y) {
+            return mix3(tint(f.skin, [0.97, 0.80, 0.75]), mix3(f.lash, tint(f.skin, [0.60, 0.38, 0.36]), 0.30), ramp(RIM[1].into(), RIM[2].into(), y));
+        }
         let x = u - 0.5;
-        let mut c = tint(f.skin, crate::kin::skin(f.kin, x.abs(), y));
+        let q = spot.unmoved(x.abs(), y);
+        // Lids of their own leave less room for the red around the eyes of the plain heads.
+        let worn = 1.0 - spot.near(x.abs(), y) * if f.ink.is_some() { 0.55 } else { mix(0.10, 0.25, f.kin) };
+        let mut c = tint(f.skin, mix3(crate::kin::skin(f.kin, at[0], at[1] - 0.10), crate::kin::skin(f.kin, q[0].clamp(0.0, 0.5), q[1]), worn));
         let cheek = oval([x.abs(), y], [at[0] + 0.030, at[1] - 0.115], [0.060, 0.034], 6.0);
         c = mix3(c, blush, 0.55 * f.blush * edge(cheek, 0.100));
+        if let Some(tone) = f.shadow {
+            c = mix3(c, tint(mix3(tone, [1.0; 3], 0.12), mix3(f.skin, [1.0; 3], 0.4)), spot.lid(x.abs(), y));
+        }
+        c = mix3(c, f.lash, spot.rim(x.abs(), y));
         // The bridge of the nose: a fine upright shade, softer to one side.
         let q = [x, y - nose];
         let soft = oval(q, [0.011, 0.268], [0.0085, 0.026], 0.0);
@@ -858,49 +846,6 @@ pub fn line_mask() -> Image {
     Image::paint(128, 128, |u, y| {
         let eye = oval([(u - 0.5).abs(), y], [0.180, 0.395], [0.15, 0.13], 0.0) < 0.0;
         if eye { [0.0; 3] } else { [1.0; 3] }
-    })
-}
-
-pub fn paint_white(f: &Face) -> Image {
-    let shade = mix3([0.80, 0.72, 0.72], f.skin, 0.25);
-    Image::paint(64, 64, |_, y| mix3([0.990, 0.985, 0.985], shade, 0.85 * ramp(0.42, 0.72, y)))
-}
-
-/// A drawn iris: night above with an upright pupil in it, a wedge of strong light below, a black rim
-/// with a cold gleam on one shoulder, and one crisp highlight.
-pub fn paint_iris(f: &Face) -> Image {
-    let c = f.iris;
-    let most = c.iter().copied().fold(0.01, f64::max);
-    // The colour at its strongest, for the light below.
-    let vivid = mix3(c.map(|k| (k / most).powf(1.25)), times(c, 1.15), 0.45);
-    let night = mix3(hex(0x343248), times(c, 0.45), 0.22);
-    let glow = mix3(mix3(vivid, times(c, 1.2), 0.3), [1.0, 0.98, 0.72], 0.42);
-    let black = hex(0x120d14);
-    Image::paint(384, 384, |u, w| {
-        let (x, y) = (2.0 * u - 1.0, 2.0 * w - 1.0);
-        let r = x.hypot(y);
-        let mut p = mix3(night, times(night, 0.80), ramp(0.0, 0.9, y));
-        // Greyer to both sides of the wedge.
-        p = mix3(p, mix3(night, [0.55, 0.56, 0.60], 0.45), 0.75 * ramp(0.05, -0.55, y) * ramp(0.30, 0.75, x.abs()) * ramp(1.0, 0.8, r));
-        // The light: narrow at the pupil, wide at the lower rim.
-        let half = mix(0.24, 0.74, ramp(0.05, -0.70, y));
-        let wedge = ramp(half + 0.10, half - 0.12, x.abs()) * ramp(0.14, -0.10, y);
-        p = mix3(p, vivid, 0.95 * wedge);
-        p = mix3(p, glow, 0.90 * ramp(half * 0.92, half * 0.40, (x + 0.04).abs()) * ramp(-0.10, -0.42, y));
-        p = mix3(p, times(vivid, 0.72), 0.55 * ramp(-0.62, -0.92, y) * wedge);
-        // Pupil.
-        let pupil = [0.215 * f.pupil, 0.300 * f.pupil];
-        p = mix3(p, black, 0.92 * edge(oval([x, y], [0.0, 0.10], pupil, 0.0), 0.10));
-        // A cold gleam on the upper outer shoulder, then the rim.
-        let gleam = ramp(0.70, 0.84, r) * ramp(0.99, 0.90, r) * ramp(0.10, 0.55, y) * ramp(0.15, 0.55, x);
-        p = mix3(p, mix3(vivid, [0.15, 0.12, 0.95], 0.65), 0.70 * gleam);
-        p = mix3(p, black, ramp(0.88, 0.95, r));
-        // The lid's shadow.
-        p = mix3(p, black, 0.45 * ramp(0.50, 0.95, y));
-        let s = f.shine;
-        let d = oval([x, y], [-0.62, mix(0.22, -0.16, f.kin)], [mix(0.25, 0.27, f.kin) * s, mix(0.165, 0.10, f.kin) * s], mix(-38.0, 0.0, f.kin));
-        p = mix3(p, vivid, 0.45 * edge(d - 0.03, 0.10));
-        mix3(p, [1.0; 3], edge(d, 0.035))
     })
 }
 

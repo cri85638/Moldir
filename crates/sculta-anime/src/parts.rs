@@ -2,8 +2,10 @@
 //! what it names, and each can be looked at on its own.
 
 use crate::character::Character;
+use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::cloth::{Bottom, Neck, Pattern, Shoes, Top};
 use crate::hair::{Bangs, Extra, Tails};
+use crate::lashes;
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
 use crate::pose;
@@ -26,11 +28,13 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 16] = [
     ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
-    ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "flick", "lash_color"]),
-    ("brows", &[], &["color", "size", "y", "tilt"]),
+    ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
+    ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
+    ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
+    ("brows", &BROW_NAMES, &["color", "size", "y", "tilt", "arch", "peak", "corner", "length", "inner", "outer", "slit"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
     ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "ahoge", "seed"]),
@@ -42,6 +46,43 @@ pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size"]),
     ("prop", &[], &[]),
 ];
+
+const SHAPE_NAMES: [&str; eyes::SHAPES.len()] = {
+    let mut out = [""; eyes::SHAPES.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = eyes::SHAPES[i].name;
+        i += 1;
+    }
+    out
+};
+const INK_NAMES: [&str; lashes::INKS.len() + 1] = {
+    let mut out = ["natural"; lashes::INKS.len() + 1];
+    let mut i = 1;
+    while i < out.len() {
+        out[i] = lashes::INKS[i - 1].name;
+        i += 1;
+    }
+    out
+};
+const PALETTE_NAMES: [&str; eyes::PALETTES.len()] = {
+    let mut out = [""; eyes::PALETTES.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = eyes::PALETTES[i].0;
+        i += 1;
+    }
+    out
+};
+const BROW_NAMES: [&str; eyes::BROWS.len()] = {
+    let mut out = [""; eyes::BROWS.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = eyes::BROWS[i].0;
+        i += 1;
+    }
+    out
+};
 
 const GARMENTS: [&str; 21] = [
     "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
@@ -194,14 +235,10 @@ impl Character {
                 ("blush", &mut f.blush, 0.0, 1.0),
             ]),
             "eyes" => {
-                if let Some(w) = name {
-                    (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size, f.flick) = match w {
-                        "round" => (1.00, 1.05, 0.0, 0.0, 1.0, 0.10),
-                        "gentle" => (1.03, 1.02, -5.0, 0.05, 0.95, -0.28),
-                        "sharp" => (1.04, 0.90, 3.0, 0.06, 1.0, 0.16),
-                        "sleepy" => (1.05, 0.94, -4.0, 0.28, 1.05, -0.16),
-                        _ => (1.05, 0.98, 7.5, 0.0, 1.15, 0.45),
-                    };
+                if let Some(s) = name.and_then(|w| eyes::SHAPES.iter().find(|s| s.name == w)) {
+                    (f.eye_width, f.eye_height, f.eye_tilt, f.lid) = (s.width, s.height, s.tilt, s.lid);
+                    (f.lash_size, f.flick, f.iris_size, f.cut) = (s.lash, s.flick, s.iris, s.cut);
+                    (f.ink, f.lash_cut, f.fold, f.shadow) = (lashes::ink(s.ink), [1.0; 4], s.fold, (s.shadow > 0).then(|| hex(s.shadow)));
                 }
                 numbers(part, &mut [
                     ("width", &mut f.eye_width, 0.6, 1.5),
@@ -210,17 +247,95 @@ impl Character {
                     ("y", &mut f.eye_y, -6.0, 6.0),
                     ("tilt", &mut f.eye_tilt, -15.0, 15.0),
                     ("lid", &mut f.lid, 0.0, 0.7),
+                    ("peak", &mut f.cut.peak, -1.0, 1.0),
+                    ("top", &mut f.cut.top, -1.0, 1.0),
+                    ("bottom", &mut f.cut.bottom, -1.0, 1.0),
+                    ("inner", &mut f.cut.inner, -0.6, 0.6),
+                    ("outer", &mut f.cut.outer, -0.6, 0.6),
                     ("iris", &mut f.iris_size, 0.6, 1.3),
                     ("pupil", &mut f.pupil, 0.3, 1.8),
                     ("shine", &mut f.shine, 0.0, 1.8),
                     ("lash", &mut f.lash_size, 0.3, 1.8),
                     ("flick", &mut f.flick, -0.6, 0.8),
+                    ("fold", &mut f.fold, 0.0, 2.0),
                 ])?;
-                paint("color", &mut f.iris)?;
+                if let Some(a) = get("shadow") {
+                    f.shadow = if *a == Arg::Text("none".into()) { None } else { Some(color("shadow", a)?) };
+                }
+                if let Some(a) = get("color") {
+                    // One colour: light and dark follow from it.
+                    (f.gaze.main, f.gaze.second, f.gaze.night) = (color("color", a)?, None, None);
+                }
                 paint("lash_color", &mut f.lash)
             }
+            "lashes" => {
+                if let Some(w) = name {
+                    (f.ink, f.lash_cut) = (lashes::ink(w), [1.0; 4]);
+                }
+                let [band, wing, long, lower] = &mut f.lash_cut;
+                numbers(part, &mut [
+                    ("size", &mut f.lash_size, 0.3, 1.8),
+                    ("flick", &mut f.flick, -0.6, 0.8),
+                    ("band", band, 0.3, 2.0),
+                    ("wing", wing, 0.0, 2.0),
+                    ("long", long, 0.0, 2.0),
+                    ("lower", lower, 0.0, 2.0),
+                ])?;
+                paint("color", &mut f.lash)
+            }
+            "iris" => {
+                let g = &mut f.gaze;
+                if let Some(p) = name.and_then(Gaze::palette) {
+                    *g = Gaze { pupil: g.pupil, light: g.light, left: g.left, ..p };
+                }
+                if let Some(a) = get("color") {
+                    (g.main, g.second, g.night) = (color("color", a)?, None, None);
+                }
+                if let Some(a) = get("second") {
+                    g.second = Some(color("second", a)?);
+                }
+                if let Some(a) = get("night") {
+                    g.night = Some(color("night", a)?);
+                }
+                if let Some(a) = get("left") {
+                    // A colour, or the name of one.
+                    g.left = Some(match a {
+                        Arg::Text(t) if Gaze::palette(t).is_some() => { let p = Gaze::palette(t).unwrap_or_default(); (p.main, p.second, p.night) }
+                        a => (color("left", a)?, None, None),
+                    });
+                }
+                if let Some(a) = get("style") {
+                    g.style = word("style", a, &STYLES)?;
+                }
+                if let Some(a) = get("pupil") {
+                    g.pupil = word("pupil", a, &PUPILS)?;
+                }
+                if let Some(a) = get("light") {
+                    g.light = word("light", a, &LIGHTS)?;
+                }
+                Ok(())
+            }
             "brows" => {
-                numbers(part, &mut [("size", &mut f.brow_size, 0.0, 3.0), ("y", &mut f.brow_y, -5.0, 6.0), ("tilt", &mut f.brow_tilt, -25.0, 25.0)])?;
+                if let Some((w, [size, y, tilt], [arch, peak, corner, length, inner, outer])) = name.and_then(|w| eyes::BROWS.iter().find(|b| b.0 == w)) {
+                    let clean = eyes::BROWS[eyes::CLEAN..].iter().any(|b| b.0 == *w);
+                    (f.brow_size, f.brow_y, f.brow_tilt) = (*size, *y, *tilt);
+                    f.brow_cut = BrowCut { own: f64::from(u8::from(*w != "natural")), arch: *arch, peak: *peak, corner: *corner, length: *length, inner: *inner, outer: *outer, clean, slit: if *w == "slit" { 0.70 } else { 0.0 } };
+                }
+                if get("arch").is_some() || get("peak").is_some() || get("corner").is_some() {
+                    f.brow_cut.own = 1.0;
+                }
+                numbers(part, &mut [
+                    ("size", &mut f.brow_size, 0.0, 3.0),
+                    ("y", &mut f.brow_y, -5.0, 6.0),
+                    ("tilt", &mut f.brow_tilt, -25.0, 25.0),
+                    ("arch", &mut f.brow_cut.arch, -1.0, 2.0),
+                    ("peak", &mut f.brow_cut.peak, 0.15, 0.9),
+                    ("corner", &mut f.brow_cut.corner, 0.0, 1.0),
+                    ("length", &mut f.brow_cut.length, 0.2, 1.4),
+                    ("inner", &mut f.brow_cut.inner, 0.0, 2.0),
+                    ("outer", &mut f.brow_cut.outer, 0.0, 2.0),
+                    ("slit", &mut f.brow_cut.slit, 0.0, 0.9),
+                ])?;
                 paint("color", &mut f.brow)
             }
             "nose" => numbers(part, &mut [("size", &mut f.nose, 0.0, 1.8), ("y", &mut f.nose_y, -4.0, 4.0)]),
@@ -467,7 +582,8 @@ impl Character {
             out.push(format!("bust= and glutes= above {most} need a grown-up: base \"woman\" with 6.8 heads and 1.5 m or more"));
         }
         let tall = self.face.eye_height / self.face.eye_width;
-        if tall > 1.25 {
+        // The tallest named shape stays below this.
+        if tall > 1.48 {
             out.push("eyes are taller than wide and look startled: lower eyes(height=) or raise eyes(lid=)".into());
         }
         out
@@ -488,7 +604,7 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
 
 /// Leave out what a look at one part does not need.
 pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
-    let head = ["face", "neck", "eye_white", "iris", "lash", "brow", "lid_line", "mouth"];
+    let head = ["face", "neck", "eye_white", "iris", "eye_shine", "lash", "brow", "lid_line", "mouth"];
     let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,

@@ -43,6 +43,10 @@ fn bone(m: &Model, name: &str) -> [f64; 3] {
 
 fn check(m: &Model, what: &str) {
     assert!((15_000..70_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
+    sound(m, what);
+}
+
+fn sound(m: &Model, what: &str) {
     for p in &m.parts {
         let (g, what) = (&p.mesh, format!("{what}, {}", p.name));
         let n = g.pos.len();
@@ -60,8 +64,15 @@ fn check(m: &Model, what: &str) {
 
 #[test]
 fn every_word_gives_sound_meshes() {
-    // Each word of each part once, spread over the bases.
-    let longest = KINDS.iter().map(|k| k.1.len()).max().expect("kinds");
+    // Each word of each part once, spread over the bases. Those of eyes and brows, of which there
+    // are most, need no more than a head.
+    const FACE: [&str; 4] = ["eyes", "lashes", "iris", "brows"];
+    for i in 0..FACE.iter().map(|k| words(k).len()).max().expect("words") {
+        let calls = FACE.map(|k| format!("{k} {}", words(k)[i % words(k).len()]));
+        let who = BASES[i % BASES.len()];
+        sound(&head(who, &calls.each_ref().map(String::as_str)), &format!("{who} {calls:?}"));
+    }
+    let longest = KINDS.iter().filter(|k| !FACE.contains(&k.0)).map(|k| k.1.len()).max().expect("kinds");
     for i in 0..longest {
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty()).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
@@ -97,10 +108,8 @@ fn bases_have_professional_proportions() {
         let (front, back) = face.pos.iter().filter(|p| p.y > h - 0.45 * head).fold((f64::MIN, f64::MAX), |r, p| (r.0.max(p.z), r.1.min(p.z)));
         assert!((0.82..0.95).contains(&((front - back) / head)), "{who}: skull depth {:.2}", (front - back) / head);
         // Eyes wider than high.
-        let white = piece(&m, "eye_white");
-        let left: Vec<_> = white.pos.iter().filter(|p| p.x > 0.0).collect();
-        let span = |f: fn(&sculta_core::math::Vec3) -> f64| left.iter().map(|p| f(p)).fold(f64::MIN, f64::max) - left.iter().map(|p| f(p)).fold(f64::MAX, f64::min);
-        assert!(span(|p| p.x) / span(|p| p.y) > 1.2, "{who}: startled eyes");
+        let [wide, high] = opening(&m);
+        assert!(wide / high > 1.2, "{who}: startled eyes, {:.3} x {:.3}", wide / head, high / head);
     }
     let odd = design("girl", &["body legs=0.8", "eyes height=1.6"]).odd_proportions();
     assert!(odd.iter().any(|w| w.contains("legs=")) && odd.iter().any(|w| w.contains("eyes(")), "{odd:?}");
@@ -354,6 +363,199 @@ fn parts_are_independent() {
     let c = design("girl", &["wear hoodie color=#112233", "wear hoodie fit=1.3", "eyes cat", "eyes gap=1.05"]);
     assert!((c.outfit.top_color[2] - 0.2).abs() < 1e-9 && (c.outfit.fit - 1.3).abs() < 1e-9);
     assert!(c.face.eye_tilt > 5.0 && (c.face.eye_gap - 1.05).abs() < 1e-9);
+}
+
+/// Only the head of a design, which is all that eyes and brows are about.
+fn head(who: &str, parts: &[&str]) -> Model {
+    let c = design(who, parts);
+    let f = Figure::new(c.shape);
+    let mut m = Model { bones: f.bones(), ..Default::default() };
+    c.head(&mut m, &f, 0.001, [0.2; 3]);
+    m
+}
+
+fn words(part: &str) -> &'static [&'static str] {
+    KINDS.iter().find(|k| k.0 == part).unwrap_or_else(|| panic!("no {part}")).1
+}
+
+/// How far apart two pictures are at most, looked at in a net of places.
+fn unlike(a: &Model, b: &Model, name: &str) -> f64 {
+    let image = |m: &Model| m.toons.iter().find(|t| t.name == name).expect("picture").image.clone();
+    let (a, b) = (image(a), image(b));
+    (0..32 * 32).map(|i| { let (u, w) = ((f64::from(i % 32) + 0.5) / 32.0, (f64::from(i / 32) + 0.5) / 32.0); let (p, q) = (a.sample(u, w), b.sample(u, w)); (0..3).map(|k| (p[k] - q[k]).abs()).fold(0.0, f64::max) }).fold(0.0, f64::max)
+}
+
+/// Whether two models have the same shape in a part, down to the last point.
+fn alike(a: &Model, b: &Model, name: &str) -> bool {
+    let (p, q) = (&piece(a, name).pos, &piece(b, name).pos);
+    p.len() == q.len() && p.iter().zip(q).all(|(p, q)| (*p - *q).len() < 1e-12)
+}
+
+/// Eyes are made of layers: the cut of the lids, the drawing of the lashes, the colour of the iris,
+/// and the brows. Each word of one layer changes that layer and leaves the others alone.
+#[test]
+fn a_shape_of_the_eyes_leaves_their_colour_and_the_brows_alone() {
+    let first = ["iris galaxy light=sparkle pupil=star left=amber", "brows slash"];
+    for (i, w) in words("eyes").iter().enumerate() {
+        let who = BASES[i % BASES.len()];
+        let (before, after) = (design(who, &first), design(who, &[first[0], first[1], &format!("eyes {w}")]));
+        assert_eq!(before.face.gaze, after.face.gaze, "eyes {w} touched the colour");
+        assert_eq!(before.face.brow_cut, after.face.brow_cut, "eyes {w} touched the brows");
+        let (plain, m) = (head(who, &[]), head(who, &[&format!("eyes {w}")]));
+        assert!(alike(&plain, &m, "brow") && alike(&plain, &m, "mouth") && alike(&plain, &m, "neck"), "{who}: eyes {w}");
+    }
+}
+
+#[test]
+fn a_colour_of_the_eyes_moves_nothing() {
+    for who in ["girl", "man"] {
+        let plain = head(who, &[]);
+        for w in words("iris") {
+            let m = head(who, &[&format!("iris {w}")]);
+            assert!(plain.parts.iter().all(|p| alike(&plain, &m, p.name)), "{who}: iris {w} moved something");
+            assert!(unlike(&plain, &m, "iris") > 0.05 && unlike(&plain, &m, "face") == 0.0 && unlike(&plain, &m, "eye_white") == 0.0, "{who}: iris {w}");
+        }
+    }
+    // One eye of another colour leaves the other as it was: the right one has the left half.
+    let (a, b) = (head("girl", &["iris sky"]), head("girl", &["iris sky left=ruby"]));
+    let at = |m: &Model, u: f64| m.toons.iter().find(|t| t.name == "iris").expect("iris").image.sample(u, 0.3);
+    assert!(at(&a, 0.25) == at(&b, 0.25) && at(&a, 0.75) != at(&b, 0.75));
+}
+
+#[test]
+fn lashes_and_brows_move_only_themselves() {
+    for (part, own) in [("lashes", "lash"), ("brows", "brow")] {
+        for who in ["girl", "man"] {
+            let plain = head(who, &[]);
+            for w in words(part) {
+                let m = head(who, &[&format!("{part} {w}")]);
+                assert!(plain.parts.iter().filter(|p| p.name != own).all(|p| alike(&plain, &m, p.name)), "{who}: {part} {w} moved something");
+                assert!(alike(&plain, &m, own) == (*w == "natural") && unlike(&plain, &m, "iris") == 0.0, "{who}: {part} {w}");
+            }
+        }
+    }
+}
+
+/// A part seen from the front as a coarse picture: where there is some of it.
+fn mask(m: &Model, name: &str) -> Vec<bool> {
+    const N: usize = 72;
+    let at = bone(m, "head");
+    let mut out = vec![false; N * N];
+    let g = piece(m, name);
+    // The left half of the face, 0.17 m wide and high.
+    let place = |i: usize, low: f64| low + (i as f64 + 0.5) / N as f64 * 0.12;
+    for t in g.triangles() {
+        let [a, b, c] = t.map(|i| g.pos[i as usize]);
+        let d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if d.abs() < 1e-14 || a.x < 0.0 {
+            continue;
+        }
+        for j in 0..N {
+            let y = place(j, at[1] + 0.02);
+            if y < a.y.min(b.y).min(c.y) || y > a.y.max(b.y).max(c.y) {
+                continue;
+            }
+            for i in 0..N {
+                let x = place(i, -0.01);
+                let u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d;
+                let v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d;
+                out[j * N + i] |= u >= 0.0 && v >= 0.0 && u + v <= 1.0;
+            }
+        }
+    }
+    out
+}
+
+/// Every word earns its place: no two shapes, drawings, colours or brows look the same.
+#[test]
+fn no_two_eyes_or_brows_are_alike() {
+    for (part, seen, least) in [("eyes", "lash", 0.20), ("lashes", "lash", 0.08), ("brows", "brow", 0.24)] {
+        let all: Vec<_> = words(part).iter().map(|w| (w, mask(&head("girl", &[&format!("{part} {w}")]), seen))).collect();
+        for (i, (v, a)) in all.iter().enumerate() {
+            assert!(a.iter().filter(|x| **x).count() > 8, "{part} {v}: nothing to see");
+            for (w, b) in &all[..i] {
+                let (both, any) = a.iter().zip(b).fold((0.0, 0.0), |n, (a, b)| (n.0 + f64::from(u8::from(*a && *b)), n.1 + f64::from(u8::from(*a || *b))));
+                assert!(1.0 - both / any > least, "{part}: {v} and {w} differ by only {:.2}", 1.0 - both / any);
+            }
+        }
+    }
+}
+
+#[test]
+fn no_two_colours_are_alike() {
+    let all: Vec<_> = words("iris").iter().map(|w| (w, head("girl", &[&format!("iris {w}")]))).collect();
+    for (i, (v, a)) in all.iter().enumerate() {
+        for (w, b) in &all[..i] {
+            assert!(unlike(a, b, "iris") > 0.16, "iris: {v} and {w} differ by only {:.2}", unlike(a, b, "iris"));
+        }
+    }
+}
+
+/// The eye is not a flat picture: the ball lies behind the lids, the iris is a bowl in it, and the
+/// light floats in front of the iris.
+#[test]
+fn eyes_have_depth() {
+    for who in BASES {
+        for w in ["round", "siren", "blade", "magical"] {
+            let c = design(who, &[&format!("eyes {w}")]);
+            let m = head(who, &[&format!("eyes {w}")]);
+            let unit = c.shape.height / c.shape.heads;
+            let iris: Vec<_> = piece(&m, "iris").pos.iter().filter(|p| p.x > 0.0).collect();
+            let n = iris.len() as f64;
+            let (x, y) = (iris.iter().map(|p| p.x).sum::<f64>() / n, iris.iter().map(|p| p.y).sum::<f64>() / n);
+            let wide = iris.iter().map(|p| (p.x - x).abs()).fold(0.0, f64::max);
+            let mean = |low: f64, high: f64| { let l: Vec<f64> = iris.iter().filter(|p| (low..high).contains(&((p.x - x).abs() / wide)) && (p.y - y).abs() < 0.3 * wide).map(|p| p.z).collect(); l.iter().sum::<f64>() / l.len() as f64 };
+            assert!((mean(0.85, 1.01) - mean(0.0, 0.25)) / unit > 0.012, "{who}, {w}: the iris is flat");
+            let light = piece(&m, "eye_shine").pos.iter().filter(|p| p.x > 0.0).map(|p| p.z).fold(f64::MIN, f64::max);
+            assert!((light - mean(0.0, 0.25)) / unit > 0.012, "{who}, {w}: the light sticks to the iris");
+            let lash = piece(&m, "lash").pos.iter().filter(|p| p.x > 0.0 && (p.x - x).abs() < 0.4 * wide).map(|p| p.z).fold(f64::MIN, f64::max);
+            assert!(lash > light, "{who}, {w}: the lashes lie behind the eye");
+        }
+    }
+}
+
+/// Whether the face lies in front of a place, seen from the front.
+fn hidden(face: &Mesh, p: sculta_core::math::Vec3) -> bool {
+    face.triangles().any(|t| {
+        let [a, b, c] = t.map(|i| face.pos[i as usize]);
+        let d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        let u = ((p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)) / d;
+        let v = ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)) / d;
+        d.abs() > 1e-14 && u >= -1e-6 && v >= -1e-6 && u + v <= 1.0 + 1e-6 && a.z + u * (b.z - a.z) + v * (c.z - a.z) > p.z
+    })
+}
+
+/// Width and height of the opening of the left eye: where nothing of the face is before the ball.
+fn opening(m: &Model) -> [f64; 2] {
+    let (face, iris) = (piece(m, "face"), &piece(m, "iris").pos);
+    let left: Vec<_> = iris.iter().filter(|p| p.x > 0.0).collect();
+    let n = left.len() as f64;
+    let mid = left.iter().fold(sculta_core::math::Vec3::ZERO, |a, p| a + **p) * (1.0 / n);
+    let deep = left.iter().map(|p| p.z).fold(f64::MAX, f64::min) - 0.030;
+    let size = left.iter().map(|p| (**p - mid).len()).fold(0.0, f64::max);
+    // From the middle of the iris outwards until the skin begins.
+    let step = 0.01 * size;
+    let reach = |x: f64, y: f64| (0..400).map(f64::from).find(|i| hidden(face, sculta_core::math::Vec3::new(mid.x + x * i * step, mid.y + y * i * step, deep))).expect("skin around the eye") * step;
+    [reach(1.0, 0.0) + reach(-1.0, 0.0), reach(0.0, 1.0) + reach(0.0, -1.0)]
+}
+
+/// Shut eyes are shut in every shape: hardly anything of the iris is left between the lids, and
+/// open ones show most of it.
+#[test]
+fn every_shape_opens_and_closes() {
+    for (i, w) in words("eyes").iter().enumerate() {
+        let who = BASES[i % BASES.len()];
+        let m = head(who, &[&format!("eyes {w}")]);
+        let seen = |m: &Model| {
+            let (face, iris) = (piece(m, "face"), &piece(m, "iris").pos);
+            iris.iter().filter(|p| p.x > 0.0 && !hidden(face, **p)).count() as f64 / iris.iter().filter(|p| p.x > 0.0).count() as f64
+        };
+        assert!(seen(&m) > 0.40, "{who}, {w}: only {:.2} of the iris shows", seen(&m));
+        for face in ["blink", "happy"] {
+            let shut = seen(&m.posed(&Vec::new(), &[(face, 1.0)]));
+            assert!(shut < 0.08, "{who}, {w}: {shut:.2} of the iris shows with {face}");
+        }
+    }
 }
 
 /// Painting is skipped when nothing it depends on changed; the result must not differ.

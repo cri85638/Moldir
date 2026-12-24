@@ -1,5 +1,5 @@
 sora = character("woman", [
   head(width=0.98, jaw=0.97, chin=1.14, point=0.62, cheeks=0.95), nose(size=1.15), mouth(width=1.2, y=-0.3),
-  hair("wavy", color="#a86a4a", tips="#cf9a6c"), brows(tilt=-1, y=0.4), eyes("sleepy", color="#4a8a6a", lid=0.2),
+  hair("wavy", color="#a86a4a", tips="#cf9a6c"), brows("arched"), eyes("hooded"), iris("jade"),
   wear("shirt", color="#dfe8f4", sleeves=0.55), wear("pants", color="#4a4640"), wear("glasses"),
 ], pose="hips")

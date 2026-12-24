@@ -7,7 +7,7 @@ mkdir -p "$1/dump" "$1/deps"; S=$(cd "$1" && pwd)
 cp -r "$here/tools" "$here/lab" "$here/lineup.sculta" "$S/"
 cp "$here"/data/* "$S/"
 grep -rlE "__S__|__REPO__" "$S/tools" "$S/lab" --include=* | grep -v /target/ | xargs sed -i "s#__S__#$S#g; s#__REPO__#$repo#g"
-chmod +x "$S/tools/go.sh"
+chmod +x "$S"/tools/*.sh
 cd "$S/deps"; [ -f package.json ] || npm init -y >/dev/null
 npm install --silent three@0.170 @pixiv/three-vrm@3.7 esbuild@0.28 binaryen@134
 NODE_PATH="$S/deps/node_modules" ./node_modules/.bin/esbuild "$S/tools/stage.js" --bundle --format=iife --log-level=error --outfile="$S/tools/stage.bundle.js"

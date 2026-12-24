@@ -1,0 +1,8 @@
+z1 girl | eyes siren | nose
+z2 girl | eyes vixen | iris rose style=flat pupil=dot | nose
+z3 girl | eyes doll | iris violet light=double | nose
+z4 girl | eyes idol | iris sunset light=window | nose
+z5 girl | eyes smoky | iris amber style=rings pupil=dot | nose
+z6 man | eyes blade | iris ruby style=half | nose
+z7 man | eyes button | iris black style=ink pupil=none | nose
+z8 girl | eyes round | nose

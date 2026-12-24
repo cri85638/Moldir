@@ -1,0 +1,26 @@
+style_glow girl | iris violet style=glow | nose
+style_soft girl | iris violet style=soft | nose
+style_rays girl | iris violet style=rays | nose
+style_ring girl | iris violet style=ring | nose
+style_crescent girl | iris violet style=crescent | nose
+style_gem girl | iris violet style=gem | nose
+style_stars girl | iris violet style=stars | nose
+style_deep girl | iris violet style=deep | nose
+style_flat girl | iris violet style=flat | nose
+style_rings girl | iris violet style=rings | nose
+style_half girl | iris violet style=half | nose
+style_ink girl | iris violet style=ink | nose
+pupil_tall girl | iris amber style=soft pupil=tall | nose
+pupil_round girl | iris amber style=soft pupil=round | nose
+pupil_slit girl | iris amber style=soft pupil=slit | nose
+pupil_wide girl | iris amber style=soft pupil=wide | nose
+pupil_dot girl | iris amber style=soft pupil=dot | nose
+pupil_star girl | iris amber style=soft pupil=star | nose
+pupil_heart girl | iris amber style=soft pupil=heart | nose
+pupil_none girl | iris amber style=soft pupil=none | nose
+light_oval girl | iris teal light=oval | nose
+light_double girl | iris teal light=double | nose
+light_triple girl | iris teal light=triple | nose
+light_window girl | iris teal light=window | nose
+light_sparkle girl | iris teal light=sparkle | nose
+light_none girl | iris teal light=none | nose

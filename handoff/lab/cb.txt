@@ -1,0 +1,16 @@
+c0 girl | eyes siren | iris wine | brows leaf | nose
+c1 girl | eyes vixen | iris rose style=flat pupil=dot | brows slash size=1.1 | nose
+c2 girl | eyes languid | iris ice pupil=dot | brows ribbon | nose
+c3 girl | eyes regal | iris amethyst | brows corner | nose
+c4 girl | eyes doll | iris mint light=double | brows bow size=1.1 | nose
+c5 girl | eyes fluffy | iris candy light=triple | brows bean | nose
+c6 girl | eyes bambi | iris sky light=double | brows ribbon | nose
+c7 girl | eyes idol | iris sunset light=window | brows comma | nose
+c8 girl | eyes magical | iris galaxy light=sparkle | brows ribbon | nose
+c9 girl | eyes diva shadow=#b98a5a | iris orange pupil=round | brows leaf | nose
+c10 girl | eyes smoky | iris coffee | brows leaf size=1.3 | nose
+c11 girl | eyes puppet | iris amber style=half light=sparkle | brows dot | nose
+c12 man | eyes blade | iris ruby pupil=slit | brows slash | nose
+c13 man | eyes serpent | iris neon pupil=slit | brows corner | nose
+c14 man | eyes hero | iris emerald left=amber | brows slit | nose
+c15 man | eyes button | iris black style=ink pupil=none | brows bean | nose

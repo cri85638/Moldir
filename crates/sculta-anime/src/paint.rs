@@ -77,7 +77,7 @@ struct Tape {
 /// painting them again. The key must hold everything the pictures depend on. Painting takes most
 /// of the time a character needs, and most changes leave most pictures as they were.
 pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
-    const MOST: usize = 24;
+    const MOST: usize = 48;
     let known = KEPT.with(|k| k.borrow().get(key).cloned());
     let next = known.as_ref().map(|_| 0);
     TAPE.with(|t| *t.borrow_mut() = Some(Tape { images: known.unwrap_or_default(), next }));

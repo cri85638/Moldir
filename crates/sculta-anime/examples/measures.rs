@@ -1,4 +1,5 @@
-//! Prints the measures every base, eye shape and hair style starts from, for the editor page.
+//! Prints the measures every base, eye shape, colour, brow, hair style and garment starts from, for
+//! the editor page.
 
 use sculta_anime::character::Character;
 use sculta_anime::parts::{base, kind, Part, BASES};
@@ -7,11 +8,14 @@ use serde_json::{json, Map, Value};
 fn values(c: &Character) -> Value {
     let (s, f, h, o) = (&c.shape, &c.face, &c.hair, &c.outfit);
     let hex = |c: [f64; 3]| format!("#{}", c.map(|v| format!("{:02x}", (v * 255.0).round() as u8)).concat());
+    let [night, _, light] = f.gaze.tones(false);
     json!({
         "body": { "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin) },
         "head": { "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush },
-        "eyes": { "color": hex(f.iris), "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "lash": f.lash_size, "flick": f.flick },
-        "brows": { "size": f.brow_size, "y": f.brow_y, "tilt": f.brow_tilt, "color": hex(f.brow) },
+        "eyes": { "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "peak": f.cut.peak, "top": f.cut.top, "bottom": f.cut.bottom, "inner": f.cut.inner, "outer": f.cut.outer, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "fold": f.fold, "shadow": f.shadow.map_or("#ffffff".into(), hex) },
+        "lashes": { "word": f.ink.map_or("natural", |i| i.name), "size": f.lash_size, "flick": f.flick, "band": f.lash_cut[0], "wing": f.lash_cut[1], "long": f.lash_cut[2], "lower": f.lash_cut[3], "color": hex(f.lash) },
+        "iris": { "color": hex(f.gaze.main), "second": hex(light), "night": hex(night), "left": hex(f.gaze.left.map_or(f.gaze.main, |l| l.0)), "style": format!("{:?}", f.gaze.style).to_lowercase(), "pupil": format!("{:?}", f.gaze.pupil).to_lowercase(), "light": format!("{:?}", f.gaze.light).to_lowercase() },
+        "brows": { "size": f.brow_size, "y": f.brow_y, "tilt": f.brow_tilt, "arch": f.brow_cut.arch, "peak": f.brow_cut.peak, "corner": f.brow_cut.corner, "length": f.brow_cut.length, "inner": f.brow_cut.inner, "outer": f.brow_cut.outer, "slit": f.brow_cut.slit, "color": hex(f.brow) },
         "nose": { "size": f.nose, "y": f.nose_y },
         "mouth": { "width": f.mouth, "y": f.mouth_y },
         "hair": { "color": hex(h.color), "tips": hex(h.tips), "shine": h.shine, "volume": h.volume, "spiky": h.spiky, "layers": h.layers, "blunt": h.blunt, "part": h.part, "curl": h.curl, "wave": h.wave, "ahoge": h.ahoge, "seed": h.seed },
@@ -30,13 +34,25 @@ fn values(c: &Character) -> Value {
 fn main() {
     let mut out = Map::new();
     for b in BASES {
-        let with = |name: &str, word: &str| {
-            let mut c = base(b).expect("base");
-            c.apply(&Part::new(name, Some(word.into()), vec![]).expect("part")).expect("word");
-            values(&c)
+        // Every word of a part with the sections it sets.
+        let words = |name: &str, sections: &[&str]| {
+            let one = |w: &&str| {
+                let mut c = base(b).expect("base");
+                c.apply(&Part::new(name, Some((*w).into()), vec![]).expect("part")).expect("word");
+                let all = values(&c);
+                ((*w).to_string(), sections.iter().map(|s| ((*s).to_string(), all[*s].clone())).collect::<Map<_, _>>().into())
+            };
+            Value::Object(kind(name).expect("kind").1.iter().map(one).collect())
         };
-        let words = |name: &str| kind(name).expect("kind").1.iter().map(|w| ((*w).to_string(), with(name, w))).collect::<Map<_, _>>();
-        out.insert(b.into(), json!({ "start": values(&base(b).expect("base")), "eyes": words("eyes"), "hair": words("hair"), "wear": words("wear") }));
+        out.insert(b.into(), json!({
+            "start": values(&base(b).expect("base")),
+            "eyes": words("eyes", &["eyes", "lashes"]),
+            "lashes": words("lashes", &["lashes"]),
+            "iris": words("iris", &["iris"]),
+            "brows": words("brows", &["brows"]),
+            "hair": words("hair", &["hair", "bangs", "sidelocks", "hairback", "tails"]),
+            "wear": words("wear", &["top", "bottom", "socks", "shoes", "neckwear"])
+        }));
     }
     println!("{}", Value::Object(out));
 }

@@ -26,27 +26,20 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 **No pases a otra parte hasta que el usuario apruebe la actual.** Vamos por la **cabeza**.
 
-### Lo que toca hacer ya (última petición, sin terminar)
+### Ojos y cejas: hechos, a la espera de su aprobación
 
 > «Vamos a perfeccionar la cabeza, quiero que hagas que los ojos tengan profundidad, que no se vean planos, además de muchas variaciones en cuanto a forma y color, que una capa sea la variación de la forma y otra la variación del color, que también tenga una variedad de cejas amplia»
 
-Hay un **borrador avanzado que compila y se ve bien** en `handoff/wip/ojos.patch`. No está aplicado: la rama se dejó en el último estado aprobado y probado. Aplícalo con `git apply handoff/wip/ojos.patch` y borra `handoff/wip` cuando esté dentro. Trae:
+> «Los ojos que llevas si me gustan, pero también me gustaría que pusieras de este estilo» (con tres láminas de ojos anime: cuñas y alas gruesas, picos, nube, pestañas sueltas, trazo fino, rasgados, delineado ahumado, párpado con sombra, iris planos o con círculos, pupila de punto)
 
-- **`src/eyes.rs`** (nuevo): todo lo de ojos y cejas, sacado de `head.rs`.
-- **Profundidad real:** globo hundido detrás de los párpados (`sink`), iris en forma de cuenco (`BOWL`), brillo en una pieza aparte que flota delante (`eye_shine`), pared del párpado (`LID`) y sombra del párpado pintada sobre blanco e iris siguiendo su curva.
-- **Capa de forma:** `eyes("palabra", ...)`, 19 formas (`SHAPES`) y claves nuevas `peak top bottom inner outer` (estructura `Cut`).
-- **Capa de color, independiente:** parte nueva `iris("palabra", color=, second=, night=, left=, style=, pupil=, light=)`: 34 colores (`PALETTES`), 8 estilos, 7 pupilas, 6 brillos, y `left=` para un ojo de cada color. `eyes(color=)` sigue funcionando.
-- **Cejas:** `brows("palabra", ...)`, 20 tipos (`BROWS`) y claves `arch peak corner length inner outer`.
+Se le enseñaron diez hojas con todo. **Falta que apruebe los ojos y la cabeza.** Lo que hay:
 
-Lo que se vio en los primeros renders (`CAST=ojos.txt S/tools/go.sh oj 420 "o1 o2 o3 o4 o5 o6" bald "0,45" eye "0,45"`):
-
-1. Forma, color, heterocromía y cejas funcionan y se distinguen bien.
-2. A 45° la pared rosa del párpado, en el lado de la nariz, se ve demasiado ancha: hazla menos profunda (`LID`, `sink`) o de un tono más cercano a la piel.
-3. A 45°, el segundo brillo y el iris del ojo lejano hay que revisarlos; también a 60°, 75° y desde abajo.
-4. Falta una hoja con **todas** las formas, otra con todos los colores y otra con todas las cejas, en chica y en hombre, y quitar o corregir las que no se distingan.
-5. Falta revisar las expresiones (`CAST=ex.txt`): ojos cerrados, felices y sorpresa con las formas nuevas.
-6. Falta pasar pruebas, clippy y WASM; añadir pruebas (cada forma, color y ceja cambia lo suyo y nada más: las dos capas son independientes); documentar en `ANIME_TOPIC` (`crates/sculta-lang/src/lib.rs`), `skills/sculta-anime/SKILL.md` y `docs/reference/language-and-formats.md`; y añadirlo al editor web (`extras/anime-editor/app.js`, `examples/measures.rs`).
-7. Dar ojos y cejas distintos a los siete personajes de ejemplo.
+- **Forma:** `eyes("palabra")`, 40. Las 19 primeras llevan las pestañas pintadas de la cabeza CC0 (las que ya le gustaban); las 21 siguientes tienen contorno propio (`Lids`) y pestañas dibujadas. Claves `peak top bottom inner outer fold shadow`.
+- **Pestañas:** `lashes("palabra")`, 18 (`src/lashes.rs`, tabla `INKS`): banda, ala, picos y pestañas inferiores hechos con números. Cada forma trae las suyas y se pueden cambiar aparte.
+- **Color:** `iris("palabra")`, 40 paletas, 12 dibujos, 8 pupilas, 6 brillos, `left=` para un ojo de otro color.
+- **Cejas:** `brows("palabra")`, 29: 19 con pelos y 10 de borde limpio (desde `CLEAN`), `slit=` para el corte.
+- **Profundidad:** globo hundido (`sink`), iris en cuenco (`BOWL`), brillo flotante (`shine`), pared oscura arriba y piel abajo (`RIM`), delineado pintado en la piel junto al párpado (`Spot::rim`) y un borde que no se estira al cerrar (`hem` en `eye_rings`). El rubor de los ojos sigue su tamaño y su sitio (`Spot::unmoved`).
+- Los siete personajes de ejemplo y el editor web ya los usan (pestañas «Ojos», «Color» y «Cejas»).
 
 ### Después, en este orden
 
@@ -67,7 +60,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 1 | Quitar la chibi de pelo rosa, mandíbula hundida a 45°, cuerpos de mujer propios, ojos más pequeños, pelo con personalidad | Hecha |
 | 2 | Sombra del cuello suave, caras sin picos, pecho y glúteos mucho más grandes en mujeres, hombres con pectorales y brazos marcados y menos tiesos, cuello natural de lado | Hecha |
 | 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
-| 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida. En curso: ojos y cejas |
+| 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
+| 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha; pendiente de su aprobación |
 
 ### Cabeza nueva (ronda 4)
 
@@ -77,9 +71,9 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 24/24 pruebas de `sculta-anime`, 7/7 de personajes en `sculta-lang`, `npm test` correcto y WASM de 3 078 347 bytes (límite 3 200 000). No se ha vuelto a abrir el editor web, ni se pasó la suite completa del repositorio, ni se han probado otros visores.
+**Comprobado en el último commit de código:** 31/31 pruebas de `sculta-anime`, 8/8 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 131 027 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio: 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
-**Fallan 5 pruebas que no son de este trabajo**, igual que en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
+**Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
 ## 4. Decisión que se mantiene
 
@@ -91,7 +85,8 @@ Las tallas grandes de pecho y glúteos son **solo para figuras adultas**. `Figur
 - Rayas del cuello marinero algo revueltas en lo alto del hombro, de frente.
 - Boca de la manga corta poligonal con el brazo levantado (`strong`).
 - Los siete personajes tienen la misma expresión seria en reposo.
-- El editor web no ofrece «Descalzo».
+- Las pestañas de Sora asoman un poco por fuera de la montura de las gafas.
+- En `happy` queda un rubor vertical suave bajo los ojos muy altos (`magical`).
 - `assets/readme_anime.png` es de la ronda 3: rehacerlo cuando la cabeza y el pelo estén aprobados, con `handoff/lineup.sculta` (`sculta eval --strict --scene --view front --size 1500 --render`, y recortar a 1840 de ancho).
 
 Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:wasm`, con `wasm-opt` en el PATH: `S/deps/node_modules/.bin`; antes, `rustup target add wasm32-unknown-unknown`).
@@ -100,6 +95,8 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 
 | Archivo | Qué tiene |
 |---|---|
+| `eyes.rs` | Formas (`SHAPES`), colores (`PALETTES`), cejas (`BROWS`), párpados (`lids`), globo, iris, brillo y sus pinturas; `Spot` coloca los colores alrededor del ojo |
+| `lashes.rs` | Pestañas dibujadas con números (`INKS`) |
 | `head.rs` | `LOOPS` y superficie base, `fit` (desplazamiento a las cabezas CC0), `under` (cuello y mandíbula), `ear`, `eye_rings`, `mouth`, `paint_skin`, `paint_neck`, `paint_body` |
 | `kin.rs`, `data/heads.bin` | Datos de Sakurada y Shino |
 | `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes), `fullest()`, `foot_mesh`, `round_shoulder`, `round_seat`, `bones()`, `skin_at()` |
@@ -120,6 +117,9 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 ```
 
 - Vistas: `face`, `bald` (sin pelo), `eye`, `full`, `bust`, `body` (maniquí), `arm`, `hand`, `foot`, `knee`, `hip` (con `MAN=1`, estas sin ropa). Ángulo `45^-20` = 45° visto desde abajo. Vista y ángulos van siempre en pares.
+- Vistas sin pelo de los ojos: `ojo` (los dos) y `lado` (primer plano de uno). Si solo se piden `ojo`, `lado` o `bald`, se monta solo la cabeza y va mucho más rápido.
+- Hojas con todas las palabras de una parte: `SIZE=720 S/tools/hoja.sh formas girl eyes 5 440 0.24 0.70 "Título"` deja `S/formas.png` (partes `eyes`, `iris`, `brows`, `lashes`; los nombres en español están en `S/lab/*.lab`). `st`, `cb`, `dp` y `exn` son los repartos de dibujos del iris, combinaciones, profundidad y expresiones.
+- Editor web: `EDITOR_DEPS=S/deps node extras/anime-editor/build.mjs S/editor.html` y luego `node S/tools/editor_ojos.mjs`, que lo usa como una persona, en PC y en móvil.
 - `CAST=archivo.txt` cambia de reparto, en `S/lab`: `cast` (los siete), `heads` (cabeza base de hombre `k` y mujer `w`), `ojos`, `ex` (expresiones), `poses`, `bodies`, `figs`, `seat`, `mix`, `men`, `hairs`, `tops`, `bare`.
 - Comparar con los originales: clonar desde `/` con `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/madjin/vrm-samples S/vrm-samples`, luego `node S/tools/sheet.mjs S/vrm-samples/vroid/beta/Sakurada_Fumiriya.vrm S/pro/K head` y `.../Sendagaya_Shino.vrm S/pro/W1 head`, y `CAST=heads.txt SIZE=900 S/tools/go.sh hd 640 "k w" bald "0,45,60,90"`. Después `cmp.py` (cabezas) o `jawsheet.py` (mandíbula).
 - Rehacer `heads.bin` (solo si se cambia la forma): venv con `numpy pillow opencv-python-headless mapbox_earcut` y, por orden, `fithead.py` y `bakehead.py crates/sculta-anime/data/heads.bin`. Usan `S/grid0.txt` y `S/fit_chin.npy`, que `setup.sh` ya copia.
@@ -144,4 +144,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: aplica el borrador de los ojos (`handoff/wip/ojos.patch`) y termínalo: ojos con profundidad, una capa de formas, otra de colores y muchas cejas. Enséñame hojas con todas las variaciones. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están hechos y falta mi aprobación; después toca el pelo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

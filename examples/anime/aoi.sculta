@@ -1,7 +1,7 @@
 _aoi = [
   head(width=1.03, chin=0.88, point=0.3, cheeks=1.05, blush=0.5), nose(size=0.8), mouth(width=1.25, y=0.3),
-  eyes("cat", color="#2fa3a8"),
-  hair("twin_tails", color="#eec05a", tips="#f29a86", ahoge=true), brows(tilt=7, size=1.2, y=0.6),
+  eyes("idol"), iris("aqua", light="double"),
+  hair("twin_tails", color="#eec05a", tips="#f29a86", ahoge=true), brows("ribbon", tilt=4, y=0.8),
   wear("sweater"), wear("skirt", color="#7a3b4a", pattern="plaid"),
   wear("socks", height="tights", color="#ffffff"), wear("hair_bow"),
 ]

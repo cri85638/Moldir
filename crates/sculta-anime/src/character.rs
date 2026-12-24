@@ -77,7 +77,7 @@ impl Character {
         let body_paint = painted_once(&format!("body {:?} {:?}", self.shape, self.face.skin), || head::paint_body(self.face.skin, &fig));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
-        painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink));
+        self.head(&mut m, &fig, line, ink);
         painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
         let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
@@ -123,9 +123,13 @@ impl Character {
         let calm = Expression::CALM;
         let build = |e: &Expression| {
             let p = h.build(e);
-            [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
+            [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("eye_shine", p.shine), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
         let first = m.parts.len();
+        // The face without its colours of the iris and its brows, which are not in its picture.
+        let plain = Face::default();
+        let of = Face { gaze: plain.gaze, brow: plain.brow, brow_cut: plain.brow_cut, brow_y: 0.0, brow_size: 1.0, brow_tilt: 0.0, ..*f };
+        let kept_mask = |key: &str, paint: &dyn Fn() -> Image| painted_once(key, paint);
         let base = build(&calm);
         let lit = [1.0; 3];
         // Face and neck share the light where they meet.
@@ -151,18 +155,22 @@ impl Character {
                 }
             }
             let flat = |c: Rgb| Image::flat(c);
+            // Each picture is painted again only when something it shows has changed.
+            let kept = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {of:?}"), paint);
+            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
-                "face" => (head::paint_skin(f), lit, line, Some(head::line_mask())),
-                "neck" => (head::paint_neck(f.skin, f.kin), lit, line, Some(head::neck_mask())),
-                "eye_white" => (head::paint_white(f), lit, 0.0, None),
-                "iris" => (head::paint_iris(f), lit, 0.0, None),
+                "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask("face mask", &head::line_mask))),
+                "neck" => (painted_once(&format!("neck {:?} {}", f.skin, f.kin), || head::paint_neck(f.skin, f.kin)), lit, line, Some(kept_mask("neck mask", &head::neck_mask))),
+                "eye_white" => (kept(&|| crate::eyes::paint_white(f)), lit, 0.0, None),
+                "iris" => (kept_iris(&|| crate::eyes::paint_iris(f)), lit, 0.0, None),
+                "eye_shine" => (flat([1.0; 3]), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
                 "brow" => (flat(f.brow), lit, 0.0, None),
-                "lid_line" => (flat(tint(f.skin, [0.86, 0.68, 0.62])), lit, 0.0, None),
-                _ => (head::paint_mouth(f), lit, 0.0, None),
+                "lid_line" => (flat(mix3(tint(f.skin, [0.86, 0.68, 0.62]), f.lash, 0.95 * (f.fold - 1.0).clamp(0.0, 0.8))), lit, 0.0, None),
+                _ => (painted_once(&format!("mouth {:?}", f.skin), || head::paint_mouth(f)), lit, 0.0, None),
             };
-            self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
+            self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: name == "lash" });
         }
         let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant };
         for (name, x) in [

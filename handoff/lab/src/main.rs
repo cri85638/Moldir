@@ -30,8 +30,9 @@ fn main() {
             let get = |k: &str, d: &'static str| opt.iter().find(|o| o.0 == k).map_or(d.to_string(), |o| o.1.to_string());
             let mut c = base(who).unwrap(); c.name = name.into();
             for p in it { c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}")); }
-            let m = c.build(); std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&m)).unwrap();
-            let man = c.mannequin();
+            let only_head = views.iter().all(|v| ["ojo:", "lado:", "bald:"].iter().any(|k| v.starts_with(k)));
+            let m = if only_head { let fig = sculta_anime::body::Figure::new(c.shape); let mut m = sculta_anime::model::Model { name: name.into(), bones: fig.bones(), ..Default::default() }; let ink = sculta_anime::paint::mix3(sculta_anime::paint::times(c.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5); c.head(&mut m, &fig, 0.0042 * fig.head.min(0.30), ink); m } else { c.build() }; if std::env::var("VRM").is_ok() { std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&m)).unwrap(); }
+            let man = if std::env::var("MAN").is_ok() || std::env::var("OBJ").is_ok() || views.iter().any(|v| v.starts_with("body")) { c.mannequin() } else { Default::default() };
             if std::env::var("OBJ").is_ok() {
                 // The bare body for anat.py: vertices, faces, and the joints as comments.
                 let g = &man.parts[0].mesh; let mut o = String::new();
@@ -44,8 +45,8 @@ fn main() {
             for v in views {
                 let (kind, angles) = v.split_once(':').unwrap();
                 let src = if kind == "body" || (std::env::var("MAN").is_ok() && kind != "full") { &man } else { &m };
-                let mut p = shown(src, &get("pose", "relaxed"), &get("face", "calm"), &[]).unwrap();
-                if kind == "bald" { keep(&mut p, "bald").unwrap(); }
+                let mut p = shown(src, &get("pose", if only_head { "t" } else { "relaxed" }), &get("face", "calm"), &[]).unwrap();
+                if matches!(kind, "bald" | "ojo" | "lado") { keep(&mut p, "bald").unwrap(); }
                 let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
                 let [lo, hi] = p.bounds();
                 for ang in angles.split(',') {
@@ -58,7 +59,8 @@ fn main() {
                         else if kind == "knee" { let h = p.bones.iter().find(|b| b.name == "leftLowerLeg").unwrap().at; (Shot { around, up, at: Vec3::new(0.0, h.y, h.z), tall: 2.2 * head_h }, size, size) }
                         else if kind == "hip" { let h = p.bones.iter().find(|b| b.name == "hips").unwrap().at; (Shot { around, up, at: h - Vec3::Y * (0.4 * head_h), tall: 2.4 * head_h }, size, size) }
                         else if kind == "arm" { let h = p.bones.iter().find(|b| b.name == "leftUpperArm").unwrap().at; (Shot { around, up, at: h - Vec3::Y * (0.25 * head_h), tall: 1.3 * head_h }, size, size) }
-                        else if kind == "eye" { (Shot { around, up, at: hb + Vec3::Y * (0.27 * head_h), tall: 0.62 * head_h }, size, size) }
+                        else if kind == "lado" { (Shot { around, up, at: hb + Vec3::new(0.155 * head_h, 0.27 * head_h, 0.40 * head_h), tall: 0.34 * head_h }, size, size) }
+                        else if matches!(kind, "eye" | "ojo") { (Shot { around, up, at: hb + Vec3::Y * (0.27 * head_h), tall: 0.68 * head_h }, size, size) }
                         else { (Shot { around, up, at: hb + Vec3::Y * (0.33 * head_h), tall: 1.62 * head_h }, size, size) };
                     let px = draw(&p, &shot, w, h);
                     std::fs::write(format!("{out}/{name}_{kind}_{around}_{up}.png"), sculta_anime::paint::Image::from_pixels(w, h, &px).png()).unwrap();

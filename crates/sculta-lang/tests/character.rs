@@ -107,3 +107,15 @@ fn the_examples_work() {
     }
     assert_eq!(seen, 7);
 }
+
+/// The help names every word and key there is, or nobody finds them.
+#[test]
+fn the_help_names_every_part_word_and_key() {
+    let topic = spec_topic("anime").unwrap();
+    let has = |w: &str| topic.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|t| t == w);
+    for (part, words, keys) in sculta_anime::parts::KINDS {
+        for w in [part].iter().chain(words.iter()).chain(keys.iter()) {
+            assert!(has(w), "{part}: {w} is not in the topic");
+        }
+    }
+}
