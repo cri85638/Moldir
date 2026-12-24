@@ -14,8 +14,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 aside{display:flex;flex-direction:column;min-height:0;border-left:1px solid #d9dfec}
 nav{display:flex;gap:6px;padding:10px 12px 0;flex-wrap:wrap;align-items:center}
 nav b{font-weight:600;color:#5a658a;width:62px}
-#tabs{border-bottom:1px solid #d9dfec;gap:0;padding-top:12px}
-#tabs button{border-radius:8px 8px 0 0;background:none;flex:1;padding:7px 5px}#tabs button.on{background:#33457c}
+#tabs{border-bottom:1px solid #d9dfec;gap:0;padding-top:12px;flex-wrap:nowrap}
+#tabs button{border-radius:8px 8px 0 0;background:none;flex:1 1 auto;padding:7px 2px;font-size:13px}#tabs button.on{background:#33457c}
 #panel{overflow:auto;flex:1;padding:4px 12px 16px}
 section header{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}
 h3{margin:0;font-size:15px}
@@ -33,7 +33,7 @@ button.on,.float button.on{background:#33457c;color:#fff}
 .reset{padding:4px 9px;font-size:12px}
 footer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #d9dfec}
 footer button{flex:1;padding:11px;font-weight:600}#save{background:#33457c;color:#fff}
-@media(max-width:820px){.float{right:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:12px}.float button{flex:none}#note{top:56px}body{grid-template:46dvh 1fr/1fr}aside{border:0}.row{grid-template-columns:116px 1fr 40px}.pick{grid-template-columns:1fr;gap:4px}nav b{width:auto}footer{padding:8px 12px}#tabs button{padding:8px 4px}}
+@media(max-width:820px){.float{right:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:12px}.float button{flex:none}#note{top:56px}body{grid-template:46dvh 1fr/1fr}aside{border:0}.row{grid-template-columns:116px 1fr 40px}.pick{grid-template-columns:1fr;gap:4px}nav b{width:auto}footer{padding:8px 12px}#tabs button{padding:8px 1px}}
 </style>
 <body>
 <div id="stage"><canvas></canvas><div id="views" class="float"></div><div id="note">Cargando el motor…</div><div id="moves" class="float"></div><div id="faces" class="float"></div></div>
