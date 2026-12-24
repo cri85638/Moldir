@@ -1,0 +1,15 @@
+emi = character("woman", [
+  body("slim", skin="#fdeadb"),
+  head(width=0.96, chin=0.95, cheeks=0.96, jaw=0.99, point=0.21),
+  nose(size=1.15),
+  mouth(width=1.1),
+  eyes("doll"),
+  iris("copper"),
+  hair("coazzone", color="#805a38", tips="#ad6560", seed=63),
+  brows("leaf", tilt=3.9),
+  wear("tshirt", color="#a36c9f", trim="#73d999"),
+  wear("skirt", color="#634c56", pattern="plaid"),
+  wear("socks", height="ankle", color="#634c56"),
+  wear("sneakers", color="#857061"),
+  wear("glasses"),
+], pose="stand", face="angry")

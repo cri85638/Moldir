@@ -1,0 +1,15 @@
+noa = character("woman", [
+  body("muscular", skin="#f8ddc6"),
+  head(width=1.0, chin=1.07, cheeks=1.05, jaw=1.06, point=0.31),
+  nose(size=0.89),
+  mouth(width=0.94),
+  eyes("elegant"),
+  iris("silver"),
+  hair("hime", color="#9e5b4c", tips="#cca277", seed=11),
+  brows("thin", tilt=2.7),
+  wear("shirt", color="#799481", trim="#63c9b4"),
+  wear("pants", color="#522f36"),
+  wear("tie", color="#63c9b4"),
+  wear("sneakers", color="#93cca4"),
+  wear("glasses"),
+], pose="casual", face="angry")

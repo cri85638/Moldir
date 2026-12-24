@@ -1,0 +1,14 @@
+nadia = character("woman", [
+  body("athletic", skin="#d9a57c"),
+  head(width=0.98, chin=1.03, cheeks=0.96, jaw=1.05, point=0.36),
+  nose(size=1.16),
+  mouth(width=0.99),
+  eyes("sly"),
+  iris("aurora"),
+  hair("crown_braid", color="#9bb567", tips="#bfe395", seed=98),
+  brows("arched", tilt=2.8),
+  wear("blazer", color="#69d6bd", trim="#9c4f78"),
+  wear("pants", color="#402b24"),
+  wear("bow", color="#9c4f78"),
+  wear("boots", color="#4c392b"),
+], pose="relaxed", face="relaxed")

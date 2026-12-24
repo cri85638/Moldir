@@ -1,0 +1,14 @@
+dante = character("man", [
+  body(skin="#fbe3d2"),
+  head(width=0.99, chin=0.96, cheeks=0.98, jaw=1.04, point=0.21),
+  nose(size=1.02),
+  mouth(width=1.03),
+  eyes("almond"),
+  iris("galaxy"),
+  hair("slick", color="#6b4f47", tips="#996f78", seed=8),
+  brows("corner", tilt=-3.5),
+  wear("hoodie", color="#9e4a4a", trim="#449c81"),
+  wear("shorts", color="#264c4c"),
+  wear("socks", height="ankle", color="#26262e"),
+  wear("loafers", color="#c29a8a"),
+], pose="wave", face="relaxed")

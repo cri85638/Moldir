@@ -78,6 +78,8 @@ Al ver el primer torso modelado a mano dijo:
 
 Las hojas se hacen con `MAN=1 MANVRM=1 lab cuerpos.txt ../cu`, `SIZE=64 VRM=1 lab cast.txt ../cu full:0`, `mallavarias.mjs`, `mallatorso.mjs` y `reparto.py`. A los adolescentes se les enseña siempre vestidos.
 
+**Pidió un personaje por cuerpo** («Genérame un personaje por cada cuerpo con todo lo demás aleatorio»). `bash S/tools/azar.sh 7` sortea 13 adultos vestidos (siete mujeres, seis hombres) y deja en `S/azar` las hojas en color, los `.vrm` y las recetas; otro número da otro reparto. Las recetas enviadas están en `handoff/azar`. Al verlos se corrigió que la pantorrilla atravesara calcetas y botas (`Figure::stocking`, medido con `cargo run --release --example pierna` en `S/lab`; hojas con `S/tools/pies.sh`). Pendiente para la ropa: con `pose="hips"` las manos entran en el saco del cuerpo robusto, y se ve blanco o piel junto al cuello de sacos y suéteres.
+
 **Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
 
 ### Ojos y cejas: aprobados

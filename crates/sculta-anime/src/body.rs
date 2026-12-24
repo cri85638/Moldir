@@ -547,6 +547,15 @@ impl Figure {
         v(across, y, z + a.cos() * (d + grow) - self.seat().at(across, y) * ramp(0.05, 0.55, -a.cos()))
     }
 
+    /// The same for what lies close on the leg: with room for the two heads of the calf, which stand
+    /// out behind of the plain round of the leg.
+    pub fn stocking(&self, y: f64, k: f64, grow: f64) -> Vec3 {
+        let s = self.share(y);
+        let head = |at: f64, wide: f64, low: f64, high: f64| (1.0 - ((k - at) / wide).powi(2)).max(0.0) * ramp(low - 0.10, low, s) * ramp(high + 0.045, high, s);
+        let calf = 0.0072 * head(15.6, 3.2, 0.24, 0.345) + 0.0060 * head(10.0, 2.8, 0.21, 0.29);
+        self.leg(y, k, grow + calf * self.girth * self.shape.leg_width)
+    }
+
     /// How far the ankles stand further apart than those of the feet the shoes were drawn for.
     pub fn stance(&self) -> f64 {
         self.g(0.024) * (self.shape.leg_width - 1.0).max(0.0)

@@ -1121,7 +1121,7 @@ impl Tailor<'_> {
             let grow = if i == count { -0.001 } else if band && s > top - 0.023 { 0.0042 } else { 0.0022 };
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
-                    let mut p = f.leg(f.y(s), k as f64, grow);
+                    let mut p = f.stocking(f.y(s), k as f64, grow);
                     p.x = p.x.max(f.g(0.001));
                     m.vert(p, [(k as f64 / LIMB as f64) as f32, (s / 0.6) as f32])
                 })
@@ -1274,7 +1274,9 @@ impl Tailor<'_> {
         for (s, grow) in shares.iter().filter(|s| s.0 < 0.13 || o.bottom != Bottom::Pants) {
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
-                    let p = f.leg(f.y(*s), k as f64, *grow + fat * 0.4);
+                    let mut p = f.stocking(f.y(*s), k as f64, *grow + fat * 0.4);
+                    // On its own side, or it would hang on both legs.
+                    p.x = p.x.max(f.g(0.0004));
                     // Each boot has its own half of the picture.
                     m.vert(p, [(0.5 * k as f64 / LIMB as f64) as f32, (s / 0.3) as f32])
                 })

@@ -57,10 +57,11 @@ fn main() {
                 if matches!(kind, "bald" | "ojo" | "lado") { keep(&mut p, "bald").unwrap(); }
                 let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
                 let [lo, hi] = p.bounds();
+                if std::env::var("TALL").is_ok() { std::fs::write(format!("{out}/{name}.tall"), format!("{} {}", hi.y - lo.y, c.shape.height)).unwrap(); }
                 for ang in angles.split(',') {
                     let (ang, up) = ang.split_once('^').map_or((ang, "0"), |x| x);
                     let (around, up): (f64, f64) = (ang.parse().unwrap(), up.parse().unwrap());
-                    let (shot, w, h) = if matches!(kind, "body" | "full") { (Shot { around, up, at: Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), tall: (hi.y - lo.y) * 1.05 }, size * 10 / 16, size * 2 * 10 / 12) }
+                    let (shot, w, h) = if matches!(kind, "body" | "full") { if std::env::var("FIJO").is_ok() { (Shot { around, up, at: Vec3::new(0.0, lo.y + 0.98, hb.z), tall: 2.06 }, size * 10 / 14, size * 2 * 10 / 12) } else { (Shot { around, up, at: Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), tall: (hi.y - lo.y) * 1.05 }, size * 10 / 16, size * 2 * 10 / 12) } }
                         else if kind == "bust" { (Shot { around, up, at: hb + Vec3::Y * (-0.55 * head_h), tall: 3.1 * head_h }, size, size) }
                         else if kind == "hand" { let h = p.bones.iter().find(|b| b.name == "leftMiddleProximal").unwrap().at; (Shot { around, up, at: h, tall: 1.0 * head_h }, size, size) }
                         else if kind == "foot" { let h = p.bones.iter().find(|b| b.name == "leftFoot").unwrap().at; (Shot { around, up, at: h + Vec3::new(0.0, -0.02, 0.05), tall: 1.3 * head_h }, size, size) }

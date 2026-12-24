@@ -1,0 +1,15 @@
+ren = character("man", [
+  body("petite", skin="#f0cdb0"),
+  head(width=0.97, chin=0.95, cheeks=0.98, jaw=1.04, point=0.29),
+  nose(size=1.03),
+  mouth(width=0.85),
+  eyes("hero"),
+  iris("lavender"),
+  hair("viking", color="#a15342", tips="#cf6d72", seed=67),
+  brows("natural", tilt=-1.7),
+  wear("sweater", color="#88becf", trim="#bd7176"),
+  wear("pants", color="#706853"),
+  wear("no_neckwear"),
+  wear("sneakers", color="#c26842"),
+  wear("glasses"),
+], pose="strong", face="calm")
