@@ -1381,6 +1381,31 @@ fn hands_take_their_shapes() {
             assert!(if k == 1.0 { l < 0.80 * straight } else if k == 0.0 { (l - straight).abs() < 0.004 } else { l < straight }, "{name}: {f} reaches {l:.3} of {straight:.3}");
         }
     }
+    // A thumb held up stands straight off the hand at the height of the knuckles, not at the wrist;
+    // that of a fist lies across the fingers, and in "ok" its tip meets the index finger.
+    let bones = |name: &str| {
+        let p = sculta_anime::parts::handed(&m, "t", "calm", &[], [name, ""], [0.0; 2]).expect("hand");
+        move |n: &str| p.bones.iter().find(|b| b.name == format!("left{n}")).expect("bone").at
+    };
+    let tip = |at: &dyn Fn(&str) -> sculta_core::math::Vec3, a: &str, b: &str| at(b) + (at(b) - at(a)) * 0.8;
+    let up = bones("thumbs_up");
+    let (end, root) = (tip(&up, "ThumbProximal", "ThumbDistal"), up("ThumbProximal"));
+    let lean = ((end - root).x / (end - root).z).atan().to_degrees();
+    assert!(lean.abs() < 25.0 && (end - root).y.abs() < 0.3 * (end - root).z, "the thumb leans {lean:.0} degrees");
+    let along = (root.x - up("Hand").x) / (up("IndexProximal").x - up("Hand").x);
+    assert!(along > 0.45, "it stands {along:.2} of the way to the knuckles");
+    let fist = bones("fist");
+    let end = tip(&fist, "ThumbProximal", "ThumbDistal");
+    assert!(end.z < fist("IndexIntermediate").z && end.y < fist("MiddleIntermediate").y, "the thumb of a fist lies at {end:?}");
+    let ok = sculta_anime::parts::handed(&m, "t", "calm", &[], ["ok", ""], [0.0; 2]).expect("hand");
+    let skin = |n: &str| {
+        let b = m.bones.iter().position(|b| b.name == n).expect("bone") as u8;
+        let g = piece(&ok, "body");
+        g.pos.iter().zip(&g.skin).filter(|(_, s)| s.iter().any(|e| e.0 == b && e.1 > 0.6)).map(|(p, _)| *p).collect::<Vec<_>>()
+    };
+    let (thumb, index) = (skin("leftThumbDistal"), skin("leftIndexDistal"));
+    let gap = thumb.iter().flat_map(|a| index.iter().map(move |b| (*a - *b).len())).fold(f64::MAX, f64::min);
+    assert!(gap < 0.006, "thumb and index finger are {:.0} mm apart", 1000.0 * gap);
     assert!(sculta_anime::parts::handed(&m, "t", "calm", &[], ["claw", ""], [0.0; 2]).expect_err("unknown").contains("thumbs_up"));
 }
 

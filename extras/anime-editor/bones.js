@@ -8,7 +8,7 @@ const FINGER = [['Thumb', 'Pulgar'], ['Index', 'Índice'], ['Middle', 'Medio'], 
 const TOE = [['Big', 'Gordo'], ['Second', 'Segundo'], ['Middle', 'Medio'], ['Fourth', 'Cuarto'], ['Little', 'Pequeño']];
 export { FINGER, TOE };
 /** How far each joint of a finger turns when it closes, as in the engine. */
-export const CLOSED = { Proximal: 76, Intermediate: 98, Distal: 62 };
+export const CLOSED = { Proximal: 84, Intermediate: 99, Distal: 32 };
 // [label, axis, sign, low, high]: what a slider says and which way it turns the bone. Joints end where people's do.
 const bend = (low, high) => ['Doblar', 2, -1, low, high];
 const LIMB = {
@@ -18,7 +18,7 @@ const LIMB = {
   Hand: ['Mano', [bend(-70, 80), ['De lado', 1, 1, -25, 30], ['Girar', 0, 1, -75, 75]]],
   ...Object.fromEntries(FINGER.slice(1).flatMap(([f, t]) => [[`${f}Proximal`, [`${t} 1`, [bend(-25, 90), ['Abrir', 1, -1, -20, 20]]]], [`${f}Intermediate`, [`${t} 2`, [bend(-5, 105)]]], [`${f}Distal`, [`${t} 3`, [bend(-10, 75)]]]])),
   ThumbMetacarpal: ['Pulgar 1', [['Cerrar', 1, 1, -35, 50], ['Bajar', 2, -1, -30, 50], ['Girar', 0, 1, -30, 45]]],
-  ThumbProximal: ['Pulgar 2', [['Doblar', 1, 1, -15, 60], ['Bajar', 2, -1, -15, 20]]],
+  ThumbProximal: ['Pulgar 2', [['Doblar', 1, 1, -45, 65], ['Bajar', 2, -1, -15, 20]]],
   ThumbDistal: ['Pulgar 3', [['Doblar', 1, 1, -20, 75]]],
   UpperLeg: ['Muslo', [['Levantar', 0, -1, -45, 120], ['Abrir', 2, 1, -20, 60], ['Girar', 1, 1, -40, 40]]],
   LowerLeg: ['Pierna', [['Doblar', 0, 1, 0, 140], ['Girar', 1, 1, -15, 15]]],

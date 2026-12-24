@@ -233,12 +233,12 @@ const JOINTS: [&str; 3] = ["Proximal", "Intermediate", "Distal"];
 pub const HANDS: [(&str, [f64; 4], f64, [f64; 5]); 9] = [
     ("relaxed", [0.17, 0.21, 0.25, 0.29], 0.1, [8.0, -8.0, 8.0, 0.0, 8.0]),
     ("open", [0.0; 4], 1.0, [-16.0, 4.0, 0.0, 0.0, 0.0]),
-    ("fist", [1.0; 4], 0.0, [19.0, -29.0, 40.0, 3.0, 60.0]),
-    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [19.0, -29.0, 40.0, 3.0, 60.0]),
-    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [22.0, -28.0, 46.0, 3.0, 56.0]),
-    ("thumbs_up", [1.0; 4], 0.0, [-28.0, 16.0, -8.0, 0.0, -10.0]),
-    ("ok", [0.52, 0.16, 0.10, 0.06], 0.6, [13.0, -24.0, 30.0, -12.0, 20.0]),
-    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [19.0, -29.0, 40.0, 3.0, 60.0]),
+    ("fist", [1.0; 4], 0.0, [12.0, -26.0, 57.0, 0.0, 62.0]),
+    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [12.0, -26.0, 57.0, 0.0, 62.0]),
+    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [16.0, -27.0, 58.0, 0.0, 60.0]),
+    ("thumbs_up", [1.0; 4], 0.0, [4.0, -2.0, -34.0, 2.0, -18.0]),
+    ("ok", [0.52, 0.16, 0.10, 0.06], 0.6, [15.0, -26.0, 13.0, -2.0, 38.0]),
+    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [12.0, -26.0, 57.0, 0.0, 62.0]),
     ("grab", [0.50, 0.50, 0.52, 0.55], 0.5, [14.0, -34.0, 10.0, -8.0, 14.0]),
 ];
 
@@ -249,7 +249,8 @@ pub fn hand(p: &mut Pose, side: &str, name: &str) -> bool {
     let s = if side == "left" { 1.0 } else { -1.0 };
     p.retain(|(n, _)| !n.strip_prefix(side).is_some_and(|n| n.starts_with("Thumb") || FINGERS.iter().any(|f| n.starts_with(f))));
     for ((f, k), aside) in FINGERS.iter().zip(closed).zip([-7.0, 0.0, 6.0, 12.0]) {
-        for (j, most) in JOINTS.iter().zip([76.0, 98.0, 62.0]) {
+        // The last joint bends least: finger tips lie flat on the palm.
+        for (j, most) in JOINTS.iter().zip([84.0, 99.0, 32.0]) {
             // Closed fingers lie side by side.
             let aside = if *j == "Proximal" { aside * spread * (1.0 - k) } else { 0.0 };
             p.push((format!("{side}{f}{j}"), [0.0, aside * s, -most * k * s]));
