@@ -1161,45 +1161,65 @@ fn grown_ups_are_whole_under_their_clothes() {
     }
 }
 
-/// A plain top and shorts are painted on the skin itself, on every build and whatever is taken off.
-#[test]
-fn a_plain_layer_is_part_of_the_skin() {
-    for who in ["woman", "man"] {
-        for build in grown_builds(who) {
-            let c = design(who, &[&build, "body skin=#f7d9c4 under=#203a8f", "wear no_top", "wear no_bottom", "wear barefoot"]);
-            let (m, f) = (c.build(), Figure::new(c.settled().shape));
-            let part = m.parts.iter().find(|p| p.name == "body").expect("body");
-            let (g, picture) = (&part.mesh, &m.toons[part.toon].image);
-            let cloth = |uv: [f64; 2]| { let [r, _, b] = picture.sample(uv[0], uv[1]); b > 1.5 * r };
-            // The fullest place of a breast; it reaches five centimetres and more around it.
-            let tip = g.pos.iter().filter(|p| p.x > 0.03 && p.x < 0.14 && (f.y(0.80)..f.y(0.90)).contains(&p.y)).fold(sculta_core::math::Vec3::ZERO, |a, p| if p.z > a.z { *p } else { a });
-            let reach = if who == "woman" { 0.050 } else { 0.0 };
-            let crotch = f.y(0.585);
-            let (mut on, mut off) = ([0; 2], [0; 2]);
-            for t in g.triangles() {
-                for k in [[0.34, 0.33, 0.33], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]] {
-                    let p = t.iter().zip(k).fold(sculta_core::math::Vec3::ZERO, |a, (i, k)| a + g.pos[*i as usize] * k);
-                    let uv = [0, 1].map(|e| t.iter().zip(k).map(|(i, k)| f64::from(g.uv[*i as usize][e]) * k).sum::<f64>());
-                    // The breasts, from the fold to well above the middle, and between them.
-                    if p.z > 0.0 && ((p.x.abs() - tip.x).hypot(p.y - tip.y) < reach || (reach > 0.0 && p.x.abs() < tip.x && (p.y - tip.y).abs() < 0.015)) {
-                        on[0] += 1;
-                        assert!(cloth(uv), "{who}, {build}: bare chest at {p:?}");
-                    }
-                    // Everything around the hips, from the thighs up to the waistband.
-                    if (crotch - 0.030..crotch + 0.080).contains(&p.y) && p.x.abs() < f.g(0.16) {
-                        on[1] += 1;
-                        assert!(cloth(uv), "{who}, {build}: bare hips at {p:?}");
-                    }
-                    // Knees, belly and hands are skin.
-                    let belly = p.z > 0.0 && p.x.abs() < 0.05 && (f.y(0.725)..f.y(0.760)).contains(&p.y);
-                    if belly || p.y < f.y(0.42) || p.x.abs() > f.g(0.30) {
-                        off[usize::from(!belly)] += 1;
-                        assert!(!cloth(uv), "{who}, {build}: cloth at {p:?}");
-                    }
-                }
-            }
-            assert!(on[1] > 200 && (who == "man" || on[0] > 100) && off[0] > 10 && off[1] > 1000, "{who}, {build}: {on:?} {off:?}");
+/// Calls `see` with places all over the skin of `m`: on the body, and their colour in the picture
+/// that `painted` wears.
+fn over_the_skin(m: &Model, painted: &Model, mut see: impl FnMut(sculta_core::math::Vec3, [f64; 3])) {
+    let g = piece(m, "body");
+    let picture = &painted.toons[painted.parts.iter().find(|p| p.name == "body").expect("body").toon].image;
+    for t in g.triangles() {
+        for k in [[0.34, 0.33, 0.33], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]] {
+            let p = t.iter().zip(k).fold(sculta_core::math::Vec3::ZERO, |a, (i, k)| a + g.pos[*i as usize] * k);
+            let uv = [0, 1].map(|e| t.iter().zip(k).map(|(i, k)| f64::from(g.uv[*i as usize][e]) * k).sum::<f64>());
+            see(p, picture.sample(uv[0], uv[1]));
         }
+    }
+}
+
+/// The body of a grown-up is of one plain colour from the shoulders to the thighs, on every build,
+/// and so are the arms of a man.
+#[test]
+fn a_grown_up_is_of_one_plain_colour() {
+    const SKIN: [f64; 3] = [0.968, 0.851, 0.769];
+    for who in ["woman", "man"] {
+        for build in grown_builds(who).into_iter().chain(["body muscle=2".into()]) {
+            let c = design(who, &[&build, "body skin=#f7d9c4", "wear no_top", "wear no_bottom", "wear barefoot"]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            let mut seen = [0; 2];
+            over_the_skin(&m, &m, |p, c| {
+                let far = (0..3).map(|i| (c[i] - SKIN[i]).abs()).fold(0.0, f64::max);
+                let share = f.share(p.y);
+                // Without the navel, and below the collar bones.
+                if p.z > 0.0 && (0.58..0.91).contains(&share) && p.x.abs() < f.g(0.075) && (p.x.abs() > f.g(0.012) || !(0.66..0.80).contains(&share)) {
+                    seen[0] += 1;
+                    assert!(far < 0.012, "{who}, {build}: {c:?} on the trunk at {p:?}");
+                }
+                let along = (p.x.abs() - f.shoulder().x) / f.arm_length();
+                if who == "man" && (0.15..0.93).contains(&along) {
+                    seen[1] += 1;
+                    assert!(far < 0.075, "{who}, {build}: {c:?} on the arm at {along:.2}");
+                }
+            });
+            assert!(seen[0] > 400 && (who == "woman" || seen[1] > 1000), "{who}, {build}: {seen:?}");
+        }
+    }
+}
+
+/// Whoever is no grown-up has a plain top and shorts in the picture of the skin itself.
+#[test]
+fn teenagers_have_a_plain_layer_in_their_skin() {
+    for who in ["girl", "boy"] {
+        let c = design(who, &["body skin=#f7d9c4 under=#203a8f"]);
+        let (m, f) = (c.mannequin(), Figure::new(c.settled().shape));
+        let mut seen = [0; 2];
+        over_the_skin(&m, &c.build(), |p, c| {
+            let share = f.share(p.y);
+            let chest = who == "girl" && p.z > 0.0 && (0.815..0.858).contains(&share) && p.x.abs() < f.g(0.045);
+            if chest || ((0.60..0.66).contains(&share) && p.x.abs() < f.g(0.16)) {
+                seen[usize::from(chest)] += 1;
+                assert!(c[2] > 1.5 * c[0], "{who}: {c:?} at {p:?}");
+            }
+        });
+        assert!(seen[0] > 200 && (who == "boy" || seen[1] > 100), "{who}: {seen:?}");
     }
 }
 
@@ -1271,6 +1291,44 @@ fn measures_take_their_neighbours_along() {
     }
 }
 
+/// Every measure changes the bare body, and none leaves an edge in it: where two faces met softly
+/// they still do, whatever is asked for.
+#[test]
+fn measures_leave_no_edges() {
+    use std::collections::HashMap;
+    let bends = |m: &Mesh, ids: &[usize]| {
+        let mut edges: HashMap<[usize; 2], Vec<sculta_core::math::Vec3>> = HashMap::new();
+        for t in m.triangles() {
+            let p = t.map(|i| m.pos[i as usize]);
+            let n = (p[1] - p[0]).cross(p[2] - p[0]);
+            if n.len() > 1e-10 {
+                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    let (a, b) = (ids[t[a] as usize], ids[t[b] as usize]);
+                    edges.entry([a.min(b), a.max(b)]).or_default().push(n.normalized());
+                }
+            }
+        }
+        edges.into_iter().filter(|(_, n)| n.len() == 2).map(|(k, n)| (k, n[0].dot(n[1]).clamp(-1.0, 1.0).acos().to_degrees())).collect::<HashMap<_, _>>()
+    };
+    for who in ["woman", "man"] {
+        let make = |parts: &str| piece(&design(who, &[parts]).mannequin(), "body").clone();
+        let rest = make("body height=1.7");
+        // Points in one place count as one.
+        let mut first = HashMap::new();
+        let ids: Vec<usize> = rest.pos.iter().enumerate().map(|(i, p)| *first.entry([p.x, p.y, p.z].map(|c| (c * 1e5).round() as i64)).or_insert(i)).collect();
+        let was = bends(&rest, &ids);
+        for (measure, most) in [("muscle=2", 9.0), ("waist=1.42", 6.0), ("waist=0.86", 6.0), ("chest=1.14", 6.0), ("shoulders=1.16", 6.0), ("arm_width=1.32", 6.0), ("leg_width=1.3", 6.0), ("hips=1.17", 6.0), ("glutes=2.3", 7.0), ("feet=1.2", 4.0), ("hands=1.2", 4.0), ("neck=1.2", 6.0)] {
+            let own = make(&format!("body height=1.7 {measure}"));
+            let moved = own.pos.iter().zip(&rest.pos).map(|(a, b)| (*a - *b).len()).fold(0.0, f64::max);
+            assert!(moved > 0.003, "{who}, {measure}: nothing happens");
+            let mut more: Vec<f64> = bends(&own, &ids).iter().filter_map(|(k, d)| was.get(k).map(|w| d - w)).collect();
+            more.sort_by(f64::total_cmp);
+            let d = more[more.len() * 99 / 100];
+            assert!(d < most, "{who}, {measure}: {d:.1} degrees more");
+        }
+    }
+}
+
 /// A fuller bust stands out further from the same fold: it neither sinks nor hangs.
 #[test]
 fn a_full_bust_grows_forwards_from_its_fold() {
@@ -1294,12 +1352,37 @@ fn a_full_bust_grows_forwards_from_its_fold() {
         };
         (tip, below(0.065))
     };
+    // How much of the box around it the bust fills, cut from top to bottom through its middle: a cone
+    // half of it, a half ball four fifths.
+    let front = |size: f64| {
+        let c = design("woman", &[&format!("body bust={size}")]);
+        let (m, f) = (c.mannequin(), Figure::new(c.settled().shape));
+        let g = piece(&m, "body").clone();
+        move |x: f64, share: f64| {
+            let y = f.y(share);
+            let cuts = g.triangles().flat_map(|t| {
+                let p = t.map(|i| g.pos[i as usize]);
+                [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])].into_iter().filter(|(a, b)| a.z.max(b.z) > 0.0 && (a.x - x) * (b.x - x) < 0.0).map(|(a, b)| a.lerp(b, (x - a.x) / (b.x - a.x))).collect::<Vec<_>>()
+            });
+            cuts.filter(|p| (p.y - y).abs() < 0.004).map(|p| p.z).fold(f64::MIN, f64::max)
+        }
+    };
+    let flat = front(0.0);
+    let full = |size: f64| {
+        let own = front(size);
+        let out: Vec<f64> = (0..60).map(|i| 0.76 + 0.0035 * f64::from(i)).map(|s| own(0.070, s) - flat(0.070, s)).filter(|d| d.is_finite() && d.abs() < 0.5).collect();
+        let most = out.iter().fold(0.0, |a: f64, b| a.max(*b));
+        let on: Vec<f64> = out.into_iter().filter(|d| *d > 0.08 * most).collect();
+        on.iter().sum::<f64>() / (most * on.len() as f64)
+    };
     let (tip, fold) = profile(1.0);
     let mut last = tip.z;
     for size in [1.5, 2.0, 2.5, 3.0] {
         let (t, f) = profile(size);
         assert!(t.z > last + 0.003, "bust={size}: {:.3} after {last:.3}", t.z);
         assert!((-0.004..0.020).contains(&(t.y - tip.y)), "bust={size}: its fullest place moves from {:.3} to {:.3}", tip.y, t.y);
+        // Round and not a cone: half way up it is far more than half as wide as at its foot.
+        assert!(full(size) > 0.62, "bust={size}: filled to {:.2}, a cone has 0.50", full(size));
         assert!(f - fold < 0.30 * (t.z - tip.z), "bust={size}: the fold moves {:.3} with {:.3}", f - fold, t.z - tip.z);
         last = t.z;
     }

@@ -284,44 +284,26 @@ pub struct Swell {
     pub span: f64,
     /// 2 a soft bell, 4 a plate with a firm edge.
     pub firm: f64,
-    /// What a full bust has over the usual one, in metres at its fullest place, and how far that
-    /// reaches from there: to the middle, to the side, up and down.
-    pub more: f64,
-    pub reach: [f64; 4],
+    /// How much rounder than a soft bell: 0 the bell, more fills its slopes so it ends in a cap.
+    pub round: f64,
 }
 
 impl Swell {
     pub fn at(&self, x: f64, y: f64) -> f64 {
-        self.bell(x, y) + self.dome(x, y)
-    }
-
-    /// The part of a bust that comes with its size: a dome on the same ribs. It is round below,
-    /// where its edge stays in place, and goes over into the slope of the chest above, so it grows
-    /// forwards and up and never hangs.
-    pub fn dome(&self, x: f64, y: f64) -> f64 {
-        if self.more <= 0.0 {
-            return 0.0;
-        }
-        let [inner, outer, up, down] = self.reach;
-        let side = (x.abs() - self.x) / if x.abs() < self.x { inner } else { outer };
-        let high = (y - self.y) / if y > self.y { up } else { down };
-        let form = |side: f64| {
-            let far = (1.0 - side * side - high * high).max(0.0);
-            // Smooth where it begins, or its rim would show.
-            far.powf(mix(0.72, 1.35, ramp(-0.45, 0.45, high))) * ramp(0.0, 0.16, far)
-        };
-        self.more * if side < 0.0 { mix(form(side), form(0.0), self.span) } else { form(side) }
-    }
-
-    fn bell(&self, x: f64, y: f64) -> f64 {
         if self.out <= 0.0 {
             return 0.0;
         }
         let bell = |d: f64| (-d.abs().powf(self.firm)).exp();
         let side = (x.abs() - self.x) / self.wide;
         let across = if side < 0.0 { mix(bell(side), 1.0, self.span) } else { bell(side) };
-        self.out * across * bell((y - self.y) / if y > self.y { self.up } else { self.down })
+        self.out * fuller(across * bell((y - self.y) / if y > self.y { self.up } else { self.down }), self.round)
     }
+}
+
+/// Fills the slopes of a mound, 0 at its edge and 1 on top. A form that is only pulled forwards
+/// becomes a cone; one that grows as a body does gets rounder with its size.
+fn fuller(high: f64, round: f64) -> f64 {
+    1.0 - (1.0 - high.clamp(0.0, 1.0)).powf(1.0 + round)
 }
 
 /// A closed outline that changes with height with what stands out of it, chest in front, seat
@@ -452,6 +434,28 @@ impl Shape {
     }
 }
 
+/// How a bust over the usual size grows. Skin and flesh grow in every direction at once: the base
+/// widens on the ribs, most to the side and upwards, while it stands out further and gets rounder.
+/// Its lower fold goes down only a little.
+struct Growth {
+    /// Further out, in shares of the girth, and how far its middle moves outwards and up.
+    out: f64,
+    x: f64,
+    y: f64,
+    /// Times as far to the side, up and down.
+    outer: f64,
+    up: f64,
+    down: f64,
+    round: f64,
+}
+
+impl Growth {
+    fn of(size: f64) -> Self {
+        let m = (size - 1.0).max(0.0);
+        Self { out: 0.0150 * m * (1.0 - 0.04 * m), x: 0.0030 * m, y: 0.0035 * m, outer: 1.0 + 0.15 * m, up: 1.0 + 0.16 * m, down: 1.0 + 0.09 * m, round: 0.50 * m / (0.6 + m) }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Figure {
     pub shape: Shape,
@@ -558,7 +562,7 @@ impl Figure {
     }
 
     /// A grown-up in form and size. Only these have a whole body under their clothes, which can be
-    /// taken off down to its plain layer; what a teenager wears stays on, with nothing under it.
+    /// taken off; what a teenager wears stays on, with nothing under it.
     pub fn whole(&self) -> bool {
         Self::fullest(&self.shape) > 1.0
     }
@@ -573,21 +577,19 @@ impl Figure {
     pub(crate) fn front(&self) -> Swell {
         let (s, m) = (&self.shape, self.male);
         let size = s.bust.min(Self::fullest(s)) * (1.0 - m);
-        // A smaller one is also a little narrower. A larger one is the usual one with a dome on it.
-        let (reach, more) = (mix(0.88, 1.0, size.min(1.0)), (size - 1.0).max(0.0));
+        // A smaller one is also a little narrower. A larger one grows to all sides, see [`Growth`].
+        let (reach, more) = (mix(0.88, 1.0, size.min(1.0)), Growth::of(size));
         let row = |k: usize| mix(BUST[k], PECS[k], m);
         Swell {
-            out: self.g(BUST[0] * size.min(1.0) + PECS[0] * s.muscle.powf(0.56) * m),
-            x: self.g(row(1) + 0.0030 * more),
-            y: self.y(row(2) + 0.0030 * more),
-            wide: self.g(row(3) * reach),
-            up: self.g(row(4) * reach),
-            down: self.g(row(5) * reach),
-            span: mix(0.25 / (1.0 + more), 0.55, m),
+            out: self.g(BUST[0] * size.min(1.0) + PECS[0] * s.muscle.powf(0.56) * m + more.out),
+            x: self.g(row(1) + more.x),
+            y: self.y(row(2) + more.y),
+            wide: self.g(row(3) * reach * more.outer),
+            up: self.g(row(4) * reach * more.up),
+            down: self.g(row(5) * reach * more.down),
+            span: mix(0.25 / (1.0 + 60.0 * more.out), 0.55, m),
             firm: mix(2.3, 4.0, m),
-            // Each step adds a little less than the one before.
-            more: self.g(0.0205 * more * (1.0 - 0.07 * more)),
-            reach: [row(1) + 0.0030 * more, 0.0500 + 0.0030 * more, 0.0720 + 0.0040 * more, 0.0370 + 0.0015 * more].map(|k| self.g(k)),
+            round: more.round,
         }
     }
 
@@ -764,10 +766,10 @@ impl Figure {
             return None;
         }
         let mut ribs = self.torso(0.0);
-        (ribs.1.out, ribs.1.more) = (0.0, 0.0);
+        ribs.1.out = 0.0;
         let (x, y) = (s.x + self.g(0.0060), s.y + self.g(0.0060));
         let root = ribs.at(ribs.angle(x, y), y);
-        let long = s.out + s.more + self.g(0.010);
+        let long = s.out + self.g(0.010);
         // It points outwards and a little up, as it does on the finished bodies.
         Some([root - Vec3::Z * self.g(0.012), root + v(0.22 * long, 0.02 * long, long)])
     }
@@ -776,7 +778,8 @@ impl Figure {
     /// it begins.
     fn on_breast(&self, p: Vec3) -> f64 {
         let s = self.front();
-        let k = 1.25 + 0.15 * (s.more / self.g(0.020)).min(2.0);
+        // A wide one still ends in front of the armpit.
+        let k = 1.25 / (1.0 + 0.8 * (s.wide / self.g(BUST[3]) - 1.0).max(0.0));
         let (dx, dy) = ((p.x.abs() - s.x - self.g(0.004)) / (k * s.wide), (p.y - s.y - self.g(0.004)) / if p.y > s.y { 1.08 * k * s.up } else { 1.08 * k * s.down });
         0.85 * (1.0 - ramp(0.15, 1.05, dx.hypot(dy))) * ramp(self.g(0.015), self.g(0.045), p.z)
     }
@@ -922,93 +925,50 @@ impl Figure {
     /// ring round the neck of the head from the front to the back: places, and which way the neck
     /// comes down there.
     ///
-    /// The points are those of a body made by hand, a woman's or a man's. Each keeps its place on
-    /// the torso, a leg or an arm, and moves as much as that place of this figure differs from the
-    /// same place of the figure the body was made for: with plain measures nothing changes.
+    /// The points are those of a body made by hand, a woman's or a man's, see [`Placing`]: with
+    /// plain measures nothing changes.
     pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> (Mesh, Vec<Patch>) {
         let man = self.male > 0.5;
         let all = crate::bodies::bodies();
         let src = &all.two[usize::from(man)];
         let base = Self::model(man);
         let plain = Self::new(Shape { legs: 1.0, ..self.shape });
-        let grown = Self::fullest(&self.shape) > 1.0;
-        let unit = self.girth * base.reach() / base.girth;
-        let (mine, theirs) = (self.torso(0.0), base.torso(0.0));
-        let scale = self.girth / base.girth;
-        let shares: Vec<f64> = src.points.iter().map(|p| plain.share(plain.sole() + p.at.y * plain.reach())).collect();
         // Places along the arm.
         let [sh, el, wr] = src.arm;
         let along = |x: f64| if x < el.x { ELBOW * (x - sh.x) / (el.x - sh.x) } else { ELBOW + (1.0 - ELBOW) * (x - el.x) / (wr.x - el.x) };
         let is_arm = |i: usize| src.points[i].at.y > 0.80 && along(src.points[i].at.x) > 0.02;
-        let mut m = Mesh::default();
+        let shares: Vec<f64> = src.points.iter().map(|p| plain.share(plain.sole() + p.at.y * plain.reach())).collect();
+        let grown = Self::fullest(&self.shape) > 1.0;
+        // Every measure takes along what lies around it, as proportional editing does in a modelling
+        // program: how far each point goes from the same body with plain measures is evened out over
+        // its neighbours. The finished forms stay, and no measure leaves an edge or a fold.
+        let still = Self::new(Shape { shoulders: 1.0, chest: 1.0, waist: 1.0, hips: 1.0, arm_width: 1.0, leg_width: 1.0, neck: 1.0, feet: 1.0, muscle: base.shape.muscle, bust: self.shape.bust.min(1.0), glutes: self.shape.glutes.min(1.0), ..self.shape });
+        let (from, to) = (Placing::new(&still, &base, src, grown), Placing::new(self, &base, src, grown));
         // Way round the torso, the leg and the arm for the picture of the skin.
-        let mut turn: Vec<[f64; 3]> = Vec::new();
+        let mut turn: Vec<[f64; 3]> = Vec::with_capacity(shares.len());
+        let mut moved: Vec<Vec3> = Vec::with_capacity(shares.len());
+        let mut start: Vec<Vec3> = Vec::with_capacity(shares.len());
         for (p, share) in src.points.iter().zip(&shares) {
-            let share = *share;
-            let y = self.y(share);
-            let raw = self.busty(p) * unit;
-            // On the torso.
-            let (a, b) = (lookup(&mine.0, y), lookup(&theirs.0, base.y(share)));
-            let (mid, was) = (0.5 * (a[2] + a[3]), 0.5 * (b[2] + b[3]) * scale);
-            let side = |front: bool| if front { ((a[2] - mid) / (b[2] * scale - was)).max(0.0) } else { ((mid - a[3]) / (was - b[3] * scale)).max(0.0) };
-            let depth = |z: f64| (z - was) / ((if z > was { b[2] * scale - was } else { was - b[3] * scale }).max(1e-6));
-            let mut torso = v(raw.x * a[1] / (b[1] * scale), y, mid + (raw.z - was) * side(raw.z > was));
-            let way = (raw.x / (b[1] * scale)).atan2(depth(raw.z));
-            let mut ways = [way; 3];
-            // A fuller or a slighter seat, and the plates of the chest of a man.
-            let behind = ramp(0.05, 0.55, -way.cos());
-            torso.z -= (self.seat().at(torso.x, y) - base.seat().at(torso.x, base.y(share)) * scale) * behind * ramp(0.500, 0.560, share);
-            torso.z += (self.plate(&base, torso.x, y) + mine.3.at(torso.x, y)) * ramp(0.05, 0.50, way.cos());
-            // A full bust: it points a little outwards and up, and what lies around it is drawn along.
-            let dome = mine.1.dome(torso.x, y) * ramp(0.05, 0.50, way.cos()) * if man { 0.0 } else { 1.0 };
-            torso += v(if p.at.x == 0.0 { 0.0 } else { 0.16 * ramp(0.0, 0.5 * mine.1.x, torso.x) }, 0.05, 1.0) * dome;
-            let muscle = self.relief(torso.x, y, way.cos() > 0.0) * ramp(0.05, 0.45, way.cos().abs());
-            torso += v(if p.at.x == 0.0 { 0.0 } else { way.sin() }, 0.0, way.cos()) * muscle;
-            if !grown {
-                // Teenagers keep a plain figure.
-                let soft = ramp(0.545, 0.600, share) * (1.0 - ramp(0.875, 0.925, share)) * (1.0 - ramp(0.80, 0.98, raw.x / (sh.x * unit)) * ramp(0.840, 0.880, share));
-                let on = mine.at(way.clamp(0.0, PI), y);
-                torso = torso.lerp(v(on.x, y, on.z), soft);
-            }
-            // On the leg.
-            let mut at = torso;
-            let leg = 1.0 - ramp(0.560, 0.650, share);
-            if leg > 0.0 {
-                let round = |f: &Self, a: f64| f.leg_round(share, a);
-                let [bx, bz, ..] = round(&base, 0.0).map(|q| q * scale);
-                let quarter = (raw.x - bx).signum().atan2((raw.z - bz).signum());
-                let [_, _, w, d] = round(&base, quarter).map(|q| q * scale);
-                let a = ((raw.x - bx) / w).atan2((raw.z - bz) / d);
-                let ([_, _, w, d], [x, z, w1, d1]) = (round(&base, a).map(|q| q * scale), round(self, a));
-                let on = v(x + (raw.x - bx) * w1 / w, y, z + (raw.z - bz) * d1 / d);
-                at = torso.lerp(on, leg);
-                ways[1] = a;
-            }
-            // On the arm and the hand.
-            let t = along(p.at.x);
-            let arm = if p.at.y > 0.80 { ramp(-0.08, 0.12, t) } else { 0.0 };
-            if arm > 0.0 {
-                let (lo, hi, f) = if p.at.x < el.x { (sh, el, (p.at.x - sh.x) / (el.x - sh.x)) } else { (el, wr, (p.at.x - el.x) / (wr.x - el.x)) };
-                let line = lo.lerp(hi, f.clamp(0.0, 1.0)) * unit;
-                let d = v(0.0, p.at.y * unit - line.y, p.at.z * unit - line.z);
-                let a = d.y.atan2(d.z);
-                let ([h, w], [h1, w1]) = (base.arm_round(t.clamp(0.0, 1.0), a).map(|q| q * scale), self.arm_round(t.clamp(0.0, 1.0), a));
-                let hand = ramp(0.94, 1.02, t);
-                let size = self.shape.hands;
-                let on = self.shoulder() + v(t.min(1.0) * self.arm_length() + (p.at.x - wr.x).max(0.0) * unit * size, d.y * mix(h1 / h, size, hand), d.z * mix(w1 / w, size, hand));
-                at = at.lerp(on, arm);
-                ways[2] = a;
-            }
+            let ((a, _), (b, ways)) = (from.place(p, *share), to.place(p, *share));
+            start.push(a);
+            moved.push(b - a);
+            turn.push(ways);
+        }
+        // Hands and feet move in one piece.
+        let soft: Vec<f64> = src.points.iter().zip(&shares).map(|(p, share)| (1.0 - ramp(0.86, 0.96, if p.at.y > 0.80 { along(p.at.x) } else { 0.0 })) * ramp(0.055, 0.110, *share)).collect();
+        even_out(&mut moved, src, &soft);
+        let mut m = Mesh::default();
+        for ((p, a), d) in src.points.iter().zip(&start).zip(&moved) {
+            let mut at = *a + *d;
             at.x = if p.at.x == 0.0 { 0.0 } else { at.x.max(self.g(0.0006)) };
             m.vert(at, PLAIN);
             let mut pull: Vec<(u8, f64)> = p.pull.iter().map(|(b, w)| (bones.iter().position(|x| x.name == all.bones[*b as usize]).expect("bone of the body") as u8, f64::from(*w))).collect();
             if let Some(b) = bones.iter().position(|b| b.name == "leftBust").filter(|_| p.on_bust > 0.0) {
-                let own = 0.92 * p.on_bust * ramp(0.002, 0.026, p.bust.z);
+                let own = 0.92 * p.on_bust * ramp(0.002, 0.026, p.bust.z) * ramp(self.g(-0.002), self.g(0.012), at.z);
                 pull.iter_mut().for_each(|e| e.1 *= 1.0 - own);
                 pull.push((b as u8, own));
             }
             m.skin.push(pack(pull));
-            turn.push(ways);
         }
         // Torso, legs and arms have their own places in the picture of the skin: a point where two
         // of them meet is there twice, and so is one where the picture of the arm closes.
@@ -1116,17 +1076,6 @@ impl Figure {
         let mut patches: Vec<(u8, Patch)> = order.into_iter().zip(patches).collect();
         patches.sort_by_key(|p| p.0);
         (m, patches.into_iter().map(|p| p.1).collect())
-    }
-
-    /// Where a point of the finished body lies with the bust of this figure: a smaller one sinks
-    /// back to the ribs.
-    fn busty(&self, p: &crate::bodies::Point) -> Vec3 {
-        if p.on_bust <= 0.0 {
-            return p.at;
-        }
-        // What is over the usual size is added to the finished form, see [`Swell::dome`].
-        let size = (self.shape.bust.min(Self::fullest(&self.shape)) * (1.0 - self.male)).min(1.0);
-        p.at - p.bust * (1.0 - size)
     }
 
     /// The muscles of belly and back on a body with more of them than most, in metres outwards.
@@ -1329,6 +1278,189 @@ impl Figure {
     /// Height of the sole over the floor: that of a thin shoe.
     pub fn sole(&self) -> f64 {
         self.g(0.0085)
+    }
+}
+
+/// Rounds in which a move is shared with the neighbours.
+const EVEN: usize = 5;
+
+/// Evens out `moved` over the skin of `body`, as far as `soft` says for each point: near points
+/// count more than far ones. Points in the middle stand for both halves and stay there.
+fn even_out(moved: &mut [Vec3], body: &crate::bodies::Body, soft: &[f64]) {
+    let at = |i: usize| body.points[i].at;
+    let middle = |i: usize| at(i).x == 0.0;
+    let mut near: Vec<Vec<(usize, f64)>> = vec![Vec::new(); moved.len()];
+    for (q, _) in &body.quads {
+        for e in 0..4 {
+            let (a, b) = (q[e] as usize, q[(e + 1) % 4] as usize);
+            if a != b && !near[a].iter().any(|n| n.0 == b) {
+                let pull = 1.0 / (at(a) - at(b)).len().max(1e-3);
+                near[a].push((b, pull));
+                near[b].push((a, pull));
+            }
+        }
+    }
+    for _ in 0..EVEN {
+        let old = moved.to_vec();
+        for i in (0..old.len()).filter(|i| soft[*i] > 0.0 && !near[*i].is_empty()) {
+            let line = middle(i);
+            // Beside the middle line lies the other half, just the same.
+            let (sum, n) = near[i].iter().fold((Vec3::ZERO, 0.0), |(s, n), (j, k)| { let k = if line && !middle(*j) { 2.0 * k } else { *k }; (s + old[*j] * k, n + k) });
+            moved[i] = old[i].lerp(sum / n, 0.5 * soft[i]);
+            if line {
+                moved[i].x = 0.0;
+            }
+        }
+    }
+}
+
+/// Puts the points of a finished body where they lie on a figure.
+struct Placing<'a> {
+    fig: &'a Figure,
+    base: &'a Figure,
+    src: &'a crate::bodies::Body,
+    /// The two torsos, and that of the figure without a bust.
+    mine: Form,
+    theirs: Form,
+    ribs: Form,
+    grown: bool,
+    /// How far the bust of the finished body stands out where it is fullest.
+    most: f64,
+    bust: Option<Spread>,
+}
+
+/// How a bust larger than the usual one draws the skin around it over the ribs.
+struct Spread {
+    grow: Growth,
+    /// Its middle: way round the ribs and height; metres for a step round them.
+    way: f64,
+    y: f64,
+    step: f64,
+    /// Reach of the usual one to the middle, to the side, up and down.
+    reach: [f64; 4],
+}
+
+impl<'a> Placing<'a> {
+    fn new(fig: &'a Figure, base: &'a Figure, src: &'a crate::bodies::Body, grown: bool) -> Self {
+        let (mine, theirs) = (fig.torso(0.0), base.torso(0.0));
+        let mut ribs = mine.clone();
+        ribs.1.out = 0.0;
+        let size = fig.shape.bust.min(Figure::fullest(&fig.shape));
+        let bust = (size > 1.0 && fig.male <= 0.5).then(|| {
+            let (x, y) = (fig.g(BUST[1]), fig.y(BUST[2]));
+            let way = ribs.angle(x, y);
+            let step = (ribs.at(way + 0.05, y) - ribs.at(way - 0.05, y)).len() / 0.10;
+            Spread { grow: Growth::of(1.0 + (size - 1.0) * (1.0 - fig.male)), way, y, step, reach: [0.040, 0.048, 0.050, 0.050].map(|k| fig.g(k)) }
+        });
+        let most = src.points.iter().map(|p| p.bust.len()).fold(1e-6, f64::max);
+        Self { fig, base, src, mine, theirs, ribs, grown, most, bust }
+    }
+
+    /// The place of a point and its way round torso, leg and arm. `share` is its position on the
+    /// body.
+    ///
+    /// It keeps its place on the torso, a leg or an arm, and moves as much as that place of this
+    /// figure differs from the same place of the figure the body was made for.
+    fn place(&self, p: &crate::bodies::Point, share: f64) -> (Vec3, [f64; 3]) {
+        let Self { fig, base, src, mine, theirs, grown, .. } = self;
+        let unit = fig.girth * base.reach() / base.girth;
+        let scale = fig.girth / base.girth;
+        let [sh, el, wr] = src.arm;
+        let y = fig.y(share);
+        // A smaller bust sinks back to the ribs.
+        let size = (fig.shape.bust.min(Figure::fullest(&fig.shape)) * (1.0 - fig.male)).min(1.0);
+        let raw = (p.at - p.bust * (1.0 - size)) * unit;
+        // On the torso.
+        let (a, b) = (lookup(&mine.0, y), lookup(&theirs.0, base.y(share)));
+        let (mid, was) = (0.5 * (a[2] + a[3]), 0.5 * (b[2] + b[3]) * scale);
+        let side = |front: bool| if front { ((a[2] - mid) / (b[2] * scale - was)).max(0.0) } else { ((mid - a[3]) / (was - b[3] * scale)).max(0.0) };
+        let depth = |z: f64| (z - was) / ((if z > was { b[2] * scale - was } else { was - b[3] * scale }).max(1e-6));
+        let mut torso = v(raw.x * a[1] / (b[1] * scale), y, mid + (raw.z - was) * side(raw.z > was));
+        let way = (raw.x / (b[1] * scale)).atan2(depth(raw.z));
+        let mut ways = [way; 3];
+        // A fuller or a slighter seat, and the plates of the chest of a man.
+        let behind = ramp(0.05, 0.55, -way.cos());
+        torso.z -= (fig.seat().at(torso.x, y) - base.seat().at(torso.x, base.y(share)) * scale) * behind * ramp(0.500, 0.560, share);
+        torso.z += (fig.plate(base, torso.x, y) + mine.3.at(torso.x, y)) * ramp(0.05, 0.50, way.cos());
+        let muscle = fig.relief(torso.x, y, way.cos() > 0.0) * ramp(0.05, 0.45, way.cos().abs());
+        torso += v(if p.at.x == 0.0 { 0.0 } else { way.sin() }, 0.0, way.cos()) * muscle;
+        if let Some(s) = &self.bust {
+            torso += self.spread(s, p, raw - p.bust * unit, unit, y, |r| (r.x / (b[1] * scale)).atan2(depth(r.z)));
+        }
+        if !*grown {
+            // Teenagers keep a plain figure.
+            let soft = ramp(0.545, 0.600, share) * (1.0 - ramp(0.875, 0.925, share)) * (1.0 - ramp(0.80, 0.98, raw.x / (sh.x * unit)) * ramp(0.840, 0.880, share));
+            let on = mine.at(way.clamp(0.0, PI), y);
+            torso = torso.lerp(v(on.x, y, on.z), soft);
+        }
+        // On the leg.
+        let mut at = torso;
+        let leg = 1.0 - ramp(0.560, 0.650, share);
+        if leg > 0.0 {
+            let round = |f: &Figure, a: f64| f.leg_round(share, a);
+            let [bx, bz, ..] = round(base, 0.0).map(|q| q * scale);
+            let quarter = (raw.x - bx).signum().atan2((raw.z - bz).signum());
+            let [_, _, w, d] = round(base, quarter).map(|q| q * scale);
+            let a = ((raw.x - bx) / w).atan2((raw.z - bz) / d);
+            let ([_, _, w, d], [x, z, w1, d1]) = (round(base, a).map(|q| q * scale), round(fig, a));
+            let on = v(x + (raw.x - bx) * w1 / w, y, z + (raw.z - bz) * d1 / d);
+            at = torso.lerp(on, leg);
+            ways[1] = a;
+        }
+        // On the arm and the hand.
+        let t = if p.at.x < el.x { ELBOW * (p.at.x - sh.x) / (el.x - sh.x) } else { ELBOW + (1.0 - ELBOW) * (p.at.x - el.x) / (wr.x - el.x) };
+        let arm = if p.at.y > 0.80 { ramp(-0.08, 0.12, t) } else { 0.0 };
+        if arm > 0.0 {
+            let (lo, hi, f) = if p.at.x < el.x { (sh, el, (p.at.x - sh.x) / (el.x - sh.x)) } else { (el, wr, (p.at.x - el.x) / (wr.x - el.x)) };
+            let line = lo.lerp(hi, f.clamp(0.0, 1.0)) * unit;
+            let d = v(0.0, p.at.y * unit - line.y, p.at.z * unit - line.z);
+            let a = d.y.atan2(d.z);
+            let ([h, w], [h1, w1]) = (base.arm_round(t.clamp(0.0, 1.0), a).map(|q| q * scale), fig.arm_round(t.clamp(0.0, 1.0), a));
+            let hand = ramp(0.94, 1.02, t);
+            let size = fig.shape.hands;
+            let on = fig.shoulder() + v(t.min(1.0) * fig.arm_length() + (p.at.x - wr.x).max(0.0) * unit * size, d.y * mix(h1 / h, size, hand), d.z * mix(w1 / w, size, hand));
+            at = at.lerp(on, arm);
+            ways[2] = a;
+        }
+        // The foot grows from the ankle, on the floor, and the ankle goes over into it.
+        let foot = 1.0 - ramp(0.035, 0.085, share);
+        if foot > 0.0 && fig.shape.feet != 1.0 {
+            let [x, z, ..] = fig.leg_round(0.055, 0.0);
+            let k = 1.0 + (fig.shape.feet - 1.0) * foot;
+            at = v(x + (at.x - x) * k, fig.sole() + (at.y - fig.sole()) * mix(1.0, k, 0.5), z + (at.z - z) * k);
+        }
+        (at, ways)
+    }
+
+    /// How far a full bust moves a point: the skin of the ribs spreads out from under it, less and
+    /// less with the distance, and what stands out grows as a whole and gets rounder. `rib` is the
+    /// point of the finished body without its bust.
+    fn spread(&self, s: &Spread, p: &crate::bodies::Point, rib: Vec3, unit: f64, y: f64, way: impl Fn(Vec3) -> f64) -> Vec3 {
+        let from = way(rib);
+        let g = &s.grow;
+        let (dx, dy) = ((from - s.way) * s.step, y - s.y);
+        let [inner, outer, up, down] = s.reach;
+        let q = [dx / if dx < 0.0 { inner } else { outer }, dy / if dy > 0.0 { up } else { down }];
+        let r = q[0].hypot(q[1]);
+        let far = 1.0 - ramp(0.85, 2.30, r);
+        // Nothing crosses the middle, and the skin of the back stays where it is.
+        let free = ramp(0.0, 0.9 * s.way, from) * (1.0 - ramp(1.35, 2.10, from));
+        let step = |d: f64, k: f64| d * (k - 1.0) * far;
+        let (to, high) = (from + (step(dx.max(0.0), g.outer) + self.fig.g(g.x) * far) * free / s.step, y + step(dy, if dy > 0.0 { g.up } else { g.down }) + g.y * self.fig.chin * far);
+        let slid = self.ribs.at(to.clamp(0.0, PI), high) - self.ribs.at(from.clamp(0.0, PI), y);
+        let long = p.bust.len();
+        let out = if long < 1e-5 {
+            Vec3::ZERO
+        } else {
+            // The way it points turns a little outwards on the wider ribs.
+            let most = self.most * unit;
+            p.bust * unit * ((most + self.fig.g(g.out)) / most * fuller(long / self.most, g.round) / (long / self.most) - 1.0)
+        };
+        let mut d = slid + out;
+        if p.at.x == 0.0 {
+            d.x = 0.0;
+        }
+        d
     }
 }
 

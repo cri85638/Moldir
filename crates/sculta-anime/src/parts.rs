@@ -661,7 +661,7 @@ impl Character {
                 }
                 paint("color", &mut o.shoe_color)
             }
-            // Down to the plain layer of the body. Whoever is no grown-up, in years or in form, stays
+            // Down to the plain body. Whoever is no grown-up, in years or in form, stays
             // dressed.
             "no_top" | "no_bottom" => {
                 only(&[])?;

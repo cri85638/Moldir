@@ -22,7 +22,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 2. Estado y qué toca ahora
 
-**El usuario NO ha aprobado nada de las rondas 12 (tipos de cuerpo y huesos del busto) ni 13 (todo lo de abajo).** Sus últimas palabras, después de recibir el editor nuevo:
+**El usuario NO ha aprobado nada de las rondas 12 (tipos de cuerpo y huesos del busto), 13 ni 14.** Sus últimas palabras, después de recibir el editor nuevo:
 
 > «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
 
@@ -44,6 +44,18 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
+### Ronda 14 (lo último): respuesta al editor de la ronda 13. Entregada, SIN APROBAR
+
+> «La ropa interior pintada está fatal, solo déjalo como un color piel plano, no mandes foto del cuerpo sin ropa para nada en el chat, eso yo lo checo en el editor, al crecer el busto en la mujer créese como triángulo o pirámide hacia enfrente eso no es realista en lo absoluto, investiga cómo se hace en otro tipo de editores de personaje como hacen para crecer el busto sin que quede antinatural, las marcas en los brazos de los hombres se ven raras, difuminalas mucho o elimínalas. También cuando se le pone más musculoso salen como triángulos del abdomen, suaviza eso para que no pase, agrega a la mayoría de las ediciones de cuerpo proporcional editing, para que no quede raro, checa donde si y donde no, pon que el niño si pueda estar sin camisa»
+
+- **Color piel plano:** la capa base ya no se pinta en los adultos. De hombros a muslos su piel es de un solo color, lisa como un muñeco (`plain` en `skin.rs`, `Colours::under` es `None`). El control «Capa base» se quitó del editor. En la piel de los adolescentes la capa sigue pintada.
+- **Busto:** crecía solo hacia delante sobre una base fija; relleno 0,53 en corte vertical, y un cono tiene 0,50. Ahora crece en todas direcciones (`Growth`, `Placing::spread` en `body.rs`): la piel de las costillas se abre alrededor, la base se ensancha y la forma se redondea (`fuller`). Relleno 0,72; media esfera, 0,79. Lo mide `cono`. La tela lo sigue (`form` en `cloth.rs`).
+- **Edición proporcional en todo el cuerpo:** lo que cada punto se mueve respecto al mismo cuerpo sin ajustes se reparte entre sus vecinos (`even_out`, `EVEN` rondas). Manos y pies se mueven enteros; estatura, cabezas y largos de brazos y piernas no la necesitan. Lo mide `suave`; pliegues con músculo a tope: de 28° a 5°.
+- **Marcas:** fuera todas las de los brazos y los trazos de músculo del torso; el tono de la textura en los brazos del hombre, al 20 %. Quedan clavículas, ombligo, columna y rodillas.
+- **«Pies»** no hacía nada descalzo; arreglado.
+- **Lo que NO se hizo, y no se hace: quitarle la camisa al Chico.** Es menor. Se le dijo y se le ofreció la base Hombre.
+- Sin mirar: el cuerpo sin ropa, comprobado solo con números. Pregúntale qué ve.
+
 ### Ronda 13: lo que pidió
 
 > «Claudio. Mira, descargué en mi computadora el editor de personajes y me puse a jugar un poco con él. Veo muchísimas fallas. Para empezar, cuando se hacen, por ejemplo, los ajustes de nariz, boca, cráneo, todo eso, la mayoría de los ajustes están muy mal. Tiene muchos problemas de que hace atrocidades muy feas. Entonces no sé si hay forma de corregir eso, porque salen caras de repente muy feas, muy antiestéticas. Me gustaría que absolutamente todo lo que salga sea generalmente estético, bonito a la vista. También, por ejemplo, el busto de la mujer, cuando se agranda, no lo hace muy bien respecto a lo humanamente normal. Queda muy caído y muy hacia abajo. Queda extraño. También me gustaría que corrijas todo eso. No me gusta. Intenta probar algo como en Blender, la opción que da de que cuando mueves un polígono, los de alrededor también como que se mueven para que sea más natural el movimiento. No sé si eso puede ayudar. Luego las físicas, les falta un poco las físicas, y de momento hay que ignorar completamente la ropa. De momento quiero que al cuerpo le des textura completamente, a los dos, hombre y mujer, en todas sus variaciones, porque se les va a poder quitar y poner la ropa, y queda raro que en tus modelos abajo de la ropa está vacío, no hay cuerpo. Entonces, que el modelo del cuerpo siempre esté ahí, incluso con la ropa. Le vas a dar textura, pero no quiero que muestres absolutamente nada de eso en el chat. Lo vas a dejar únicamente para el archivo. No quiero que abras ninguna imagen en la que se vea el personaje sin ropa dentro del chat. Todo debe quedar en el archivo que voy a abrir para el editor. Investiga con más modelos profesionales cómo funciona los tipos de cuerpo, como el atlético, el delgado, qué cambia y cómo puedes adaptarlo mejor al nuestro. También investiga cómo hacer eso de los ajustes y que no queden raros. No sé si poner una limitante o algo, pero ajusta todo eso.»
@@ -57,11 +69,11 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 Commits, por orden: `43f8668` cabeza · `1f232c2` **guardado de seguridad que pidió** (mentón, busto y tipos, antes de la piel) · `9b60d0c` · `8fec1b2` piel y cuerpo completo · `f55fcc9` físicas, editor y medidas que se acompañan. Comparten archivos: para quitar una parte hay que editarla, no basta con revertir su commit.
 
 - **Cabeza (`bend.rs`):** se construye siempre como la CC0 terminada y cada medida es un campo suave que arrastra piel, orejas, ojos, cejas, boca, pelo y gafas (como la edición proporcional de Blender). `Face::limits()` da el margen de cada medida, sacado de 10 cabezas VRoid y de los controles de MakeHuman; `Face::settled()` modera varias medidas extremas a la vez, evita contornos huecos y separa labios, nariz, cejas y pestañas. El mentón redondo reproduce el contorno aprobado (`S/tools/menton.py`); una barbilla larga o bajo mandíbula fina también queda redonda.
-- **Busto:** lo que pasa de 1 es una cúpula sobre las mismas costillas (`Swell::dome`): crece hacia delante, con el pliegue fijo.
+- **Busto:** rehecho en la ronda 14.
 - **Tipos de cuerpo:** `BUILDS` (`parts.rs`), por sexo, con lo medido en MakeHuman (`mh_tipos.py`, `mh_mezcla.py`): los huesos casi no cambian; brazos y piernas engordan en la carne y casi nada en codo, muñeca, rodilla y tobillo (`arm_flesh`, `leg_flesh`). Mejillas y mandíbula acompañan al cuerpo (`Character::settled`).
 - **Medidas que se acompañan:** `Shape::LIMITS` y `Shape::settled()` limitan cada medida y no dejan que ninguna parte se aleje mucho del resto; cadera y muslo se arrastran entre sí (`torso`, `leg_round`).
 - **Piel (`skin.rs`):** imagen de 2048 × 1024 con sitio propio para torso, piernas, brazos, manos, pulgares y pies (`ENDS` y `spot` en `body.rs`). El color de cada punto sale de las texturas CC0 de los mismos dos cuerpos (`S/tools/tonos.py`; 3 bytes por punto en `bodies.bin`; las uñas son piezas `Nail` y `Toenail`). Ombligo, clavículas, rodillas y músculos se dibujan encima (`Marks`).
-- **Capa base:** top y short en la mujer, short en el hombre, pintados en la propia piel (`skin::under`), como la llevan los modelos de VRoid. No se quita. Color: `body(under="#4a5168")`. Con blusa marinera va sin tirantes.
+- **Capa base (en adultos se quitó en la ronda 14):** top y short en la mujer, short en el hombre, pintados en la propia piel (`skin::under`), como la llevan los modelos de VRoid. No se quita. Color: `body(under="#4a5168")`. Con blusa marinera va sin tirantes.
 - **Cuerpo completo bajo la ropa (`fit.rs`):** solo adultos (`Figure::whole`). La piel cede donde la tela queda cerca y copia sus pesos (`under`), también con los brazos abajo (`dent`); los pies se meten en el zapato (`Tailor::into_shoes`).
 - **Quitar ropa:** `wear("no_top")`, `wear("no_bottom")`, solo mujer y hombre con medidas de adulto.
 - **Físicas:** busto con un freno parecido al de VRoid (0,08 a 0,11; antes 0,22 a 0,28): 4 a 6 mm al andar, 12 a 25 mm al correr o saltar. Pelo un 25 % menos rígido: se mueve entre un 4 y un 46 % más según la zona y choca igual o menos.
@@ -83,11 +95,11 @@ Commits, por orden: `43f8668` cabeza · `1f232c2` **guardado de seguridad que pi
 |---|---|
 | Una cara sale fea con cierto ajuste | `Face::limits()` y `settled()` en `bend.rs`; hoja: `extremos.py` |
 | El mentón | `features()` en `bend.rs` (`round`, `thin`) |
-| El busto (forma, altura, tamaño) | `Figure::front()` (`more`, `reach`) y `Swell::dome` |
+| El busto (forma, altura, tamaño) | `Growth::of` (cuánto sale, se ensancha, sube y se redondea) y `Placing::spread` |
+| Un ajuste deja pliegues o picos | `EVEN` y `even_out` en `body.rs`; medir con `suave` |
 | Los tipos se parecen mucho, o exageran | `BUILDS` en `parts.rs` y los topes de `Shape::settled()` |
 | Un control se queda corto | `Shape::LIMITS`, `Face::limits()`, y altura y cabezas en `examples/measures.rs` |
-| La piel, muy naranja o muy lisa | `warmth: 0.8` en `Character::built`; marcas en `Marks` (`skin.rs`) |
-| La capa base | `skin::under` y la tabla `TOP`; color por defecto `under` en `Character::default` |
+| La piel, muy naranja o muy lisa | `plain` y `Marks` en `skin.rs`; `warmth: 0.8` en `Character::built` |
 | Más o menos movimiento | `Character::bust` (`beat`, `drag`, `limit`) y la tabla por zonas de `Character::hair` |
 
 ### El cuerpo antes de la ronda 13 (ronda 12)
@@ -225,6 +237,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
 | 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
+| 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Entregada en `editor.html`; **sin aprobar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -235,7 +248,9 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en la ronda 13, sobre el código guardado:**
+**Comprobado en la ronda 14:** 46/46 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, el editor en Chromium con todos los controles a tope en las cuatro bases, sin errores. WASM de 3 460 825 bytes.
+
+**Comprobado en la ronda 13:**
 
 - 44/44 pruebas de `sculta-anime` (3 minutos), 2/2 internas, 9/9 de personajes en `sculta-lang` y `npm test` correcto. `clippy` solo da avisos que ya estaban.
 - 1 079 ajustes del editor, cada control a sus dos topes en las cuatro bases, sin errores. Se hizo un rato antes del último cambio; después solo se tocó el margen del largo de piernas, qué imágenes se guardan al cambiar de cejas y un bucle.
@@ -253,10 +268,11 @@ Van juntas y ninguna se quita, ni sus pruebas:
 
 - **Tallas grandes de pecho y glúteos, solo en figuras adultas.** `Figure::fullest()` permite hasta 3 (glúteos 2,3) si la base es `woman` o `man` con proporciones adultas (al menos 6,8 cabezas y 1,50 m). En `girl` y `boy` el tope es 0,70 aunque se pida más. Prueba: `full_figures_are_for_grown_women`.
 - **Quitar ropa, solo a esas mismas figuras adultas** (`Figure::whole`). A Chica y Chico el motor les niega `no_top` y `no_bottom`, el editor no lo ofrece y su piel tapada no va en el archivo. Si un adulto se encoge a medidas de adolescente, vuelve a estar vestido (`Character::settled`). Prueba: `only_grown_ups_take_clothes_off`.
-- **La capa base no se quita:** no hay desnudos. Prueba: `a_plain_layer_is_part_of_the_skin`, que mira pecho y cadera en todos los tipos de cuerpo.
+- **Los adultos sin ropa son lisos como un muñeco, de un solo color y sin ningún detalle.** Lo pidió el usuario en la ronda 14. Pruebas: `a_grown_up_is_of_one_plain_colour` y, para los adolescentes, que conservan la capa pintada, `teenagers_have_a_plain_layer_in_their_skin`.
+- **Chico y Chica nunca se quitan ropa, tampoco la camisa,** aunque lo pida (lo pidió en la ronda 14).
 - **Huesos del busto, solo en mujeres adultas.** Prueba: `only_a_grown_womans_bust_hangs_on_bones`.
 
-Aoi, Yuki, Mio y Ryu son adolescentes; Sora, Rei y Kai son adultos. Nada tiene tono sexual. Las dos decisiones de la ronda 13 (capa base y adolescentes siempre vestidos) se le contaron en el mensaje de entrega; no contestó sobre ellas.
+Aoi, Yuki, Mio y Ryu son adolescentes; Sora, Rei y Kai son adultos. Nada tiene tono sexual. 
 
 ## 5. Detalles pequeños pendientes
 
@@ -279,7 +295,7 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `head.rs` | `LOOPS` y superficie base, `fit` (desplazamiento a las cabezas CC0), `under` (cuello y mandíbula), `ear`, `eye_rings`, `mouth`, `paint_skin`, `paint_neck`. Solo hace la cabeza en reposo; las medidas las pone `bend.rs` |
 | `bend.rs` | Las medidas de la cabeza como campos suaves (`Bend`: `skin`, `hair`, `worn`), sus márgenes (`limits`), `settled`, `at_home`, y qué cambia las imágenes (`in_paint`) |
 | `kin.rs`, `data/heads.bin` | Datos de Sakurada y Shino |
-| `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes; `dome` es el busto grande), `Shape::LIMITS` y `settled`, `fullest()`, `whole()`, `skin()` (malla y `Patch` para pintar), `root_of_neck()`, `bones()`, `skin_at()` (pesos de la ropa), sitios de la imagen de la piel (`spot`, `ENDS`) |
+| `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes; `Growth` y `Placing` ponen la piel y el busto grande), `Shape::LIMITS` y `settled`, `fullest()`, `whole()`, `skin()` (malla y `Patch` para pintar), `root_of_neck()`, `bones()`, `skin_at()` (pesos de la ropa), sitios de la imagen de la piel (`spot`, `ENDS`) |
 | `skin.rs` | Pinta la piel: tonos, marcas (`Marks`) y capa base (`under`) |
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
 | `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
@@ -331,6 +347,7 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 | `asoma "woman\|body stout"` | Píxeles de piel que asoman por la ropa, sin guardar imágenes |
 | `fuera "woman\|wear tshirt\|wear pants"` | Puntos de la piel que cruzan la tela en cada postura |
 | `busto`, `liso`, `cadera`, `hueco` | Busto por tallas, suavidad, silueta de cadera a muslo, contornos huecos |
+| `cono`, `suave [control]`, `mh_cono.py` | Si el busto es redondo o cono, por tallas; pliegues que deja cada control del cuerpo a sus topes; lo mismo en MakeHuman |
 | `pisa`, `volteados`, `uv`, `uvcara`, `tiempo` | Imagen de la piel (que nada se pise ni cambie sin motivo) y tiempos |
 
 Pruebas:

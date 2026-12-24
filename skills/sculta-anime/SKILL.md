@@ -92,7 +92,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Fuller or slighter woman | `"woman"` with `body(bust=2, glutes=2, waist=0.95)`, up to 3; `"girl"` is a teenager and stays slight |
 | Strong man | `"man"` with `body(muscle=1.5)`, up to 2, `wear("tshirt")`, `pose="strong"` or `"casual"` |
 | Bare feet | `wear("barefoot")`; `wear("socks")` after it for socks alone |
-| Clothes that come off | `"woman"` and `"man"` have a whole body under them; `wear("no_top")`, `wear("no_bottom")` leave the plain layer painted on the skin, `body(under="#4a5168")` its colour. Teenagers stay dressed |
+| Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |
 | Shirt worn loose | `wear("shirt", hem=0.70)` |
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
