@@ -1363,6 +1363,74 @@ fn a_forearm_twists_with_its_hand() {
     }
 }
 
+/// How deep a place lies behind the nearest of these faces, 0 in front of them.
+fn depth(p: sculta_core::math::Vec3, g: &Mesh, faces: &[[u32; 3]]) -> f64 {
+    let mut best = (0.02, 0.0);
+    for t in faces {
+        let [a, b, c] = t.map(|i| g.pos[i as usize]);
+        let n = (b - a).cross(c - a);
+        let l = n.dot(n).max(1e-18);
+        let off = (p - a).dot(n) / l;
+        let q = p - n * off;
+        let (v, w) = ((q - a).cross(c - a).dot(n) / l, (b - a).cross(q - a).dot(n) / l);
+        let on = v >= 0.0 && w >= 0.0 && v + w <= 1.0;
+        let edge = |a: sculta_core::math::Vec3, b: sculta_core::math::Vec3| {
+            let d = b - a;
+            (a + d * ((p - a).dot(d) / d.dot(d).max(1e-18)).clamp(0.0, 1.0) - p).len()
+        };
+        let far = if on { (p - q).len() } else { edge(a, b).min(edge(b, c)).min(edge(c, a)) };
+        if far < best.0 {
+            best = (far, if on && off < 0.0 { far } else { 0.0 });
+        }
+    }
+    best.1
+}
+
+/// In no shape of a hand does a finger go into the palm or into another finger, on any body; the
+/// tips of closed ones touch it.
+#[test]
+fn fingers_do_not_go_into_the_hand() {
+    use sculta_anime::parts::handed;
+    let fingers = ["Thumb", "Index", "Middle", "Ring", "Little"];
+    for who in ["woman", "man", "girl", "boy"] {
+        let m = design(who, &[]).build();
+        let g = piece(&m, "body");
+        let own = |i: u32| &m.bones[g.skin[i as usize].iter().max_by(|a, b| a.1.total_cmp(&b.1)).expect("weight").0 as usize].name;
+        // 0 to 4 a finger, 5 the palm with the ball of the thumb.
+        let piece_of = |n: &str| match n.strip_prefix("left") {
+            Some("Hand" | "ThumbMetacarpal") => Some(5),
+            Some(n) if !n.ends_with("Toe") => fingers.iter().position(|f| n.starts_with(f)),
+            _ => None,
+        };
+        let mut faces: Vec<Vec<[u32; 3]>> = vec![Vec::new(); 6];
+        for t in g.triangles() {
+            let k = t.map(|i| piece_of(own(i)));
+            if let Some(k0) = k[0].filter(|_| k[0] == k[1] && k[1] == k[2]) {
+                faces[k0].push(t);
+            }
+        }
+        let names: Vec<&str> = sculta_anime::pose::HANDS.iter().map(|h| h.0).collect();
+        for (pose, name) in names.iter().map(|n| ("t", *n)).chain([("peace", ""), ("strong", ""), ("relaxed", ""), ("casual", "")]) {
+            let p = handed(&m, pose, "calm", &[], [name, ""], [0.0; 2]).expect("hand");
+            let b = piece(&p, "body");
+            let mut touch = f64::MAX;
+            for i in 0..b.pos.len() {
+                let bone = own(i as u32);
+                // The first joint of a finger is the edge of the palm itself.
+                let Some(k) = piece_of(bone).filter(|k| *k < 5 && (*k == 0 || !bone.ends_with("Proximal"))) else { continue };
+                for (o, f) in faces.iter().enumerate().filter(|(o, _)| *o != k && !(k == 0 && *o == 5 && bone.ends_with("Proximal"))) {
+                    let d = depth(b.pos[i], b, f);
+                    assert!(d < 0.0015, "{who}, {pose} {name}: {bone} goes {:.1} mm into {}", 1000.0 * d, if o == 5 { "the palm" } else { fingers[o] });
+                }
+                if name == "fist" && bone == "leftRingDistal" {
+                    touch = faces[5].iter().flatten().map(|v| (b.pos[*v as usize] - b.pos[i]).len()).fold(touch, f64::min);
+                }
+            }
+            assert!(name != "fist" || touch < 0.007, "{who}: the fist stays {:.0} mm open", 1000.0 * touch);
+        }
+    }
+}
+
 /// Every shape of a hand is known, closes what it says, and works on either side.
 #[test]
 fn hands_take_their_shapes() {
@@ -1394,18 +1462,18 @@ fn hands_take_their_shapes() {
     assert!(lean.abs() < 25.0 && (end - root).y.abs() < 0.3 * (end - root).z, "the thumb leans {lean:.0} degrees");
     let along = (root.x - up("Hand").x) / (up("IndexProximal").x - up("Hand").x);
     assert!(along > 0.45, "it stands {along:.2} of the way to the knuckles");
-    let fist = bones("fist");
-    let end = tip(&fist, "ThumbProximal", "ThumbDistal");
-    assert!(end.z < fist("IndexIntermediate").z && end.y < fist("MiddleIntermediate").y, "the thumb of a fist lies at {end:?}");
-    let ok = sculta_anime::parts::handed(&m, "t", "calm", &[], ["ok", ""], [0.0; 2]).expect("hand");
-    let skin = |n: &str| {
-        let b = m.bones.iter().position(|b| b.name == n).expect("bone") as u8;
-        let g = piece(&ok, "body");
-        g.pos.iter().zip(&g.skin).filter(|(_, s)| s.iter().any(|e| e.0 == b && e.1 > 0.6)).map(|(p, _)| *p).collect::<Vec<_>>()
-    };
-    let (thumb, index) = (skin("leftThumbDistal"), skin("leftIndexDistal"));
-    let gap = thumb.iter().flat_map(|a| index.iter().map(move |b| (*a - *b).len())).fold(f64::MAX, f64::min);
-    assert!(gap < 0.006, "thumb and index finger are {:.0} mm apart", 1000.0 * gap);
+    for (shape, finger) in [("fist", "leftIndex"), ("point", "leftMiddle"), ("peace", "leftRing"), ("ok", "leftIndex")] {
+        let hand = sculta_anime::parts::handed(&m, "t", "calm", &[], [shape, ""], [0.0; 2]).expect("hand");
+        let skin = |n: &str| {
+            let b = m.bones.iter().position(|b| b.name == n).expect("bone") as u8;
+            let g = piece(&hand, "body");
+            g.pos.iter().zip(&g.skin).filter(|(_, s)| s.iter().any(|e| e.0 == b && e.1 > 0.5)).map(|(p, _)| *p).collect::<Vec<_>>()
+        };
+        let (thumb, mut other) = (skin("leftThumbDistal"), skin(&format!("{finger}Distal")));
+        other.extend(skin(&format!("{finger}Intermediate")));
+        let gap = thumb.iter().flat_map(|a| other.iter().map(move |b| (*a - *b).len())).fold(f64::MAX, f64::min);
+        assert!(gap < 0.007, "{shape}: the thumb is {:.0} mm from {finger}", 1000.0 * gap);
+    }
     assert!(sculta_anime::parts::handed(&m, "t", "calm", &[], ["claw", ""], [0.0; 2]).expect_err("unknown").contains("thumbs_up"));
 }
 

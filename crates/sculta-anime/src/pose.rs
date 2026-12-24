@@ -169,14 +169,6 @@ pub fn named(name: &str) -> Option<Pose> {
                 ("rightLowerArm", [0.0, 16.0, 4.0]),
                 ("leftUpperArm", [0.0, -42.0, -52.0]),
                 ("leftLowerArm", [70.0, -20.0, 128.0]),
-                ("leftRingProximal", [0.0, 0.0, -84.0]),
-                ("leftRingIntermediate", [0.0, 0.0, -92.0]),
-                ("leftLittleProximal", [0.0, 0.0, -84.0]),
-                ("leftLittleIntermediate", [0.0, 0.0, -92.0]),
-                ("leftThumbMetacarpal", [0.0, 34.0, -20.0]),
-                ("leftThumbProximal", [0.0, 40.0, 0.0]),
-                ("leftIndexProximal", [0.0, -9.0, 4.0]),
-                ("leftMiddleProximal", [0.0, 7.0, 4.0]),
                 ("spine", [0.0, 0.0, 5.0]),
                 ("head", [0.0, -4.0, -8.0]),
                 ("hips", [0.0, 0.0, -2.5]),
@@ -188,6 +180,7 @@ pub fn named(name: &str) -> Option<Pose> {
             ] {
                 out.push((b.into(), r));
             }
+            hand(&mut out, "left", "peace");
         }
         "walk" => {
             for (b, r) in [
@@ -228,17 +221,21 @@ pub fn look(p: &mut Pose, to: [f64; 2]) {
 const FINGERS: [&str; 4] = ["Index", "Middle", "Ring", "Little"];
 const JOINTS: [&str; 3] = ["Proximal", "Intermediate", "Distal"];
 
+/// How far the three joints of each finger turn when it is closed: until its tip lies on the palm and
+/// not into it, on every body. Measured on the skin.
+pub const CLOSED: [[f64; 3]; 4] = [[70.0, 75.0, 40.0], [70.0, 79.0, 33.0], [75.0, 96.0, 28.0], [85.0, 98.0, 36.0]];
+
 /// What a hand can do: how far each finger is closed, 0 straight to 1 on the palm, how far they are
 /// spread, and how the thumb turns: its root and its middle about Y and Z, its last joint about Y.
 pub const HANDS: [(&str, [f64; 4], f64, [f64; 5]); 9] = [
     ("relaxed", [0.17, 0.21, 0.25, 0.29], 0.1, [8.0, -8.0, 8.0, 0.0, 8.0]),
     ("open", [0.0; 4], 1.0, [-16.0, 4.0, 0.0, 0.0, 0.0]),
-    ("fist", [1.0; 4], 0.0, [12.0, -26.0, 57.0, 0.0, 62.0]),
-    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [12.0, -26.0, 57.0, 0.0, 62.0]),
-    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [16.0, -27.0, 58.0, 0.0, 60.0]),
+    ("fist", [1.0; 4], 0.0, [-1.0, -36.0, 64.0, 8.0, 69.0]),
+    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [14.0, -30.0, 59.0, 2.0, 60.0]),
+    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [27.0, -26.0, 65.0, 6.0, 63.0]),
     ("thumbs_up", [1.0; 4], 0.0, [4.0, -2.0, -34.0, 2.0, -18.0]),
-    ("ok", [0.52, 0.16, 0.10, 0.06], 0.6, [15.0, -26.0, 13.0, -2.0, 38.0]),
-    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [12.0, -26.0, 57.0, 0.0, 62.0]),
+    ("ok", [0.58, 0.16, 0.10, 0.06], 0.6, [10.0, -20.0, 41.0, 8.0, 45.0]),
+    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [14.0, -30.0, 59.0, 2.0, 60.0]),
     ("grab", [0.50, 0.50, 0.52, 0.55], 0.5, [14.0, -34.0, 10.0, -8.0, 14.0]),
 ];
 
@@ -248,9 +245,8 @@ pub fn hand(p: &mut Pose, side: &str, name: &str) -> bool {
     let Some((_, closed, spread, thumb)) = HANDS.iter().find(|h| h.0 == name) else { return false };
     let s = if side == "left" { 1.0 } else { -1.0 };
     p.retain(|(n, _)| !n.strip_prefix(side).is_some_and(|n| n.starts_with("Thumb") || FINGERS.iter().any(|f| n.starts_with(f))));
-    for ((f, k), aside) in FINGERS.iter().zip(closed).zip([-7.0, 0.0, 6.0, 12.0]) {
-        // The last joint bends least: finger tips lie flat on the palm.
-        for (j, most) in JOINTS.iter().zip([84.0, 99.0, 32.0]) {
+    for (((f, k), aside), most) in FINGERS.iter().zip(closed).zip([-7.0, 0.0, 6.0, 12.0]).zip(CLOSED) {
+        for (j, most) in JOINTS.iter().zip(most) {
             // Closed fingers lie side by side.
             let aside = if *j == "Proximal" { aside * spread * (1.0 - k) } else { 0.0 };
             p.push((format!("{side}{f}{j}"), [0.0, aside * s, -most * k * s]));

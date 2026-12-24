@@ -7,8 +7,6 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 const FINGER = [['Thumb', 'Pulgar'], ['Index', 'Índice'], ['Middle', 'Medio'], ['Ring', 'Anular'], ['Little', 'Meñique']];
 const TOE = [['Big', 'Gordo'], ['Second', 'Segundo'], ['Middle', 'Medio'], ['Fourth', 'Cuarto'], ['Little', 'Pequeño']];
 export { FINGER, TOE };
-/** How far each joint of a finger turns when it closes, as in the engine. */
-export const CLOSED = { Proximal: 84, Intermediate: 99, Distal: 32 };
 // [label, axis, sign, low, high]: what a slider says and which way it turns the bone. Joints end where people's do.
 const bend = (low, high) => ['Doblar', 2, -1, low, high];
 const LIMB = {
@@ -34,6 +32,8 @@ const TRUNK = {
   neck: ['Cuello', [['Inclinar', 0, 1, -30, 35], ['Girar', 1, 1, -45, 45], ['Ladear', 2, 1, -30, 30]]],
   head: ['Cabeza', [['Inclinar', 0, 1, -30, 35], ['Girar', 1, 1, -50, 50], ['Ladear', 2, 1, -30, 30]]],
 };
+/** Fingers bend as far as a closed hand does, where their tips lie on the palm: no further, or they would go into it. */
+export function ends(fist) { for (const [n, t] of Object.entries(fist)) { const [, own] = parts(n); if (!own.startsWith('Thumb')) LIMB[own][1][0][4] = Math.ceil(-t[2]); } }
 /** Zones of the panel with their bones, without the side. */
 export const ZONES = { Tronco: Object.keys(TRUNK), Brazo: ['Shoulder', 'UpperArm', 'LowerArm', 'Hand'], Dedos: Object.keys(LIMB).filter((n) => /Proximal|Intermediate|Distal|Metacarpal/.test(n)), Pierna: ['UpperLeg', 'LowerLeg', 'Foot', 'Toes'], 'Dedos del pie': TOE.map(([n]) => `${n}Toe`) };
 /** Side ('left', 'right' or '') and the rest of a bone's name. */
@@ -72,6 +72,8 @@ export function skeleton(scene, camera, canvas, orbit, changed) {
     rig.turn(n, t.map((a, i) => { const r = room.find((r) => r[1] === i); return r ? Math.min(Math.max(a * r[2], r[3]), r[4]) * r[2] : 0; })); changed('turning');
   });
   rig.turn = (n, t) => { rig.turns[n] = t.map((a) => +a.toFixed(1)); const [side, own] = parts(n); if (side && rig.mirror) rig.turns[(side === 'left' ? 'right' : 'left') + own] = [...rig.turns[n]]; };
+  /** Brings turns from elsewhere within what each joint does. */
+  rig.settle = () => { for (const [n, t] of Object.entries(rig.turns)) if (/(Index|Middle|Ring|Little)(Proximal|Intermediate|Distal)$/.test(n)) t[2] = -Math.min(-t[2], about(n)[1][0][4]); };
   rig.at = (n) => rig.turns[n] ?? [0, 0, 0];
   rig.pick = (n) => { rig.picked = n; hook(); };
   const hook = () => { const n = nodes.get(rig.picked); if (n && rig.on) gizmo.attach(n); else gizmo.detach(); const r = rig.picked ? about(rig.picked)[1].map((r) => r[1]) : []; [gizmo.showX, gizmo.showY, gizmo.showZ] = [0, 1, 2].map((i) => r.includes(i)); };
@@ -99,7 +101,7 @@ export function skeleton(scene, camera, canvas, orbit, changed) {
   };
   const [a, b, d] = v(3), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), size = new THREE.Vector3(), hue = new THREE.Color();
   /** Both ends of a bone in the world. */
-  const ends = (n) => {
+  const span = (n) => {
     const [side, own] = parts(n), r = rest.get(n), to = rest.get(side + (NEXT[own] ?? '')); r.raw.getWorldPosition(a);
     if (to && to !== r) return to.raw.getWorldPosition(b);
     // The last bone of a chain goes on the way it points.
@@ -111,7 +113,7 @@ export function skeleton(scene, camera, canvas, orbit, changed) {
     if (!group.visible || !vrm) return;
     NAMES.forEach((n, i) => {
       if (!rest.has(n)) { m.makeScale(0, 0, 0); bones.setMatrixAt(i, m); knots.setMatrixAt(i, m); return; }
-      ends(n); d.subVectors(b, a); const long = d.length(), wide = small(n) ? 0.0032 : Math.min(Math.max(long * 0.085, 0.007), 0.017);
+      span(n); d.subVectors(b, a); const long = d.length(), wide = small(n) ? 0.0032 : Math.min(Math.max(long * 0.085, 0.007), 0.017);
       quat.setFromUnitVectors(up, d.divideScalar(long || 1)); bones.setMatrixAt(i, m.compose(a, quat, size.set(wide, long, wide))); knots.setMatrixAt(i, m.compose(a, quat, size.setScalar(wide * 0.72)));
       hue.set(n === rig.picked ? PICKED : COLOUR[parts(n)[0]]); bones.setColorAt(i, hue); knots.setColorAt(i, n === rig.picked ? hue : hue.lerp(new THREE.Color(0xffffff), 0.55));
     });
@@ -120,7 +122,7 @@ export function skeleton(scene, camera, canvas, orbit, changed) {
   /** The bone nearest to a place on the canvas, or none within a finger's width. */
   rig.near = (x, y) => {
     let best = '', least = 18; const w = canvas.clientWidth, h = canvas.clientHeight, s = (p) => { p.project(camera); return [(p.x + 1) / 2 * w, (1 - p.y) / 2 * h]; };
-    for (const n of rest.keys()) { ends(n); const p = s(a), q = s(b), e = [q[0] - p[0], q[1] - p[1]], l = e[0] ** 2 + e[1] ** 2, t = l ? Math.min(1, Math.max(0, ((x - p[0]) * e[0] + (y - p[1]) * e[1]) / l)) : 0, far = Math.hypot(x - p[0] - t * e[0], y - p[1] - t * e[1]) + 4 * Math.abs(t - 0.45); if (far < least) { least = far; best = n; } }
+    for (const n of rest.keys()) { span(n); const p = s(a), q = s(b), e = [q[0] - p[0], q[1] - p[1]], l = e[0] ** 2 + e[1] ** 2, t = l ? Math.min(1, Math.max(0, ((x - p[0]) * e[0] + (y - p[1]) * e[1]) / l)) : 0, far = Math.hypot(x - p[0] - t * e[0], y - p[1] - t * e[1]) + 4 * Math.abs(t - 0.45); if (far < least) { least = far; best = n; } }
     return best;
   };
   let down = null;

@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from './moves.js';
 import { fine } from './fine.js';
-import { CLOSED, FINGER, NAMES, TOE, ZONES, about, label, parts, skeleton } from './bones.js';
+import { FINGER, NAMES, TOE, ZONES, about, ends, label, parts, skeleton } from './bones.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -150,6 +150,7 @@ function shaken(dt) {
 const rig = skeleton(s, cam, canvas, orbit, (what) => { rigged(); if (what === 'picked') { zone(rig.picked); tab = TABS.length - 1; } if (what !== 'turning') draw(); });
 try { rig.turns = JSON.parse(localStorage.getItem('sculta-anime-pose')) ?? {}; } catch { /* private mode */ }
 for (const n of Object.keys(rig.turns)) if (!NAMES.includes(n) || rig.turns[n]?.length !== 3 || !rig.turns[n].every(Number.isFinite)) delete rig.turns[n];
+ends(MEASURES.man.hands.fist); rig.settle();
 function rigged() { try { localStorage.setItem('sculta-anime-pose', JSON.stringify(rig.turns)); } catch { /* private mode */ } }
 let hand = 'both', at = { zone: 'Tronco', side: 'left' };
 const zone = (n) => { const [side, own] = parts(n); at = { zone: Object.keys(ZONES).find((z) => ZONES[z].includes(own)), side: side || at.side }; };
@@ -201,10 +202,10 @@ function anatomy() {
   const relaxed = (n) => rig.turns[n] ?? M.hands.relaxed[`left${parts(n)[1]}`] ?? [0, 0, 0], put = (n, t) => { rig.turns[n] = t.map((a) => +a.toFixed(1)); };
   // One slider closes a finger with all its joints; the thumb goes from open to closed.
   const curl = ([f, t]) => {
-    const thumb = f === 'Thumb', from = M.hands.open, to = M.hands.fist, first = `${sides[0]}${f}${thumb ? 'Distal' : 'Proximal'}`, now = thumb ? relaxed(first)[1] / to.leftThumbDistal[1] : -relaxed(first)[2] / CLOSED.Proximal, out = el('output', { textContent: `${Math.round(100 * now)}%` });
+    const thumb = f === 'Thumb', from = M.hands.open, to = M.hands.fist, first = `${sides[0]}${f}${thumb ? 'Distal' : 'Proximal'}`, now = thumb ? relaxed(first)[1] / to.leftThumbDistal[1] : relaxed(first)[2] / to[`left${f}Proximal`][2], out = el('output', { textContent: `${Math.round(100 * now)}%` });
     return el('label', { className: 'row' }, el('span', { textContent: t }), el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: now, oninput: (e) => {
       const k = +e.target.value; out.textContent = `${Math.round(100 * k)}%`;
-      for (const s of sides) for (const j of thumb ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']) { const n = `left${f}${j}`; put(`${s}${f}${j}`, thumb ? from[n].map((a, i) => a + (to[n][i] - a) * k) : [0, j === 'Proximal' ? from[n][1] * 0.4 * (1 - k) : 0, -CLOSED[j] * k]); } rigged(); } }), out);
+      for (const s of sides) for (const j of thumb ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']) { const n = `left${f}${j}`; put(`${s}${f}${j}`, thumb ? from[n].map((a, i) => a + (to[n][i] - a) * k) : [0, j === 'Proximal' ? from[n][1] * 0.4 * (1 - k) : 0, to[n][2] * k]); } rigged(); } }), out);
   };
   const own = ZONES[at.zone], name = (n) => at.zone === 'Tronco' ? n : at.side + n, now = rig.picked && about(rig.picked);
   const closer = (n) => () => { const p = rig.place(n); if (!p) return; const d = cam.position.clone().sub(orbit.target).normalize(), far = /Hand/.test(n) ? 0.75 : 0.95; orbit.target.copy(p); cam.position.copy(p).addScaledVector(d, far); };
