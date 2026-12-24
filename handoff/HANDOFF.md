@@ -50,7 +50,19 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 - **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
 - **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
 
-### Pelo: hecho en el proyecto, a la espera de su aprobación
+### Pelo: aprobado de momento, pero NO terminado (aquí se sigue)
+
+> «De momento lo apruebo pero aún no acabamos el pelo, crea el hand off para cambiar de chat»
+
+Le gusta el estado actual como base, pero quiere seguir con el pelo. **No dijo qué falta: pregúntaselo lo primero, y no pases a la axila hasta que dé el pelo por acabado.** Lo que yo veo mejorable, para proponérselo:
+
+- `messy` justo de perfil: la parte de atrás del lado es la zona más lisa (se le ofreció añadir mechones ahí y no contestó).
+- Sora y Rei de perfil: queda piel a la vista junto a la mandíbula y el cuello, entre los mechones de la cara y la melena.
+- `hime` es el peinado que más roza el cuerpo (0,055 %).
+- En Aoi y Mio, la goma de la coleta entra 14 a 22 mm en la cabeza en reposo (el medidor lo marca como `tail>head`; no se ve en las imágenes).
+- Los laterales de `wavy` rozan el brazo al girar (hasta 23 mm en la prueba, dentro de su límite).
+- No se le preguntó si quiere más o menos movimiento en alguna zona después de ver el vídeo; no puso pegas.
+
 
 Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
 
@@ -65,7 +77,7 @@ Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo
 - **Pruebas:** `all_hair_hangs_on_chains`, `the_balls_follow_the_body`, `hair_swings_and_stays_out_of_the_body` (repite el paso de los visores).
 - El editor tiene movimientos (`moves.js`): girar, cabeza, caminar, saltar y viento.
 
-**Corregido después, a petición suya** (falta que lo apruebe):
+**Corregido después, a petición suya** (es lo que aprobó de momento):
 
 > «Noto que de lado se ve muy grueso el pelo largo y queda raro, corrige eso, además el peso despeinado messy se ve con mucha textura en l parte baja y muy plano arriba tipo bowl corrije eso»
 
@@ -77,7 +89,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 
 ### Después, en este orden
 
-1. Lo que quede de la cabeza cuando la apruebe entera.
+1. **Terminar el pelo** con él y que apruebe la cabeza entera.
 2. **Axila y unión del brazo**, que marcó en rojo:
 
 > «también hay un problema con la coneccion del cuerpo con los brazos, esta es anti natural y sin sentido, corrigiendo para que sea una axila realista»
@@ -96,8 +108,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
-| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Hecha; pendiente de su aprobación |
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
+| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento; el usuario quiere seguir con el pelo |
 
 ### Cabeza nueva (ronda 4)
 
@@ -156,6 +168,8 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 - Vistas: `face`, `bald` (sin pelo), `eye`, `full`, `bust`, `body` (maniquí), `arm`, `hand`, `foot`, `knee`, `hip` (con `MAN=1`, estas sin ropa). Ángulo `45^-20` = 45° visto desde abajo. Vista y ángulos van siempre en pares.
 - Vistas sin pelo de los ojos: `ojo` (los dos) y `lado` (primer plano de uno). Si solo se piden `ojo`, `lado` o `bald`, se monta solo la cabeza y va mucho más rápido.
 - Hojas con todas las palabras de una parte: `SIZE=720 S/tools/hoja.sh formas girl eyes 5 440 0.24 0.70 "Título"` deja `S/formas.png` (partes `eyes`, `iris`, `brows`, `lashes`; los nombres en español están en `S/lab/*.lab`). `st`, `cb`, `dp` y `exn` son los repartos de dibujos del iris, combinaciones, profundidad y expresiones.
+- **Pelo.** `S/tools/pelos.sh p1 "bob long messy" "0,45,90,180"` deja la hoja `S/p1.png` (nombres de `S/lab/hairs.txt`). `CAST=mix2.txt SIZE=640 S/tools/go.sh lado 480 "sora rei messy" face "0,45,90,180"` es la vista de cerca más útil: mira siempre el perfil a 90° y la silueta por detrás.
+- **Choques y movimiento del pelo.** `CAST=cast.txt S/tools/vrms.sh rei,sora` escribe los `.vrm` en `S/ha` y empaqueta el medidor; `node S/tools/choque.mjs S/ha rei,sora` mide cuánto pelo entra en el cuerpo (`NOCOL=1` mide sin choques, como control); `raros.txt` tiene cuerpos y pelos extremos. `peli.mjs` graba fotogramas para vídeo (se unen con `ffmpeg`) y `tira.mjs` hace tiras. `node S/tools/editor_pelo.mjs` prueba los movimientos del editor (necesita `S/editor.html`).
 - Editor web: `EDITOR_DEPS=S/deps node extras/anime-editor/build.mjs S/editor.html` y luego `node S/tools/editor_ojos.mjs`, que lo usa como una persona, en PC y en móvil.
 - `CAST=archivo.txt` cambia de reparto, en `S/lab`: `cast` (los siete), `heads` (cabeza base de hombre `k` y mujer `w`), `ojos`, `ex` (expresiones), `poses`, `bodies`, `figs`, `seat`, `mix`, `men`, `hairs`, `tops`, `bare`.
 - Comparar con los originales: clonar desde `/` con `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/madjin/vrm-samples S/vrm-samples`, luego `node S/tools/sheet.mjs S/vrm-samples/vroid/beta/Sakurada_Fumiriya.vrm S/pro/K head` y `.../Sendagaya_Shino.vrm S/pro/W1 head`, y `CAST=heads.txt SIZE=900 S/tools/go.sh hd 640 "k w" bald "0,45,60,90"`. Después `cmp.py` (cabezas) o `jawsheet.py` (mandíbula).
@@ -181,4 +195,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla también; el pelo nuevo está hecho y falta mi aprobación; después toca la axila. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. El pelo lo apruebo de momento, pero aún no lo hemos acabado: seguimos con él. Antes de cambiar nada, pregúntame qué quiero mejorar del pelo y dime lo que tú ves mejorable. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
