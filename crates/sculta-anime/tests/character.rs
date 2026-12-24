@@ -76,7 +76,8 @@ fn every_word_gives_sound_meshes() {
     for i in 0..longest {
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty()).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
-        let who = BASES[i % BASES.len()];
+        // One build is for grown women only.
+        let who = if calls.contains(&"body curvy") { "woman" } else { BASES[i % BASES.len()] };
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     }
 }
@@ -913,7 +914,7 @@ fn hair_swings_and_stays_out_of_the_body() {
             }
         }
         let (mut deepest, mut inside, mut all, mut swing) = (0.0f64, 0usize, 0usize, std::collections::HashMap::<String, f64>::new());
-        for s in &m.springs {
+        for s in m.springs.iter().filter(|s| !s.name.starts_with("bust")) {
             let rest: Vec<Vec3> = s.bones.iter().map(|b| at[*b]).collect();
             let (mut tail, mut before) = (rest.clone(), rest.clone());
             for f in 0..240 {
@@ -980,9 +981,71 @@ fn hair_swings_and_stays_out_of_the_body() {
 }
 
 #[test]
+fn bodies_come_in_named_builds() {
+    let of = |who: &str, word: &str| design(who, &[&format!("body {word}")]).shape;
+    for who in BASES {
+        let own = base(who).expect("base").shape;
+        for word in ["slim", "athletic", "muscular", "stout", "petite"] {
+            let s = of(who, word);
+            assert!(s != own && (5.0..=8.5).contains(&s.heads) && (0.0..=2.0).contains(&s.muscle), "{who} {word}: {s:?}");
+            // Only the frame of a teenager changes.
+            assert!(s.adult || (s.bust, s.glutes) == (own.bust, own.glutes), "{who} {word}: {s:?}");
+        }
+        assert!(of(who, "slim").waist < own.waist && of(who, "stout").waist > own.waist && of(who, "petite").height < own.height);
+        assert_eq!(base(who).expect("base").apply(&Part::new("body", Some("curvy".into()), vec![]).expect("part")).is_ok(), who == "woman");
+    }
+    // A measure in the same call has the last word.
+    assert_eq!(design("man", &["body stout height=1.6"]).shape.height, 1.6);
+    // A stout body is round in front and has no step over the hips.
+    for who in ["man", "woman"] {
+        let (own, stout) = (Figure::new(base(who).expect("base").shape), Figure::new(of(who, "stout")));
+        let (a, b) = (own.torso(0.0), stout.torso(0.0));
+        assert!(b.at(0.0, stout.y(0.71)).z / stout.girth > a.at(0.0, own.y(0.71)).z / own.girth + 0.02, "{who}");
+        let side = |y: f64| b.at(std::f64::consts::FRAC_PI_2, stout.y(y)).x / stout.girth;
+        for k in 0..20 {
+            let y = 0.60 + 0.01 * f64::from(k);
+            assert!((side(y + 0.01) - side(y)).abs() < 0.0085, "{who}: the side steps by {:.4} at {y:.2}", side(y + 0.01) - side(y));
+        }
+    }
+}
+
+#[test]
+fn only_a_grown_womans_bust_hangs_on_bones() {
+    use sculta_core::math::Vec3;
+    let bones = |m: &Model| m.bones.iter().filter(|b| b.name.contains("Bust")).count();
+    for (who, parts) in [("girl", "body bust=3"), ("girl", "body petite"), ("woman", "body heads=6"), ("woman", "body sway=0"), ("boy", "body athletic"), ("man", "body muscular")] {
+        let m = design(who, &[parts]).build();
+        assert!(bones(&m) == 0 && !m.springs.iter().any(|s| s.name.starts_with("bust")), "{who}, {parts}");
+    }
+    for parts in ["body bust=1", "body curvy", "body slim", "body stout", "body bust=3"] {
+        for m in [design("woman", &[parts, "wear sweater"]).build(), design("woman", &[parts]).mannequin()] {
+            assert_eq!((bones(&m), m.springs.iter().filter(|s| s.name.starts_with("bust")).count()), (4, 2), "{parts}");
+            let at = |n: &str| m.bones.iter().find(|b| b.name == n).expect("bone").at;
+            for (l, r) in [("leftBust", "rightBust"), ("leftBustEnd", "rightBustEnd")] {
+                assert!((at(l) - Vec3::new(-at(r).x, at(r).y, at(r).z)).len() < 1e-9 && at(l).x > 0.0, "{parts}");
+            }
+            for s in m.springs.iter().filter(|s| s.name.starts_with("bust")) {
+                assert!((0.2..4.0).contains(&s.stiffness) && s.limit <= 15.0 && s.gravity == 0.0, "{parts}: {s:?}");
+            }
+            // They pull the front of the chest, on their own side, and nothing on the back or the arms.
+            let (hold, tip) = (m.bones.iter().position(|b| b.name == "leftBust").expect("bone") as u8, at("leftBustEnd"));
+            let mut most = 0.0f32;
+            for p in &m.parts {
+                for (q, skin) in p.mesh.pos.iter().zip(&p.mesh.skin) {
+                    let own: f32 = skin.iter().filter(|e| e.0 == hold).map(|e| e.1).sum();
+                    most = most.max(own);
+                    assert!(own < 0.02 || (q.x > -0.02 && q.z > 0.0 && (*q - tip).len() < 0.20), "{parts}, {}: {own:.2} at {q:?}", p.name);
+                }
+            }
+            assert!(most > 0.6, "{parts}: pulls {most:.2} at most");
+        }
+    }
+}
+
+#[test]
 fn mistakes_are_answered_with_the_choices() {
     let word = |name: &str, w: &str| Part::new(name, Some(w.into()), vec![]).expect_err("should fail");
-    assert!(word("hair", "mohawk").contains("twin_tails") && word("wear", "armor").contains("hoodie") && word("body", "tall").contains("heads"));
+    assert!(word("hair", "mohawk").contains("twin_tails") && word("wear", "armor").contains("hoodie") && word("body", "tall").contains("athletic") && word("nose", "tall").contains("size"));
     let key = Part::new("eyes", None, vec![("colour".into(), Arg::Num(1.0))]).expect_err("key");
     assert!(key.contains("color") && key.contains("gap"));
     let bad = |call: &str| base("girl").expect("girl").apply(&part(call)).expect_err("should fail");

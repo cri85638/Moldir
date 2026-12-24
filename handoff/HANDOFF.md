@@ -38,7 +38,7 @@ Se le enseñó la comparación con dos cuerpos base de VRoid (`fem_vroid.vrm` y 
 
 **No toques la ropa** hasta que lo diga. No se corrige aunque la piel asome; se apunta aquí abajo.
 
-### El cuerpo, mujer y hombre a la vez: enseñado, FALTA QUE LO APRUEBE
+### El cuerpo, mujer y hombre a la vez: base aceptada; tipos y huesos del busto enseñados, FALTA SU VISTO BUENO
 
 Al ver el primer torso modelado a mano dijo:
 
@@ -62,7 +62,21 @@ Al ver el primer torso modelado a mano dijo:
 
 **Herramientas:** `S/tools/cp.sh torso "woman man"` compila y deja los maniquíes en `S/ya` (repartos en `lab/bodies.txt`); `S/tools/mallas.sh "fem woman" 0.80 0.46 "0,45,90,180" salida.png` y `malladetalle.mjs` sacan las mallas; `S/tools/barro.sh sal "woman man"` las cuatro posturas del brazo; `S/tools/tabla.py`, `seccion.py` y `busto.py` comparan cortes; `S/tools/licencias.py` lista las licencias; `S/tools/pruebas_partes.sh filtro` pasa solo algunas pruebas.
 
-**Pidió ver todos los cuerpos** («Muéstrame tus múltiples modelos de cuerpo de hombre y de mujer para los diferentes personajes, todos en malla»). Se le mandaron tres hojas: seis cuerpos de mujer adulta, seis de hombre adulto (`lab/cuerpos.txt`; Sora, Rei, Kai y ejemplos de los controles) y los siete personajes vestidos en malla. A los adolescentes se les enseña siempre vestidos. Se hacen con `MAN=1 MANVRM=1 lab cuerpos.txt ../cu`, `SIZE=64 VRM=1 lab cast.txt ../cu full:0`, `mallavarias.mjs` y `reparto.py`. Defecto visto y contado: en los cuerpos anchos la cintura crece a los lados con un escalón sobre la cadera y falta barriga delante.
+**Pidió ver todos los cuerpos** («Muéstrame tus múltiples modelos de cuerpo de hombre y de mujer para los diferentes personajes, todos en malla»). Al verlos, con las mejoras que se le propusieron (cuerpos anchos con barriga, abdomen y espalda en los musculosos, tipos con nombre), dijo:
+
+> «Bien, haz todo lo que dices que puedes mejorar y agrega huesos a los senos y busto de las mujeres, para que puedan tener algo de físicas»
+
+**Hecho y enseñado; falta su visto bueno a esto último:**
+
+- **Tipos de cuerpo:** `body("slim|athletic|muscular|curvy|stout|petite")` (`BUILDS` en `parts.rs`), también en el editor («Tipo de cuerpo»). Son factores sobre la base; las claves de la misma llamada mandan. `curvy` solo para `"woman"`; en adolescentes solo cambia la complexión. Aoi es `petite`, Yuki `slim` y Mio `athletic`.
+- **Cuerpos anchos:** la cintura crece de las costillas a la cadera (`torso`) y hay barriga (`belly`, cuarto campo de `Form`, que la ropa también sigue). Piernas gruesas, más separadas (`stance` mueve los zapatos).
+- **Músculos:** `relief` marca abdomen, oblicuos, columna y dorsales desde `muscle` 1,2 más o menos. Sus filas caen sobre las filas de puntos de la malla; si se cambia la malla hay que volver a mirarlas (`cargo run --release --example filas` en `S/lab`).
+- **Huesos del busto:** `leftBust`, `rightBust` y sus puntas `...End`, hijos de `upperChest`, con un muelle cada uno (`Character::bust`). **Solo mujeres adultas** (`Figure::breast` usa el mismo límite que `fullest`); no quitar ese límite ni su prueba. `body(sway=0..1.5)` y «Movimiento del busto» en el editor; 0 los quita. La ropa se mueve con ellos (`on_breast` en `skin_at`). El viento del editor no los empuja.
+- Medido en three-vrm (`bash S/tools/bundle_muelle.sh` una vez y `node S/tools/muelle.mjs S/cu rei,sora`): 3 a 4 mm al andar, 8 a 17 mm al saltar, para en menos de 0,2 s. `S/tools/huesos.mjs` (antes, `bundle_huesos.sh`) los dibuja sobre la malla.
+- **Ropa, lo mínimo:** la blusa sigue a la falda cuando el cuerpo es más ancho que ella (`stout` en `form`).
+- Pruebas nuevas: `bodies_come_in_named_builds` y `only_a_grown_womans_bust_hangs_on_bones`. El editor se prueba con `node S/tools/editor_cuerpos.mjs` (y `editor_cuerpos.mjs fotos`).
+
+Las hojas se hacen con `MAN=1 MANVRM=1 lab cuerpos.txt ../cu`, `SIZE=64 VRM=1 lab cast.txt ../cu full:0`, `mallavarias.mjs`, `mallatorso.mjs` y `reparto.py`. A los adolescentes se les enseña siempre vestidos.
 
 **Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
 
@@ -268,4 +282,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada. El cuerpo de la mujer y el hombre ya usa mallas profesionales CC0 y falta que yo lo apruebe. Enséñame el cuerpo solo en malla. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada. El cuerpo usa mallas profesionales CC0; falta que yo dé el visto bueno a los tipos de cuerpo y a los huesos del busto. Enséñame el cuerpo solo en malla. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

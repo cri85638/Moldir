@@ -29,7 +29,7 @@ pub struct Part {
 
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 17] = [
-    ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
+    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
@@ -89,6 +89,33 @@ const GARMENTS: [&str; 21] = [
     "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow",
 ];
+
+/// Kinds of body, each as factors of the usual one of its base: height, heads, shoulders, ribs,
+/// waist, hips, arms' and legs' thickness, neck; then bust and seat, and muscle on top of its own.
+struct Build {
+    name: &'static str,
+    by: [f64; 9],
+    full: [f64; 2],
+    muscle: f64,
+}
+
+const BUILDS: [Build; 6] = [
+    Build { name: "slim", by: [1.03, 1.04, 0.95, 0.94, 0.94, 0.91, 0.86, 0.86, 0.96], full: [0.55, 0.65], muscle: -0.5 },
+    Build { name: "athletic", by: [1.02, 1.01, 1.06, 1.03, 0.97, 0.97, 1.0, 1.0, 1.03], full: [0.80, 1.40], muscle: 0.6 },
+    Build { name: "muscular", by: [1.04, 1.03, 1.12, 1.10, 1.0, 1.0, 1.05, 1.06, 1.12], full: [0.80, 1.60], muscle: 1.2 },
+    Build { name: "curvy", by: [0.97, 1.0, 1.0, 1.02, 0.98, 1.09, 1.06, 1.11, 1.0], full: [1.75, 2.30], muscle: 0.0 },
+    Build { name: "stout", by: [0.99, 0.99, 1.04, 1.14, 1.42, 1.14, 1.30, 1.26, 1.12], full: [1.50, 1.70], muscle: -0.1 },
+    Build { name: "petite", by: [0.93, 0.975, 0.94, 0.96, 0.98, 0.96, 0.92, 0.93, 0.96], full: [0.70, 0.80], muscle: -0.1 },
+];
+const BUILD_NAMES: [&str; BUILDS.len()] = {
+    let mut out = [""; BUILDS.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = BUILDS[i].name;
+        i += 1;
+    }
+    out
+};
 
 pub const BASES: [&str; 4] = ["girl", "boy", "woman", "man"];
 pub const FACES: [&str; 8] = ["calm", "happy", "angry", "sad", "relaxed", "surprised", "blink", "aa"];
@@ -215,6 +242,19 @@ impl Character {
         let (s, f, h) = (&mut self.shape, &mut self.face, &mut self.hair);
         match part.kind {
             "body" => {
+                if let Some(b) = name.and_then(|n| BUILDS.iter().find(|b| b.name == n)) {
+                    let woman = s.male < 0.5;
+                    if b.name == "curvy" && !(s.adult && woman) {
+                        return Err("\"curvy\" is for the base \"woman\"; others take slim|athletic|muscular|stout|petite".into());
+                    }
+                    let slots = [&mut s.height, &mut s.heads, &mut s.shoulders, &mut s.chest, &mut s.waist, &mut s.hips, &mut s.arm_width, &mut s.leg_width, &mut s.neck];
+                    slots.into_iter().zip(b.by).for_each(|(slot, k)| *slot *= k);
+                    // Of a teenager only the frame changes.
+                    if s.adult && woman {
+                        (s.bust, s.glutes) = (s.bust * b.full[0], s.glutes * b.full[1]);
+                    }
+                    s.muscle = (s.muscle + b.muscle * if s.adult { 1.0 } else { 0.6 }).clamp(0.0, 2.0);
+                }
                 numbers(part, &mut [
                     ("height", &mut s.height, 0.3, 2.5),
                     ("heads", &mut s.heads, 5.0, 8.5),
@@ -232,6 +272,7 @@ impl Character {
                     ("hands", &mut s.hands, 0.6, 1.6),
                     ("feet", &mut s.feet, 0.6, 1.6),
                     ("neck", &mut s.neck, 0.7, 1.5),
+                    ("sway", &mut s.sway, 0.0, 1.5),
                     ("male", &mut s.male, 0.0, 1.0),
                 ])?;
                 paint("skin", &mut f.skin)

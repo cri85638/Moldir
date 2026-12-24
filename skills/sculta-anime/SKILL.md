@@ -87,6 +87,8 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Hair looks combed or like a helmet | `hair(layers=0.8)`, `hair(spiky=0.3)`, another `part=`, one or two `lock()` that break the outline |
 | Ringlets on any style | `hair(curls=0.6)` |
 | Straight-cut fringe and ends | `hair(blunt=1)` |
+| Another build | `body("slim")`, `"athletic"`, `"muscular"`, `"stout"`, `"petite"`, and `"curvy"` for `"woman"`; single measures go in the same call, `body("stout", height=1.72)` |
+| Bust moves too much or not at all | `body(sway=0.5)`, `body(sway=0)`; only grown women have these bones |
 | Fuller or slighter woman | `"woman"` with `body(bust=2, glutes=2, waist=0.95)`, up to 3; `"girl"` is a teenager and stays slight |
 | Strong man | `"man"` with `body(muscle=1.5)`, up to 2, `wear("tshirt")`, `pose="strong"` or `"casual"` |
 | Bare feet | `wear("barefoot")`; `wear("socks")` after it for socks alone |

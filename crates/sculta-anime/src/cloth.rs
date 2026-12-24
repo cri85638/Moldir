@@ -273,15 +273,18 @@ impl Tailor<'_> {
                 r[3] = r[3].min(zb - gap);
             }
             if share < band && self.outfit.bottom == Bottom::Skirt {
-                // Hang over the skirt, not through it. At its band it is as narrow as the body.
+                // Hang over the skirt, not through it, as wide as a stout body makes it. At its band it
+                // is as narrow as the body.
                 let [_, w, zf, zb] = lookup(&SKIRT, share);
                 let ([_, bw, bf, bb, _], snug) = (lookup(&body.0, r[0]), ramp(band - 0.050, band, share));
                 let wide = mix(1.0, 1.10, f.male) * 1.05 * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, share)) * (1.0 + 0.065 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).max(0.0));
-                let gap = 0.007;
-                r[1] = r[1].max(mix(f.g(w * wide), bw + 0.0055, snug) + gap);
-                r[2] = r[2].max(mix(f.g(zf * wide), bf + 0.0055, snug) + gap);
-                r[3] = r[3].min(mix(f.g(zb * wide), bb - 0.0055, snug) - gap);
-                r[4] = mix(r[4].min(2.1), r[4], snug);
+                // Where the body is wider than the skirt was drawn, both keep its outline.
+                let stout = ramp(-0.004, 0.010, bw + 0.0055 - f.g(w * wide));
+                let gap = 0.007 + 0.007 * stout;
+                r[1] = r[1].max(mix(f.g(w * wide).max(bw + 0.0055), bw + 0.0055, snug) + gap);
+                r[2] = r[2].max(mix(f.g(zf * wide).max(bf + 0.0055), bf + 0.0055, snug) + gap);
+                r[3] = r[3].min(mix(f.g(zb * wide).min(bb - 0.0055), bb - 0.0055, snug) - gap);
+                r[4] = mix(r[4].min(2.1), r[4], snug.max(stout));
             }
             if share > 0.945 {
                 // Close to the neck the cloth lies on the shoulders.
@@ -1166,7 +1169,7 @@ impl Tailor<'_> {
             [0.9, 0.0855, 0.0180, 0.020, -0.002],
             [1.0, 0.0925, 0.0030, 0.0085, -0.004],
         ];
-        let cx = f.g(FOOT_X + 0.0030) * mix(1.0, 1.06, f.male);
+        let cx = f.g(FOOT_X + 0.0030) * mix(1.0, 1.06, f.male) + f.stance();
         let k = f.shape.feet;
         let sole = f.g(if sneakers { 0.0145 } else { 0.0085 });
         // Where a low shoe ends: the instep and the ankle stay free.

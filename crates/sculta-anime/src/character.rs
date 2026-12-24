@@ -83,6 +83,7 @@ impl Character {
         let body_paint = painted_once(&format!("body {:?} {:?}", self.shape, self.face.skin), || head::paint_body(self.face.skin, &fig));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
+        self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, ink);
         painted_once(&format!("hair {:?} {:?}", self.hair, self.face.skin), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
@@ -102,6 +103,7 @@ impl Character {
         let mut body = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
         body.smooth_normals();
         self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, hex(0x3a4560));
         m
     }
@@ -230,6 +232,23 @@ impl Character {
                 })
                 .collect();
             m.shapes.push(Shape { name, moves });
+        }
+    }
+
+    /// Lets the bust of a grown woman swing a little and come to rest: a small one is firm, a large
+    /// one slower and wider in its moves.
+    fn bust(&self, m: &mut Model, fig: &Figure) {
+        let Some([root, tip]) = fig.breast() else { return };
+        let size = ramp(0.3, 2.6, self.shape.bust);
+        let sway = self.shape.sway;
+        // As many turns to and fro in a second as a body of that size makes; VRM counts the pull
+        // for a joint of one metre.
+        let beat = mix(6.6, 4.0, size);
+        let stiffness = (2.0 * std::f64::consts::PI * beat / 60.0).powi(2) * (tip - root).len() * 60.0;
+        for side in ["left", "right"] {
+            let of = |n: &str| m.bones.iter().position(|b| b.name == format!("{side}{n}")).expect("bone of the bust");
+            let bones = vec![of("Bust"), of("BustEnd")];
+            m.springs.push(Spring { name: format!("bust_{side}"), bones, stiffness: stiffness / sway.max(0.2), drag: mix(0.28, 0.22, size), gravity: 0.0, limit: mix(9.0, 13.0, size) * sway, room: vec![0.0; 2], meets: Vec::new() });
         }
     }
 

@@ -1,5 +1,5 @@
 mio = character("girl", [
-  head(jaw=1.05, cheeks=1.02, chin=0.96), nose(y=0.4), mouth(width=1.1),
+  body("athletic"), head(jaw=1.05, cheeks=1.02, chin=0.96), nose(y=0.4), mouth(width=1.1),
   eyes("doll", gap=1.03), iris("honey", light="triple"),
   hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"), brows("comma"),
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),

@@ -267,10 +267,10 @@ impl Swell {
     }
 }
 
-/// A closed outline that changes with height with what stands out of it, chest in front and seat
-/// behind: the torso and everything worn over it.
+/// A closed outline that changes with height with what stands out of it, chest in front, seat
+/// behind and a belly: the torso and everything worn over it.
 #[derive(Debug, Clone)]
-pub struct Form(pub Vec<[f64; 5]>, pub Swell, pub Swell);
+pub struct Form(pub Vec<[f64; 5]>, pub Swell, pub Swell, pub Swell);
 
 impl Form {
     pub fn at(&self, a: f64, y: f64) -> Vec3 {
@@ -279,7 +279,7 @@ impl Form {
         let mid = 0.5 * (zf + zb);
         let k = (s.abs().powf(n) + c.abs().powf(n)).powf(-1.0 / n);
         let x = w * s * k;
-        v(x, y, mid + (if c > 0.0 { zf - mid } else { mid - zb }) * c * k + self.1.at(x, y) * ramp(0.05, 0.55, c) - self.2.at(x, y) * ramp(0.05, 0.55, -c))
+        v(x, y, mid + (if c > 0.0 { zf - mid } else { mid - zb }) * c * k + (self.1.at(x, y) + self.3.at(x, y)) * ramp(0.05, 0.55, c) - self.2.at(x, y) * ramp(0.05, 0.55, -c))
     }
 
     /// The point pushed `off` out of the surface.
@@ -319,6 +319,8 @@ pub struct Shape {
     pub glutes: f64,
     /// Trained muscles: 0 soft, 1 athletic, 2 very strong.
     pub muscle: f64,
+    /// How much the bust of a grown woman swings: 0 not at all, 1 a little, as it does.
+    pub sway: f64,
     /// Made for grown-ups; teenagers keep a teenager's figure.
     pub adult: bool,
     pub waist: f64,
@@ -334,7 +336,7 @@ pub struct Shape {
 
 impl Default for Shape {
     fn default() -> Self {
-        Self { height: 1.58, heads: 6.6, male: 0.0, legs: 1.0, shoulders: 1.0, chest: 1.0, bust: 0.62, glutes: 0.55, muscle: 0.0, adult: false, waist: 1.01, hips: 0.97, arms: 1.0, arm_width: 1.0, leg_width: 1.0, hands: 1.0, feet: 1.0, neck: 1.0 }
+        Self { height: 1.58, heads: 6.6, male: 0.0, legs: 1.0, shoulders: 1.0, chest: 1.0, bust: 0.62, glutes: 0.55, muscle: 0.0, sway: 1.0, adult: false, waist: 1.01, hips: 0.97, arms: 1.0, arm_width: 1.0, leg_width: 1.0, hands: 1.0, feet: 1.0, neck: 1.0 }
     }
 }
 
@@ -420,7 +422,9 @@ impl Figure {
                     let near = |at: f64, wide: f64| (-((r[0] - at) / wide).powi(2)).exp();
                     let k = 1.0
                         + (sh.hips - 1.0) * near(0.59, 0.075)
-                        + (sh.waist - 1.0) * near(0.755, 0.060)
+                        + (sh.waist - 1.0).min(0.0) * near(0.755, 0.060)
+                        // A stout body is wide from the ribs down into the hips, not at the belt alone.
+                        + (sh.waist - 1.0).max(0.0) * (0.62 * near(0.745, 0.055) + 0.42 * near(0.690, 0.060) + 0.30 * near(0.820, 0.060))
                         + (sh.chest - 1.0) * near(0.865, 0.055)
                         + (sh.shoulders - 1.0) * near(0.930, 0.030)
                         + (sh.neck - 1.0) * ramp(0.955, 0.985, r[0])
@@ -435,6 +439,7 @@ impl Figure {
                 .collect(),
             self.front(),
             self.seat(),
+            self.belly(),
         )
     }
 
@@ -462,6 +467,12 @@ impl Figure {
             span: mix(0.25 / (1.0 + more), 0.55, m),
             firm: mix(2.3 + 0.45 * more, 4.0, m),
         }
+    }
+
+    /// The belly of a stout figure: it stands out most a little below the navel.
+    fn belly(&self) -> Swell {
+        let more = (self.shape.waist - 1.04).max(0.0);
+        Swell { out: self.g(mix(0.036, 0.085, self.male)) * more, x: 0.0, y: self.y(mix(0.700, 0.715, self.male)), wide: self.g(0.086), up: self.g(0.115 + 0.05 * more), down: self.g(0.098), span: 1.0, firm: 2.0 }
     }
 
     fn seat(&self) -> Swell {
@@ -521,7 +532,9 @@ impl Figure {
         let power = self.trained() * (0.0034 * near(0.490, 0.070) * to(0.7, 1.0) + 0.0030 * near(0.412, 0.026) * to(-1.0, 0.7) + 0.0044 * near(0.270, 0.045) * to(-0.6, -1.0) + 0.0036 * near(0.290, 0.045) * to(1.0, -0.6) + 0.0012 * near(0.300, 0.300));
         // Fuller hips go over into fuller thighs without a step.
         let fuller = 0.0046 * (self.shape.glutes.min(Self::fullest(&self.shape)) - 1.0).max(0.0) * near(0.575, 0.105);
-        [(row[6] + 0.45 * fuller) * self.girth, row[5] * self.girth, (w + power + fuller) * f, (d + power + 0.5 * fuller) * f]
+        // Stout legs stand further apart.
+        let apart = 0.024 * (self.shape.leg_width - 1.0).max(0.0);
+        [(row[6] + 0.45 * fuller + apart) * self.girth, row[5] * self.girth, (w + power + fuller) * f, (d + power + 0.5 * fuller) * f]
     }
 
     /// Point around the leg at height `y` in metres, `k` starting at the inner front and turning
@@ -532,6 +545,11 @@ impl Figure {
         let across = x + a.sin() * (w + grow);
         // The seat runs on into the thigh.
         v(across, y, z + a.cos() * (d + grow) - self.seat().at(across, y) * ramp(0.05, 0.55, -a.cos()))
+    }
+
+    /// How far the ankles stand further apart than those of the feet the shoes were drawn for.
+    pub fn stance(&self) -> f64 {
+        self.g(0.024) * (self.shape.leg_width - 1.0).max(0.0)
     }
 
     /// How far the ankle stands behind that of the foot the shoes were drawn for.
@@ -575,12 +593,42 @@ impl Figure {
                 last = bone;
             }
             let leg = |share: f64| { let [cx, z, ..] = self.leg_round(share, 0.0); v(cx * x, self.y(share), z) };
-            add(&n("UpperLeg"), Some("hips"), v(self.g(mix(0.0568, 0.0580, self.male)) * x, self.y(mix(0.6172, 0.6141, self.male)), self.g(mix(-0.0119, -0.0189, self.male))));
+            add(&n("UpperLeg"), Some("hips"), v(self.g(mix(0.0568, 0.0580, self.male) + 0.024 * (self.shape.leg_width - 1.0).max(0.0)) * x, self.y(mix(0.6172, 0.6141, self.male)), self.g(mix(-0.0119, -0.0189, self.male))));
             add(&n("LowerLeg"), Some(&n("UpperLeg")), leg(0.371));
             add(&n("Foot"), Some(&n("LowerLeg")), leg(0.058));
-            add(&n("Toes"), Some(&n("Foot")), v(self.g(0.0350) * x, self.y(0.021), self.g(0.0490)));
+            add(&n("Toes"), Some(&n("Foot")), v((self.leg_round(0.055, 0.0)[0] + self.g(0.0010)) * x, self.y(0.021), self.g(0.0490)));
+        }
+        // Bones a viewer lets swing: from where the breast hangs on the ribs out to its front.
+        if let Some([root, tip]) = self.breast() {
+            for (side, x) in [("left", 1.0), ("right", -1.0)] {
+                let parent = b.iter().position(|b| b.name == "upperChest");
+                let at = |p: Vec3| v(p.x * x, p.y, p.z);
+                b.push(Bone { name: format!("{side}Bust"), parent, at: at(root), human: false });
+                b.push(Bone { name: format!("{side}BustEnd"), parent: Some(b.len() - 1), at: at(tip), human: false });
+            }
         }
         b
+    }
+
+    /// Where the left breast of a grown woman hangs on the ribs, and its front.
+    pub fn breast(&self) -> Option<[Vec3; 2]> {
+        let s = self.front();
+        if self.male > 0.5 || Self::fullest(&self.shape) <= 1.0 || self.shape.bust < 0.2 || self.shape.sway <= 0.0 {
+            return None;
+        }
+        let mut ribs = self.torso(0.0);
+        ribs.1.out = 0.0;
+        let (x, y) = (s.x + self.g(0.0060), s.y + self.g(0.0060));
+        let root = ribs.at(ribs.angle(x, y), y);
+        Some([root - Vec3::Z * self.g(0.012), root + v(self.g(0.004), -0.15 * s.out, s.out + self.g(0.010))])
+    }
+
+    /// How much of the pull at a place belongs to the breast under it, all in front and none where
+    /// it begins.
+    fn on_breast(&self, p: Vec3) -> f64 {
+        let s = self.front();
+        let (dx, dy) = ((p.x.abs() - s.x - self.g(0.004)) / (1.25 * s.wide), (p.y - s.y - self.g(0.004)) / if p.y > s.y { 1.35 * s.up } else { 1.35 * s.down });
+        0.85 * (1.0 - ramp(0.15, 1.05, dx.hypot(dy))) * ramp(self.g(0.015), self.g(0.045), p.z)
     }
 
     /// Joint `j` of finger `f`, 0 index to 3 little, 4 the thumb.
@@ -631,6 +679,13 @@ impl Figure {
             w.push((limb("UpperArm"), arm * (1.0 - fore)));
             w.push((limb("LowerArm"), arm * fore * (1.0 - hand)));
             w.push((limb("Hand"), arm * hand));
+        }
+        if let Some(b) = bones.iter().position(|b| b.name == if p.x < 0.0 { "rightBust" } else { "leftBust" }) {
+            let own = self.on_breast(p);
+            if own > 0.0 {
+                w.iter_mut().for_each(|e| e.1 *= 1.0 - own);
+                w.push((b as u8, own));
+            }
         }
         if p.y < self.y(0.66) {
             let leg = 1.0 - ramp(self.y(0.560), self.y(0.655), p.y + 0.2 * (g * 0.05 - x).max(0.0));
@@ -752,7 +807,9 @@ impl Figure {
             // A fuller or a slighter seat, and the plates of the chest of a man.
             let behind = ramp(0.05, 0.55, -way.cos());
             torso.z -= (self.seat().at(torso.x, y) - base.seat().at(torso.x, base.y(share)) * scale) * behind * ramp(0.500, 0.560, share);
-            torso.z += self.plate(&base, torso.x, y) * ramp(0.05, 0.50, way.cos());
+            torso.z += (self.plate(&base, torso.x, y) + mine.3.at(torso.x, y)) * ramp(0.05, 0.50, way.cos());
+            let muscle = self.relief(torso.x, y, way.cos() > 0.0) * ramp(0.05, 0.45, way.cos().abs());
+            torso += v(if p.at.x == 0.0 { 0.0 } else { way.sin() }, 0.0, way.cos()) * muscle;
             if !grown {
                 // Teenagers keep a plain figure.
                 let soft = ramp(0.545, 0.600, share) * (1.0 - ramp(0.875, 0.925, share)) * (1.0 - ramp(0.80, 0.98, raw.x / (sh.x * unit)) * ramp(0.840, 0.880, share));
@@ -794,7 +851,13 @@ impl Figure {
             }
             at.x = if p.at.x == 0.0 { 0.0 } else { at.x.max(self.g(0.0006)) };
             m.vert(at, PLAIN);
-            m.skin.push(pack(p.pull.iter().map(|(b, w)| (bones.iter().position(|x| x.name == all.bones[*b as usize]).expect("bone of the body") as u8, f64::from(*w))).collect()));
+            let mut pull: Vec<(u8, f64)> = p.pull.iter().map(|(b, w)| (bones.iter().position(|x| x.name == all.bones[*b as usize]).expect("bone of the body") as u8, f64::from(*w))).collect();
+            if let Some(b) = bones.iter().position(|b| b.name == "leftBust").filter(|_| p.on_bust > 0.0) {
+                let own = 0.92 * p.on_bust * ramp(0.002, 0.026, p.bust.z);
+                pull.iter_mut().for_each(|e| e.1 *= 1.0 - own);
+                pull.push((b as u8, own));
+            }
+            m.skin.push(pack(pull));
             turn.push(way);
         }
         // Torso, legs and arms have their own places in the picture of the skin: a point where two
@@ -875,6 +938,59 @@ impl Figure {
         // Where the two meet they press each other flat.
         let room = 0.0035;
         v(if at.x < 3.0 * room && at.x < p.at.x { room + 2.0 * room * ((at.x - 3.0 * room) / (2.0 * room)).exp() } else { at.x }, at.y, at.z)
+    }
+
+    /// The muscles of belly and back on a body with more of them than most, in metres outwards.
+    fn relief(&self, x: f64, y: f64, front: bool) -> f64 {
+        type Mark = (&'static [[f64; 2]], f64, f64);
+        // Places sideways in shares of the girth and up the body, half width, and height in
+        // thousandths of the girth: ridges, and furrows below zero.
+        // The rows of the belly fall on the rows of points of the bodies.
+        const FRONT: [Mark; 12] = [
+            (&[[0.0, 0.850], [0.0, 0.790], [0.0, 0.660]], 0.0130, -2.6),
+            (&[[0.0430, 0.800], [0.0430, 0.740], [0.0390, 0.690], [0.0310, 0.645]], 0.0140, -3.4),
+            (&[[0.0140, 0.792], [0.0260, 0.790]], 0.0150, 2.4),
+            (&[[0.0140, 0.750], [0.0280, 0.750]], 0.0130, 2.8),
+            (&[[0.0140, 0.719], [0.0280, 0.719]], 0.0130, 2.8),
+            (&[[0.0130, 0.683], [0.0240, 0.683]], 0.0150, 2.4),
+            (&[[0.0080, 0.768], [0.0340, 0.773]], 0.0120, -3.2),
+            (&[[0.0080, 0.734], [0.0340, 0.735]], 0.0110, -3.2),
+            (&[[0.0080, 0.702], [0.0330, 0.705]], 0.0110, -2.6),
+            (&[[0.0640, 0.815], [0.0660, 0.785]], 0.0150, 2.4),
+            (&[[0.0660, 0.745], [0.0640, 0.710]], 0.0190, 2.4),
+            (&[[0.0640, 0.680], [0.0450, 0.645], [0.0330, 0.615]], 0.0140, -3.0),
+        ];
+        const BACK: [Mark; 6] = [
+            (&[[0.0, 0.920], [0.0, 0.800], [0.0, 0.690]], 0.0150, -4.6),
+            (&[[0.0220, 0.810], [0.0220, 0.750], [0.0240, 0.700]], 0.0180, 3.8),
+            (&[[0.0740, 0.870], [0.0600, 0.825], [0.0440, 0.780]], 0.0260, 4.6),
+            (&[[0.0480, 0.905], [0.0460, 0.880]], 0.0260, 3.4),
+            (&[[0.0360, 0.845], [0.0560, 0.850]], 0.0150, -2.8),
+            (&[[0.0200, 0.925], [0.0180, 0.880]], 0.0170, 2.6),
+        ];
+        let much = ramp(0.35, 1.70, self.trained());
+        if much <= 0.0 {
+            return 0.0;
+        }
+        let of = |marks: &[Mark]| {
+            marks
+                .iter()
+                .map(|(line, wide, high)| {
+                    let at = |k: usize| { let [a, b] = line[k.min(line.len() - 1)]; [a, self.y(b) / self.girth] };
+                    let q = [x / self.girth, y / self.girth];
+                    let far = (0..line.len().max(2) - 1)
+                        .map(|k| {
+                            let (a, b) = (at(k), at(k + 1));
+                            let d = [b[0] - a[0], b[1] - a[1]];
+                            let t = (((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-12)).clamp(0.0, 1.0);
+                            (q[0] - a[0] - t * d[0]).hypot(q[1] - a[1] - t * d[1])
+                        })
+                        .fold(f64::MAX, f64::min);
+                    high * (1.0 - (far / wide).powi(2)).max(0.0).powi(2)
+                })
+                .sum::<f64>()
+        };
+        0.0017 * self.girth * much * if front { of(&FRONT) } else { of(&BACK) }
     }
 
     /// How much more the chest of this figure stands out at a place than that of the finished man.

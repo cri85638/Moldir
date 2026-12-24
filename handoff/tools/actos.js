@@ -19,7 +19,7 @@ export function act(vrm, t, kind) {
   for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const j of ['Proximal', 'Intermediate', 'Distal']) { bn(`left${f}${j}`, 0, 0, -0.24); bn(`right${f}${j}`, 0, 0, 0.24); }
   return w;
 }
-/** Wind for the joints of every spring: a push that comes and goes. */
+/** Wind for the joints of the hair: a push that comes and goes. */
 export function blow(vrm, w, t) {
-  let i = 0; for (const j of vrm.springBoneManager?.joints ?? []) { j.settings0 ??= { p: j.settings.gravityPower, d: j.settings.gravityDir.clone() }; const g = w * (0.62 + 0.38 * Math.sin(t * 2.3 + i * 0.13)) * (0.75 + 0.25 * Math.sin(t * 5.1 + i * 0.31)); if (w) { j.settings.gravityDir.set(0.95, 0.1, -0.3).normalize(); j.settings.gravityPower = 0.55 * g; } else { j.settings.gravityDir.copy(j.settings0.d); j.settings.gravityPower = j.settings0.p; } i++; }
+  let i = 0; for (const j of vrm.springBoneManager?.joints ?? []) { if (/Bust/.test(j.bone.name)) continue; j.settings0 ??= { p: j.settings.gravityPower, d: j.settings.gravityDir.clone() }; const g = w * (0.62 + 0.38 * Math.sin(t * 2.3 + i * 0.13)) * (0.75 + 0.25 * Math.sin(t * 5.1 + i * 0.31)); if (w) { j.settings.gravityDir.set(0.95, 0.1, -0.3).normalize(); j.settings.gravityPower = 0.55 * g; } else { j.settings.gravityDir.copy(j.settings0.d); j.settings.gravityPower = j.settings0.p; } i++; }
 }

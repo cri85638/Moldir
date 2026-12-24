@@ -10,7 +10,7 @@ fn values(c: &Character) -> Value {
     let hex = |c: [f64; 3]| format!("#{}", c.map(|v| format!("{:02x}", (v * 255.0).round() as u8)).concat());
     let [night, _, light] = f.gaze.tones(false);
     json!({
-        "body": { "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin) },
+        "body": { "word": "", "sway": s.sway, "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin) },
         "head": { "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush },
         "eyes": { "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "peak": f.cut.peak, "top": f.cut.top, "bottom": f.cut.bottom, "inner": f.cut.inner, "outer": f.cut.outer, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "fold": f.fold, "shadow": f.shadow.map_or("#ffffff".into(), hex) },
         "lashes": { "word": f.ink.map_or("natural", |i| i.name), "size": f.lash_size, "flick": f.flick, "band": f.lash_cut[0], "wing": f.lash_cut[1], "long": f.lash_cut[2], "lower": f.lash_cut[3], "color": hex(f.lash) },
@@ -39,14 +39,16 @@ fn main() {
         let words = |name: &str, sections: &[&str]| {
             let one = |w: &&str| {
                 let mut c = base(b).expect("base");
-                c.apply(&Part::new(name, Some((*w).into()), vec![]).expect("part")).expect("word");
+                // Some words are for some bases only.
+                c.apply(&Part::new(name, Some((*w).into()), vec![]).expect("part")).ok()?;
                 let all = values(&c);
-                ((*w).to_string(), sections.iter().map(|s| ((*s).to_string(), all[*s].clone())).collect::<Map<_, _>>().into())
+                Some(((*w).to_string(), sections.iter().map(|s| ((*s).to_string(), all[*s].clone())).collect::<Map<_, _>>().into()))
             };
-            Value::Object(kind(name).expect("kind").1.iter().map(one).collect())
+            Value::Object(kind(name).expect("kind").1.iter().filter_map(one).collect())
         };
         out.insert(b.into(), json!({
             "start": values(&base(b).expect("base")),
+            "body": words("body", &["body"]),
             "eyes": words("eyes", &["eyes", "lashes"]),
             "lashes": words("lashes", &["lashes"]),
             "iris": words("iris", &["iris"]),

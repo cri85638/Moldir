@@ -1,0 +1,8 @@
+// node muelle.mjs dir "nombre,..." ["accion,..."]   el busto con muelles en three-vrm: giro, recorrido, tiempo hasta parar, piel fuera de la ropa
+import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync } from 'node:fs'; const { chromium } = createRequire('/tmp/x.js')('playwright');
+const [,, dir, names, acts = 'quieto,caminar,girar,saltar,correr'] = process.argv, S = '__S__';
+const srv = createServer((q, s) => { if (q.url === '/') { s.setHeader('content-type', 'text/html'); return s.end('<script src="/b.js"></script>'); } s.end(readFileSync(q.url === '/b.js' ? S + '/tools/muelle.bundle.js' : dir + q.url)); }).listen(0);
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+await Promise.all(names.split(',').map(async (n) => { const p = await b.newPage(); p.on('pageerror', (e) => console.log('ERR', n, e.message)); await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction('window.isReady'); const i = await p.evaluate((n) => window.load(`/${n}.vrm`), n); const t = [`== ${n}: ${JSON.stringify(i)}`];
+  if (i.huesos.length) for (const a of acts.split(',')) for (const f of a === 'saltar' ? [30, 60, 120] : [60]) { const r = await p.evaluate(([a, f, s]) => window.run(a, f, s), [a, f, f === 60 ? 6 : 0]); t.push(`   ${a} ${f}fps: ${r.grados.toFixed(1)}°, ${r.mm.toFixed(1)} mm, a tope ${r.tope.toFixed(1)}% del tiempo, para en ${r.quieto_s.toFixed(2)} s, piel fuera ${r.fuera} (peor ${r.peor_mm.toFixed(1)} mm)`); } console.log(t.join('\n')); await p.close(); }));
+await b.close(); srv.close();
