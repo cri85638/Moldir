@@ -3,7 +3,7 @@
 
 use crate::body::{spot, Figure, Patch, Spot};
 use crate::mesh::{lookup, mix, ramp};
-use crate::paint::{edge, mix3, times, tint, Curve, Image, Rgb};
+use crate::paint::{edge, mix3, oval, times, tint, Curve, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -43,7 +43,7 @@ const TOP: [[f64; 3]; 13] = [
 #[must_use]
 pub fn under(at: Vec3, male: bool, straps: bool) -> [f64; 2] {
     let x = at.x.abs();
-    let (low, high) = if male { (0.545, 0.728) } else { (0.583 + 0.012 * ramp(0.045, 0.095, x), 0.715) };
+    let (low, high) = if male { (0.545, 0.716) } else { (0.583 + 0.012 * ramp(0.045, 0.095, x), 0.715) };
     let shorts = (low - at.y).max(at.y - high);
     let mut out = [shorts, (at.y - high + 0.0075).abs() - 0.0075];
     if !male && at.y > 0.75 {
@@ -58,7 +58,8 @@ pub fn under(at: Vec3, male: bool, straps: bool) -> [f64; 2] {
     out
 }
 
-/// The picture of the skin.
+/// The picture of the skin. It shows a body as it was made, so most measures of a figure leave it as
+/// it is: only `male`, `muscle` and what moves its points in the picture change it.
 pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
     let Colours { skin, under: cloth, warmth, straps } = c;
     let marks = Marks::new(fig);
@@ -70,7 +71,13 @@ pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
         let tone = [0, 1, 2].map(|i| (0..3).map(|j| k[j] * f64::from(p.tone[j][i])).sum::<f64>());
         let tone = tone.map(|t| 1.0 + (t - 1.0) * warmth);
         let at = p.at[0] * k[0] + p.at[1] * k[1] + p.at[2] * k[2];
-        let bare = tint(marks.on(skin, spot(u, w)), tone);
+        let mut bare = tint(marks.on(skin, spot(u, w)), tone);
+        if at.z > 0.0 && at.x.abs() < 0.03 && (0.71..0.78).contains(&at.y) {
+            // The navel: a short stroke in a soft dimple.
+            let far = |wide: f64, tall: f64| oval([at.x, at.y], [0.0, 0.7395], [wide, tall], 0.0);
+            bare = mix3(bare, tint(skin, [0.955, 0.80, 0.765]), 0.7 * edge(far(0.0052, 0.0092), 0.0060));
+            bare = mix3(bare, tint(skin, [0.80, 0.55, 0.50]), 0.75 * edge(far(0.0011, 0.0046), 0.0012));
+        }
         let [far, band] = if at.y < 0.44 || at.x.abs() > 0.13 { [1.0; 2] } else { under(at, male, straps) };
         if far > 0.006 {
             return bare;
@@ -104,7 +111,8 @@ const NET: [usize; 2] = [48, 56];
 
 impl Marks {
     fn new(fig: &Figure) -> Self {
-        let form = fig.torso(0.0);
+        let plain = Figure::model(fig.male > 0.5);
+        let form = plain.torso(0.0);
         Self {
             lines: [
                 Curve::new(&[[0.0000, -0.0165, 0.0010], [0.0100, -0.0140, 0.0016], [0.0175, -0.0040, 0.0003]]),
@@ -121,8 +129,8 @@ impl Marks {
             ],
             belly: [0.785, 0.752, 0.720].map(|y| Curve::new(&[[0.0040, y, 0.0008], [0.0180, y - 0.003, 0.0012], [0.0290, y + 0.001, 0.0002]])),
             arm: arm_marks(),
-            net: (0..=NET[1]).flat_map(|j| (0..=NET[0]).map(move |i| (i, j))).map(|(i, j)| form.at(PI * i as f64 / NET[0] as f64, fig.y(0.56 + 0.44 * j as f64 / NET[1] as f64))).collect(),
-            girth: fig.girth,
+            net: (0..=NET[1]).flat_map(|j| (0..=NET[0]).map(move |i| (i, j))).map(|(i, j)| form.at(PI * i as f64 / NET[0] as f64, plain.y(0.56 + 0.44 * j as f64 / NET[1] as f64))).collect(),
+            girth: plain.girth,
             male: fig.male,
             muscle: fig.shape.muscle,
         }

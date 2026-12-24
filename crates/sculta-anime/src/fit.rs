@@ -217,8 +217,8 @@ pub fn under(body: &mut Mesh, clothes: &[(&Mesh, &dyn Fn(Vec3) -> f64)], room: i
             along[k] = 0.5 * old[k] + 0.5 * mean(&old, k);
         }
     }
-    for i in 0..body.pos.len() {
-        let (k, free) = (of[i], free(body.pos[i]));
+    for (i, k) in of.into_iter().enumerate() {
+        let free = free(body.pos[i]);
         body.pos[i] = body.pos[i] - body.nrm[i] * (sink[k] * free);
         let share = ramp(0.10, 0.90, along[k]) * free;
         if share > 0.0 && !pull[k].is_empty() {

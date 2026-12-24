@@ -162,7 +162,8 @@ impl Character {
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
         let colours = Colours { skin: self.face.skin, under: self.outfit.under, warmth: 0.8, straps: self.outfit.top != Top::Sailor };
-        let body_paint = painted_once(&format!("body {:?} {colours:?}", self.shape), || skin::paint(colours, &fig, &patches));
+        let s = &self.shape;
+        let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         self.bust(&mut m, &fig);
@@ -227,9 +228,8 @@ impl Character {
             [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("eye_shine", p.shine), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
         let first = m.parts.len();
-        // The face without its colours of the iris and its brows, which are not in its picture.
-        let plain = Face::default();
-        let of = Face { gaze: plain.gaze, brow: plain.brow, brow_cut: plain.brow_cut, brow_y: 0.0, brow_size: 1.0, brow_tilt: 0.0, ..*f };
+        // What its pictures show of a face: most measures leave them as they are.
+        let of = f.in_paint();
         let kept_mask = |key: &str, paint: &dyn Fn() -> Image| painted_once(key, paint);
         let base = build(&calm);
         let lit = [1.0; 3];
@@ -425,15 +425,16 @@ impl Character {
                 ids.push(parent);
             }
             chains.push(ids.iter().map(|i| *i as u8).collect());
-            // How it moves: the fringe a little, long hair a lot, and all of it back to its shape.
+            // How it moves: the fringe a little, long hair a lot, and all of it back to its shape. A
+            // little firmer than on finished avatars, whose hair has no shape of its own to lose.
             let long = chain.joints.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f64>();
             let (stiffness, drag, limit) = match chain.zone {
-                Zone::Fringe => (0.85, 0.34, 16.0),
-                Zone::Side => (mix(1.25, 1.00, ramp(0.3, 1.0, long)), 0.40, 16.0),
-                Zone::Back => (mix(1.40, 1.15, ramp(0.3, 1.4, long)), 0.40, mix(15.0, 30.0, ramp(0.5, 1.2, long))),
-                Zone::Tail => (0.95, 0.34, 20.0),
-                Zone::Spike | Zone::Fixed => (1.10, 0.32, 14.0),
-                Zone::Stray => (0.90, 0.25, 22.0),
+                Zone::Fringe => (0.66, 0.30, 18.0),
+                Zone::Side => (mix(0.92, 0.70, ramp(0.3, 1.0, long)), 0.33, 20.0),
+                Zone::Back => (mix(1.00, 0.76, ramp(0.3, 1.4, long)), 0.33, mix(18.0, 34.0, ramp(0.5, 1.2, long))),
+                Zone::Tail => (0.64, 0.26, 27.0),
+                Zone::Spike | Zone::Fixed => (0.90, 0.28, 15.0),
+                Zone::Stray => (0.68, 0.21, 26.0),
             };
             // It meets what it hangs clear of at rest, and keeps no more room than it has there.
             let at: Vec<Vec3> = chain.joints.iter().map(|p| fig.head_at(*p)).collect();

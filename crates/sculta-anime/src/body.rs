@@ -402,13 +402,13 @@ impl Shape {
     /// bodies: over all their builds bones differ by a few hundredths, flesh by up to a quarter.
     pub const LIMITS: [(&'static str, f64, f64); 15] = [
         ("heads", 5.6, 8.0),
-        ("legs", 0.88, 1.12),
+        ("legs", 0.92, 1.07),
         ("shoulders", 0.88, 1.16),
         ("chest", 0.90, 1.14),
         ("bust", 0.0, 3.0),
         ("waist", 0.86, 1.42),
         ("hips", 0.88, 1.17),
-        ("glutes", 0.0, 2.6),
+        ("glutes", 0.0, 2.3),
         ("muscle", 0.0, 2.0),
         ("arms", 0.92, 1.08),
         ("arm_width", 0.82, 1.32),
@@ -417,6 +417,9 @@ impl Shape {
         ("feet", 0.85, 1.20),
         ("neck", 0.86, 1.26),
     ];
+
+    /// How much a body takes at most from that of the other sex.
+    pub const MIXED: f64 = 0.35;
 
     fn slots(&mut self) -> [&mut f64; 15] {
         [&mut self.heads, &mut self.legs, &mut self.shoulders, &mut self.chest, &mut self.bust, &mut self.waist, &mut self.hips, &mut self.glutes, &mut self.muscle, &mut self.arms, &mut self.arm_width, &mut self.leg_width, &mut self.hands, &mut self.feet, &mut self.neck]
@@ -428,17 +431,23 @@ impl Shape {
     pub fn settled(&self) -> Self {
         let mut s = *self;
         s.slots().into_iter().zip(Self::LIMITS).for_each(|(slot, (_, low, high))| *slot = slot.clamp(low, high));
-        // What a flat place takes at most from the usual one, as shares.
-        const APART: f64 = 0.17;
-        let flesh = [s.arm_width, s.leg_width, 1.0 + 0.62 * (s.waist - 1.0), s.hips, s.chest];
-        let mean = flesh.iter().sum::<f64>() / flesh.len() as f64;
-        for slot in [&mut s.arm_width, &mut s.leg_width] {
-            *slot = slot.clamp(mean - APART, mean + APART);
-        }
-        // Strong arms hang from wide shoulders, and a strong neck stands between them.
-        let bulk = s.arm_width + 0.10 * (s.muscle - 0.6).max(0.0);
-        s.shoulders = s.shoulders.max(0.88 + 0.35 * (bulk - 1.0).max(0.0));
-        s.neck = s.neck.clamp(0.80 * s.shoulders, 1.0 + 0.9 * (s.shoulders - 0.88));
+        // Something of the other build suits anybody, half of each nobody.
+        s.male = if s.male < 0.5 { s.male.min(Self::MIXED) } else { s.male.max(1.0 - Self::MIXED) };
+        // Flesh comes everywhere at once: how far each part may be from what all of them are like.
+        let much = |w: f64| 1.0 + 0.62 * (w - 1.0);
+        let mean = (s.arm_width + s.leg_width + much(s.waist) + s.hips + s.chest) / 5.0;
+        let near = |x: f64, apart: f64| x.clamp(mean - apart, mean + apart);
+        s.arm_width = near(s.arm_width, 0.12);
+        s.leg_width = near(s.leg_width, 0.10);
+        s.waist = 1.0 + (near(much(s.waist), 0.13) - 1.0) / 0.62;
+        s.hips = near(s.hips, 0.08);
+        s.chest = near(s.chest, 0.08);
+        // Muscle has its own thickness, and strong arms hang from wide shoulders with a strong neck
+        // between them.
+        s.arm_width -= 0.08 * (s.muscle - 1.0).max(0.0);
+        let bulk = s.arm_width + 0.12 * (s.muscle - 0.6).max(0.0);
+        s.shoulders = s.shoulders.clamp(0.90 + 0.55 * (bulk - 1.0), 1.10 + 0.45 * (bulk - 1.0).max(-0.1));
+        s.neck = s.neck.clamp(0.90 * s.shoulders, 1.08 * s.shoulders.max(1.0) + 0.04);
         s
     }
 }
@@ -525,6 +534,8 @@ impl Figure {
                     let near = |at: f64, wide: f64| (-((r[0] - at) / wide).powi(2)).exp();
                     let k = 1.0
                         + (sh.hips - 1.0) * near(0.59, 0.075)
+                        // Thighs thicker than the hips take these along, and slimmer ones too.
+                        + 0.55 * (sh.leg_width - 1.0 - 0.9 * (sh.hips - 1.0) - 0.06 * (sh.glutes.min(Self::fullest(&sh)) - 1.0).max(0.0)) * near(0.560, 0.045)
                         + (sh.waist - 1.0).min(0.0) * near(0.755, 0.060)
                         // A stout body is wide from the ribs down into the hips, not at the belt alone.
                         + (sh.waist - 1.0).max(0.0) * (0.62 * near(0.745, 0.055) + 0.42 * near(0.690, 0.060) + 0.30 * near(0.820, 0.060))
@@ -649,7 +660,8 @@ impl Figure {
     fn leg_round(&self, share: f64, a: f64) -> [f64; 4] {
         let row: Vec<f64> = lookup(&LEG[0], share).iter().zip(lookup(&LEG[1], share)).map(|(f, m)| mix(*f, m, self.male)).collect();
         let (out, front) = a.sin_cos();
-        let f = self.girth * self.leg_flesh(share);
+        // Wide hips go over into the thighs.
+        let f = self.girth * (self.leg_flesh(share) + 0.60 * (self.shape.hips - 1.0) * ramp(0.440, 0.570, share));
         let (w, d) = (if out > 0.0 { row[2] } else { row[1] }, if front > 0.0 { row[3] } else { row[4] });
         let near = |at: f64, wide: f64| (-((share - at) / wide).powi(2)).exp();
         // Towards one of the four corners: the front of the thigh, the drop over the inner side of
@@ -895,7 +907,7 @@ impl Figure {
     }
 
     /// A finished body of the shape its tables were measured on.
-    fn model(man: bool) -> Self {
+    pub(crate) fn model(man: bool) -> Self {
         let shape = if man { Shape { height: 1.80, heads: 7.3, male: 1.0, bust: 0.0, glutes: 0.55, muscle: 0.6, adult: true, waist: 1.0, hips: 1.0, ..Shape::default() } } else { Shape { height: 1.66, heads: 7.1, bust: 1.0, glutes: 1.0, adult: true, waist: 1.0, hips: 1.0, ..Shape::default() } };
         Self::new(shape)
     }
@@ -1113,7 +1125,7 @@ impl Figure {
             return p.at;
         }
         // What is over the usual size is added to the finished form, see [`Swell::dome`].
-        let size = self.shape.bust.min(Self::fullest(&self.shape)).min(1.0);
+        let size = (self.shape.bust.min(Self::fullest(&self.shape)) * (1.0 - self.male)).min(1.0);
         p.at - p.bust * (1.0 - size)
     }
 

@@ -290,9 +290,10 @@ impl Tailor<'_> {
                 let span = 0.35 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).clamp(0.0, 1.0) * c.loose;
                 r[3] = mix(r[3], r[3].min(chest[3] * 0.98), (loose + span).min(1.0));
             }
-            if share < band && matches!(self.outfit.bottom, Bottom::Pants | Bottom::Shorts) {
+            if share < band + 0.030 && matches!(self.outfit.bottom, Bottom::Pants | Bottom::Shorts) {
+                // Also a little above the waistband, or its edge would cut through a tight one.
                 let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
-                let gap = 0.0125;
+                let gap = mix(0.0125, 0.0040, ramp(band + 0.008, band + 0.030, share));
                 r[1] = r[1].max(w + gap);
                 r[2] = r[2].max(zf + gap);
                 r[3] = r[3].min(zb - gap);
@@ -968,19 +969,32 @@ impl Tailor<'_> {
         shares.push(hem);
         // Trousers fall straight from the thigh: the calf and knee get more room.
         let grow = |s: f64| if shorts { 0.0065 + 0.014 * ((0.570 - s) / (0.570 - hem)).clamp(0.0, 1.0) } else { 0.0060 + f.g(mix(0.0, mix(0.0068, 0.0115, f.male) * o.flare, ramp(0.50, 0.14, s))) + f.g(0.0015) * ramp(0.30, 0.40, s) * (1.0 - ramp(0.40, 0.50, s)) };
+        // Outside, the cloth falls from the hips to the middle of the thigh without following the
+        // hollow between them.
+        let hip = form.at(0.5 * PI, f.y(0.575)).x;
+        let fall = |s: f64, k: f64, mut p: Vec3| {
+            const LOW: f64 = 0.440;
+            if s > LOW {
+                let outer = |s: f64| f.leg(f.y(s), 8.0, grow(s)).x;
+                // The first rings are lifted at the hips, so these begin at once.
+                let line = mix(outer(LOW), hip, ((s - LOW) / (0.548 - LOW)).min(1.0).powf(0.80));
+                p.x += (line - outer(s)).max(0.0) * (-54.0 + k * 360.0 / LIMB as f64).to_radians().sin().max(0.0);
+            }
+            p
+        };
         // Shorts stand away from the thigh outside and in front, not between the legs.
         let wide = |s: f64, k: f64, less: f64| f.leg(f.y(s), k, mix(0.0040, grow(s), if shorts { ramp(-0.95, 0.0, (-54.0 + k * 360.0 / LIMB as f64).to_radians().sin()) } else { 1.0 }) - less);
         // Cloth goes straight from the thigh to the hem where the leg is thinner than that: it bridges
         // the hollows above and below the knee, and only the calf still shows a little.
         let straight = |s: f64, k: f64| {
             if shorts {
-                return wide(s, k, 0.0);
+                return fall(s, k, wide(s, k, 0.0));
             }
-            let p = f.leg(f.y(s), k, grow(s));
+            let p = fall(s, k, f.leg(f.y(s), k, grow(s)));
             if s > 0.505 {
                 return p;
             }
-            let (a, b) = (f.leg(f.y(0.505), k, grow(0.505)), f.leg(f.y(hem), k, grow(hem)));
+            let (a, b) = (fall(0.505, k, f.leg(f.y(0.505), k, grow(0.505))), f.leg(f.y(hem), k, grow(hem)));
             let mut q = a.lerp(b, (a.y - p.y) / (a.y - b.y));
             q.y = p.y;
             let mid = |s: f64| (f.leg(f.y(s), 3.0, 0.0) + f.leg(f.y(s), 13.0, 0.0)) * 0.5;

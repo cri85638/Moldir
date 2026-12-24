@@ -183,6 +183,36 @@ impl Face {
         [hollow(&edge), hollow(&edge.iter().map(|p| b.skin(*p)).collect::<Vec<_>>())]
     }
 
+    /// What of a face its pictures show: without the measures that bend skin and picture alike,
+    /// without the colours of the iris, and without the brows, which are a piece of their own.
+    pub fn in_paint(&self) -> Self {
+        let p = Self::default();
+        let home = Home { brow: p.home.brow, line: p.home.line, ..self.home };
+        Self {
+            home,
+            gaze: p.gaze,
+            brow: p.brow,
+            brow_cut: p.brow_cut,
+            brow_y: p.brow_y,
+            brow_size: p.brow_size,
+            brow_tilt: p.brow_tilt,
+            width: p.width,
+            depth: p.depth,
+            crown: p.crown,
+            cheeks: p.cheeks,
+            jaw: p.jaw,
+            chin: p.chin,
+            point: p.point,
+            ears: p.ears,
+            nose_y: p.nose_y,
+            mouth: p.mouth,
+            mouth_y: p.mouth_y,
+            eye_gap: p.eye_gap,
+            eye_y: p.eye_y,
+            ..*self
+        }
+    }
+
     /// Note the present eyes and brows as where they rest.
     pub fn at_home(mut self) -> Self {
         self.home = Home {

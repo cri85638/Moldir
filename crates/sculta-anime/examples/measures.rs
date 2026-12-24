@@ -1,6 +1,7 @@
 //! Prints the measures every base, eye shape, colour, brow, hair style and garment starts from, for
 //! the editor page.
 
+use sculta_anime::body::{Figure, Shape};
 use sculta_anime::character::Character;
 use sculta_anime::parts::{base, kind, Part, BASES};
 use serde_json::{json, Map, Value};
@@ -10,7 +11,7 @@ fn values(c: &Character) -> Value {
     let hex = |c: [f64; 3]| format!("#{}", c.map(|v| format!("{:02x}", (v * 255.0).round() as u8)).concat());
     let [night, _, light] = f.gaze.tones(false);
     json!({
-        "body": { "word": "", "sway": s.sway, "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin) },
+        "body": { "word": "", "sway": s.sway, "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin), "under": hex(o.under) },
         "head": { "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush },
         "eyes": { "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "peak": f.cut.peak, "top": f.cut.top, "bottom": f.cut.bottom, "inner": f.cut.inner, "outer": f.cut.outer, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "fold": f.fold, "shadow": f.shadow.map_or("#ffffff".into(), hex) },
         "lashes": { "word": f.ink.map_or("natural", |i| i.name), "size": f.lash_size, "flick": f.flick, "band": f.lash_cut[0], "wing": f.lash_cut[1], "long": f.lash_cut[2], "lower": f.lash_cut[3], "color": hex(f.lash) },
@@ -32,6 +33,36 @@ fn values(c: &Character) -> Value {
     })
 }
 
+/// How far the measures of these parts may go for this character: the engine keeps them there. A
+/// measure that does nothing for it has none.
+fn limits(c: &Character, parts: &[&str]) -> Value {
+    let mut out = Map::new();
+    let mut put = |part: &str, key: &str, range: Option<(f64, f64)>| {
+        if parts.contains(&part) {
+            let two = |v: f64| (v * 1000.0).round() / 1000.0;
+            out.entry(part).or_insert_with(|| json!({}))[key] = range.map_or(Value::Null, |(low, high)| json!([two(low), two(high)]));
+        }
+    };
+    for l in c.face.limits() {
+        put(l.part, l.key, Some((l.low, l.high)));
+    }
+    let (s, most) = (&c.shape, Figure::fullest(&c.shape));
+    let woman = s.male < 0.5;
+    for (key, low, high) in Shape::LIMITS {
+        put("body", key, match key {
+            "bust" if !woman => None,
+            "bust" | "glutes" => Some((low, high.min(most))),
+            // Whoever is grown-up stays so.
+            "heads" => Some(if s.adult { (6.8, high) } else { (low, 7.4) }),
+            _ => Some((low, high)),
+        });
+    }
+    put("body", "height", Some(if s.adult { (1.50, 2.05) } else { (1.35, 1.85) }));
+    put("body", "sway", (s.adult && woman).then_some((0.0, 1.5)));
+    put("body", "male", Some(if woman { (0.0, Shape::MIXED) } else { (1.0 - Shape::MIXED, 1.0) }));
+    out.into()
+}
+
 fn main() {
     let mut out = Map::new();
     for b in BASES {
@@ -42,12 +73,18 @@ fn main() {
                 // Some words are for some bases only.
                 c.apply(&Part::new(name, Some((*w).into()), vec![]).expect("part")).ok()?;
                 let all = values(&c);
-                Some(((*w).to_string(), sections.iter().map(|s| ((*s).to_string(), all[*s].clone())).collect::<Map<_, _>>().into()))
+                let mut own: Map<_, _> = sections.iter().map(|s| ((*s).to_string(), all[*s].clone())).collect();
+                if matches!(name, "eyes" | "lashes" | "brows") {
+                    own.insert("limits".into(), limits(&c, sections));
+                }
+                Some(((*w).to_string(), own.into()))
             };
             Value::Object(kind(name).expect("kind").1.iter().filter_map(one).collect())
         };
         out.insert(b.into(), json!({
             "start": values(&base(b).expect("base")),
+            "limits": limits(&base(b).expect("base"), &["body", "head", "nose", "mouth", "eyes", "lashes", "brows"]),
+            "adult": base(b).expect("base").shape.adult,
             "body": words("body", &["body"]),
             "eyes": words("eyes", &["eyes", "lashes"]),
             "lashes": words("lashes", &["lashes"]),

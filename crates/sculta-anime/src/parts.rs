@@ -746,7 +746,46 @@ pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) 
         pose::grip(&mut p, g);
     }
     pose::look(&mut p, to);
-    Ok(m.posed(&p, &[(face, 1.0)]))
+    let mut out = m.posed(&p, &[(face, 1.0)]);
+    // Arms that hang beside wide hips or a wide skirt swing out until the hands are clear of them.
+    if matches!(pose, "stand" | "relaxed" | "walk" | "casual") {
+        for _ in 0..3 {
+            let turn = ["left", "right"].map(|side| into_hips(&out, side));
+            if turn == [0.0; 2] {
+                break;
+            }
+            p.push(("leftUpperArm".into(), [0.0, 0.0, turn[0]]));
+            p.push(("rightUpperArm".into(), [0.0, 0.0, -turn[1]]));
+            out = m.posed(&p, &[(face, 1.0)]);
+        }
+    }
+    Ok(out)
+}
+
+/// How many degrees an arm must rise for its hand to leave what is worn round the hips.
+fn into_hips(m: &Model, side: &str) -> f64 {
+    let at = |n: &str| m.bones.iter().find(|b| b.name == format!("{side}{n}")).map(|b| b.at);
+    let (Some(top), Some(wrist), Some(palm), Some(tip)) = (at("UpperArm"), at("Hand"), at("MiddleProximal"), at("MiddleDistal")) else { return 0.0 };
+    let sign = if side == "left" { 1.0 } else { -1.0 };
+    let mut deep = 0.0_f64;
+    for q in [wrist, palm, tip] {
+        for g in m.parts.iter().filter(|p| matches!(p.name, "skirt" | "trousers")).map(|p| &p.mesh) {
+            for t in g.triangles() {
+                let c = t.map(|i| g.pos[i as usize]);
+                // Where the edges of the cloth cross the height of the hand, beside it.
+                for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
+                    if (a.y - q.y) * (b.y - q.y) < 0.0 {
+                        let e = a.lerp(b, (q.y - a.y) / (b.y - a.y));
+                        if (e.z - q.z).abs() < 0.045 && e.x * sign > 0.0 {
+                            // Half a hand is about two centimetres thick.
+                            deep = deep.max((e.x - q.x) * sign + 0.022);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if deep > 0.0 { (deep / (top - palm).len().max(0.1)).atan().to_degrees().min(14.0) } else { 0.0 }
 }
 
 /// Leave out what a look at one part does not need.

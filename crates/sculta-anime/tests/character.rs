@@ -1225,3 +1225,82 @@ fn only_grown_ups_take_clothes_off() {
     let m = design("woman", &["wear no_top", "wear no_bottom", "body heads=6"]).build();
     assert!(has(&m, "top") && has(&m, "trousers"));
 }
+
+/// Half width of the bare body from the waist to the middle of the thigh, in thousandths of the
+/// girth.
+fn silhouette(c: &Character) -> Vec<f64> {
+    let (m, f) = (c.mannequin(), Figure::new(c.settled().shape));
+    let g = piece(&m, "body");
+    (0..19)
+        .map(|i| {
+            let y = f.y(0.74 - 0.015 * f64::from(i));
+            let wide = g.triangles().flat_map(|t| {
+                let p = t.map(|i| g.pos[i as usize]);
+                [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])].into_iter().filter(|(a, b)| (a.y - y) * (b.y - y) < 0.0).map(|(a, b)| a.lerp(b, (y - a.y) / (b.y - a.y)).x).collect::<Vec<_>>()
+            });
+            1000.0 * wide.fold(0.0, f64::max) / f.girth
+        })
+        .collect()
+}
+
+/// A measure takes its neighbours along: whatever is asked for at once, waist, hips and thighs run
+/// into each other without a step, and no part is far from what the others are like.
+#[test]
+fn measures_take_their_neighbours_along() {
+    let extremes = [
+        "leg_width=1.6 hips=0.8 waist=0.7",
+        "leg_width=0.6 hips=1.3 waist=1.5",
+        "leg_width=1.6 hips=1.3 waist=0.7 glutes=3",
+        "leg_width=0.6 hips=0.8 waist=1.5 glutes=0",
+        "arm_width=1.8 leg_width=0.6 shoulders=0.7 neck=1.5 muscle=2",
+        "arm_width=0.6 leg_width=1.6 shoulders=1.4 neck=0.7 chest=1.3 hips=0.8",
+    ];
+    for who in ["woman", "man"] {
+        for measures in std::iter::once("height=1.7").chain(extremes) {
+            let c = design(who, &[&format!("body {measures}")]);
+            let s = c.settled().shape;
+            for (slot, (name, low, high)) in [s.waist, s.hips, s.arm_width, s.leg_width, s.chest].iter().zip(["waist", "hips", "arm_width", "leg_width", "chest"].map(|n| *sculta_anime::body::Shape::LIMITS.iter().find(|l| l.0 == n).expect("limit"))) {
+                assert!((low - 0.10..=high + 0.02).contains(slot), "{who}, {measures}: {name} is {slot:.2}");
+            }
+            assert!((s.arm_width - s.leg_width).abs() < 0.30 && (s.hips - s.leg_width).abs() < 0.19, "{who}, {measures}: {s:?}");
+            let line = silhouette(&c);
+            for w in line.windows(3) {
+                assert!((w[0] - 2.0 * w[1] + w[2]).abs() < 5.5, "{who}, {measures}: a step in the side, {line:.1?}");
+            }
+        }
+    }
+}
+
+/// A fuller bust stands out further from the same fold: it neither sinks nor hangs.
+#[test]
+fn a_full_bust_grows_forwards_from_its_fold() {
+    let profile = |size: f64| {
+        let c = design("woman", &[&format!("body bust={size}")]);
+        let (m, f) = (c.mannequin(), Figure::new(c.settled().shape));
+        let g = piece(&m, "body");
+        let tip = g.pos.iter().filter(|p| p.x > 0.03 && p.x < 0.14 && (f.y(0.80)..f.y(0.90)).contains(&p.y)).fold(sculta_core::math::Vec3::ZERO, |a, p| if p.z > a.z { *p } else { a });
+        // How far the skin stands out straight below the fullest place.
+        let below = |down: f64| {
+            let (x, y) = (tip.x, tip.y - down);
+            g.triangles()
+                .filter_map(|t| {
+                    let [a, b, c] = t.map(|i| g.pos[i as usize]);
+                    let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+                    let w = |p: sculta_core::math::Vec3, q: sculta_core::math::Vec3| ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
+                    let k = [w(b, c), w(c, a), w(a, b)];
+                    (area.abs() > 1e-12 && k.iter().all(|k| *k >= -1e-9)).then(|| k[0] * a.z + k[1] * b.z + k[2] * c.z)
+                })
+                .fold(f64::MIN, f64::max)
+        };
+        (tip, below(0.065))
+    };
+    let (tip, fold) = profile(1.0);
+    let mut last = tip.z;
+    for size in [1.5, 2.0, 2.5, 3.0] {
+        let (t, f) = profile(size);
+        assert!(t.z > last + 0.003, "bust={size}: {:.3} after {last:.3}", t.z);
+        assert!((-0.004..0.020).contains(&(t.y - tip.y)), "bust={size}: its fullest place moves from {:.3} to {:.3}", tip.y, t.y);
+        assert!(f - fold < 0.30 * (t.z - tip.z), "bust={size}: the fold moves {:.3} with {:.3}", f - fold, t.z - tip.z);
+        last = t.z;
+    }
+}
