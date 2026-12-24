@@ -332,14 +332,14 @@ impl Character {
         // Finer than on skin and cloth: hair has many edges.
         let toon = Toon { name: "hair", image: paint_hair(&self.hair, self.face.skin), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
-        if !h.ties.pos.is_empty() {
-            let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
-            h.ties.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
-            h.ties.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; h.ties.pos.len()];
-            for (first, count, c, t) in h.end_ties {
-                h.ties.skin[first..first + count].fill(swung(&chains, &Some((c, t))));
+        let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
+        for ((mut g, at), (name, color, shade)) in h.trims.into_iter().zip([("hair_ties", color, [0.74, 0.67, 0.80]), ("hair_gold", self.hair.metal, [0.62, 0.50, 0.46]), ("hair_pearls", hex(0xf4ece0), [0.80, 0.74, 0.80])]) {
+            if g.pos.is_empty() {
+                continue;
             }
-            self.add(m, "hair_ties", h.ties, Toon { name: "hair_ties", image: Image::flat(color), shade: [0.74, 0.67, 0.80], line, ink: times(color, 0.38), line_mask: None, double_sided: false });
+            g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
+            g.skin = at.iter().map(|s| swung(&chains, s)).collect();
+            self.add(m, name, g, Toon { name, image: Image::flat(color), shade, line: if name == "hair_ties" { line } else { 0.6 * line }, ink: times(color, 0.38), line_mask: None, double_sided: false });
         }
     }
 }
@@ -416,8 +416,9 @@ impl Character {
                 Tails::Twin => vec![(v(0.40, 0.83, -0.32), v(0.45, 0.35, 1.0)), (v(-0.40, 0.83, -0.32), v(-0.45, 0.35, 1.0))],
                 Tails::Pony => vec![(v(0.0, 0.96, -0.78), v(0.0, 0.7, -1.0))],
                 Tails::Low => vec![(v(0.0, 0.265, -0.755), v(0.0, 0.1, -1.0))],
+                Tails::Bun => vec![(v(0.0, 0.43, -0.83), v(0.0, 0.3, -1.0))],
                 Tails::HalfUp => vec![(v(0.0, 0.84, -0.90), v(0.0, 0.35, -1.0))],
-                Tails::None | Tails::Buns | Tails::LowTwin => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
+                _ => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
             };
             let mut g = Mesh::default();
             for (at, face) in spots {

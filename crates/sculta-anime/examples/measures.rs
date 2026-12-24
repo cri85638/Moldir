@@ -18,11 +18,12 @@ fn values(c: &Character) -> Value {
         "brows": { "size": f.brow_size, "y": f.brow_y, "tilt": f.brow_tilt, "arch": f.brow_cut.arch, "peak": f.brow_cut.peak, "corner": f.brow_cut.corner, "length": f.brow_cut.length, "inner": f.brow_cut.inner, "outer": f.brow_cut.outer, "slit": f.brow_cut.slit, "color": hex(f.brow) },
         "nose": { "size": f.nose, "y": f.nose_y },
         "mouth": { "width": f.mouth, "y": f.mouth_y },
-        "hair": { "color": hex(h.color), "tips": hex(h.tips), "shine": h.shine, "volume": h.volume, "spiky": h.spiky, "layers": h.layers, "blunt": h.blunt, "part": h.part, "curl": h.curl, "wave": h.wave, "curls": h.curls, "ahoge": h.ahoge, "seed": h.seed },
+        "hair": { "color": hex(h.color), "tips": hex(h.tips), "shine": h.shine, "volume": h.volume, "spiky": h.spiky, "layers": h.layers, "blunt": h.blunt, "part": h.part, "curl": h.curl, "wave": h.wave, "curls": h.curls, "ahoge": h.ahoge, "fillet": h.fillet, "pearls": h.pearls, "metal": hex(h.metal), "seed": h.seed },
         "bangs": { "word": format!("{:?}", h.bangs).to_lowercase(), "length": h.bang_length, "width": h.bang_width, "sweep": h.bang_sweep },
         "sidelocks": { "length": h.sides, "width": h.side_width },
         "hairback": { "length": h.back, "width": h.back_width },
-        "tails": { "word": match format!("{:?}", h.tails).as_str() { "LowTwin" => "low_twin".to_string(), "HalfUp" => "half_up".to_string(), t => t.to_lowercase() }, "length": h.tail_length, "width": h.tail_width, "y": h.tail_y, "braided": h.braided },
+        "tails": { "word": match format!("{:?}", h.tails).as_str() { "LowTwin" => "low_twin".to_string(), "HalfUp" => "half_up".to_string(), t => t.to_lowercase() }, "length": h.tail_length, "width": h.tail_width, "y": h.tail_y, "braided": h.braided, "wrapped": h.wrapped, "knotted": h.knotted },
+        "braids": { "word": h.plaits.first().map_or("none".to_string(), |p| format!("{p:?}").to_lowercase()), "width": h.plait_width },
         "top": { "word": format!("{:?}", o.top).to_lowercase(), "color": hex(o.top_color), "trim": hex(o.trim), "sleeves": o.sleeve, "fit": o.fit },
         "bottom": { "word": format!("{:?}", o.bottom).to_lowercase(), "color": hex(o.bottom_color), "pattern": format!("{:?}", o.pattern).to_lowercase(), "hem": o.hem, "flare": o.flare },
         "socks": { "height": o.socks, "color": hex(o.sock_color) },
@@ -50,7 +51,7 @@ fn main() {
             "lashes": words("lashes", &["lashes"]),
             "iris": words("iris", &["iris"]),
             "brows": words("brows", &["brows"]),
-            "hair": words("hair", &["hair", "bangs", "sidelocks", "hairback", "tails"]),
+            "hair": words("hair", &["hair", "bangs", "sidelocks", "hairback", "tails", "braids"]),
             "wear": words("wear", &["top", "bottom", "socks", "shoes", "neckwear"])
         }));
     }

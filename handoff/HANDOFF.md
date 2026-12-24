@@ -71,9 +71,19 @@ Le gustaba el estado de la ronda 7 como base. En el chat siguiente se le enseñ�
 
 Choques con el cuerpo, medidos: 0 a 0,028 % en los siete personajes; en los nuevos, 0 a 0,019 %; `hime`, 0,047 %.
 
-**Prueba de pelo fino realista** (`handoff/fino`, NO está en el programa): los mismos mechones con miles de hebras pintadas, transparencia, dos capas de hebras sueltas y luz de pelo real (dos brillos, sombra propia, luz de detrás). `fino/foto.sh` hace imágenes fijas y `fino/pagina.mjs` una página para girarla en el móvil (`prueba-pelo-fino.html`). Usa los `.vrm` de `S/ha` (`CAST=cast.txt S/tools/vrms.sh sora,rei,kai,aoi`). Solo se ha probado en Chromium, no en un teléfono real. Si le gusta, falta decidir si se ofrece como estilo aparte y cómo exportarlo: el `.vrm` no admite esa luz, solo una textura con transparencia, y se vería más sencillo que en la prueba.
+Después contestó:
 
-Lo que yo veo mejorable todavía: el salto de los laterales a la parte de atrás en `slick`, y el flequillo de `curly`, que es más liso que el resto. Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
+> «Agrega otros 20 peinados, pero más estilo medievales e investiga cómo funciona lo que te digo del pelo fino como textura, y cómo hacer que se vea bien, porque no me termina de convencer pero se que se puede mejorar»
+
+**Hecho (ronda 9), pendiente de que lo apruebe:**
+
+- **20 peinados medievales** (38 en total): `crown_braid maiden temple_braids ram_horns long_braids crespine coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine tonsure page bowl norman viking suebian squire`. Las piezas están en `src/hair/plaits.rs`: trenzas por cualquier línea (`plait`), coronas, caracoles, redes de oro, nudo, cinta cruzada, diadema de metal y perlas. Se combinan con cualquier peinado: `braids("band|thin|rows|crown")`, `tails(..., wrapped=, knotted=)`, `hair(fillet=, pearls=, metal=)`. Cortes nuevos: `Cut::Bowl`, `Norman`, `Tonsure`. Los mechones de una misma línea van más finos donde se juntan (`now` en `ridged`), o la línea de tinta llena los surcos.
+- Fuentes: la búsqueda web da resúmenes, pero la red no deja abrir las páginas. Escudera, princesa y vikingo son más de fantasía que históricos; se le dijo.
+- **Pelo fino, segunda prueba** (`handoff/fino2`, NO está en el programa; la primera se borró, está en el historial, commit `dd40130`). Técnica de tarjetas, como en los juegos: cada mechón es una guía; una base oscura y encima 3 capas de cintas cada vez más ralas, con un atlas de 8 mechoncitos dibujados hebra a hebra (altura, tono, lado, transparencia), que se cruzan y acaban en punta. Luz de Scheuermann: difusa de 0,25 a 1, dos brillos corridos y rotos hebra a hebra, sombra propia y sombra del flequillo en la cara. 40 000 a 60 000 triángulos por personaje. `fino2/foto.sh` hace imágenes; `fino2/pagina.mjs`, la página (`prueba-pelo-fino-2.html`, con «Más anime», «Transparencia» y «Brillo»). Usa los `.vrm` de `S/ha`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,shield,viking`.
+- Ajuste que marcó la diferencia: si el contraste entre hebras es alto y el brillo bajo, el pelo liso parece veta de madera.
+- **Si lo aprueba:** llevar las cintas y el atlas a Rust. El `.vrm` puede llevar las cintas con su textura transparente, pero la luz de cada visor es la suya, así que se vería más sencillo que en la prueba.
+
+Lo que yo veo mejorable todavía: el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
 
 Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
 
@@ -121,7 +131,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
 | 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento |
-| 8 | Los 8 defectos del pelo, peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; falta su opinión |
+| 8 | Los 8 defectos del pelo, 7 peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; la prueba no le convenció del todo |
+| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha; falta su opinión |
 
 ### Cabeza nueva (ronda 4)
 
@@ -131,7 +142,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 179 612 bytes (límite 3 200 000: queda poco margen) y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 219 262 bytes, **19 KB por encima del límite** de `check_budgets.py` (3 200 000); no se cambió el límite porque el usuario pidió ignorar el tamaño de momento, hay que decidirlo antes de fusionar y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -162,7 +173,8 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes), `fullest()`, `foot_mesh`, `round_shoulder`, `round_seat`, `bones()`, `skin_at()` |
 | `character.rs` | Montaje de las piezas, expresiones, avisos `odd_proportions` |
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
-| `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, cadenas (`chains`) y su pintura |
+| `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, pelo peinado (`combed`, `ridged`), coletas, cortes, cadenas (`chains`) y su pintura |
+| `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
 | `pose.rs`, `parts.rs` | Posturas, y palabras y límites del lenguaje |
 
 - Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
@@ -187,7 +199,7 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 - Comparar con los originales: clonar desde `/` con `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/madjin/vrm-samples S/vrm-samples`, luego `node S/tools/sheet.mjs S/vrm-samples/vroid/beta/Sakurada_Fumiriya.vrm S/pro/K head` y `.../Sendagaya_Shino.vrm S/pro/W1 head`, y `CAST=heads.txt SIZE=900 S/tools/go.sh hd 640 "k w" bald "0,45,60,90"`. Después `cmp.py` (cabezas) o `jawsheet.py` (mandíbula).
 - Rehacer `heads.bin` (solo si se cambia la forma): venv con `numpy pillow opencv-python-headless mapbox_earcut` y, por orden, `fithead.py` y `bakehead.py crates/sculta-anime/data/heads.bin`. Usan `S/grid0.txt` y `S/fit_chin.npy`, que `setup.sh` ya copia.
 - Anatomía: `OBJ=1 CAST=bodies.txt S/tools/go.sh body 330 "woman man" body 0` y luego `python3 S/tools/anat.py S/body mhF woman mhM man`, con `makehumancommunity/mpfb2` clonado en `/home/user/makehumancommunity/mpfb2`.
-- `S/tools/pruebas.sh` pasa las pruebas de personajes y resume lo que falla; `S/tools/editor_peinados.mjs` toca los peinados nuevos en el editor.
+- `S/tools/pruebas.sh` pasa las pruebas de personajes y resume lo que falla; `S/tools/editor_peinados.mjs` y `editor_medievales.mjs` tocan los peinados nuevos en el editor. `CAST=medio.txt` son los 20 medievales.
 - `handoff/guia-anatomia.md`: medidas de modelos profesionales.
 
 Pruebas:
@@ -208,4 +220,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 7 peinados nuevos y una prueba de pelo fino realista. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 27 peinados nuevos (20 medievales) y una segunda prueba de pelo fino hecha con tarjetas. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

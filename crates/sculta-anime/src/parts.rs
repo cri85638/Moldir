@@ -4,7 +4,7 @@
 use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::cloth::{Bottom, Neck, Pattern, Shoes, Top};
-use crate::hair::{Bangs, Cut, Extra, Tails};
+use crate::hair::{Bangs, Cut, Extra, Plait, Tails};
 use crate::lashes;
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
@@ -28,7 +28,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 16] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 17] = [
     ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -37,11 +37,12 @@ pub const KINDS: [(&str, &[&str], &[&str]); 16] = [
     ("brows", &BROW_NAMES, &["color", "size", "y", "tilt", "arch", "peak", "corner", "length", "inner", "outer", "slit"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "seed"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick", "crown_braid", "maiden", "temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "valkyrie", "shieldmaiden", "braided_bun", "loop_braids", "princess", "florentine", "tonsure", "page", "bowl", "norman", "viking", "suebian", "squire"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "fillet", "pearls", "metal", "seed"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
-    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns"], &["length", "width", "y", "braided"]),
+    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted"]),
+    ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size"]),
     ("prop", &[], &[]),
@@ -115,6 +116,18 @@ impl Part {
         }
         Ok(Self { kind, word, args })
     }
+}
+
+/// Switches: true or false.
+fn flags(part: &Part, slots: &mut [(&str, &mut bool)]) -> Result<(), String> {
+    for (k, slot) in slots {
+        match part.args.iter().find(|a| a.0 == *k).map(|a| &a.1) {
+            None => {}
+            Some(Arg::Flag(b)) => **slot = *b,
+            Some(_) => return Err(format!("{k}= takes true or false")),
+        }
+    }
+    Ok(())
 }
 
 fn number(key: &str, a: &Arg, low: f64, high: f64) -> Result<f64, String> {
@@ -342,8 +355,10 @@ impl Character {
             "mouth" => numbers(part, &mut [("width", &mut f.mouth, 0.5, 1.8), ("y", &mut f.mouth_y, -4.0, 4.0)]),
             "hair" => {
                 if let Some(w) = name {
-                    (h.spiky, h.wave, h.curl, h.volume, h.tails) = (0.0, 0.0, 1.0, 0.35, Tails::None);
+                    (h.spiky, h.wave, h.curl, h.volume, h.tails, h.tail_y) = (0.0, 0.0, 1.0, 0.35, Tails::None, 0.0);
                     (h.layers, h.blunt, h.part, h.curls, h.braided, h.cut) = (0.25, 0.0, 0.0, 0.0, false, Cut::Natural);
+                    (h.wrapped, h.knotted, h.fillet, h.pearls, h.plait_width, h.bang_length) = (false, false, false, false, 1.0, 1.0);
+                    h.plaits.clear();
                     (h.bangs, h.back, h.sides) = match w {
                         "bob" => (Bangs::Straight, 0.66, 0.66),
                         "short" => (Bangs::Swept, 0.42, 0.30),
@@ -360,6 +375,17 @@ impl Character {
                         "curly" => (Bangs::Swept, 0.86, 0.74),
                         "undercut" => (Bangs::Swept, 0.42, 0.30),
                         "slick" => (Bangs::None, 0.50, 0.30),
+                        "crown_braid" => (Bangs::Parted, 0.66, 0.50),
+                        "braided_bun" => (Bangs::Parted, 0.66, 0.60),
+                        "valkyrie" => (Bangs::Parted, 0.66, 0.90),
+                        "maiden" => (Bangs::Parted, 2.3, 1.20),
+                        "princess" => (Bangs::Swept, 2.2, 1.05),
+                        "florentine" => (Bangs::Parted, 1.5, 0.95),
+                        "squire" => (Bangs::Parted, 0.92, 0.84),
+                        "page" => (Bangs::Straight, 0.64, 0.62),
+                        "shieldmaiden" => (Bangs::None, 1.7, 0.0),
+                        "tonsure" | "bowl" | "norman" => (Bangs::None, 0.42, 0.30),
+                        "temple_braids" | "ram_horns" | "long_braids" | "crespine" | "coazzone" | "loop_braids" | "viking" | "suebian" => (Bangs::None, 0.42, 0.0),
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
                     match w {
@@ -381,6 +407,26 @@ impl Character {
                         "curly" => (h.curls, h.volume, h.layers, h.curl) = (1.0, 1.0, 0.75, 0.5),
                         "undercut" => (h.cut, h.volume, h.layers, h.spiky) = (Cut::Under, 0.65, 0.6, 0.20),
                         "slick" => (h.cut, h.volume, h.curl) = (Cut::Slick, 0.40, -0.5),
+                        "crown_braid" => h.tails = Tails::Crown,
+                        "maiden" => (h.plaits, h.fillet, h.wave, h.volume, h.layers) = (vec![Plait::Thin], true, 0.40, 0.45, 0.40),
+                        "temple_braids" => (h.tails, h.tail_length, h.tail_width, h.fillet) = (Tails::Temples, 1.2, 1.0, true),
+                        "ram_horns" => (h.tails, h.tail_width) = (Tails::Horns, 1.0),
+                        "long_braids" => (h.tails, h.braided, h.wrapped, h.tail_length, h.tail_width) = (Tails::Front, true, true, 2.3, 0.90),
+                        "crespine" => (h.tails, h.tail_width, h.fillet) = (Tails::Nets, 1.0, true),
+                        "coazzone" => (h.tails, h.wrapped, h.tail_length, h.tail_width, h.fillet) = (Tails::Low, true, 1.95, 1.0, true),
+                        "valkyrie" => (h.tails, h.knotted, h.tail_length, h.tail_width, h.wave) = (Tails::Pony, true, 2.1, 1.15, 0.45),
+                        "shieldmaiden" => (h.cut, h.plaits, h.volume, h.wave, h.curl) = (Cut::Slick, vec![Plait::Rows], 0.55, 0.55, -0.3),
+                        "braided_bun" => (h.tails, h.tail_width) = (Tails::Bun, 1.20),
+                        "loop_braids" => (h.tails, h.tail_length, h.tail_width) = (Tails::Loops, 1.2, 1.0),
+                        "princess" => (h.plaits, h.wave, h.volume, h.layers) = (vec![Plait::Band], 0.70, 0.55, 0.50),
+                        "florentine" => (h.plaits, h.pearls, h.curls, h.volume, h.layers) = (vec![Plait::Thin], true, 0.45, 0.60, 0.60),
+                        "tonsure" => (h.cut, h.volume) = (Cut::Tonsure, 0.45),
+                        "page" => (h.blunt, h.curl, h.volume, h.layers) = (1.0, 2.0, 0.80, 0.0),
+                        "bowl" => (h.cut, h.blunt, h.volume) = (Cut::Bowl, 0.85, 0.50),
+                        "norman" => (h.cut, h.volume) = (Cut::Norman, 0.50),
+                        "viking" => (h.cut, h.tails, h.braided, h.tail_length, h.tail_width, h.tail_y) = (Cut::Under, Tails::Pony, true, 1.5, 1.15, -0.06),
+                        "suebian" => (h.tails, h.knotted, h.tail_length, h.tail_width) = (Tails::Side, true, 0.36, 0.95),
+                        "squire" => (h.wave, h.curl, h.volume, h.layers) = (0.60, 1.8, 0.60, 0.35),
                         _ => {}
                     }
                 }
@@ -406,12 +452,8 @@ impl Character {
                 if let Some(a) = get("seed") {
                     h.seed = number("seed", a, 0.0, 1e6)? as i64;
                 }
-                match get("ahoge") {
-                    None => {}
-                    Some(Arg::Flag(b)) => h.ahoge = *b,
-                    Some(_) => return Err("ahoge= takes true or false".into()),
-                }
-                Ok(())
+                paint("metal", &mut h.metal)?;
+                flags(part, &mut [("ahoge", &mut h.ahoge), ("fillet", &mut h.fillet), ("pearls", &mut h.pearls)])
             }
             "bangs" => {
                 if let Some(w) = name {
@@ -436,15 +478,31 @@ impl Character {
                         "pony" => Tails::Pony,
                         "low" => Tails::Low,
                         "half_up" => Tails::HalfUp,
+                        "front" => Tails::Front,
+                        "side" => Tails::Side,
+                        "bun" => Tails::Bun,
+                        "horns" => Tails::Horns,
+                        "nets" => Tails::Nets,
+                        "temples" => Tails::Temples,
+                        "loops" => Tails::Loops,
+                        "crown" => Tails::Crown,
                         _ => Tails::Buns,
                     };
                 }
-                match get("braided") {
-                    None => {}
-                    Some(Arg::Flag(b)) => h.braided = *b,
-                    Some(_) => return Err("braided= takes true or false".into()),
-                }
+                flags(part, &mut [("braided", &mut h.braided), ("wrapped", &mut h.wrapped), ("knotted", &mut h.knotted)])?;
                 numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2)])
+            }
+            "braids" => {
+                if let Some(w) = name {
+                    h.plaits = match w {
+                        "band" => vec![Plait::Band],
+                        "thin" => vec![Plait::Thin],
+                        "rows" => vec![Plait::Rows],
+                        "crown" => vec![Plait::Crown],
+                        _ => vec![],
+                    };
+                }
+                numbers(part, &mut [("width", &mut h.plait_width, 0.5, 1.6)])
             }
             "lock" => {
                 let mut x = Extra { angle: 0.0, length: 0.3, width: 0.05, sweep: 0.0, lift: 0.0, curl: 1.0 };
@@ -632,7 +690,7 @@ pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) 
 /// Leave out what a look at one part does not need.
 pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
     let head = ["face", "neck", "eye_white", "iris", "eye_shine", "lash", "brow", "lid_line", "mouth"];
-    let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
+    let hair = ["hair", "hair_ties", "hair_gold", "hair_pearls", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,
         "body" => n == "body" || head.contains(&n),

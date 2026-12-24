@@ -25,7 +25,7 @@ function depths() {
 }
 /** One action: where hair goes in, and how far the fringe swings, in millimetres. */
 window.run = (kind, every = 10) => {
-  vrm.springBoneManager.reset(); act(vrm, 0, kind); vrm.update(1 / 60); vrm.springBoneManager.reset(); for (let i = 0; i < 40; i++) { act(vrm, 0, kind); vrm.update(1 / 60); }
+  vrm.springBoneManager?.reset(); act(vrm, 0, kind); vrm.update(1 / 60); vrm.springBoneManager?.reset(); for (let i = 0; i < 40; i++) { act(vrm, 0, kind); vrm.update(1 / 60); }
   const res = {}, T = ACTS[kind], swing = {}, note = (z, w, x) => { const k = z + '>' + w; const e = res[k] ??= { max: 0, n5: 0, n10: 0 }; e.max = Math.max(e.max, x); if (x > 0.005) e.n5++; if (x > 0.010) e.n10++; };
   const inv = new THREE.Matrix4(), p = new V(); let base, still, frames = 0;
   for (let f = 0; f < T * 60; f++) { const t = f / 60, w = act(vrm, t, kind); blow(vrm, w, t); vrm.update(1 / 60); if (f % every) continue; frames++;
@@ -34,8 +34,8 @@ window.run = (kind, every = 10) => {
   blow(vrm, 0, 0); return { res, swing, frames, verts: zone.length };
 };
 window.stage = (w, h, s = 1) => { r ??= new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(s); r.setSize(w, h, false); cam = new THREE.PerspectiveCamera(20, w / h, 0.05, 40); };
-window.start = (kind) => { vrm.springBoneManager.reset(); act(vrm, 0, kind); vrm.update(1 / 60); vrm.springBoneManager.reset(); for (let i = 0; i < 40; i++) { act(vrm, 0, kind); vrm.update(1 / 60); } };
+window.start = (kind) => { vrm.springBoneManager?.reset(); act(vrm, 0, kind); vrm.update(1 / 60); vrm.springBoneManager?.reset(); for (let i = 0; i < 40; i++) { act(vrm, 0, kind); vrm.update(1 / 60); } };
 window.go = (kind, t, dt) => { const n = Math.round(dt * 60); for (let i = 1; i <= n; i++) { const x = t + i / 60, w = act(vrm, x, kind); blow(vrm, w, x); vrm.expressionManager.setValue('blink', x % 4.1 < 0.12 && x > 1 ? 1 : 0); vrm.update(1 / 60); } };
 window.shot = (around, up, at, tall, type = 'image/jpeg') => { const d = tall / 2 / Math.tan(Math.PI / 18), a = around * Math.PI / 180, e = up * Math.PI / 180; cam.position.set(at[0] + d * Math.sin(a) * Math.cos(e), at[1] + d * Math.sin(e), at[2] + d * Math.cos(a) * Math.cos(e)); cam.lookAt(...at); key.position.copy(cam.position).add(new V(0.5, 0.9, 0)); key.target.position.set(...at); r.render(scene, cam); return r.domElement.toDataURL(type, 0.92); };
-window.nocol = () => { for (const j of vrm.springBoneManager.joints) j.colliderGroups.length = 0; };
+window.nocol = () => { for (const j of vrm.springBoneManager?.joints ?? []) j.colliderGroups.length = 0; };
 window.isReady = true;

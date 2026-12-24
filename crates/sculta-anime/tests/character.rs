@@ -335,7 +335,8 @@ fn over(m: &Model, name: &str, x: f64, z: f64) -> Option<f64> {
 #[test]
 fn the_crown_is_covered_by_hair() {
     let styles = KINDS.iter().find(|k| k.0 == "hair").expect("hair").1;
-    for style in styles {
+    // But for the one that shaves it.
+    for style in styles.iter().filter(|s| **s != "tonsure") {
         let c = design("girl", &[&format!("hair {style}")]);
         let m = c.build();
         let (head, at) = (c.shape.height / c.shape.heads, bone(&m, "head"));
@@ -849,10 +850,13 @@ fn all_hair_hangs_on_chains() {
         let m = design("girl", &[&format!("hair {style}")]).build();
         let has = |zone: &str| m.springs.iter().filter(|s| s.name.starts_with(zone)).count();
         // Combed back or shorn there is little beside the face.
-        let bare = ["undercut", "slick"].contains(style);
-        assert!(has("fringe") >= if *style == "slick" { 2 } else { 5 } && (bare || has("side") >= 2), "{style}: {} in the fringe, {} beside the face", has("fringe"), has("side"));
-        let tied = ["twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids"].contains(style);
-        assert!(if tied { *style == "buns" || has("tail") > 0 } else { has("back") > 10 }, "{style}: the back hangs stiff");
+        let bare = ["undercut", "slick", "shieldmaiden", "tonsure", "bowl", "norman"].contains(style);
+        // These draw all of it to the back or the ears.
+        let drawn = ["temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "loop_braids", "viking", "suebian"].contains(style);
+        assert!(drawn || has("fringe") >= if ["slick", "shieldmaiden"].contains(style) { 2 } else { 5 } && (bare || has("side") >= 2), "{style}: {} in the fringe, {} beside the face", has("fringe"), has("side"));
+        let still = ["buns", "crown_braid", "braided_bun", "temple_braids", "ram_horns", "crespine", "loop_braids"].contains(style);
+        let tied = still || drawn || ["twin_tails", "low_twin", "ponytail", "braid", "twin_braids", "valkyrie"].contains(style);
+        assert!(if tied { still || has("tail") > 0 } else { has("back") > 10 }, "{style}: the back hangs stiff");
         assert!(m.bones.len() <= 255, "{style}: {} bones", m.bones.len());
         // Most of the hair is bound to them.
         let hair = piece(&m, "hair");
