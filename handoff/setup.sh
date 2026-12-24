@@ -5,6 +5,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd); repo=$(dirname "$here")
 mkdir -p "$1/dump" "$1/deps"; S=$(cd "$1" && pwd)
 cp -r "$here/tools" "$here/lab" "$here/lineup.sculta" "$S/"
+cp "$here"/data/* "$S/"
 grep -rlE "__S__|__REPO__" "$S/tools" "$S/lab" --include=* | grep -v /target/ | xargs sed -i "s#__S__#$S#g; s#__REPO__#$repo#g"
 chmod +x "$S/tools/go.sh"
 cd "$S/deps"; [ -f package.json ] || npm init -y >/dev/null
