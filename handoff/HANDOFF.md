@@ -56,6 +56,10 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 
 Se le mandó una demostración (página, dos vídeos y una hoja) con **A** mechones propios guiados por Shino y Sakurada, **B** el pelo original de Shino (CC0), **C** piezas grandes, **D** tiras con textura, y tres niveles de movimiento (suave, medio, completo). Es un prototipo en JavaScript en `handoff/pelo`, fuera del producto; **no hay que hacer nada en Rust hasta que elija**. Se le recomendó A con movimiento medio. Montaje: copiar `handoff/pelo` a `S/pelo` cambiando `__S__`, `CALVA=1 ./target/release/lab calva.txt ../pelo bald:0` en `S/lab`, `python3 S/pelo/shino.py` y `node S/pelo/build.mjs`.
 
+> «Hay forma de combinar el a y b?, me gustó del B que tiene ya como una forma y aún se mueve pero manteniendo esa forma sin verse completamente estirado el pelo y del A me gustó el acomodado del pelo y la textura que tiene y en capas, no se ve plano»
+
+Hecha la mezcla en el prototipo (`E` largo y `F` corto en `pelo.js`) y enviada: mechones con curva propia (`bell`, `tuckin`, `flick`), tres capas escalonadas (`layer`), mechones con acompañantes (`clump`) y un balanceo que gira cada mechón con su curva (`keep`). **Falta que la apruebe** y que diga el nivel de movimiento; entonces se pasa a Rust (`hair.rs`, cadenas `VRMC_springBone` con colisionadores).
+
 Lecciones de la física: la cabeza arrastra la mayor parte del mechón (`carry`), cada tramo tiene un ángulo máximo (`bend`) y ningún nodo entra en el cuerpo más que en reposo (`room`). Sin eso el pelo vuela y tapa la cara.
 
 ### Después, en este orden

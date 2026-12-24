@@ -18,6 +18,11 @@ function lock(o) {
   for (let i = 1; i <= n2; i++) {
     const u = i / n2, d = D * u, e = d * d / (d + 0.25);
     const p = st.clone().addScaledVector(out, flare * e + curl * ss(0.72, 1, u) * 0.12).add(V(0, -d, -back * (back > 0.15 ? 1.05 * (1 - Math.exp(-1.7 * d)) : e)));
+    if (o.bell !== undefined) {
+      // A shape of its own: close at the neck, full over the shoulder blades, tips turned in or out.
+      const long = ss(0.5, 1.1, D), B = o.bell * (ss(-0.12, 0.66, u) - ss(-0.12, 0.66, 0)) * (1 - (o.tuckin ?? 0.7) * ss(0.62, 1, u)) - 0.006 * long * Math.sin(Math.PI * Math.min(1, u / 0.35)) + (o.flick ?? 0) * ss(0.74, 1, u) ** 1.4;
+      p.copy(st).addScaledVector(out, B).add(V(0, -d, -back * 1.05 * (1 - Math.exp(-1.7 * d)))).addScaledVector(side, (o.bend ?? 0) * Math.sin(Math.PI * u * 1.25));
+    }
     p.addScaledVector(side, wave * Math.sin(ph + waves * 6.28 * d) * ss(0, 0.5, d) + (o.sway ?? 0) * u * u);
     dense.push(p); nor.push(out.clone());
   }
@@ -29,7 +34,7 @@ function lock(o) {
   const pos = [], uv = [], ts = [], tri = [], C = ring.length, open = sect === 'card';
   for (let j = 0; j <= M; j++) {
     const t = j / M, s = L * t, [p, n] = at(s), tan = at(Math.min(L, s + 0.01))[0].sub(at(Math.max(0, s - 0.01))[0]).normalize(), b = n.clone().cross(tan).normalize(), m = tan.clone().cross(b).normalize();
-    let k = prof === 'card' ? mix(0.35, 1, ss(0, 0.3, t)) : mix(0.30, 1, ss(0, 0.32, t)) * (t > 1 - sharp ? Math.pow(Math.max(0, (1 - t) / sharp), prof === 'blade' ? 0.95 : 0.72) : 1);
+    let k = prof === 'card' ? mix(0.35, 1, ss(0, 0.3, t)) : mix(0.30, 1, ss(0, 0.32, t)) * (t > 1 - sharp ? Math.pow(Math.max(0, (1 - t) / sharp), o.bell !== undefined && zone !== 'bang' ? 1.05 : prof === 'blade' ? 0.95 : 0.72) : 1);
     k = Math.max(k, 0.004);
     ring.forEach(([x, y], c) => {
       const X = x * w * k; pos.push(...p.clone().addScaledVector(b, X).addScaledVector(m, y * th * Math.pow(k, 0.8) - X * X / 0.80 * (1 - ss(0.35, 0.75, s))).toArray());
@@ -37,7 +42,7 @@ function lock(o) {
     });
     if (j) for (let c = 0; c < (open ? C - 1 : C); c++) { const d = (c + 1) % C, A = (j - 1) * C; tri.push(A + c, A + C + c, A + d, A + d, A + C + c, A + C + d); }
   }
-  return { zone, pts, pos, uv, ts, tri, id: rnd(), len: L };
+  return { zone, pts, pos, uv, ts, tri, id: rnd(), len: L, layer: o.layer ?? 1 };
 }
 const range = (n, a, b, f) => Array.from({ length: n }, (_, i) => f(n > 1 ? a + (b - a) * i / (n - 1) : a, i));
 
@@ -65,6 +70,31 @@ const Dd = () => { seed = 23; const card = { sect: 'card', prof: 'card' }; retur
   ...[1, -1].flatMap((s) => range(8, 50, 84, (a, i) => lock({ ...card, zone: 'side', a: s * a, da: s * 6, off: 0.048 + 0.006 * (i % 4), w: 0.060, th: 0.010, y1: rnd(-0.62, -0.30), flare: -0.05, back: -0.30, wave: 0.018, waves: 1.2, curl: rnd(-0.6, 0.2), el1: 6 }))),
   ...[0, 1, 2].flatMap((l) => range(9, -47, 47, (a) => lock({ ...card, zone: 'bang', a: a + rnd(-3, 3), da: a * 0.30 + rnd(-4, 4), off: 0.044 + 0.012 * l, w: 0.078, th: 0.010, y1: 0.37 - 0.08 * Math.abs(a / 47) + rnd(-0.02, 0.05), flare: 0, back: 0.08, el1: 12, lift: 0.010 }))),
 ]; };
+/** A lock with company: a wide one and slimmer ones on it that part from it towards the tips. */
+const clump = (o, n = 2, spread = 1) => [lock(o), ...Array.from({ length: n }, (_, i) => { const s = (i % 2 ? 1 : -1) * spread; return lock({ ...o, a: o.a + s * rnd(2.5, 5), da: (o.da ?? 0) + s * rnd(0, 3), off: o.off + rnd(0.010, 0.018), w: o.w * rnd(0.34, 0.52), th: o.th * 0.75, y1: mix(o.y1, o.y0 ?? 0.5, rnd(0.05, 0.20)), sharp: Math.min(0.62, (o.sharp ?? 0.35) + 0.14), bend: (o.bend ?? 0) + s * rnd(0.008, 0.026), flick: (o.flick ?? 0) + rnd(-0.02, 0.05), layer: (o.layer ?? 1) + 0.12 }); })];
+const FRINGE = () => [
+  ...[[-46, -9, 0.38, 0.080], [-31, -7, 0.46, 0.084], [-15, -4, 0.495, 0.086], [1, 1, 0.505, 0.086], [17, 5, 0.49, 0.086], [33, 8, 0.45, 0.084], [47, 10, 0.37, 0.078]].map(([a, da, y1, w]) => lock({ zone: 'bang', a, da, off: 0.040, w, th: 0.026, y1, bell: 0.012, back: 0.08, sharp: 0.24, el1: 12, lift: 0.014, layer: 0.55 })),
+  ...[[-38, -17, 0.345, 0.094, -1], [-17, -15, 0.415, 0.098, -1], [3, -6, 0.455, 0.066, -1], [16, 13, 0.42, 0.094, 1], [36, 16, 0.35, 0.094, 1]].flatMap(([a, da, y1, w, s], i) => clump({ zone: 'bang', a, da, off: 0.062 + 0.007 * (i % 2), w, th: 0.036, y1, y0: 0.62, bell: 0.020, tuckin: 1.2, back: 0.06, sharp: 0.36, el1: 12, sway: s * 0.022, lift: 0.026, layer: 1 }, i === 2 ? 0 : 1, -s)),
+];
+const E = () => { seed = 31; return [
+  // Three steps, each shorter, fuller and lighter than the one below it.
+  ...range(12, 82, 278, (a) => lock({ zone: 'back', a, da: behind(a), off: 0.016, w: 0.140, th: 0.030, y1: rnd(-1.26, -1.08), bell: 0.12, back: 0.17, tuckin: 0.75, sharp: 0.42, layer: 0.25 })),
+  ...range(10, 84, 276, (a) => clump({ zone: 'back', a: a + rnd(-3, 3), da: behind(a), off: 0.040, w: rnd(0.125, 0.145), th: 0.044, y1: rnd(-1.14, -0.84), y0: 0, bell: rnd(0.19, 0.23), back: 0.17, tuckin: rnd(0.45, 0.80), sharp: rnd(0.46, 0.56), bend: rnd(-0.025, 0.025), layer: 0.65 }, 2)).flat(),
+  ...range(8, 90, 270, (a, i) => clump({ zone: 'back', a: a + rnd(-4, 4), da: behind(a) * 0.9, off: 0.062, w: rnd(0.100, 0.120), th: 0.044, y1: rnd(-0.66, -0.26), y0: 0.3, bell: rnd(0.16, 0.19), back: 0.17, tuckin: rnd(-0.05, 0.20), flick: rnd(0, 0.03), sharp: rnd(0.52, 0.62), bend: rnd(-0.03, 0.03), layer: 1 }, 1, i % 2 ? 1 : -1)).flat(),
+  // In front of the ears: round the cheek, in at the chin, out again on the collar.
+  ...[1, -1].flatMap((s) => [...[[57, -0.40, 0.084, 0.050, 0.8], [71, -0.22, 0.086, 0.064, 0.9]].flatMap(([a, y1, w, off, l]) => clump({ zone: 'side', a: s * a, da: s * 5, off, w, th: 0.036, y1: y1 + rnd(-0.04, 0.04), y0: 0.3, bell: 0.060, back: -0.13, tuckin: 1.3, sharp: 0.50, bend: s * 0.014, el1: 6, layer: l }, 1, s)), lock({ zone: 'side', a: s * 50, da: s * 5, off: 0.070, w: 0.052, th: 0.030, y1: 0.12 + rnd(-0.04, 0.04), bell: 0.035, tuckin: 1.5, back: -0.07, sharp: 0.50, el1: 8, layer: 1.05 })]),
+  ...FRINGE(),
+  lock({ zone: 'stray', a: 25, da: 40, el0: 80, el1: 64, off: 0.11, lift: 0.07, w: 0.016, th: 0.011, y1: 0.93, sharp: 0.7 }),
+]; };
+/** The same hand, cut to the chin: to show that it is not one hairstyle only. */
+const F = () => { seed = 47; return [
+  ...range(13, 78, 282, (a) => lock({ zone: 'back', a, off: 0.016, w: 0.120, th: 0.030, y1: rnd(-0.06, 0.02), bell: 0.05, back: 0.03, tuckin: 1.6, sharp: 0.28, layer: 0.25 })),
+  ...range(12, 80, 280, (a) => clump({ zone: 'back', a: a + rnd(-3, 3), off: 0.044, w: rnd(0.105, 0.125), th: 0.044, y1: rnd(0.00, 0.10), y0: 0.4, bell: rnd(0.09, 0.12), back: 0.03, tuckin: rnd(1.5, 1.9), sharp: rnd(0.28, 0.36), bend: rnd(-0.012, 0.012), layer: 0.7 }, 1, rnd() > 0.5 ? 1 : -1)).flat(),
+  ...range(8, 92, 268, (a, i) => lock({ zone: 'back', a: a + rnd(-5, 5), off: 0.072, w: rnd(0.095, 0.115), th: 0.044, y1: rnd(0.16, 0.30), bell: 0.06, back: 0.02, tuckin: rnd(0.2, 0.7), flick: rnd(0, 0.03), sharp: rnd(0.46, 0.54), layer: 1 })),
+  ...[1, -1].flatMap((s) => [[57, -0.10, 0.072, 0.052, 0.8], [70, -0.06, 0.080, 0.066, 0.9]].flatMap(([a, y1, w, off, l]) => clump({ zone: 'side', a: s * a, da: s * 4, off, w, th: 0.036, y1, y0: 0.3, bell: 0.055, back: -0.06, tuckin: 2.2, sharp: 0.36, el1: 6, layer: l }, 1, s))),
+  ...FRINGE(),
+  lock({ zone: 'stray', a: 25, da: 40, el0: 80, el1: 64, off: 0.11, lift: 0.07, w: 0.016, th: 0.011, y1: 0.93, sharp: 0.7 }),
+]; };
 /** Shino's own locks (CC0): the length along each comes from its picture coordinates. */
 const Bb = () => SHINO.filter((m) => /Hair_00_HAIR_01/.test(m.mat)).map((m) => {
   seed = Math.round(1 + m.pos[0][0] * 1e4 + 5e4) || 1;
@@ -83,9 +113,9 @@ const CAP = SHINO.find((m) => /HairBack/.test(m.mat));
 // ---------- drawing ----------
 const raw = (c, h) => c.setStyle(h, THREE.LinearSRGBColorSpace);
 const U = { light: { value: V(0.4, 0.5, 1).normalize() }, col: { value: raw(new THREE.Color(), '#c0704f') }, tip: { value: raw(new THREE.Color(), '#e8b08a') }, line: { value: 0.0011 }, res: { value: 1 } };
-const VS = `attribute vec3 rest; attribute float id; varying vec3 vN, vR, vP; varying vec2 vU; varying float vI; uniform float line;
-void main(){ vN = normalize(normalMatrix*normal); vR = rest; vU = uv; vI = id; vec3 p = position; if(line>0.){ p += normal*line; } vec4 q = modelViewMatrix*vec4(p,1.); vP = q.xyz; gl_Position = projectionMatrix*q; }`;
-const FS = (kind) => `uniform vec3 light, col, tip; varying vec3 vN, vR, vP; varying vec2 vU; varying float vI;
+const VS = `attribute vec3 rest; attribute float id, layer; varying vec3 vN, vR, vP; varying vec2 vU; varying float vI, vL; uniform float line;
+void main(){ vN = normalize(normalMatrix*normal); vR = rest; vU = uv; vI = id; vL = layer; vec3 p = position; if(line>0.){ p += normal*line; } vec4 q = modelViewMatrix*vec4(p,1.); vP = q.xyz; gl_Position = projectionMatrix*q; }`;
+const FS = (kind) => `uniform vec3 light, col, tip; varying vec3 vN, vR, vP; varying vec2 vU; varying float vI, vL;
 float h(float n){ return fract(sin(n*91.7+vI*47.3)*4375.5); }
 float streak(float u, float n){ float k=u*n, i=floor(k), f=fract(k); return mix(h(i),h(i+1.),f*f*(3.-2.*f)); }
 void main(){
@@ -98,6 +128,9 @@ void main(){
   b *= mix(.80,1.,smoothstep(.0,.16,vU.y)); b *= .94+.12*fract(vI*7.);
   float lit = smoothstep(-.02,.05,dot(N,light) - .30 + ${kind === 'C' ? '0.' : '.30*(s-.5)'});
   ${kind === 'D' ? 'lit = smoothstep(-.25,.75,dot(N,light));' : ''}
+  ${kind === 'E' ? `// Lower steps lie in the shade of the ones over them; every lock has a dark edge and a lit back.
+  b *= mix(vec3(.76,.68,.76), vec3(1.05), smoothstep(.1,1.,vL)); float e = abs(vU.x*2.-1.); b *= 1. - .16*smoothstep(.55,1.,e); b *= 1. + .10*(1.-smoothstep(0.,.45,e))*smoothstep(.25,.6,vU.y);
+  float fine = streak(vU.x,60.); b *= 1. - .12*smoothstep(.80,.95,fine)*smoothstep(.12,.4,vU.y); b = mix(b, min(vec3(1.),b*1.22+.03), .38*smoothstep(.80,.96,streak(vU.x+3.1,34.))*smoothstep(.2,.5,vU.y));` : ''}
   vec3 c0 = mix(b*vec3(.70,.60,.74), b, lit);
   // The ring of light round the crown.
   float y = vR.y + ${kind === 'C' ? '.03*abs(vU.x-.5)' : '.07*(s-.5)'}; float r = smoothstep(.835,.855,y)*smoothstep(.915,.895,y)*smoothstep(.2,.55,dot(N,light));
@@ -106,10 +139,10 @@ void main(){
   gl_FragColor = vec4(c0,${kind === 'D' ? 'al' : '1.'}); }`;
 const LS = `uniform vec3 col; void main(){ gl_FragColor = vec4(col*vec3(.34,.24,.30),1.); }`;
 function mesh(locks, kind, W) {
-  const n = locks.reduce((a, l) => a + l.ts.length, 0), g = new THREE.BufferGeometry(), rest = new Float32Array(n * 3), uv = new Float32Array(n * 2), id = new Float32Array(n), idx = [];
-  let o = 0; for (const l of locks) { l.o = o; rest.set(l.pos, o * 3); uv.set(l.uv, o * 2); id.fill(l.id, o, o + l.ts.length); for (const i of l.tri) idx.push(i + o); o += l.ts.length; }
+  const n = locks.reduce((a, l) => a + l.ts.length, 0), g = new THREE.BufferGeometry(), rest = new Float32Array(n * 3), uv = new Float32Array(n * 2), id = new Float32Array(n), lay = new Float32Array(n), idx = [];
+  let o = 0; for (const l of locks) { l.o = o; rest.set(l.pos, o * 3); uv.set(l.uv, o * 2); id.fill(l.id, o, o + l.ts.length); lay.fill(l.layer ?? 1, o, o + l.ts.length); for (const i of l.tri) idx.push(i + o); o += l.ts.length; }
   const pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const p = V(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]).multiplyScalar(W.h).add(W.o); pos.set(p.toArray(), i * 3); }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('id', new THREE.BufferAttribute(id, 1)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('id', new THREE.BufferAttribute(id, 1)); g.setAttribute('layer', new THREE.BufferAttribute(lay, 1)); g.setIndex(idx); g.computeVertexNormals();
   // Calm light: partly the normals of a ball round the head.
   const N = g.attributes.normal; for (let i = 0; i < n; i++) { const b = V(rest[i * 3], Math.max(0.1, (rest[i * 3 + 1] - 0.5) * 0.8), rest[i * 3 + 2] + 0.345).normalize(), m = V().fromBufferAttribute(N, i).normalize().lerp(b, kind === 'C' ? 0.15 : 0.5).normalize(); N.setXYZ(i, m.x, m.y, m.z); }
   const grp = new THREE.Group(), side = THREE.DoubleSide;
@@ -122,7 +155,7 @@ function mesh(locks, kind, W) {
 const FEEL = { bang: { k: 0.22, drag: 0.20, pin: 0.74, carry: 0.80, bend: [6, 16] }, side: { k: 0.050, drag: 0.10, pin: 0.62, carry: 0.72, bend: [10, 38] }, back: { k: 0.036, drag: 0.085, pin: 0.60, carry: 0.66, bend: [14, 46] }, stray: { k: 0.12, drag: 0.07, pin: 9, carry: 0.6, bend: [15, 40] } };
 class Hair {
   constructor(locks, kind, W, balls) {
-    this.locks = locks; this.balls = balls; Object.assign(this, mesh(locks, kind, W));
+    this.locks = locks; this.balls = balls; this.keep = kind === 'E' ? 0.70 : 0; Object.assign(this, mesh(locks, kind, W));
     for (const l of locks) {
       l.rest = l.pts.map((p) => p.clone().multiplyScalar(W.h).add(W.o)); l.cur = l.rest.map((p) => p.clone()); l.prev = l.rest.map((p) => p.clone()); l.q = l.rest.map(() => Qt());
       l.seg = l.rest.map((p, i) => i ? p.distanceTo(l.rest[i - 1]) : 0); l.dir = l.rest.map((p, i) => i ? p.clone().sub(l.rest[i - 1]).normalize() : V(0, -1, 0)); l.high = l.pts.map((p) => p.y);
@@ -135,7 +168,7 @@ class Hair {
   }
   reset(T) { this.last = T.m.clone(); for (const l of this.locks) l.rest.forEach((p, i) => { l.cur[i].copy(p).applyMatrix4(T.m); l.prev[i].copy(l.cur[i]); }); }
   step(T, level, wind, time) {
-    const d = V(), t = V(), v = V(), yaw = T.yaw, a = V(), b = V();
+    const d = V(), t = V(), v = V(), yaw = T.yaw, a = V(), b = V(), base = V(), q = Qt();
     // Hair has weight: most of what the head does it does as well, only the rest swings.
     const go = T.m.clone().multiply(this.last.clone().invert()); this.last.copy(T.m);
     for (const l of this.locks) {
@@ -147,14 +180,16 @@ class Hair {
         if (i < first) { l.prev[i].copy(c); c.copy(l.rest[i]).applyMatrix4(T.m); continue; }
         const u = (i - first + 1) / (n - first), par = l.cur[i - 1];
         // The shape it wants: that of the head near the root, hanging down towards the tip.
-        d.copy(l.dir[i]).applyQuaternion(T.q); t.copy(l.dir[i]).applyQuaternion(yaw); d.lerp(t, 0.75 * u * (l.zone === 'bang' ? 0.4 : 1)).normalize();
+        d.copy(l.dir[i]).applyQuaternion(T.q); t.copy(l.dir[i]).applyQuaternion(yaw); d.lerp(t, 0.75 * u * (l.zone === 'bang' ? 0.4 : 1)).normalize(); base.copy(d);
+        // It swings as the curve it is: each stretch keeps its angle to the one before it.
+        if (this.keep && i > first) { a.copy(l.dir[i - 1]).applyQuaternion(T.q); b.copy(par).sub(l.cur[i - 2]).normalize(); q.setFromUnitVectors(a, b); a.copy(l.dir[i]).applyQuaternion(T.q).applyQuaternion(q); d.lerp(a, this.keep).normalize(); }
         const carry = f.carry * [1.12, 1, 0.82][level] * mix(1, 0.86, u); a.copy(c).applyMatrix4(go); c.lerp(a, carry); a.copy(l.prev[i]).applyMatrix4(go); l.prev[i].lerp(a, carry);
-        const most = mix(f.bend[0], f.bend[1], u) * [0.6, 1, 1.45][level] * rad;
+        const most = mix(f.bend[0], f.bend[1], u) * [0.6, 1, 1.45][level] * rad * (this.keep ? 0.66 : 1);
         t.copy(par).addScaledVector(d, l.seg[i]); v.copy(c).sub(l.prev[i]); l.prev[i].copy(c); if (v.length() > 0.05) v.setLength(0.05);
         c.addScaledVector(v, 1 - drag).lerp(t, k0 * mix(1.2, 0.7, u));
         if (wind) { const g = 1.5 * wind * (0.55 + 0.45 * Math.sin(time * 2.3 + l.id * 5 + i * 0.35)) * (0.6 + 0.4 * Math.sin(time * 5.1 + l.id * 9)); c.x += g * 0.0016 * (0.4 + u); c.z -= g * 0.0004 * u; }
         for (let r = 0; r < 2; r++) {
-          c.sub(par).normalize(); const cs = c.dot(d); if (cs < Math.cos(most)) { c.addScaledVector(d, -cs); if (c.lengthSq() < 1e-8) c.set(0, 0, 1); c.setLength(Math.sin(most)).addScaledVector(d, Math.cos(most)); }
+          c.sub(par).normalize(); const cs = c.dot(base); if (cs < Math.cos(most)) { c.addScaledVector(base, -cs); if (c.lengthSq() < 1e-8) c.set(0, 0, 1); c.setLength(Math.sin(most)).addScaledVector(base, Math.cos(most)); }
           c.setLength(l.seg[i]).add(par);
           this.balls.forEach((B, k) => { B.near(c, a); b.copy(c).sub(a); const q = b.length(), R = l.room[i][k]; if (R > 0 && q < R) c.copy(a).addScaledVector(b.divideScalar(q || 1), R); });
         }
@@ -217,7 +252,7 @@ window.look = (around, up, at, tall) => { const d = tall / 2 / Math.tan(10 * rad
 window.draw = () => { const right = V().setFromMatrixColumn(cam.matrixWorld, 0), up = V().setFromMatrixColumn(cam.matrixWorld, 1), dir = cam.position.clone().sub(orbit.target).normalize(); key.position.copy(orbit.target).addScaledVector(right, 0.42).addScaledVector(up, 0.52).addScaledVector(dir, 1); key.target.position.copy(orbit.target); U.light.value.set(0.35, 0.5, 0.8).normalize(); r.render(s, cam); };
 window.size = (w, h, p = 1) => { r.setPixelRatio(p); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const KINDS = { A: ['A · Mechones guiados', 'Hechos por nuestro generador siguiendo cómo están construidos los de Shino. Todo ajustable.'], B: ['B · Pelo de Shino', 'Sus mechones originales (licencia libre CC0) puestos en nuestra cabeza.'], C: ['C · Piezas grandes', 'Pocos mechones, gruesos y con aristas, como una figura.'], D: ['D · Tiras con textura', 'Láminas finas con el pelo pintado, como en videojuegos.'] };
+const KINDS = { E: ['A+B · Largo', 'Forma propia que se conserva al moverse, en tres capas y con la textura de A.'], F: ['A+B · Corto', 'La misma técnica con otro corte.'], A: ['A · Mechones guiados', 'Hechos por nuestro generador siguiendo cómo están construidos los de Shino. Todo ajustable.'], B: ['B · Pelo de Shino', 'Sus mechones originales (licencia libre CC0) puestos en nuestra cabeza.'], C: ['C · Piezas grandes', 'Pocos mechones, gruesos y con aristas, como una figura.'], D: ['D · Tiras con textura', 'Láminas finas con el pelo pintado, como en videojuegos.'] };
 const LEVELS = ['Suave', 'Medio', 'Completo'], ACTS = { quieto: 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', saltar: 'Saltar', viento: 'Viento' };
 const COLORS = [['#c0704f', '#e8b08a'], ['#2f3558', '#6a78c0'], ['#e6bf62', '#f6dfa0'], ['#d9d6e4', '#9fb0ee'], ['#3a2a30', '#8a4a5a'], ['#e58fa8', '#f8cdd6']];
 function ui() {
@@ -233,10 +268,10 @@ window.ready = (async () => {
   const W = { o: V(...FRAME.o), h: FRAME.h }, P = (x, y, z) => V(x, y, z).multiplyScalar(W.h).add(W.o), h = W.h, up = raw('upperChest'), uc = at('upperChest'), sl = at('leftUpperArm'), sr = at('rightUpperArm'), nk = at('neck'), ch = at('chest');
   balls = [new Ball(headBone, P(0, 0.60, -0.30), P(0, 0.60, -0.40), 0.372 * h), new Ball(headBone, P(0, 0.34, -0.10), P(0, 0.40, -0.40), 0.30 * h), new Ball(raw('neck'), nk.clone(), P(0, 0.05, -0.33), 0.20 * h),
     new Ball(up, uc.clone().add(V(0.05, 0.02, 0.01)), uc.clone().add(V(-0.05, 0.02, 0.01)), 0.42 * h), new Ball(up, ch.clone().add(V(0.06, 0, 0.02)), ch.clone().add(V(-0.06, 0, 0.02)), 0.42 * h), new Ball(up, nk.clone().add(V(0.03, -0.02, 0)), sl.clone().add(V(0, -0.005, 0)), 0.23 * h), new Ball(up, nk.clone().add(V(-0.03, -0.02, 0)), sr.clone().add(V(0, -0.005, 0)), 0.23 * h)];
-  for (const [k, f] of Object.entries({ A, B: Bb, C: Cc, D: Dd })) { hairs[k] = new Hair(f(), k, W, balls); s.add(hairs[k].grp); }
-  const c = mesh([{ pos: CAP.pos.flatMap((p) => [p[0] * 0.985, 0.5 + (p[1] - 0.5) * 0.985, -0.345 + (p[2] + 0.345) * 0.985]), uv: CAP.uv.flatMap((u) => [u[0], 0.3]), ts: CAP.pos.map(() => 0), tri: CAP.tri.flat(), id: 0.3 }], 'B', W); cap = c.grp; cap.children[1].visible = false; cap.matrixAutoUpdate = false; s.add(cap);
+  for (const [k, f] of Object.entries({ E, F, A, B: Bb, C: Cc, D: Dd })) { hairs[k] = new Hair(f(), k === 'F' ? 'E' : k, W, balls); s.add(hairs[k].grp); }
+  const c = mesh([{ pos: CAP.pos.flatMap((p) => [p[0] * 0.985, 0.5 + (p[1] - 0.5) * 0.985, -0.345 + (p[2] + 0.345) * 0.985]), uv: CAP.uv.flatMap((u) => [u[0], 0.3]), ts: CAP.pos.map(() => 0), tri: CAP.tri.filter((t) => t.every((i) => CAP.pos[i][1] > 0.36)).flat(), id: 0.3 }], 'B', W); cap = c.grp; cap.children[1].visible = false; cap.matrixAutoUpdate = false; s.add(cap);
   window.info = Object.fromEntries(Object.entries(hairs).map(([k, x]) => [k, [x.locks.length, x.tris]]));
-  window.choose({ kind: 'A', act: 'girar' }); window.look(20, 2, [0, 1.36, 0.0], 0.95); document.querySelector('#wait').remove();
+  window.choose({ kind: 'E', act: 'girar' }); window.look(20, 2, [0, 1.36, 0.0], 0.95); document.querySelector('#wait').remove();
 })();
 if (!window.MANUAL) window.ready.then(() => {
   const fit = () => { const b = canvas.parentElement.getBoundingClientRect(); window.size(b.width, b.height, Math.min(devicePixelRatio, 2)); }; new ResizeObserver(fit).observe(canvas.parentElement); fit();
