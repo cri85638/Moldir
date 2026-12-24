@@ -24,7 +24,40 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 > «Vamos a cambiar el proceso vamos a ir parte por parte del cuerpo y no cambiamos de parte del cuerpo hasta que esta quede lista, iniciaremos con la cabeza.»
 
-**No pases a otra parte hasta que el usuario apruebe la actual.** Vamos por la **cabeza**.
+**No pases a otra parte hasta que el usuario apruebe la actual.** La **cabeza está aprobada entera**:
+
+> «Si apruebo la cabeza completa, pero créame el hand off para cambiar de chat»
+
+**Ahora toca la axila y la unión del brazo.** No cambies la cabeza ni el pelo si no lo pide.
+
+### AHORA: axila y unión del brazo (sin empezar)
+
+La marcó en rojo:
+
+> «también hay un problema con la coneccion del cuerpo con los brazos, esta es anti natural y sin sentido, corrigiendo para que sea una axila realista»
+
+**Cómo está hoy** (mirado al cerrar este chat con `CAST=axila.txt MAN=1 SIZE=520 S/tools/go.sh ax 330 "wabajo wmedio wcruz walto mabajo mcruz malto" arm "0,45,90,180"`):
+
+- Con el brazo abajo o a medias queda una ranura fina entre brazo y torso, con el fondo a la vista, que acaba arriba en un arco redondo. No hay pliegue delantero, ni trasero, ni hueco.
+- En cruz, el brazo sale del torso como un tubo recto, con una esquina casi a 90° debajo y el hombro sin deltoides.
+- De perfil, el brazo es una losa con el borde recto encima del torso.
+- En hombres es igual, solo que con los músculos pintados.
+
+**Causa:** el brazo es un tubo cosido a un agujero cuadrado del torso; al bajarlo unos 70° la piel se aplasta.
+
+**Dónde está** (`body.rs`): agujero en `torso_half` con las filas `ARM_ROWS`; brazo en `arm()` con la tabla `ARM`; articulación en `shoulder()` y `ARM_AT`; pesos en `skin_at()`; suavizado en `round_shoulder()`; músculos en `PECS` y `Swell`. Las mangas repiten la misma unión en `cloth.rs` (`shell`, agujero `rim` y `sleeve_uv`), así que hay que cambiarlas a la vez. El pelo choca con los brazos (`Character::balls`): si cambia el hombro, revisa las bolas y vuelve a medir.
+
+**Plan que ya se le contó:** modelar el pliegue delantero (pectoral), el trasero (dorsal) y el hueco entre los dos; rehacer la unión; comprobarla con el brazo abajo, a 45°, en cruz y levantado; y ajustar las mangas.
+
+**Consejos:**
+
+- Mide antes en modelos de referencia (`handoff/guia-anatomia.md` y la sección 7) cómo resuelven la axila y los pesos del hombro.
+- Hay que verla en las siete figuras de `axila.txt`, y vestida con todas las prendas de arriba, porque casi siempre se verá la manga.
+- Mira también desde abajo (`"0^-30,45^-30"`) y en movimiento en el editor.
+- Pruebas que vigilan la zona: `muscles_show_on_chest_and_arms`, `the_balls_follow_the_body` y `hair_swings_and_stays_out_of_the_body`. Haz una nueva para la axila.
+- Enséñale antes y ahora, y no des la parte por cerrada hasta que la apruebe.
+
+**Después:** el resto del cuerpo, parte por parte, como él diga. También dijo que **se ignore de momento el tamaño del programa**, y se decidió seguir con estilo anime sobre anatomía creíble (no realista).
 
 ### Ojos y cejas: aprobados
 
@@ -50,15 +83,13 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 - **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
 - **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
 
-### Pelo: aprobado de momento, pero NO terminado (aquí se sigue)
+### Pelo: aprobado
 
-> «De momento lo apruebo pero aún no acabamos el pelo, crea el hand off para cambiar de chat»
-
-Le gustaba el estado de la ronda 7 como base. En el chat siguiente se le enseñó una hoja con 8 defectos numerados y contestó:
+Aprobó el pelo, los 27 peinados nuevos y el pelo fino. Lo que hay, por si pide cambios:
 
 > «Si mejora como tú dices e intenta hacer una prueba en la que a los mechones de pelo modelado les pongas una textura súper realista de pelo fino, con transparencia para ver que tal queda, esto solo va a ser una prueba»
 
-**Hecho (ronda 8), pendiente de que lo apruebe:**
+**Ronda 8:**
 
 1. **Coronilla:** la tapa sigue la misma superficie que los mechones (`on_shell` + `shell`), sin escalón ni rendijas.
 2. **Raya de atrás:** el pelo recogido es una sola superficie peinada con surcos (`combed` → `ridged`), con raya limpia.
@@ -75,7 +106,7 @@ Después contestó:
 
 > «Agrega otros 20 peinados, pero más estilo medievales e investiga cómo funciona lo que te digo del pelo fino como textura, y cómo hacer que se vea bien, porque no me termina de convencer pero se que se puede mejorar»
 
-**Hecho (ronda 9), pendiente de que lo apruebe:**
+**Ronda 9:**
 
 - **20 peinados medievales** (38 en total): `crown_braid maiden temple_braids ram_horns long_braids crespine coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine tonsure page bowl norman viking suebian squire`. Las piezas están en `src/hair/plaits.rs`: trenzas por cualquier línea (`plait`), coronas, caracoles, redes de oro, nudo, cinta cruzada, diadema de metal y perlas. Se combinan con cualquier peinado: `braids("band|thin|rows|crown")`, `tails(..., wrapped=, knotted=)`, `hair(fillet=, pearls=, metal=)`. Cortes nuevos: `Cut::Bowl`, `Norman`, `Tonsure`. Los mechones de una misma línea van más finos donde se juntan (`now` en `ridged`), o la línea de tinta llena los surcos.
 - Fuentes: la búsqueda web da resúmenes, pero la red no deja abrir las páginas. Escudera, princesa y vikingo son más de fantasía que históricos; se le dijo.
@@ -88,7 +119,7 @@ Después contestó:
 > «Si lo apruebo, de los peinados medievales solo falta que por ejemplo las dos coletas/trenzas que tienen algo rojo a lo largo de ellas se ponga un poco más grande o algo porque atraviesan el pelo y se ve pelo de por medio»
 
 - **Ya está en el editor** como acabado opcional (pestaña Pelo → «Acabado»: Anime o Pelo fino, con tres controles): `extras/anime-editor/groom.js` (peinado) y `fine.js` (luz). El `.vrm` se descarga siempre con el pelo anime. Se prueba con `S/tools/editor_fino.mjs` (móvil) y `editor_fino.mjs pc`; solo, porque sin tarjeta gráfica tarda unos 3 minutos.
-- **Cintas de las trenzas, corregidas:** eran aros redondos sobre una trenza más ancha que gruesa. Ahora son una cinta plana con la forma de la trenza (`ribbon`), que además la aprieta (`drawn` en `Plaited`). Igual con las ligas de la punta y del arranque (`gathered` rellena el hueco). Falta que lo vea.
+- **Cintas de las trenzas, corregidas:** eran aros redondos sobre una trenza más ancha que gruesa. Ahora son una cinta plana con la forma de la trenza (`ribbon`), que además la aprieta (`drawn` en `Plaited`). Igual con las ligas de la punta y del arranque (`gathered` rellena el hueco). Se le enseñó antes y ahora, y aprobó la cabeza.
 
 El banco de la prueba sigue en `handoff/fino3`. Las dos anteriores están en el historial (commits `dd40130` y `615e99d`).
 
@@ -101,7 +132,7 @@ El banco de la prueba sigue en `handoff/fino3`. Las dos anteriores están en el 
 - `fino3/foto.sh` (imágenes), `fino3/video.mjs` (vídeo), `fino3/pagina.mjs` (`prueba-pelo-fino-3.html`, con tono, movimiento y ajustes). Antes hay que crear los `.vrm`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,longbraids,shield`.
 - Posible siguiente paso, si lo pide: llevar las cintas a Rust para el `.vrm`, donde cada visor pone su luz y se vería más sencillo.
 
-Lo que yo veo mejorable todavía: el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
+Detalles menores que se le contaron y no pidió cambiar: el nacimiento del pelo fino algo dentado en peinados tirantes, el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
 
 Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
 
@@ -116,7 +147,7 @@ Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo
 - **Pruebas:** `all_hair_hangs_on_chains`, `the_balls_follow_the_body`, `hair_swings_and_stays_out_of_the_body` (repite el paso de los visores).
 - El editor tiene movimientos (`moves.js`): girar, cabeza, caminar, saltar y viento.
 
-**Corregido después, a petición suya** (es lo que aprobó de momento):
+**Corregido en la ronda 7, a petición suya:**
 
 > «Noto que de lado se ve muy grueso el pelo largo y queda raro, corrige eso, además el peso despeinado messy se ve con mucha textura en l parte baja y muy plano arriba tipo bowl corrije eso»
 
@@ -125,18 +156,6 @@ Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo
 - Vuelto a medir: 0 a 0,023 % en los siete, `hime` 0,055 %, `messy` 0 %. Figuras de prueba en `handoff/lab/mix2.txt`.
 
 Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física; con los brazos en cruz (T) y girando la cabeza, algún mechón largo queda atrapado un instante en el brazo.
-
-### Después, en este orden
-
-1. **Terminar el pelo** con él y que apruebe la cabeza entera.
-2. **Axila y unión del brazo**, que marcó en rojo:
-
-> «también hay un problema con la coneccion del cuerpo con los brazos, esta es anti natural y sin sentido, corrigiendo para que sea una axila realista»
-
-   Causa: el brazo es un tubo cosido a un agujero cuadrado del torso; al bajarlo unos 70° la piel se aplasta y queda una ranura. Plan contado al usuario: modelar pliegue delantero (pectoral), trasero (dorsal) y hueco, rehacer la unión, comprobarla con el brazo abajo, a 45°, en cruz y levantado, y ajustar las mangas.
-3. El resto del cuerpo, parte por parte.
-
-También dijo que **se ignore de momento el tamaño del programa**, y se decidió seguir con estilo anime sobre anatomía creíble (no realista).
 
 ## 3. Historia resumida
 
@@ -148,11 +167,12 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
-| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento |
+| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Hecha y aprobada |
 | 8 | Los 8 defectos del pelo, 7 peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; la prueba no le convenció del todo |
-| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha; el pelo fino le gustó bastante, no dijo nada de los peinados |
+| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha y aprobada |
 | 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
-| 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; falta que apruebe la cabeza entera |
+| 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
+| 12 | Axila y unión del brazo | **Sin empezar: es lo siguiente** |
 
 ### Cabeza nueva (ronda 4)
 
@@ -162,7 +182,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 223 536 bytes, **24 KB por encima del límite** de `check_budgets.py` (3 200 000); no se cambió el límite porque el usuario pidió ignorar el tamaño de momento, hay que decidirlo antes de fusionar y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 223 536 bytes, **24 KB por encima del límite** de `check_budgets.py` (3 200 000) (no se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar), y el editor web usado en un navegador, en formato móvil y de PC, sin errores. Último commit de código: `3f5bc53`. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -178,7 +198,7 @@ Las tallas grandes de pecho y glúteos son **solo para figuras adultas**. `Figur
 - Los siete personajes tienen la misma expresión seria en reposo.
 - Las pestañas de Sora asoman un poco por fuera de la montura de las gafas.
 - En `happy` queda un rubor vertical suave bajo los ojos muy altos (`magical`).
-- `assets/readme_anime.png` es de la ronda 3: rehacerlo cuando la cabeza y el pelo estén aprobados, con `handoff/lineup.sculta` (`sculta eval --strict --scene --view front --size 1500 --render`, y recortar a 1840 de ancho).
+- `assets/readme_anime.png` es de la ronda 3. La cabeza y el pelo ya están aprobados, así que toca rehacerlo; conviene hacerlo después de la axila, que cambia el hombro. Se hace con `handoff/lineup.sculta` (`sculta eval --strict --scene --view front --size 1500 --render`, y recortar a 1840 de ancho).
 
 Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:wasm`, con `wasm-opt` en el PATH: `S/deps/node_modules/.bin`; antes, `rustup target add wasm32-unknown-unknown`).
 
@@ -240,4 +260,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. El pelo también: los 27 peinados nuevos y el pelo fino, que ya está en el editor. Lo último fue corregir las cintas de las trenzas. Pregúntame si apruebo la cabeza entera. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada completa: ojos, cejas, mirada, barbilla, pelo y pelo fino. Ahora toca la axila y la unión del brazo con el cuerpo, para que sea una axila realista. Antes de cambiar nada, enséñame cómo está ahora y dime qué vas a hacer. No pases a otra parte del cuerpo hasta que yo apruebe la axila. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
