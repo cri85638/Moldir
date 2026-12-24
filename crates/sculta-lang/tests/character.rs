@@ -88,6 +88,8 @@ fn errors_name_the_choices() {
         ("a = character(\"girl\", show=\"feet\")", "bald"),
         ("a = character(\"girl\", look=\"back\")", "ahead"),
         ("a = character(\"girl\", look=(2,0))", "-1 to 1"),
+        ("a = character(\"girl\", hands=\"claw\")", "thumbs_up"),
+        ("a = character(\"girl\", hands=(\"open\",\"claw\"))", "thumbs_up"),
     ] {
         let e = run(code).err().unwrap_or_else(|| panic!("{code} should fail"));
         assert!(e.contains(hint), "{code}: {e}");

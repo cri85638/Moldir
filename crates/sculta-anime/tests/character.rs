@@ -1252,6 +1252,138 @@ fn muscles_lie_in_soft_shades() {
     }
 }
 
+/// The skeleton is whole: every bone of a VRM body but the jaw, every finger with three joints, every
+/// toe and a forearm that twists, on both sides alike and each hung on the right one.
+#[test]
+fn the_skeleton_is_complete() {
+    for who in ["girl", "boy", "woman", "man"] {
+        let m = design(who, &[]).build();
+        let find = |n: &str| m.bones.iter().position(|b| b.name == n).unwrap_or_else(|| panic!("{who} has no {n}"));
+        let above = |n: &str| m.bones[find(n)].parent.map_or("", |p| &m.bones[p].name);
+        for (bone, parent) in [("hips", ""), ("spine", "hips"), ("chest", "spine"), ("upperChest", "chest"), ("neck", "upperChest"), ("head", "neck"), ("leftEye", "head"), ("rightEye", "head")] {
+            assert!(above(bone) == parent && m.bones[find(bone)].human, "{who}: {bone} hangs on {}", above(bone));
+        }
+        let mut chains: Vec<(String, String)> = [("Shoulder", "upperChest"), ("UpperLeg", "hips")].map(|(a, b)| (a.to_string(), format!("={b}"))).to_vec();
+        chains.extend([("UpperArm", "Shoulder"), ("LowerArm", "UpperArm"), ("Hand", "LowerArm"), ("LowerArmTwist", "LowerArm"), ("LowerLeg", "UpperLeg"), ("Foot", "LowerLeg"), ("Toes", "Foot")].map(|(a, b)| (a.to_string(), b.to_string())));
+        for f in ["Index", "Middle", "Ring", "Little"] {
+            chains.extend([(format!("{f}Proximal"), "Hand".to_string()), (format!("{f}Intermediate"), format!("{f}Proximal")), (format!("{f}Distal"), format!("{f}Intermediate"))]);
+        }
+        chains.extend([("ThumbMetacarpal", "Hand"), ("ThumbProximal", "ThumbMetacarpal"), ("ThumbDistal", "ThumbProximal")].map(|(a, b)| (a.to_string(), b.to_string())));
+        chains.extend(["Big", "Second", "Middle", "Fourth", "Little"].map(|t| (format!("{t}Toe"), "Toes".to_string())));
+        for (bone, parent) in &chains {
+            for side in ["left", "right"] {
+                let on = parent.strip_prefix('=').map_or(format!("{side}{parent}"), str::to_string);
+                assert_eq!(above(&format!("{side}{bone}")), on, "{who}");
+            }
+            let [l, r] = ["left", "right"].map(|s| m.bones[find(&format!("{s}{bone}"))].at);
+            assert!(l.x > 0.0 && (l.x + r.x).abs() < 1e-9 && (l.y, l.z) == (r.y, r.z), "{who}: {bone} at {l:?} and {r:?}");
+        }
+    }
+}
+
+/// Every joint of a finger and every toe bends its own piece of skin and leaves the others alone.
+#[test]
+fn fingers_and_toes_move_one_by_one() {
+    let fingers = ["Thumb", "Index", "Middle", "Ring", "Little"];
+    let toes = ["Big", "Second", "Middle", "Fourth", "Little"];
+    for who in ["woman", "man", "girl", "boy"] {
+        let m = design(who, &["wear barefoot"]).build();
+        let g = piece(&m, "body");
+        let at = |n: &str| m.bones.iter().find(|b| b.name == n).expect("bone").at;
+        // How far each point goes when one bone turns.
+        let moved = |bone: &str, by: [f64; 3]| -> Vec<f64> {
+            let p = m.posed(&vec![(bone.to_string(), by)], &[]);
+            // The figure is set on the floor again: undo that.
+            let down = p.bones[0].at - m.bones[0].at;
+            piece(&p, "body").pos.iter().zip(&g.pos).map(|(a, b)| (*a - down - *b).len()).collect()
+        };
+        for (i, f) in fingers.iter().enumerate() {
+            let joints = if i == 0 { ["Metacarpal", "Proximal", "Distal"] } else { ["Proximal", "Intermediate", "Distal"] };
+            let mut last = usize::MAX;
+            for j in joints {
+                let bone = format!("left{f}{j}");
+                let far = moved(&bone, if i == 0 { [0.0, 30.0, 0.0] } else { [0.0, 0.0, -40.0] });
+                let count = far.iter().filter(|d| **d > 0.001).count();
+                assert!(count > 40 && count < last, "{who}: {bone} moves {count} points after {last}");
+                last = count;
+                // The tips of the other fingers stay, and so does everything before the hand.
+                for other in fingers.iter().filter(|o| *o != f) {
+                    let (a, b) = (at(&format!("left{other}{}", if *other == "Thumb" { "Proximal" } else { "Intermediate" })), at(&format!("left{other}Distal")));
+                    let tip = b + (b - a) * 0.6;
+                    let most = g.pos.iter().zip(&far).filter(|(p, _)| (**p - tip).len() < 0.008).map(|(_, d)| *d).fold(0.0, f64::max);
+                    assert!(most < 0.0005, "{who}: {bone} moves the {other} finger by {:.1} mm", 1000.0 * most);
+                }
+                // The ball of the thumb begins at the wrist.
+                let wrist = at("leftHand").x - 0.025;
+                assert!(g.pos.iter().zip(&far).all(|(p, d)| p.x > wrist || *d < 1e-6), "{who}: {bone} moves the arm");
+            }
+        }
+        for (i, t) in toes.iter().enumerate() {
+            let far = moved(&format!("left{t}Toe"), [-25.0, 0.0, 0.0]);
+            let root = |i: usize| at(&format!("left{}Toe", toes[i]));
+            // Where the tip of a toe is, and how much of it goes along.
+            let tip = |i: usize| g.pos.iter().zip(&far).filter(|(p, _)| p.z > root(i).z + 0.020 && (p.x - root(i).x).abs() < 0.003 && p.y < 0.05).map(|(_, d)| *d).fold(0.0, f64::max);
+            assert!(tip(i) > 0.006, "{who}: the {t} toe rises {:.1} mm", 1000.0 * tip(i));
+            for o in (0..5usize).filter(|o| o.abs_diff(i) > 1) {
+                assert!(tip(o) < 0.0005, "{who}: the {t} toe moves the {} one by {:.1} mm", toes[o], 1000.0 * tip(o));
+            }
+        }
+    }
+}
+
+/// A turn of the hand runs evenly up the forearm: none of it reaches the elbow, half of it the
+/// middle, and skin and sleeve keep their thickness.
+#[test]
+fn a_forearm_twists_with_its_hand() {
+    for (who, part) in [("man", "body"), ("woman", "body"), ("woman", "top")] {
+        let c = design(who, if part == "top" { &["wear shirt"] } else { &["wear tshirt"] });
+        let m = c.build();
+        let p = m.posed(&vec![("leftHand".to_string(), [70.0, 0.0, 0.0])], &[]);
+        let at = |n: &str| m.bones.iter().find(|b| b.name == n).expect("bone").at;
+        let (elbow, wrist) = (at("leftLowerArm"), at("leftHand"));
+        let (a, b) = (piece(&m, part), piece(&p, part));
+        let down = p.bones[0].at - m.bones[0].at;
+        let turn = |low: f64, high: f64| {
+            let (mut sum, mut n, mut thin) = (0.0, 0.0, f64::MAX);
+            for (p, q) in a.pos.iter().zip(&b.pos) {
+                let t = (p.x - elbow.x) / (wrist.x - elbow.x);
+                if (low..high).contains(&t) && (p.y - elbow.y).abs() < 0.1 {
+                    let [u, v] = [*p - elbow, *q - down - elbow].map(|d| [d.y, d.z]);
+                    let (r, s) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+                    sum += (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]).to_degrees();
+                    n += 1.0;
+                    thin = f64::min(thin, s / r);
+                }
+            }
+            (sum / n, thin)
+        };
+        let [near, mid, far] = [turn(0.0, 0.15), turn(0.45, 0.65), turn(0.80, 0.95)];
+        assert!(near.0.abs() < 4.0 && (12.0..36.0).contains(&mid.0.abs()) && (30.0..60.0).contains(&far.0.abs()), "{who}, {part}: {near:.1?} {mid:.1?} {far:.1?}");
+        assert!([near, mid, far].iter().all(|t| t.1 > 0.80), "{who}, {part}: too thin, {near:.2?} {mid:.2?} {far:.2?}");
+    }
+}
+
+/// Every shape of a hand is known, closes what it says, and works on either side.
+#[test]
+fn hands_take_their_shapes() {
+    use sculta_anime::pose::HANDS;
+    let m = design("man", &[]).build();
+    let reach = |name: &str, side: &str, f: &str| {
+        let p = sculta_anime::parts::handed(&m, "t", "calm", &[], if side == "left" { [name, ""] } else { ["", name] }, [0.0; 2]).expect("hand");
+        let at = |n: &str| p.bones.iter().find(|b| b.name == format!("{side}{n}")).expect("bone").at;
+        (at(&format!("{f}Distal")) - at("Hand")).len()
+    };
+    for (name, closed, ..) in HANDS {
+        for (f, k) in ["Index", "Middle", "Ring", "Little"].iter().zip(closed) {
+            let [l, r] = ["left", "right"].map(|s| reach(name, s, f));
+            assert!((l - r).abs() < 1e-9, "{name}: {f} differs from side to side");
+            let straight = reach("open", "left", f);
+            assert!(if k == 1.0 { l < 0.80 * straight } else if k == 0.0 { (l - straight).abs() < 0.004 } else { l < straight }, "{name}: {f} reaches {l:.3} of {straight:.3}");
+        }
+    }
+    assert!(sculta_anime::parts::handed(&m, "t", "calm", &[], ["claw", ""], [0.0; 2]).expect_err("unknown").contains("thumbs_up"));
+}
+
 /// Whoever is no grown-up has a plain top and shorts in the picture of the skin itself.
 #[test]
 fn teenagers_have_a_plain_layer_in_their_skin() {

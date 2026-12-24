@@ -53,7 +53,7 @@ fn main() {
                 let (kind, angles) = v.split_once(':').unwrap();
                 let src = if kind == "body" || (std::env::var("MAN").is_ok() && kind != "full") { &man } else { &m };
                 let to: Vec<f64> = get("look", "0,0").split(',').map(|v| v.parse().unwrap()).collect();
-                let mut p = sculta_anime::parts::looking(src, &get("pose", if only_head { "t" } else { "relaxed" }), &get("face", "calm"), &[], [to[0], to[1]]).unwrap();
+                let mut p = sculta_anime::parts::handed(src, &get("pose", if only_head { "t" } else { "relaxed" }), &get("face", "calm"), &[], [&get("hands", ""), &get("hands", "")], [to[0], to[1]]).unwrap();
                 if matches!(kind, "bald" | "ojo" | "lado") { keep(&mut p, "bald").unwrap(); }
                 let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let head_h = c.shape.height / c.shape.heads;
                 let [lo, hi] = p.bounds();

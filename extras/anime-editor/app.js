@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from './moves.js';
 import { fine } from './fine.js';
+import { CLOSED, FINGER, NAMES, TOE, ZONES, about, label, parts, skeleton } from './bones.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -19,10 +20,13 @@ const TABS = [
   ['Cejas', [['brows', '', [['word', 'Tipo', { natural: 'Naturales', soft: 'Suaves', straight: 'Rectas', flat: 'Planas', arched: 'Arqueadas', high: 'Altas', angled: 'En ángulo', round: 'Redondas', thin: 'Finas', thick: 'Gruesas', bushy: 'Pobladas', sharp: 'Afiladas', fierce: 'Fieras', stern: 'Severas', gentle: 'Dulces', worried: 'Preocupadas', long: 'Largas', short: 'Cortas', tapered: 'Afinadas', ribbon: 'Cinta', leaf: 'Hoja', bow: 'Arco', comma: 'Coma', dot: 'Punto', bean: 'Frijol', slash: 'Tajo', corner: 'Esquina', wistful: 'Melancólicas', slit: 'Con corte' }], ['size', 'Grosor', 0, 2.8, 0.05], ['y', 'Altura', -4, 5, 0.1], ['tilt', 'Inclinación', -20, 20, 0.5], ['arch', 'Arco', -1, 2, 0.05], ['peak', 'Lugar del arco', 0.15, 0.9, 0.01], ['corner', 'Esquina', 0, 1, 0.05], ['length', 'Largo', 0.2, 1.4, 0.01], ['inner', 'Grosor por dentro', 0, 2, 0.05], ['outer', 'Grosor por fuera', 0, 2, 0.05], ['slit', 'Corte', 0, 0.9, 0.01], ['color', 'Color']]]]],
   ['Pelo', [['hair', '', [['word', 'Peinado', { bob: 'Melena', short: 'Corto', long: 'Largo', hime: 'Hime', wavy: 'Ondulado', spiky: 'De puntas', messy: 'Despeinado', twin_tails: 'Dos coletas', low_twin: 'Coletas bajas', ponytail: 'Cola de caballo', buns: 'Chongos', braid: 'Trenza', twin_braids: 'Dos trenzas', half_up: 'Media coleta', wolf: 'Wolf cut', curly: 'Rizado', undercut: 'Rapado a los lados', slick: 'Hacia atrás' }], ['word', 'Peinados medievales', { crown_braid: 'Corona trenzada', maiden: 'Doncella', temple_braids: 'Trenzas de sien', ram_horns: 'Caracoles', long_braids: 'Trenzas largas', crespine: 'Crespina', coazzone: 'Coazzone', valkyrie: 'Valquiria', shieldmaiden: 'Escudera', braided_bun: 'Moño trenzado', loop_braids: 'Trenzas en lazo', princess: 'Princesa', florentine: 'Florentina', tonsure: 'Tonsura', page: 'Paje', bowl: 'Tazón', norman: 'Normando', viking: 'Vikingo', suebian: 'Nudo suevo', squire: 'Escudero' }], ['color', 'Color'], ['tips', 'Puntas'], ['volume', 'Volumen', 0, 1.3, 0.02], ['spiky', 'Picos', 0, 1, 0.02], ['layers', 'Capas', 0, 1, 0.02], ['blunt', 'Corte recto', 0, 1, 0.05], ['part', 'Raya', -30, 60, 1], ['wave', 'Ondas', 0, 1.5, 0.02], ['curls', 'Rizos', 0, 1, 0.05], ['curl', 'Puntas hacia adentro', -1.3, 2, 0.05], ['shine', 'Brillo', 0, 1, 0.02], ['ahoge', 'Mechón rebelde', 'flag'], ['fillet', 'Diadema', 'flag'], ['pearls', 'Perlas', 'flag'], ['metal', 'Color del metal'], ['seed', 'Variación', 0, 40, 1]]], ['bangs', 'Fleco', [['word', 'Tipo', { straight: 'Recto', swept: 'De lado', parted: 'Partido', spiky: 'Picos', none: 'Sin fleco' }], ['length', 'Largo', 0, 2, 0.02], ['width', 'Grosor de mechón', 0.66, 1.8, 0.02], ['sweep', 'Peinado hacia un lado', -25, 25, 0.5]]], ['sidelocks', 'Mechones laterales', [['length', 'Largo', 0.1, 3, 0.02], ['width', 'Grosor', 0, 2.2, 0.02]]], ['hairback', 'Atrás', [['length', 'Largo', 0.3, 4, 0.02], ['width', 'Grosor de mechón', 0.6, 1.8, 0.02]]], ['tails', 'Coletas', [['word', 'Tipo', { none: 'Ninguna', twin: 'Dos altas', low_twin: 'Dos bajas', pony: 'Una alta', low: 'Una baja', half_up: 'Media coleta', buns: 'Chongos', front: 'Dos al frente', side: 'En la sien', bun: 'Moño bajo', horns: 'Caracoles', nets: 'Redecillas', temples: 'Trenzas de sien', loops: 'En lazo', crown: 'Recogido en corona' }], ['length', 'Largo', 0.4, 4, 0.02], ['width', 'Grosor', 0.5, 1.76, 0.02], ['y', 'Altura', -0.4, 0.15, 0.01], ['braided', 'Trenzadas', 'flag'], ['wrapped', 'Con cinta', 'flag'], ['knotted', 'Con nudo', 'flag']]], ['braids', 'Trenzas encima', [['word', 'Tipo', { none: 'Ninguna', band: 'Diadema', thin: 'Finas a los lados', rows: 'Pegadas', crown: 'Corona' }], ['width', 'Grosor', 0.5, 1.6, 0.02]]]]],
   ['Ropa', [['top', 'Arriba', [['word', 'Prenda', { none: 'Sin prenda', sailor: 'Marinero', shirt: 'Camisa', tshirt: 'Playera', sweater: 'Suéter', hoodie: 'Sudadera', blazer: 'Saco' }], ['color', 'Color'], ['trim', 'Detalles'], ['sleeves', 'Largo de mangas', 0.2, 1, 0.01], ['fit', 'Holgura', 0.6, 1.8, 0.02]]], ['bottom', 'Abajo', [['word', 'Prenda', { none: 'Sin prenda', skirt: 'Falda', pants: 'Pantalón', shorts: 'Short' }], ['color', 'Color'], ['pattern', 'Diseño', { plain: 'Liso', plaid: 'Cuadros', stripes: 'Rayas', hem: 'Línea en el borde' }], ['hem', 'Altura del borde', 0.1, 0.5, 0.005], ['flare', 'Vuelo', 0.6, 1.8, 0.02]]], ['socks', 'Calcetas', [['height', 'Altura', 0, 0.6, 0.01], ['color', 'Color']]], ['shoes', 'Zapatos', [['word', 'Tipo', { loafers: 'Mocasines', sneakers: 'Tenis', boots: 'Botas', barefoot: 'Descalzo' }], ['color', 'Color']]], ['neckwear', 'Cuello', [['word', 'Tipo', { none: 'Nada', bow: 'Moño', tie: 'Corbata', scarf: 'Bufanda' }], ['color', 'Color'], ['size', 'Tamaño del moño', 0.5, 1.8, 0.02]]], ['extras', 'Accesorios', [['glasses', 'Lentes', 'flag'], ['cat_ears', 'Orejas de gato', 'flag'], ['hair_bow', 'Moño en el pelo', 'flag']]]]],
+  ['Huesos', []],
 ];
 const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre' };
 /** What the figure does, to see its springs at work. */
 const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', agacharse: 'Agacharse', viento: 'Viento' };
+const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 'Casual', walk: 'Paso', wave: 'Saludo', hips: 'Manos en la cadera', peace: 'Paz', strong: 'Fuerza' };
+const SHAPES = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
 const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa' };
 
 // What the user changed: part -> key -> value. Everything else follows the base.
@@ -115,6 +119,7 @@ async function show(buffer) {
   strands?.dispose(); strands = null;
   const old = vrm; vrm = g.userData.vrm; vrm.scene.updateMatrixWorld(true); arms = hang(vrm); s.add(vrm.scene);
   if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
+  rig.wear(vrm);
   vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
   watch();
@@ -141,17 +146,26 @@ function shaken(dt) {
   off.lerp(goal, 1 - Math.exp(-13 * dt)); side.setFromMatrixColumn(cam.matrixWorld, 0);
   const g = vrm.scene; g.position.addScaledVector(side, off.x); g.position.y += off.y; g.rotation.y += Math.max(-0.7, Math.min(0.7, off.x * 1.2));
 }
+/** The skeleton: what was turned by hand is kept between visits. */
+const rig = skeleton(s, cam, canvas, orbit, (what) => { rigged(); if (what === 'picked') { zone(rig.picked); tab = TABS.length - 1; } if (what !== 'turning') draw(); });
+try { rig.turns = JSON.parse(localStorage.getItem('sculta-anime-pose')) ?? {}; } catch { /* private mode */ }
+for (const n of Object.keys(rig.turns)) if (!NAMES.includes(n) || rig.turns[n]?.length !== 3 || !rig.turns[n].every(Number.isFinite)) delete rig.turns[n];
+function rigged() { try { localStorage.setItem('sculta-anime-pose', JSON.stringify(rig.turns)); } catch { /* private mode */ } }
+let hand = 'both', at = { zone: 'Tronco', side: 'left' };
+const zone = (n) => { const [side, own] = parts(n); at = { zone: Object.keys(ZONES).find((z) => ZONES[z].includes(own)), side: side || at.side }; };
 const bone = (n, x, y, z) => vrm.humanoid.getNormalizedBoneNode(n)?.rotation.set(x, y, z);
 function pose(dt) {
   const t = performance.now() / 1000, a = Math.sin(t * 1.6);
   // The hair hangs on springs; vrm.update lets them swing.
-  const w = act(vrm, move ? t - since : 0, move || 'quieto', arms); shaken(dt); if (w || wind) blow(vrm, w, t); wind = w;
+  const w = act(vrm, move ? t - since : 0, move || 'quieto', arms);
   if (!move) { const down = Math.min(1.16, arms); bone('leftUpperArm', 0.05, 0, -down - a * 0.02); bone('rightUpperArm', 0.05, 0, down + a * 0.02); bone('leftLowerArm', 0, -0.25, -0.08); bone('rightLowerArm', 0, 0.25, 0.08); bone('spine', 0.008 * a, 0, 0); }
+  rig.apply(Boolean(move), MEASURES[base].hands.relaxed); if (!move) rig.ground(); shaken(dt);
+  if (w || wind) blow(vrm, w, t); wind = w;
   const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
   e.setValue('blink', !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
 }
 let before = performance.now();
-r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) pose(dt); strands?.prepare(cam); r.render(s, cam); });
+r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) { pose(dt); rig.draw(); } strands?.prepare(cam); r.render(s, cam); });
 
 // The controls.
 let tab = 0, timer;
@@ -178,10 +192,39 @@ function dressing() {
   const pick = (off, t) => el('button', { textContent: t, className: bare === off ? 'on' : '', onclick: () => { bare = off; draw(); rebuild(); } });
   return el('section', {}, el('header', {}, el('h3', { textContent: 'Vestuario' })), el('div', { className: 'chips' }, pick(false, 'Con ropa'), pick(true, 'Sin ropa')));
 }
+/** Everything about the skeleton: bones to see and pick, ready poses, hands finger by finger, toes. */
+function anatomy() {
+  const M = MEASURES[base], chip = (t, on, act) => el('button', { textContent: t, className: on ? 'on' : '', onclick: act }), redo = () => { rigged(); draw(); }, still = () => { move = ''; $('#moves').querySelectorAll('button:not(#shake)').forEach((b, i) => b.classList.toggle('on', i === 0)); };
+  const slide = (t, low, high, now, set) => { const out = el('output', { textContent: `${Math.round(now)}°` }); return el('label', { className: 'row' }, el('span', { textContent: t }), el('input', { type: 'range', min: low, max: high, step: 1, value: now, oninput: (e) => { out.textContent = `${e.target.value}°`; set(+e.target.value); rigged(); } }), out); };
+  const block = (t, reset, ...kids) => el('section', {}, el('header', {}, el('h3', { textContent: t }), ...(reset ? [el('button', { className: 'reset', textContent: 'Restablecer', onclick: reset })] : [])), ...kids);
+  const sides = hand === 'both' ? ['left', 'right'] : [hand], drop = (test) => () => { for (const n of Object.keys(rig.turns)) if (test(n)) delete rig.turns[n]; redo(); };
+  const relaxed = (n) => rig.turns[n] ?? M.hands.relaxed[`left${parts(n)[1]}`] ?? [0, 0, 0], put = (n, t) => { rig.turns[n] = t.map((a) => +a.toFixed(1)); };
+  // One slider closes a finger with all its joints; the thumb goes from open to closed.
+  const curl = ([f, t]) => {
+    const thumb = f === 'Thumb', from = M.hands.open, to = M.hands.fist, first = `${sides[0]}${f}${thumb ? 'Distal' : 'Proximal'}`, now = thumb ? relaxed(first)[1] / to.leftThumbDistal[1] : -relaxed(first)[2] / CLOSED.Proximal, out = el('output', { textContent: `${Math.round(100 * now)}%` });
+    return el('label', { className: 'row' }, el('span', { textContent: t }), el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: now, oninput: (e) => {
+      const k = +e.target.value; out.textContent = `${Math.round(100 * k)}%`;
+      for (const s of sides) for (const j of thumb ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']) { const n = `left${f}${j}`; put(`${s}${f}${j}`, thumb ? from[n].map((a, i) => a + (to[n][i] - a) * k) : [0, j === 'Proximal' ? from[n][1] * 0.4 * (1 - k) : 0, -CLOSED[j] * k]); } rigged(); } }), out);
+  };
+  const own = ZONES[at.zone], name = (n) => at.zone === 'Tronco' ? n : at.side + n, now = rig.picked && about(rig.picked);
+  const closer = (n) => () => { const p = rig.place(n); if (!p) return; const d = cam.position.clone().sub(orbit.target).normalize(), far = /Hand/.test(n) ? 0.75 : 0.95; orbit.target.copy(p); cam.position.copy(p).addScaledVector(d, far); };
+  return [
+    block('Esqueleto', null, el('div', { className: 'chips' }, chip('Ver huesos', rig.on, () => { rig.show(!rig.on); draw(); }), chip('Mover los dos lados', rig.mirror, () => { rig.mirror = !rig.mirror; draw(); })), el('small', { textContent: 'Toca un hueso en el personaje o búscalo aquí. Gíralo con los aros o con los controles.' }),
+      el('div', { className: 'chips zone' }, ...Object.keys(ZONES).map((z) => chip(z, z === at.zone, () => { at.zone = z; draw(); }))),
+      ...(at.zone === 'Tronco' ? [] : [el('div', { className: 'chips zone' }, chip('Izquierda', at.side === 'left', () => { at.side = 'left'; if (rig.picked && parts(rig.picked)[0]) rig.pick('left' + parts(rig.picked)[1]); draw(); }), chip('Derecha', at.side === 'right', () => { at.side = 'right'; if (rig.picked && parts(rig.picked)[0]) rig.pick('right' + parts(rig.picked)[1]); draw(); }))]),
+      el('div', { className: 'chips' }, ...own.map((n) => chip(about(name(n))[0], rig.picked === name(n), () => { rig.pick(name(n)); rig.show(true); draw(); })))),
+    ...(now ? [block(label(rig.picked), drop((n) => n === rig.picked || (rig.mirror && parts(n)[0] && parts(n)[1] === parts(rig.picked)[1])), ...now[1].map(([t, axis, sign, low, high]) => slide(t, low, high, relaxed(rig.picked)[axis] * sign, (a) => { still(); const r = [...relaxed(rig.picked)]; r[axis] = a * sign; rig.turn(rig.picked, r); })))] : []),
+    block('Posturas', drop(() => true), el('div', { className: 'chips' }, ...Object.entries(POSES).map(([k, t]) => chip(t, false, () => { still(); rig.turns = Object.fromEntries(NAMES.filter((n) => k === 't' || Object.values(ZONES).slice(0, 2).concat([ZONES.Pierna]).flat().includes(parts(n)[1])).map((n) => [n, [0, 0, 0]])); for (const [n, r] of Object.entries(M.poses[k])) if (NAMES.includes(n)) put(n, /UpperArm/.test(n) && ['stand', 'relaxed', 'walk', 'casual'].includes(k) ? [r[0], r[1], Math.max(r[2], -arms * 57.3)] : r); redo(); })))),
+    block('Manos', drop((n) => /Proximal|Intermediate|Distal|Metacarpal/.test(n) && sides.includes(parts(n)[0])), el('div', { className: 'chips zone' }, ...[['both', 'Las dos'], ['left', 'Izquierda'], ['right', 'Derecha']].map(([h, t]) => chip(t, hand === h, () => { hand = h; draw(); })), chip('Acercar', false, closer(`${sides[0]}Hand`))),
+      el('div', { className: 'chips' }, ...Object.entries(SHAPES).map(([k, t]) => chip(t, false, () => { for (const s of sides) for (const [n, r] of Object.entries(M.hands[k])) put(s + n.slice(4), r); redo(); }))), ...FINGER.map(curl)),
+    block('Dedos de los pies', drop((n) => /\wToe$/.test(n)), el('small', { textContent: 'Se ven con el personaje descalzo.' }), ...TOE.map(([n, t]) => slide(t, -25, 35, -(rig.turns[`left${n}Toe`]?.[0] ?? 0), (a) => { for (const s of ['left', 'right']) put(`${s}${n}Toe`, [-a, rig.turns[`${s}${n}Toe`]?.[1] ?? 0, 0]); })), el('div', { className: 'chips' }, chip('Acercar', false, closer('leftToes')))),
+    el('small', { textContent: 'El .vrm se descarga con el esqueleto completo y en postura T, listo para animar en otros programas.' }),
+  ];
+}
 function draw() {
   const v = values(), adult = MEASURES[base].adult;
-  $('#tabs').replaceChildren(...TABS.map(([name], i) => el('button', { textContent: name, className: i === tab ? 'on' : '', onclick: () => { tab = i; draw(); frame(['Cuerpo', 'Ropa'].includes(name) ? 'all' : 'face'); } })));
-  $('#panel').replaceChildren(...(TABS[tab][0] === 'Pelo' ? [finish()] : TABS[tab][0] === 'Ropa' ? [dressing()] : []), ...TABS[tab][1].map(([p, title, rows]) => {
+  $('#tabs').replaceChildren(...TABS.map(([name], i) => el('button', { textContent: name, className: i === tab ? 'on' : '', onclick: () => { tab = i; if (name === 'Huesos') rig.show(true); else rig.show(false); draw(); frame(['Cuerpo', 'Ropa', 'Huesos'].includes(name) ? 'all' : 'face'); } })));
+  if (TABS[tab][0] === 'Huesos') { $('#panel').replaceChildren(...anatomy()); } else $('#panel').replaceChildren(...(TABS[tab][0] === 'Pelo' ? [finish()] : TABS[tab][0] === 'Ropa' ? [dressing()] : []), ...TABS[tab][1].map(([p, title, rows]) => {
     const reset = el('button', { className: 'reset', textContent: 'Restablecer', onclick: () => { delete state[p]; draw(); rebuild(); } });
     return el('section', {}, el('header', {}, el('h3', { textContent: title || TABS[tab][0] }), reset), ...rows.map(([k, label, low, high, step]) => {
       const now = v[p]?.[k] ?? false, room = v.limits[p]?.[k];
@@ -205,5 +248,5 @@ $('#faces').replaceChildren(...Object.entries(FACES).map(([f, t]) => el('button'
 $('#moves').replaceChildren(...Object.entries(MOVES).map(([k, t]) => el('button', { textContent: t, className: k === move ? 'on' : '', onclick: (e) => { move = k; since = performance.now() / 1000; $('#moves').querySelectorAll('button:not(#shake)').forEach((b) => b.classList.toggle('on', b === e.target)); } })), el('button', { id: 'shake', textContent: 'Sacudir', title: 'Arrastra al personaje con el ratón o el dedo', onclick: (e) => { shake = !shake; hold = null; goal.set(0, 0, 0); orbit.enableRotate = !shake; e.target.classList.toggle('on', shake); $('#note').textContent = shake ? 'Arrastra al personaje para sacudirlo' : ''; } }));
 $('#save').onclick = () => { if (!last) return; const a = el('a', { href: URL.createObjectURL(new Blob([last])), download: 'personaje.vrm' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('#copy').onclick = async (e) => { const t = recipe(); try { await navigator.clipboard.writeText(t); } catch { const a = el('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } e.target.textContent = 'Copiada'; setTimeout(() => { e.target.textContent = 'Copiar receta'; }, 1400); };
-window.editor = { recipe, get state() { return state; }, get base() { return base; }, get vrm() { return vrm; } };
+window.editor = { recipe, get state() { return state; }, get base() { return base; }, get vrm() { return vrm; }, get rig() { return rig; } };
 draw(); rebuild();

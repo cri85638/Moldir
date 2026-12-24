@@ -33,6 +33,9 @@ pub struct Bone {
     pub parent: Option<usize>,
     pub at: Vec3,
     pub human: bool,
+    /// It turns along the arm by itself, by a share of what another bone does: that bone's name and
+    /// the share.
+    pub follows: Option<(String, f64)>,
 }
 
 /// Offsets of the vertices of some parts when an expression is fully on.

@@ -251,6 +251,18 @@ pub struct Patch {
     pub at: [Vec3; 3],
 }
 
+/// The toes from the big one to the little one, as their bones are called.
+const TOE_NAMES: [&str; 5] = ["Big", "Second", "Middle", "Fourth", "Little"];
+/// Where they bend on the finished bodies, a woman's and a man's, see [`crate::bodies`].
+const TOES: [[[f64; 3]; 5]; 2] = [
+    [[0.0210, 0.0100, 0.0530], [0.0315, 0.0105, 0.0545], [0.0403, 0.0095, 0.0530], [0.0485, 0.0085, 0.0495], [0.0560, 0.0075, 0.0450]],
+    [[0.0195, 0.0095, 0.0640], [0.0305, 0.0100, 0.0655], [0.0400, 0.0090, 0.0640], [0.0490, 0.0080, 0.0600], [0.0572, 0.0072, 0.0545]],
+];
+/// Where the whole foot bends.
+const BALL: [[f64; 3]; 2] = [[0.0370, 0.0110, 0.0400], [0.0375, 0.0105, 0.0490]];
+/// How much of the turn of a hand the middle of the forearm takes along.
+const TWIST: f64 = 0.55;
+
 /// Marks a point that has no place in that picture yet.
 const PLAIN: [f32; 2] = [-1.0, -1.0];
 
@@ -712,7 +724,7 @@ impl Figure {
         let mut b: Vec<Bone> = Vec::new();
         let mut add = |name: &str, parent: Option<&str>, at: Vec3| {
             let parent = parent.map(|p| b.iter().position(|x| x.name == p).expect("parent bone comes first"));
-            b.push(Bone { name: name.into(), parent, at, human: true });
+            b.push(Bone { name: name.into(), parent, at, human: true, follows: None });
         };
         let mid = |f: [f64; 2], m: [f64; 2]| v(0.0, self.y(mix(f[0], m[0], self.male)), self.g(mix(f[1], m[1], self.male)));
         add("hips", None, mid([0.6462, -0.0093], [0.6433, -0.0162]));
@@ -722,6 +734,7 @@ impl Figure {
         add("neck", Some("upperChest"), v(0.0, self.y(0.960), self.g(-0.0280)));
         add("head", Some("neck"), v(0.0, self.chin + 0.12 * self.head, self.g(HEAD_Z - 0.004)));
         let (s, l) = (self.shoulder(), self.arm_length());
+        let [ball, toes @ ..] = self.toes();
         for (side, x) in [("left", 1.0), ("right", -1.0)] {
             let n = |b: &str| format!("{side}{b}");
             let m = |p: Vec3| v(p.x * x, p.y, p.z);
@@ -747,18 +760,74 @@ impl Figure {
             add(&n("UpperLeg"), Some("hips"), v(self.g(mix(0.0568, 0.0580, self.male) + 0.024 * (self.shape.leg_width - 1.0).max(0.0)) * x, self.y(mix(0.6172, 0.6141, self.male)), self.g(mix(-0.0119, -0.0189, self.male))));
             add(&n("LowerLeg"), Some(&n("UpperLeg")), leg(0.371));
             add(&n("Foot"), Some(&n("LowerLeg")), leg(0.058));
-            add(&n("Toes"), Some(&n("Foot")), v((self.leg_round(0.055, 0.0)[0] + self.g(0.0010)) * x, self.y(0.021), self.g(0.0490)));
+            add(&n("Toes"), Some(&n("Foot")), m(ball));
         }
         // Bones a viewer lets swing: from where the breast hangs on the ribs out to its front.
         if let Some([root, tip]) = self.breast() {
             for (side, x) in [("left", 1.0), ("right", -1.0)] {
                 let parent = b.iter().position(|b| b.name == "upperChest");
                 let at = |p: Vec3| v(p.x * x, p.y, p.z);
-                b.push(Bone { name: format!("{side}Bust"), parent, at: at(root), human: false });
-                b.push(Bone { name: format!("{side}BustEnd"), parent: Some(b.len() - 1), at: at(tip), human: false });
+                b.push(Bone { name: format!("{side}Bust"), parent, at: at(root), human: false, follows: None });
+                b.push(Bone { name: format!("{side}BustEnd"), parent: Some(b.len() - 1), at: at(tip), human: false, follows: None });
             }
         }
+        // Every toe has its bone, and half way down the forearm one turns with the hand, so that skin
+        // and sleeve twist evenly between elbow and wrist.
+        for (side, x) in [("left", 1.0), ("right", -1.0)] {
+            let of = |n: &str| b.iter().position(|b| b.name == format!("{side}{n}"));
+            let (foot, arm) = (of("Toes"), of("LowerArm"));
+            for (name, at) in TOE_NAMES.iter().zip(toes) {
+                b.push(Bone { name: format!("{side}{name}Toe"), parent: foot, at: v(at.x * x, at.y, at.z), human: false, follows: None });
+            }
+            let mid = s + Vec3::X * (mix(ELBOW, 1.0, 0.5) * l);
+            b.push(Bone { name: format!("{side}LowerArmTwist"), parent: arm, at: v(mid.x * x, mid.y, mid.z), human: false, follows: Some((format!("{side}Hand"), TWIST)) });
+        }
         b
+    }
+
+    /// Where the left foot bends: at its ball, then every toe from the big one to the little one.
+    fn toes(&self) -> [Vec3; 6] {
+        let man = self.male > 0.5;
+        let (src, base) = (&crate::bodies::bodies().two[usize::from(man)], Self::model(man));
+        let (plain, place) = (Self::new(Shape { legs: 1.0, ..self.shape }), Placing::new(self, &base, src, false));
+        let [a, b, c, d, e] = TOES[usize::from(man)];
+        [BALL[usize::from(man)], a, b, c, d, e].map(|[x, y, z]| {
+            let at = v(x, y, z);
+            let p = crate::bodies::Point { at, bust: Vec3::ZERO, on_bust: 0.0, pull: [(0, 0.0); 4], tone: [1.0; 3] };
+            place.place(&p, plain.share(plain.sole() + at.y * plain.reach())).0
+        })
+    }
+
+    /// Hands what the toes of the left foot pull together to each of them. `at` is the place on the
+    /// finished body.
+    fn toe_by_toe(&self, bones: &[Bone], at: Vec3, w: &mut Vec<(u8, f64)>) {
+        let id = |n: &str| bones.iter().position(|b| b.name == n).map(|b| b as u8);
+        let Some(all) = id("leftToes").and_then(|t| w.iter().position(|e| e.0 == t)) else { return };
+        let toes = &TOES[usize::from(self.male > 0.5)];
+        // Toes lie side by side and part at their tips; the skin between two goes with both.
+        let part = |i: usize| ramp(-0.0016, 0.0016, at.x - 0.5 * (toes[i][0] + toes[i + 1][0]) - 0.08 * (at.z - toes[i][2]));
+        let much = w[all].1;
+        for (i, name) in TOE_NAMES.iter().enumerate() {
+            let own = much * (if i > 0 { part(i - 1) } else { 1.0 }) * (if i < 4 { 1.0 - part(i) } else { 1.0 }) * ramp(-0.004, 0.011, at.z - toes[i][2]);
+            if let Some(b) = id(&format!("left{name}Toe")).filter(|_| own > 1e-3) {
+                w[all].1 -= own;
+                w.push((b, own));
+            }
+        }
+    }
+
+    /// Hands the lower part of the forearm to the bone that turns with the hand.
+    fn twisted(&self, bones: &[Bone], p: Vec3, w: &mut Vec<(u8, f64)>) {
+        let side = if p.x < 0.0 { "right" } else { "left" };
+        let id = |n: &str| bones.iter().position(|b| b.name == format!("{side}{n}")).map(|b| b as u8);
+        let (Some(arm), Some(twist)) = (id("LowerArm"), id("LowerArmTwist")) else { return };
+        let t = ((p.x.abs() - self.shoulder().x) / self.arm_length() - ELBOW) / (1.0 - ELBOW);
+        let own = ramp(0.12, 0.88, t);
+        if let Some(e) = w.iter_mut().find(|e| e.0 == arm).filter(|_| own > 0.0) {
+            let more = e.1 * own;
+            e.1 -= more;
+            w.push((twist, more));
+        }
     }
 
     /// Where the left breast of a grown woman hangs on the ribs, and its front.
@@ -857,6 +926,7 @@ impl Figure {
             w.push((limb("Foot"), leg * foot * (1.0 - toes)));
             w.push((limb("Toes"), leg * toes));
         }
+        self.twisted(bones, p, &mut w);
         pack(w)
     }
 
@@ -978,6 +1048,8 @@ impl Figure {
                 pull.iter_mut().for_each(|e| e.1 *= 1.0 - own);
                 pull.push((b as u8, own));
             }
+            self.toe_by_toe(bones, p.at, &mut pull);
+            self.twisted(bones, at, &mut pull);
             m.skin.push(pack(pull));
         }
         // Torso, legs and arms have their own places in the picture of the skin: a point where two

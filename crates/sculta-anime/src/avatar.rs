@@ -34,6 +34,8 @@ pub struct Design {
     pub face: String,
     /// Where the eyes look: to its left and up, -1 to 1.
     pub look: [f64; 2],
+    /// Shape of the left and the right hand, "" as the pose has them.
+    pub hands: [String; 2],
 }
 
 /// How a character is shown: which parts, and its place in the scene (`turn` in degrees about the
@@ -66,7 +68,7 @@ impl Figure {
                 _ => {}
             }
         }
-        let mut shown = parts::looking(&rest, &design.pose, &design.face, &grips, design.look)?;
+        let mut shown = parts::handed(&rest, &design.pose, &design.face, &grips, [&design.hands[0], &design.hands[1]], design.look)?;
         parts::keep(&mut shown, look.show)?;
         let (at, turn) = (look.at, look.turn);
         let (s, c) = turn.to_radians().sin_cos();

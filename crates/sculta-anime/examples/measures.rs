@@ -63,7 +63,21 @@ fn limits(c: &Character, parts: &[&str]) -> Value {
     out.into()
 }
 
+/// Turns by the name of the bone. What belongs to the right side is given as on the left one.
+fn turns(p: &sculta_anime::pose::Pose) -> Value {
+    let mut out = Map::new();
+    for (name, r) in p {
+        let s = if name.starts_with("right") { -1.0 } else { 1.0 };
+        let own: Vec<f64> = out.get(name).map_or(vec![0.0; 3], |v: &Value| v.as_array().expect("three").iter().map(|v| v.as_f64().expect("number")).collect());
+        out.insert(name.clone(), json!([own[0] + r[0], own[1] + r[1] * s, own[2] + r[2] * s]));
+    }
+    out.into()
+}
+
 fn main() {
+    use sculta_anime::pose::{hand, named, HANDS, POSES};
+    let hands: Map<_, _> = HANDS.iter().map(|h| { let mut p = Vec::new(); hand(&mut p, "left", h.0); (h.0.to_string(), turns(&p)) }).collect();
+    let poses: Map<_, _> = POSES.iter().map(|n| ((*n).to_string(), turns(&named(n).expect("pose")))).collect();
     let mut out = Map::new();
     for b in BASES {
         // Every word of a part with the sections it sets.
@@ -84,6 +98,8 @@ fn main() {
         out.insert(b.into(), json!({
             "start": values(&base(b).expect("base")),
             "limits": limits(&base(b).expect("base"), &["body", "head", "nose", "mouth", "eyes", "lashes", "brows"]),
+            "hands": hands,
+            "poses": poses,
             "adult": base(b).expect("base").shape.adult,
             "body": words("body", &["body"]),
             "eyes": words("eyes", &["eyes", "lashes"]),

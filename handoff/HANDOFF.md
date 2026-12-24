@@ -22,18 +22,21 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 2. Estado y qué toca ahora
 
-**El usuario NO ha aprobado nada de las rondas 12 (tipos de cuerpo y huesos del busto), 13 ni 14.** Sus últimas palabras, después de recibir el editor nuevo:
+**El cuerpo está APROBADO por completo** (rondas 12, 13 y 14; el commit aprobado es `5a3a07b`):
+
+> «Bien ya apruebo por completo el cuerpo, ahora quiero que le pongas un esqueleto completo incluso dedo por dedo, esqueleto de animación, no realista»
+
+**Lo que está sin aprobar es la ronda 15, el esqueleto** (abajo). La ropa sigue sin tocarse hasta que él lo diga. Lo que decía al empezar este chat, ya superado:
 
 > «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
 
-**Lo primero en el chat nuevo:** pregúntale qué vio al usar el editor y corrige eso. No empieces nada nuevo por tu cuenta y no des nada de esto por aprobado.
+**Lo primero en el chat nuevo:** pregúntale qué vio al usar la pestaña «Huesos» y corrige eso. No empieces nada nuevo por tu cuenta.
 
 | Parte | Estado |
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
-| Malla de los cuerpos (CC0 de VRoid) | Aceptada al seguir adelante; pidió mejoras |
-| Tipos de cuerpo con nombre, huesos del busto, personajes al azar (ronda 12) | Enseñados, sin aprobar |
-| Ajustes que no salgan feos, busto, tipos nuevos, piel, cuerpo bajo la ropa, quitar ropa, físicas, editor (ronda 13) | Entregados en `editor.html`, **sin aprobar** |
+| Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
+| Esqueleto y pestaña «Huesos» (ronda 15) | Entregado, **sin aprobar** |
 | Ropa | No se toca hasta que él lo diga |
 
 ### Reglas de trabajo que ha dado
@@ -44,7 +47,16 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
-### Ronda 14 (lo último): respuesta al editor de la ronda 13. Entregada, SIN APROBAR
+### Ronda 15 (lo último): esqueleto de animación. Entregada, SIN APROBAR
+
+- **Ya existía:** el esqueleto VRM con tres huesos por dedo de la mano; se midió (`dedos`) y caen a 1–3 mm del centro de cada articulación.
+- **Nuevo en el motor:** un hueso por dedo del pie (`leftBigToe`, `Second`, `Middle`, `Fourth`, `Little`; `TOES`, `toe_by_toe` en `body.rs`), la punta del pie en su altura (`BALL`), y `leftLowerArmTwist`, que gira con la mano al 55 % (`Bone::follows`, en el `.vrm` una `VRMC_node_constraint` de tipo roll). Sin mandíbula: la boca va con expresiones. 66 huesos, 70 en la mujer con busto; con el pelo, tope 255.
+- **Manos:** `pose::HANDS`, nueve formas; `character(..., hands="fist")` o `(izquierda, derecha)`. El pulgar del puño y de OK se calculó con `pulgar`. Se miran con `S/tools/manos.sh`.
+- **Editor, pestaña «Huesos»** (`extras/anime-editor/bones.js`): huesos dibujados encima, se tocan, se giran con aros o controles con tope humano, espejo, posturas, formas de mano, un control por dedo, dedos de los pies, «Acercar». La postura se guarda en el navegador; el `.vrm` sale en T. Al caminar, el pie de atrás empuja con la punta.
+- **Pruebas:** `the_skeleton_is_complete`, `fingers_and_toes_move_one_by_one`, `a_forearm_twists_with_its_hand`, `hands_take_their_shapes`, y `S/tools/editor_huesos.mjs` en el navegador.
+- **Límite:** en la malla los dedos del pie solo se separan en la punta, así que se mueven poco cada uno. Con zapatos no se ven.
+
+### Ronda 14: respuesta al editor de la ronda 13. APROBADA
 
 > «La ropa interior pintada está fatal, solo déjalo como un color piel plano, no mandes foto del cuerpo sin ropa para nada en el chat, eso yo lo checo en el editor, al crecer el busto en la mujer créese como triángulo o pirámide hacia enfrente eso no es realista en lo absoluto, investiga cómo se hace en otro tipo de editores de personaje como hacen para crecer el busto sin que quede antinatural, las marcas en los brazos de los hombres se ven raras, difuminalas mucho o elimínalas. También cuando se le pone más musculoso salen como triángulos del abdomen, suaviza eso para que no pase, agrega a la mayoría de las ediciones de cuerpo proporcional editing, para que no quede raro, checa donde si y donde no, pon que el niño si pueda estar sin camisa»
 
@@ -56,7 +68,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Lo que NO se hizo, y no se hace: quitarle la camisa al Chico.** Es menor. Se le dijo y se le ofreció la base Hombre.
 - Sin mirar: el cuerpo sin ropa, comprobado solo con números. Pregúntale qué ve.
 
-### Ronda 14, segunda vuelta: tres retoques del busto. Entregados, SIN APROBAR
+### Ronda 14, segunda vuelta: tres retoques del busto. APROBADOS
 
 Pidió ver la malla (solo líneas, sin piel) de la mujer con varias tallas, se le enseñó una vez, y al ofrecerle tres correcciones dijo:
 
@@ -69,7 +81,7 @@ Vuelve a valer la regla de no enseñar ni abrir ninguna imagen del cuerpo sin ro
 - **Puntas:** a la talla 3 estaban a 115 mm del centro; ahora a 88 (83 en la normal). `Growth::x`.
 - Lo mide `redondo` (en `S/lab/examples`) y lo vigila `a_bust_is_round_from_the_side`. 47/47 pruebas; WASM de 3 461 170 bytes.
 
-### Ronda 14, tercera vuelta: rampa y contornos. Entregados, SIN APROBAR
+### Ronda 14, tercera vuelta: rampa y contornos. APROBADOS
 
 Mandó una captura marcada en rojo, de lado, con el busto grande:
 
@@ -262,7 +274,8 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
 | 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
-| 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Entregada en `editor.html`; **sin aprobar** |
+| 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
+| 15 | Esqueleto de animación completo, dedo por dedo | Entregada en `editor.html`; **sin aprobar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -394,4 +407,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada; de los cuerpos y del editor nuevo todavía no he aprobado nada. Primero pregúntame qué vi al usar el editor y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza y el cuerpo están aprobados; el esqueleto todavía no. Primero pregúntame qué vi al usar la pestaña «Huesos» y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

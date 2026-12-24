@@ -738,9 +738,20 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
 
 /// The same with the eyes turned, see [`pose::look`].
 pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) -> Result<Model, String> {
+    handed(m, pose, face, grips, [""; 2], to)
+}
+
+/// The same with a shape for the left and the right hand, see [`pose::HANDS`]; "" leaves a hand as
+/// the pose has it.
+pub fn handed(m: &Model, pose: &str, face: &str, grips: &[&str], hands: [&str; 2], to: [f64; 2]) -> Result<Model, String> {
     let mut p = pose::named(pose).ok_or_else(|| format!("pose=\"{pose}\" is not one of {}", pose::POSES.join("|")))?;
     if !FACES.contains(&face) {
         return Err(format!("face=\"{face}\" is not one of {}", FACES.join("|")));
+    }
+    for (side, name) in ["left", "right"].into_iter().zip(hands).filter(|h| !h.1.is_empty()) {
+        if !pose::hand(&mut p, side, name) {
+            return Err(format!("hands=\"{name}\" is not one of {}", pose::HANDS.map(|h| h.0).join("|")));
+        }
     }
     for g in grips {
         pose::grip(&mut p, g);

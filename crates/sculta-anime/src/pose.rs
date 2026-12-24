@@ -30,6 +30,11 @@ fn turn(d: [f64; 3]) -> M3 {
     mul(&z, &mul(&y, &x))
 }
 
+/// How far a turn goes around the X axis, in degrees: what is left of it without its swing.
+fn along(m: &M3) -> f64 {
+    (2.0 * (m[2][1] - m[1][2]).atan2(1.0 + m[0][0] + m[1][1] + m[2][2])).to_degrees()
+}
+
 /// Bone name and its turn. For the left side the arm hangs down with a negative turn about Z;
 /// `both` entries are mirrored to the right.
 pub type Pose = Vec<(String, [f64; 3])>;
@@ -219,18 +224,46 @@ pub fn look(p: &mut Pose, to: [f64; 2]) {
     }
 }
 
-/// Close one hand around something; it replaces what the pose does with those fingers.
-pub fn grip(p: &mut Pose, side: &str) {
+/// Fingers and their joints, as their bones are called after the side.
+const FINGERS: [&str; 4] = ["Index", "Middle", "Ring", "Little"];
+const JOINTS: [&str; 3] = ["Proximal", "Intermediate", "Distal"];
+
+/// What a hand can do: how far each finger is closed, 0 straight to 1 on the palm, how far they are
+/// spread, and how the thumb turns: its root and its middle about Y and Z, its last joint about Y.
+pub const HANDS: [(&str, [f64; 4], f64, [f64; 5]); 9] = [
+    ("relaxed", [0.17, 0.21, 0.25, 0.29], 0.1, [8.0, -8.0, 8.0, 0.0, 8.0]),
+    ("open", [0.0; 4], 1.0, [-16.0, 4.0, 0.0, 0.0, 0.0]),
+    ("fist", [1.0; 4], 0.0, [19.0, -29.0, 40.0, 3.0, 60.0]),
+    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [19.0, -29.0, 40.0, 3.0, 60.0]),
+    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [22.0, -28.0, 46.0, 3.0, 56.0]),
+    ("thumbs_up", [1.0; 4], 0.0, [-28.0, 16.0, -8.0, 0.0, -10.0]),
+    ("ok", [0.52, 0.16, 0.10, 0.06], 0.6, [13.0, -24.0, 30.0, -12.0, 20.0]),
+    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [19.0, -29.0, 40.0, 3.0, 60.0]),
+    ("grab", [0.50, 0.50, 0.52, 0.55], 0.5, [14.0, -34.0, 10.0, -8.0, 14.0]),
+];
+
+/// Give one hand, "left" or "right", a shape of [`HANDS`]; it replaces what the pose does with
+/// those fingers. False for an unknown name.
+pub fn hand(p: &mut Pose, side: &str, name: &str) -> bool {
+    let Some((_, closed, spread, thumb)) = HANDS.iter().find(|h| h.0 == name) else { return false };
     let s = if side == "left" { 1.0 } else { -1.0 };
-    let fingers = ["Index", "Middle", "Ring", "Little", "Thumb"];
-    p.retain(|(n, _)| !(n.starts_with(side) && fingers.iter().any(|f| n[side.len()..].starts_with(f))));
-    for f in &fingers[..4] {
-        for (j, a) in [("Proximal", 76.0), ("Intermediate", 98.0), ("Distal", 62.0)] {
-            p.push((format!("{side}{f}{j}"), [0.0, 0.0, -a * s]));
+    p.retain(|(n, _)| !n.strip_prefix(side).is_some_and(|n| n.starts_with("Thumb") || FINGERS.iter().any(|f| n.starts_with(f))));
+    for ((f, k), aside) in FINGERS.iter().zip(closed).zip([-7.0, 0.0, 6.0, 12.0]) {
+        for (j, most) in JOINTS.iter().zip([76.0, 98.0, 62.0]) {
+            // Closed fingers lie side by side.
+            let aside = if *j == "Proximal" { aside * spread * (1.0 - k) } else { 0.0 };
+            p.push((format!("{side}{f}{j}"), [0.0, aside * s, -most * k * s]));
         }
     }
-    p.push((format!("{side}ThumbMetacarpal"), [0.0, 24.0 * s, -34.0 * s]));
-    p.push((format!("{side}ThumbProximal"), [0.0, 30.0 * s, -10.0 * s]));
+    p.push((format!("{side}ThumbMetacarpal"), [0.0, thumb[0] * s, thumb[1] * s]));
+    p.push((format!("{side}ThumbProximal"), [0.0, thumb[2] * s, thumb[3] * s]));
+    p.push((format!("{side}ThumbDistal"), [0.0, thumb[4] * s, 0.0]));
+    true
+}
+
+/// Close one hand around something; it replaces what the pose does with those fingers.
+pub fn grip(p: &mut Pose, side: &str) {
+    hand(p, side, "fist");
 }
 
 impl Model {
@@ -239,9 +272,15 @@ impl Model {
     pub fn posed(&self, pose: &Pose, shapes: &[(&str, f64)]) -> Self {
         let mut spin: Vec<M3> = Vec::with_capacity(self.bones.len());
         let mut at: Vec<Vec3> = Vec::with_capacity(self.bones.len());
+        let asked = |name: &str| pose.iter().filter(|(n, _)| n == name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
         for b in &self.bones {
-            let own = pose.iter().filter(|(n, _)| *n == b.name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
-            let own = turn(own);
+            if let Some((name, share)) = &b.follows {
+                let p = b.parent.expect("a bone that follows has a parent");
+                spin.push(mul(&spin[p], &turn([along(&turn(asked(name))) * share, 0.0, 0.0])));
+                at.push(at[p] + apply(&spin[p], b.at - self.bones[p].at));
+                continue;
+            }
+            let own = turn(asked(&b.name));
             match b.parent {
                 None => {
                     spin.push(own);

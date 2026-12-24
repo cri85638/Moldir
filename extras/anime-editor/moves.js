@@ -3,6 +3,7 @@
 export const ACTS = { quieto: 4, girar: 6.4, cabeza: 4, asentir: 4, caminar: 3, correr: 3, saltar: 3, brazos: 6, agacharse: 5, viento: 5 };
 const ss = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 export function act(vrm, t, kind, arms = 1.2) {
+  vrm.humanoid.resetNormalizedPose();
   const bn = (n, x, y, z) => vrm.humanoid.getNormalizedBoneNode(n)?.rotation.set(x, y, z), g = vrm.scene, br = Math.sin(t * 1.7);
   let yaw = 0, hy = 0, hx = 0, hz = 0, w = 0, sx = 0.01 * br, px = 0, py = 0;
   let la = [0.05, 0, -arms], ra = [0.05, 0, arms], le = [0, -0.18, 0], re = [0, 0.18, 0], ul = 0, ur = 0, kl = 0, kr = 0;
@@ -15,9 +16,10 @@ export function act(vrm, t, kind, arms = 1.2) {
   if (kind === 'brazos') { const k = ss(0.2, 1.4, t) - ss(4.4, 5.6, t), f = ss(2, 3, t) - ss(3.2, 4.2, t); la[2] = mix(-arms, 0.9, k * (1 - f)) + f * 1.0 * k; ra[2] = -la[2]; la[1] = -1.1 * f; ra[1] = 1.1 * f; hy = 0.2 * Math.sin(t * 2); }
   if (kind === 'agacharse') { const k = ss(0.3, 1.5, t) - ss(3, 4.4, t); sx = 0.55 * k; hx = 0.30 * k; hy = 0.3 * k * Math.sin(t * 2.5); }
   if (kind === 'viento') { w = 1; hy = -0.15; hz = -0.03; }
+  // The foot behind pushes off over its toes, the one in front lands on its heel.
+  if (kind === 'caminar' || kind === 'correr') for (const [s, u] of [['left', ul], ['right', ur]]) { const off = Math.max(0, u); bn(`${s}Foot`, 0.9 * off - 0.35 * Math.max(0, -u), 0, 0); bn(`${s}Toes`, -0.95 * off, 0, 0); }
   g.position.set(px, py, 0); g.rotation.y = yaw; bn('hips', 0, 0, 0); bn('spine', sx * 0.5, 0, 0); bn('chest', sx * 0.5, 0, 0); bn('neck', hx * 0.4, hy * 0.35, hz * 0.4); bn('head', hx * 0.6, hy * 0.65, hz * 0.6);
   bn('leftUpperArm', ...la); bn('rightUpperArm', ...ra); bn('leftLowerArm', ...le); bn('rightLowerArm', ...re); bn('leftUpperLeg', ul, 0, 0); bn('rightUpperLeg', ur, 0, 0); bn('leftLowerLeg', kl, 0, 0); bn('rightLowerLeg', kr, 0, 0);
-  for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const j of ['Proximal', 'Intermediate', 'Distal']) { bn(`left${f}${j}`, 0, 0, -0.24); bn(`right${f}${j}`, 0, 0, 0.24); }
   return w;
 }
 /** How far arms can hang down before the hands touch wide hips or a skirt. Asked of a figure at rest. */

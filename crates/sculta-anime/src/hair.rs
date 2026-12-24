@@ -273,7 +273,7 @@ pub struct Chain {
     pub thick: f64,
 }
 
-/// Bones all chains together may have: a file knows 255, the body takes some sixty.
+/// Bones all chains together may have: a file knows 255, the body takes seventy.
 const MOST_JOINTS: usize = 184;
 
 /// With what each point of a mesh swings: a chain, and how far along it.

@@ -70,6 +70,9 @@ pub fn write(m: &Model) -> Vec<u8> {
             if !kids.is_empty() {
                 n["children"] = json!(kids);
             }
+            if let Some(from) = bone.follows.as_ref().and_then(|(name, share)| Some((m.bones.iter().position(|b| b.name == *name)?, share))) {
+                n["extensions"] = json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": { "roll": { "source": from.0, "rollAxis": "X", "weight": from.1 } } } });
+            }
             n
         })
         .collect();
@@ -230,6 +233,9 @@ pub fn write(m: &Model) -> Vec<u8> {
             "expressions": { "preset": preset }
         }
     });
+    if m.bones.iter().any(|b| b.follows.is_some()) {
+        used.push("VRMC_node_constraint");
+    }
     if !springs.is_empty() {
         used.extend(["VRMC_springBone", "VRMC_springBone_limit"]);
         ext["VRMC_springBone"] = json!({ "specVersion": "1.0", "colliders": balls, "colliderGroups": groups, "springs": springs });

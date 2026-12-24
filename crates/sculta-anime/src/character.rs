@@ -219,7 +219,7 @@ impl Character {
         let h = Head { face: f, neck: fig.neck(), tuck: self.hair.over_ears() };
         // Each eye turns on a bone of its own.
         let eyes = [("leftEye", 1.0), ("rightEye", -1.0)].map(|(name, side)| {
-            m.bones.push(Bone { name: name.into(), parent: Some(bone as usize), at: fig.head_at(h.pivot(side)), human: true });
+            m.bones.push(Bone { name: name.into(), parent: Some(bone as usize), at: fig.head_at(h.pivot(side)), human: true, follows: None });
             (m.bones.len() - 1) as u8
         });
         let calm = Expression::CALM;
@@ -420,7 +420,7 @@ impl Character {
             let mut ids = Vec::new();
             let mut parent = bone as usize;
             for (k, p) in chain.joints.iter().enumerate() {
-                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(*p), human: false });
+                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(*p), human: false, follows: None });
                 parent = m.bones.len() - 1;
                 ids.push(parent);
             }

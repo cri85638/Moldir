@@ -23,7 +23,7 @@ pub(crate) enum Piece {
 }
 
 const NAME: &str = "character";
-const KEYS: &[&str] = &["parts", "pose", "face", "look", "show", "name", "at", "rot"];
+const KEYS: &[&str] = &["parts", "pose", "face", "look", "hands", "show", "name", "at", "rot"];
 /// Most parts in one character, and most props.
 const MAX_PARTS: usize = 256;
 const MAX_PROPS: usize = 32;
@@ -100,7 +100,7 @@ impl Parser<'_> {
             }
             who => {
                 let who = who.map_or(Ok(BASES[0]), |v| v.as_str(ctx))?;
-                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into(), look: [0.0; 2] }
+                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into(), look: [0.0; 2], hands: Default::default() }
             }
         };
         let mut pieces = Vec::new();
@@ -158,6 +158,11 @@ impl Parser<'_> {
             }
             Some(_) => return Err(format!("{ctx}: look= takes ahead|left|right|up|down, or (left, up) from -1 to 1")),
         }
+        design.hands = match kw.get("hands") {
+            None => design.hands,
+            Some(Val::List(l)) if l.len() == 2 => [l[0].as_str(ctx)?.to_string(), l[1].as_str(ctx)?.to_string()],
+            Some(v) => [v.as_str(ctx)?.to_string(), v.as_str(ctx)?.to_string()],
+        };
         let figure = Figure::new(design, &Look { show: &text("show", SHOWS[0])?, at, turn }).map_err(tell)?;
         let mesh = Arc::new(figure.mesh());
         self.avatars.push((Arc::clone(&mesh), Arc::new(figure)));
