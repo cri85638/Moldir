@@ -43,12 +43,20 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 - **Profundidad:** globo hundido (`sink`), iris en cuenco (`BOWL`), brillo flotante (`shine`), pared oscura arriba y piel abajo (`RIM`), delineado pintado en la piel junto al párpado (`Spot::rim`) y un borde que no se estira al cerrar (`hem` en `eye_rings`). El rubor de los ojos sigue su tamaño y su sitio (`Spot::unmoved`).
 - Los siete personajes de ejemplo y el editor web ya los usan (pestañas «Ojos», «Color» y «Cejas»).
 
-### Mirada móvil y barbilla: hechas, a la espera de su aprobación
+### Mirada móvil y barbilla: aprobadas («Lo apruebo y hay que pasar al pelo»)
 
 > «Si, añade la la mirada móvil, pero también quiero ver algo de un ajuste en la cabeza porque noté que la barbilla está muy puntiaguda en algunos personajes femeninos como yuki, sora y reí»
 
 - **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
 - **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
+
+### Pelo: en curso, el usuario tiene que elegir
+
+> «antes de hacer nada dime varias opciones de hace el pelo y que sea algo dinámico, tengo algo de movimiento cuando se mueve el personaje» · «Dame un demostración de cada uno para ver cuál me gusta más»
+
+Se le mandó una demostración (página, dos vídeos y una hoja) con **A** mechones propios guiados por Shino y Sakurada, **B** el pelo original de Shino (CC0), **C** piezas grandes, **D** tiras con textura, y tres niveles de movimiento (suave, medio, completo). Es un prototipo en JavaScript en `handoff/pelo`, fuera del producto; **no hay que hacer nada en Rust hasta que elija**. Se le recomendó A con movimiento medio. Montaje: copiar `handoff/pelo` a `S/pelo` cambiando `__S__`, `CALVA=1 ./target/release/lab calva.txt ../pelo bald:0` en `S/lab`, `python3 S/pelo/shino.py` y `node S/pelo/build.mjs`.
+
+Lecciones de la física: la cabeza arrastra la mayor parte del mechón (`carry`), cada tramo tiene un ángulo máximo (`bend`) y ningún nodo entra en el cuerpo más que en reposo (`room`). Sin eso el pelo vuela y tapa la cara.
 
 ### Después, en este orden
 
@@ -71,7 +79,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
-| 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha; pendiente de su aprobación |
+| 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
 
 ### Cabeza nueva (ronda 4)
 
@@ -154,4 +162,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla están hechas y falta mi aprobación; después toca el pelo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla también; vamos por el pelo: te digo qué demostración elijo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

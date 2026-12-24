@@ -32,6 +32,12 @@ fn main() {
             for p in it { c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}")); }
             let only_head = views.iter().all(|v| ["ojo:", "lado:", "bald:"].iter().any(|k| v.starts_with(k)));
             let m = if only_head { let fig = sculta_anime::body::Figure::new(c.shape); let mut m = sculta_anime::model::Model { name: name.into(), bones: fig.bones(), ..Default::default() }; let ink = sculta_anime::paint::mix3(sculta_anime::paint::times(c.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5); c.head(&mut m, &fig, 0.0042 * fig.head.min(0.30), ink); m } else { c.build() }; if std::env::var("VRM").is_ok() { std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&m)).unwrap(); }
+            if std::env::var("CALVA").is_ok() {
+                let mut b = c.build(); b.parts.retain(|p| p.name != "hair"); b.springs.clear();
+                std::fs::write(format!("{out}/{name}.vrm"), sculta_anime::vrm::write(&b)).unwrap();
+                let f = sculta_anime::body::Figure::new(c.shape); let o = f.head_at(Vec3::ZERO); let x = f.head_at(Vec3::new(1.0, 0.0, 0.0));
+                std::fs::write(format!("{out}/{name}.json"), format!("{{\"o\":[{},{},{}],\"h\":{}}}", o.x, o.y, o.z, x.x - o.x)).unwrap();
+            }
             let man = if std::env::var("MAN").is_ok() || std::env::var("OBJ").is_ok() || views.iter().any(|v| v.starts_with("body")) { c.mannequin() } else { Default::default() };
             if std::env::var("OBJ").is_ok() {
                 // The bare body for anat.py: vertices, faces, and the joints as comments.
