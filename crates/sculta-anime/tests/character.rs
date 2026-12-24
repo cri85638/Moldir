@@ -848,15 +848,17 @@ fn all_hair_hangs_on_chains() {
     for style in words("hair") {
         let m = design("girl", &[&format!("hair {style}")]).build();
         let has = |zone: &str| m.springs.iter().filter(|s| s.name.starts_with(zone)).count();
-        assert!(has("fringe") >= 5 && has("side") >= 2, "{style}: {} in the fringe, {} beside the face", has("fringe"), has("side"));
-        let tied = ["twin_tails", "low_twin", "ponytail", "buns"].contains(style);
+        // Combed back or shorn there is little beside the face.
+        let bare = ["undercut", "slick"].contains(style);
+        assert!(has("fringe") >= if *style == "slick" { 2 } else { 5 } && (bare || has("side") >= 2), "{style}: {} in the fringe, {} beside the face", has("fringe"), has("side"));
+        let tied = ["twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids"].contains(style);
         assert!(if tied { *style == "buns" || has("tail") > 0 } else { has("back") > 10 }, "{style}: the back hangs stiff");
         assert!(m.bones.len() <= 255, "{style}: {} bones", m.bones.len());
         // Most of the hair is bound to them.
         let hair = piece(&m, "hair");
         let head = m.bones.iter().position(|b| b.name == "head").expect("head");
         let loose = hair.skin.iter().filter(|s| s.iter().any(|(b, w)| usize::from(*b) != head && *w > 0.5)).count();
-        assert!(tied || loose * 3 > hair.pos.len(), "{style}: only {loose} of {} points swing", hair.pos.len());
+        assert!(tied || loose * if bare { 6 } else { 3 } > hair.pos.len(), "{style}: only {loose} of {} points swing", hair.pos.len());
         let mut parts = vec![format!("hair {style}")];
         parts.extend(many.iter().cloned());
         let m = design("girl", &parts.iter().map(String::as_str).collect::<Vec<_>>()).build();

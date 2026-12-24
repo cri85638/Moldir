@@ -31,6 +31,7 @@ Choose each on its own; changing one never touches the others.
 | Shape of the lids, with lashes that suit it | `eyes("...")`, 40 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren languid lady glam diva smoky`; heroes: `hero hooded flat` |
 | Other lashes on any shape | `lashes("...")`, 18 | thick `wedge heavy smoky bar`, winged `wing liner fang burst`, single `hairs glam feather split`, playful `cloud thorns crown`, least `line` |
 | Colour | `iris("...")`, 40 | one tone `sky emerald amber ruby`, two tones `sunset ocean candy aurora forest`, special `galaxy flame white neon`; then `style=`, `pupil=`, `light=`, and `left="ruby"` for one odd eye |
+| Hairstyle | `hair("...")`, 18 | loose `bob long hime wavy curly wolf`, short `short messy spiky undercut slick`, tied `ponytail twin_tails low_twin half_up buns braid twin_braids`; any tail plaited with `tails(braided=true)` |
 | Brows | `brows("...")`, 29 | with hairs `natural thick bushy fierce worried`; clean strokes `ribbon leaf bow comma bean slash corner slit` |
 
 Every word is only a starting point: `eyes("siren", tilt=4, peak=0.3)`, `lashes(wing=1.4, lower=0)`, `brows("leaf", arch=0.8)`. Drawn shapes such as `siren` or `idol` carry a fold and lashes below the eye; the first nineteen keep the painted lashes of the head. Judge eyes with `show="bald"` and at 45 degrees, where their depth shows.
@@ -83,6 +84,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Flat or thin hair | `hair(volume=0.7)` (fuller over the back), `hair(layers=0.8)` (three clear steps), `hairback(width=1.15)` |
 | Tips turned in or out | `hair(curl=1.5)`, `hair(curl=-1)` |
 | Hair looks combed or like a helmet | `hair(layers=0.8)`, `hair(spiky=0.3)`, another `part=`, one or two `lock()` that break the outline |
+| Ringlets on any style | `hair(curls=0.6)` |
 | Straight-cut fringe and ends | `hair(blunt=1)` |
 | Fuller or slighter woman | `"woman"` with `body(bust=2, glutes=2, waist=0.95)`, up to 3; `"girl"` is a teenager and stays slight |
 | Strong man | `"man"` with `body(muscle=1.5)`, up to 2, `wear("tshirt")`, `pose="strong"` or `"casual"` |

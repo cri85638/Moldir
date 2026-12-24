@@ -4,7 +4,7 @@
 use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::cloth::{Bottom, Neck, Pattern, Shoes, Top};
-use crate::hair::{Bangs, Extra, Tails};
+use crate::hair::{Bangs, Cut, Extra, Tails};
 use crate::lashes;
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
@@ -37,11 +37,11 @@ pub const KINDS: [(&str, &[&str], &[&str]); 16] = [
     ("brows", &BROW_NAMES, &["color", "size", "y", "tilt", "arch", "peak", "corner", "length", "inner", "outer", "slit"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "ahoge", "seed"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "seed"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
-    ("tails", &["none", "twin", "low_twin", "pony", "buns"], &["length", "width", "y"]),
+    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns"], &["length", "width", "y", "braided"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size"]),
     ("prop", &[], &[]),
@@ -343,7 +343,7 @@ impl Character {
             "hair" => {
                 if let Some(w) = name {
                     (h.spiky, h.wave, h.curl, h.volume, h.tails) = (0.0, 0.0, 1.0, 0.35, Tails::None);
-                    (h.layers, h.blunt, h.part) = (0.25, 0.0, 0.0);
+                    (h.layers, h.blunt, h.part, h.curls, h.braided, h.cut) = (0.25, 0.0, 0.0, 0.0, false, Cut::Natural);
                     (h.bangs, h.back, h.sides) = match w {
                         "bob" => (Bangs::Straight, 0.66, 0.66),
                         "short" => (Bangs::Swept, 0.42, 0.30),
@@ -354,6 +354,12 @@ impl Character {
                         "messy" => (Bangs::Spiky, 0.58, 0.46),
                         "ponytail" => (Bangs::Parted, 0.66, 0.66),
                         "twin_tails" => (Bangs::Swept, 0.66, 0.72),
+                        "braid" => (Bangs::Parted, 0.66, 0.72),
+                        "half_up" => (Bangs::Straight, 1.9, 0.95),
+                        "wolf" => (Bangs::Parted, 1.02, 0.72),
+                        "curly" => (Bangs::Swept, 0.86, 0.74),
+                        "undercut" => (Bangs::Swept, 0.42, 0.30),
+                        "slick" => (Bangs::None, 0.50, 0.30),
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
                     match w {
@@ -368,6 +374,13 @@ impl Character {
                         "low_twin" => (h.tails, h.tail_length, h.wave) = (Tails::LowTwin, 1.3, 0.25),
                         "ponytail" => (h.tails, h.tail_length, h.tail_width, h.wave) = (Tails::Pony, 1.8, 1.2, 0.25),
                         "buns" => h.tails = Tails::Buns,
+                        "braid" => (h.tails, h.braided, h.tail_length, h.tail_width) = (Tails::Low, true, 1.7, 1.15),
+                        "twin_braids" => (h.tails, h.braided, h.tail_length, h.tail_width) = (Tails::LowTwin, true, 1.25, 0.85),
+                        "half_up" => (h.tails, h.tail_length, h.tail_width, h.layers, h.curl, h.wave, h.volume) = (Tails::HalfUp, 1.05, 0.80, 0.45, 0.8, 0.25, 0.45),
+                        "wolf" => (h.spiky, h.volume, h.layers, h.curl) = (0.52, 0.80, 1.0, -0.8),
+                        "curly" => (h.curls, h.volume, h.layers, h.curl) = (1.0, 1.0, 0.75, 0.5),
+                        "undercut" => (h.cut, h.volume, h.layers, h.spiky) = (Cut::Under, 0.65, 0.6, 0.20),
+                        "slick" => (h.cut, h.volume, h.curl) = (Cut::Slick, 0.40, -0.5),
                         _ => {}
                     }
                 }
@@ -388,6 +401,7 @@ impl Character {
                     ("part", &mut h.part, -30.0, 60.0),
                     ("curl", &mut h.curl, -2.0, 2.0),
                     ("wave", &mut h.wave, 0.0, 1.5),
+                    ("curls", &mut h.curls, 0.0, 1.0),
                 ])?;
                 if let Some(a) = get("seed") {
                     h.seed = number("seed", a, 0.0, 1e6)? as i64;
@@ -420,8 +434,15 @@ impl Character {
                         "twin" => Tails::Twin,
                         "low_twin" => Tails::LowTwin,
                         "pony" => Tails::Pony,
+                        "low" => Tails::Low,
+                        "half_up" => Tails::HalfUp,
                         _ => Tails::Buns,
                     };
+                }
+                match get("braided") {
+                    None => {}
+                    Some(Arg::Flag(b)) => h.braided = *b,
+                    Some(_) => return Err("braided= takes true or false".into()),
                 }
                 numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2)])
             }

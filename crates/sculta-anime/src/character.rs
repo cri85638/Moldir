@@ -78,7 +78,7 @@ impl Character {
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         self.head(&mut m, &fig, line, ink);
-        painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
+        painted_once(&format!("hair {:?} {:?}", self.hair, self.face.skin), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
         let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
         for Piece { name, mesh, image, double_sided } in clothes {
@@ -311,29 +311,34 @@ impl Character {
             m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: 0.0, limit, room, meets });
         }
         m.balls = balls;
+        // The bones of a point: the head, or two neighbours of its chain.
+        let swung = |chains: &[Vec<u8>], s: &Option<(usize, f64)>| match s {
+            None => [(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)],
+            Some((c, t)) => {
+                let ids = &chains[*c];
+                let k = (t.max(0.0) as usize).min(ids.len() - 2);
+                let f = if *t < 0.0 { ramp(-1.0, 0.0, *t) } else { t - k as f64 } as f32;
+                let (from, to) = if *t < 0.0 { (bone, ids[0]) } else { (ids[k], ids[k + 1]) };
+                [(from, 1.0 - f), (to, f), (0, 0.0), (0, 0.0)]
+            }
+        };
         h.hair.skin = h
             .swing
             .iter()
-            .map(|s| match s {
-                None => [(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)],
-                Some((c, t)) => {
-                    let ids = &chains[*c];
-                    let k = (t.max(0.0) as usize).min(ids.len() - 2);
-                    let f = if *t < 0.0 { ramp(-1.0, 0.0, *t) } else { t - k as f64 } as f32;
-                    let (from, to) = if *t < 0.0 { (bone, ids[0]) } else { (ids[k], ids[k + 1]) };
-                    [(from, 1.0 - f), (to, f), (0, 0.0), (0, 0.0)]
-                }
-            })
+            .map(|s| swung(&chains, s))
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
         // Finer than on skin and cloth: hair has many edges.
-        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
+        let toon = Toon { name: "hair", image: paint_hair(&self.hair, self.face.skin), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         if !h.ties.pos.is_empty() {
             let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
             h.ties.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             h.ties.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; h.ties.pos.len()];
+            for (first, count, c, t) in h.end_ties {
+                h.ties.skin[first..first + count].fill(swung(&chains, &Some((c, t))));
+            }
             self.add(m, "hair_ties", h.ties, Toon { name: "hair_ties", image: Image::flat(color), shade: [0.74, 0.67, 0.80], line, ink: times(color, 0.38), line_mask: None, double_sided: false });
         }
     }
@@ -410,6 +415,8 @@ impl Character {
             let spots: Vec<(Vec3, Vec3)> = match self.hair.tails {
                 Tails::Twin => vec![(v(0.40, 0.83, -0.32), v(0.45, 0.35, 1.0)), (v(-0.40, 0.83, -0.32), v(-0.45, 0.35, 1.0))],
                 Tails::Pony => vec![(v(0.0, 0.96, -0.78), v(0.0, 0.7, -1.0))],
+                Tails::Low => vec![(v(0.0, 0.265, -0.755), v(0.0, 0.1, -1.0))],
+                Tails::HalfUp => vec![(v(0.0, 0.84, -0.90), v(0.0, 0.35, -1.0))],
                 Tails::None | Tails::Buns | Tails::LowTwin => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
             };
             let mut g = Mesh::default();
