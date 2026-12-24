@@ -180,6 +180,11 @@ fn rad(deg: f64) -> f64 {
 }
 
 impl Hair {
+    /// Whether loose long hair lies over the ears, 0 to 1.
+    pub fn over_ears(&self) -> f64 {
+        if matches!(self.tails, Tails::None) { crate::mesh::ramp(0.60, 0.95, self.back) } else { 0.0 }
+    }
+
     /// Point of the hair volume at angle `a` around the head (0 front, positive left), `d` from
     /// the crown (0) over the widest line (1) downwards, `lift` above the skull.
     fn shell(&self, a: f64, d: f64, lift: f64) -> Vec3 {

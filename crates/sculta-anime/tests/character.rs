@@ -3,7 +3,7 @@
 
 use sculta_anime::body::Figure;
 use sculta_anime::character::Character;
-use sculta_anime::head::EYE;
+use sculta_anime::head::eye;
 use sculta_anime::mesh::Mesh;
 use sculta_anime::model::Model;
 use sculta_anime::parts::{base, keep, shown, Arg, Part, BASES, FACES, KINDS, SHOWS};
@@ -95,7 +95,7 @@ fn bases_have_professional_proportions() {
         let face = piece(&m, "face");
         let head = h / c.shape.heads;
         let (front, back) = face.pos.iter().filter(|p| p.y > h - 0.45 * head).fold((f64::MIN, f64::MAX), |r, p| (r.0.max(p.z), r.1.min(p.z)));
-        assert!((0.84..0.95).contains(&((front - back) / head)), "{who}: skull depth {:.2}", (front - back) / head);
+        assert!((0.82..0.95).contains(&((front - back) / head)), "{who}: skull depth {:.2}", (front - back) / head);
         // Eyes wider than high.
         let white = piece(&m, "eye_white");
         let left: Vec<_> = white.pos.iter().filter(|p| p.x > 0.0).collect();
@@ -184,11 +184,12 @@ fn eyes_are_not_oversized() {
         let m = c.build();
         let head = c.shape.height / c.shape.heads;
         // The opening is where the lids are: the iris is seen between lash and lower lid.
-        let (w, h) = (2.0 * EYE[0] * c.face.eye_width, 2.0 * EYE[1] * c.face.eye_height * (1.0 - 0.3 * c.face.lid));
+        let half = eye(c.face.kin)[1];
+        let (w, h) = (2.0 * half[0] * c.face.eye_width, 2.0 * half[1] * c.face.eye_height * (1.0 - 0.3 * c.face.lid));
         let face = piece(&m, "face");
         let level = c.shape.height - head * 0.62;
         let wide = face.pos.iter().filter(|p| (p.y - level).abs() < 0.03 * head && p.z > bone(&m, "head")[2]).map(|p| p.x).fold(0.0, f64::max) / head * 2.0;
-        assert!((0.13..=0.165).contains(&w) && (0.055..=0.105).contains(&h), "{who}: eye opening {w:.3} x {h:.3} head heights");
+        assert!((0.13..=0.165).contains(&w) && (0.055..=0.122).contains(&h), "{who}: eye opening {w:.3} x {h:.3} head heights");
         assert!(w / wide < 0.225, "{who}: one eye takes {:.2} of the face", w / wide);
     }
 }

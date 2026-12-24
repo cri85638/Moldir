@@ -9,6 +9,13 @@ fn part(call: &str) -> Part {
     Part::new(name, word.first().map(|w| w.to_string()), args).unwrap_or_else(|e| panic!("{call}: {e}"))
 }
 fn main() {
+    if std::env::var("GRID").is_ok() {
+        // Our head as a grid of points for fithead.py: row, column, position. Plain face, plain neck.
+        let f = sculta_anime::head::Face::default();
+        let h = sculta_anime::head::Head { face: &f, neck: [sculta_anime::head::NECK; 3], tuck: 0.0 };
+        for j in 0..=38 { let r = 0.5 * j as f64; for (i, a) in sculta_anime::head::Head::columns().iter().take(23).enumerate() { let p = h.at(*a, r); println!("{j} {i} {:.6} {:.6} {:.6}", p.x, p.y, p.z); } }
+        return;
+    }
     let a: Vec<String> = std::env::args().collect();
     let text = std::fs::read_to_string(&a[1]).unwrap(); let out = a[2].clone(); std::fs::create_dir_all(&out).unwrap();
     let only: Option<Vec<String>> = std::env::var("ONLY").ok().map(|o| o.split(',').map(String::from).collect());

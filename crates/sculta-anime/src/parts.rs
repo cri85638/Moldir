@@ -126,7 +126,7 @@ pub fn base(name: &str) -> Result<Character, String> {
         "girl" => {}
         "woman" => {
             (s.height, s.heads, s.bust, s.glutes, s.waist, s.hips, s.adult) = (1.66, 7.1, 1.0, 1.0, 1.0, 1.0, true);
-            (f.eye_height, f.eye_width, f.chin, f.blush, f.brow_size) = (0.88, 0.98, 1.06, 0.20, 1.1);
+            (f.eye_height, f.chin, f.blush) = (0.93, 1.05, 0.15);
             (o.top, o.neck) = (Top::Shirt, Neck::None);
         }
         "boy" | "man" => {
@@ -134,9 +134,9 @@ pub fn base(name: &str) -> Result<Character, String> {
             (s.height, s.heads, s.male) = if man { (1.80, 7.3, 1.0) } else { (1.70, 6.8, 0.75) };
             (s.bust, s.waist, s.hips, s.adult) = (0.0, 1.0, 1.0, man);
             (s.glutes, s.muscle) = if man { (0.55, 1.0) } else { (0.40, 0.45) };
-            (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.72, 0.95, 0.70, 2.3) } else { (0.84, 0.96, 0.78, 1.9) };
-            (f.jaw, f.chin, f.blush, f.nose, f.point) = if man { (1.12, 1.24, 0.0, 1.12, 0.30) } else { (1.06, 1.12, 0.08, 1.05, 0.42) };
-            (f.brow_y, f.brow_tilt, f.cheeks, f.mouth) = if man { (-1.4, 6.0, 0.94, 1.45) } else { (-0.9, 4.0, 0.96, 1.25) };
+            // A boy has something of both heads.
+            (f.kin, f.blush) = if man { (1.0, 0.0) } else { (0.82, 0.08) };
+            (f.eye_height, f.chin) = if man { (1.0, 1.0) } else { (1.06, 0.95) };
             (h.color, h.tips, f.brow, f.lash) = (hex(0x3b3b45), hex(0x54545f), hex(0x35303a), hex(0x2a2228));
             (h.bangs, h.back, h.sides, h.spiky, h.volume, h.layers) = (Bangs::Swept, 0.42, 0.30, 0.30, 0.55, 0.85);
             (o.top, o.neck, o.bottom, o.bottom_color) = (Top::Shirt, Neck::None, Bottom::Pants, hex(0x39435c));
@@ -198,14 +198,10 @@ impl Character {
                     (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size, f.flick) = match w {
                         "round" => (1.00, 1.05, 0.0, 0.0, 1.0, 0.10),
                         "gentle" => (1.03, 1.02, -5.0, 0.05, 0.95, -0.28),
-                        "sharp" => (1.07, 0.80, 5.5, 0.08, 1.0, 0.22),
+                        "sharp" => (1.04, 0.90, 3.0, 0.06, 1.0, 0.16),
                         "sleepy" => (1.05, 0.94, -4.0, 0.28, 1.05, -0.16),
                         _ => (1.05, 0.98, 7.5, 0.0, 1.15, 0.45),
                     };
-                }
-                if name.is_some() && s.male > 0.5 {
-                    // The same shape on a man is lower, and his lashes are plain.
-                    (f.eye_height, f.lash_size, f.flick) = (0.90 * f.eye_height, 0.78 * f.lash_size, 0.6 * f.flick);
                 }
                 numbers(part, &mut [
                     ("width", &mut f.eye_width, 0.6, 1.5),

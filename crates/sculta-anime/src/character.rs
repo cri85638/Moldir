@@ -3,7 +3,7 @@
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails};
-use crate::head::{self, egg_normal, Expression, Face, Head};
+use crate::head::{self, Expression, Face, Head};
 use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Bone, Model, Part, Shape, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
@@ -74,10 +74,10 @@ impl Character {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let body_paint = painted_once(&format!("body {:?} {:?} {}", self.shape, self.face.skin, self.face.jaw), || head::paint_body(self.face.skin, self.face.jaw, &fig));
+        let body_paint = painted_once(&format!("body {:?} {:?}", self.shape, self.face.skin), || head::paint_body(self.face.skin, &fig));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
-        painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
+        painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink));
         painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
         let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
@@ -102,8 +102,8 @@ impl Character {
                 *n = n.normalized();
             }
         }
-        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), self.face.jaw, &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
-        self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
+        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.head(&mut m, &fig, line, hex(0x3a4560));
         m
     }
 
@@ -115,10 +115,11 @@ impl Character {
         m.parts.push(Part { name, mesh, toon: m.toons.len() - 1 });
     }
 
-    pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb, shade: Rgb) {
+    pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
+        let bones = m.bones.clone();
         let f = &self.face;
-        let h = Head { face: f, neck: fig.neck() };
+        let h = Head { face: f, neck: fig.neck(), tuck: self.hair.over_ears() };
         let calm = Expression::CALM;
         let build = |e: &Expression| {
             let p = h.build(e);
@@ -134,41 +135,31 @@ impl Character {
         let cut = base[0].1.pos.len();
         for (name, mut g) in base.clone() {
             match name {
-                "face" => {
-                    g.nrm = whole.nrm[..cut].to_vec();
-                    // One clean shadow on the face; behind the cheeks the head is itself again.
-                    for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                        let nose = ramp(0.075, 0.035, p.x.abs()) * ramp(0.15, 0.19, p.y) * ramp(0.36, 0.30, p.y);
-                        // Along the jaw it runs on below the seam without a step.
-                        let low = ramp(0.16, 0.09, p.y) * ramp(-0.02, -0.06, p.z);
-                        *n = n.lerp(egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized(), mix(0.75, 0.97, nose).max(low) * ramp(-0.26, -0.12, p.z).max(low * ramp(-0.40, -0.30, p.z))).normalized();
-                    }
-                }
-                "neck" => {
-                    g.nrm = whole.nrm[cut..].to_vec();
-                    // Above the drawn edge of the jaw it is still face and turns dark with the cheek.
-                    for ((n, p), uv) in g.nrm.iter_mut().zip(&g.pos).zip(&g.uv) {
-                        let above = head::jaw_edge(self.face.jaw, p.z) + 0.5 * head::ABOVE;
-                        // Below that edge the shadow is painted: no second one on top.
-                        let jaw = if f64::from(uv[1]) - 0.6 > above { ramp(-0.40, -0.30, p.z) } else { 0.0 };
-                        let cheek = egg_normal(Vec3::new(p.x, p.y.max(0.05), p.z)).normalized();
-                        *n = n.lerp(head::neck_normal(*n).normalized(), ramp(0.32, 0.18, p.y) * (1.0 - jaw)).normalized();
-                        *n = n.lerp(cheek, jaw).normalized();
-                    }
-                }
+                "face" => g.nrm = whole.nrm[..cut].to_vec(),
+                "neck" => g.nrm = whole.nrm[cut..].to_vec(),
                 _ => g.smooth_normals(),
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+            if name == "neck" {
+                // The jaw goes with the head, the neck bends with the body it grows out of.
+                for ((s, p), uv) in g.skin.iter_mut().zip(&g.pos).zip(&g.uv) {
+                    let own = ramp(0.40, 0.62, f64::from(uv[1]));
+                    let mut w: Vec<(u8, f64)> = fig.skin_at(&bones, *p).iter().map(|e| (e.0, f64::from(e.1) * (1.0 - own))).collect();
+                    match w.iter_mut().find(|e| e.0 == bone) { Some(e) => e.1 += own, None => w.push((bone, own)) }
+                    *s = crate::body::pack(w);
+                }
+            }
             let flat = |c: Rgb| Image::flat(c);
             let (image, shade, line, mask) = match name {
-                "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "neck" => (head::paint_neck(f.skin, f.jaw), shade, line, Some(head::neck_mask(f.jaw))),
+                // The light throws no shade on a face and the neck under it: all of it is painted.
+                "face" => (head::paint_skin(f), lit, line, Some(head::line_mask())),
+                "neck" => (head::paint_neck(f.skin, f.kin), lit, line, Some(head::neck_mask())),
                 "eye_white" => (head::paint_white(f), lit, 0.0, None),
                 "iris" => (head::paint_iris(f), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
                 "brow" => (flat(f.brow), lit, 0.0, None),
-                "lid_line" => (flat(tint(f.skin, [0.72, 0.50, 0.48])), lit, 0.0, None),
+                "lid_line" => (flat(tint(f.skin, [0.86, 0.68, 0.62])), lit, 0.0, None),
                 _ => (head::paint_mouth(f), lit, 0.0, None),
             };
             self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
@@ -218,7 +209,7 @@ impl Character {
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
-        let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck() }, &clear);
+        let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck(), tuck: self.hair.over_ears() }, &clear);
         h.hair.smooth_normals();
         h.hair.blend_normals(0.50, ball_normal);
         // Long hair hangs straight down for the light, or all its locks turn dark at one height.
@@ -281,7 +272,8 @@ impl Character {
         if let Some(c) = self.glasses {
             let f = &self.face;
             let mut g = Mesh::default();
-            let (ex, ey) = (0.167 * f.eye_gap * f.width, 0.376 + 0.01 * f.eye_y);
+            let [at, _] = head::eye(f.kin);
+            let (ex, ey) = (0.97 * at[0] * f.eye_gap * f.width, at[1] - 0.004 + 0.01 * f.eye_y);
             let (w, h) = (0.108 * f.eye_width.max(0.95), 0.079 * f.eye_height.clamp(0.94, 1.4));
             // The lenses follow the curve of the face a little ahead of the lashes.
             let front = |x: f64| 0.126 - 1.15 * (x.abs() - 0.04).max(0.0).powi(2);

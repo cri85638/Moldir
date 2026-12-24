@@ -7,6 +7,7 @@ pub mod character;
 pub mod cloth;
 pub mod hair;
 pub mod head;
+pub mod kin;
 pub mod mesh;
 pub mod model;
 pub mod paint;

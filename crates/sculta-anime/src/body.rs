@@ -38,9 +38,9 @@ const TORSO: [[[f64; 5]; 16]; 2] = [
         [0.865, 0.0858, 0.0470, -0.0684, 2.2],
         [0.895, 0.0862, 0.0340, -0.0707, 2.25],
         [0.925, 0.0835, 0.0176, -0.0696, 2.3],
-        [0.950, 0.0615, 0.0025, -0.0672, 2.2],
-        [0.966, 0.0355, -0.0012, -0.0588, 2.0],
-        [0.980, 0.0252, 0.0015, -0.0508, 2.0],
+        [0.950, 0.0640, 0.0025, -0.0672, 2.2],
+        [0.966, 0.0425, -0.0012, -0.0588, 2.0],
+        [0.980, 0.0275, 0.0015, -0.0508, 2.0],
         [1.060, 0.0242, 0.0150, -0.0375, 2.0],
     ],
     [
@@ -56,9 +56,9 @@ const TORSO: [[[f64; 5]; 16]; 2] = [
         [0.865, 0.1090, 0.0540, -0.0747, 2.45],
         [0.895, 0.1100, 0.0440, -0.0759, 2.5],
         [0.925, 0.1060, 0.0305, -0.0735, 2.45],
-        [0.950, 0.0835, 0.0130, -0.0705, 2.2],
-        [0.966, 0.0485, 0.0075, -0.0628, 2.0],
-        [0.980, 0.0298, 0.0070, -0.0548, 2.0],
+        [0.950, 0.0860, 0.0130, -0.0705, 2.2],
+        [0.966, 0.0560, 0.0075, -0.0628, 2.0],
+        [0.980, 0.0335, 0.0070, -0.0548, 2.0],
         [1.060, 0.0286, 0.0215, -0.0405, 2.0],
     ],
 ];
@@ -343,11 +343,15 @@ impl Figure {
         v(p.x * self.head, self.chin + p.y * self.head, (p.z + NECK_Z) * self.head + self.g(HEAD_Z))
     }
 
-    /// Half width, front and back of the neck below the jaw, in the head's own coordinates.
-    pub fn neck(&self) -> [f64; 3] {
-        let [_, w, front, back, _] = lookup(&self.torso(0.0).0, self.y(0.980));
+    /// Half width, front and back of the neck, in the head's own coordinates, at the heights the
+    /// head asks for.
+    pub fn neck(&self) -> [[f64; 3]; 3] {
+        let form = self.torso(0.0).0;
         let z = |z: f64| (z - self.g(HEAD_Z)) / self.head - NECK_Z;
-        [w / self.head, z(front), z(back)]
+        crate::head::NECK_AT.map(|y| { let [_, w, front, back, _] = lookup(&form, self.chin + y * self.head); // Its lower end lies inside the body.
+            let k = if y < -0.15 { 0.80 } else { 0.985 };
+            let mid = 0.5 * (front + back);
+            [w * k / self.head, z(mid + (front - mid) * k), z(mid + (back - mid) * k)] })
     }
 
     /// The torso, `grow` larger all round.
