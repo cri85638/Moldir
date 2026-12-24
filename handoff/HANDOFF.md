@@ -26,7 +26,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 > «Bien ya apruebo por completo el cuerpo, ahora quiero que le pongas un esqueleto completo incluso dedo por dedo, esqueleto de animación, no realista»
 
-**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). **Ahora toca la ropa:** «Si vamos con la ropa, pero quiero que esta sea ropa estilo medieval». La primera entrega (ronda 16, abajo) está **sin aprobar**. Lo que decía al empezar este chat, ya superado:
+**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). **Ahora toca la ropa:** «Si vamos con la ropa, pero quiero que esta sea ropa estilo medieval». La primera entrega (ronda 16, abajo) está **aprobada** («Si lo apruebo»). No empezar lo siguiente hasta que él elija. Lo que decía al empezar este chat, ya superado:
 
 > «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
 
@@ -37,7 +37,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
-| Ropa medieval (ronda 16) | Primera parte entregada, **sin aprobar** |
+| Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
 ### Reglas de trabajo que ha dado
 
@@ -47,7 +47,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
-### Ronda 16 (lo último): ropa medieval, primera parte. Entregada, SIN APROBAR
+### Ronda 16 (lo último): ropa medieval, primera parte. APROBADA
 
 - **Base nueva para toda la ropa de arriba** (`garment.rs`, `Tailor::lifted` y `shell` en `cloth.rs`): la tela se corta de la malla del cuerpo aprobado (`Figure::net`), se refina en hombros y mangas, se separa de la piel y se corta limpia en cuello, mangas y borde. Antes la manga salía de un agujero cuadrado. Desapareció el hueco de la axila; hombre musculoso con playera y brazo arriba, de 61 puntos de piel asomando a 10; al caminar, ninguno. Las siete prendas modernas la usan.
 - **Medieval** (`cloth/medieval.rs`): `tunic` (túnica con ranura bordada), `gown` (vestido con cordones y mangas de campana forradas), `hose`, `turnshoes`, `riding_boots`. Traen camisa de lino, cinturón con hebilla y punta, bordado trenzado (`braid`), falda con pliegues irregulares (`Fall`, `hangs`). Claves `color trim sleeves fit hem`. Al elegirlas cambian también calzas y zapatos si eran modernos.
@@ -288,7 +288,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
 | 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
 | 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
-| 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | Entregada en `editor.html`; **sin aprobar** |
+| 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -420,4 +420,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo y el esqueleto están aprobados; la ropa medieval todavía no. Primero pregúntame qué vi en la ropa y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo, el esqueleto y la primera parte de la ropa medieval están aprobados. Primero pregúntame con qué quiero seguir. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
