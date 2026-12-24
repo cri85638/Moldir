@@ -79,9 +79,20 @@ Después contestó:
 
 - **20 peinados medievales** (38 en total): `crown_braid maiden temple_braids ram_horns long_braids crespine coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine tonsure page bowl norman viking suebian squire`. Las piezas están en `src/hair/plaits.rs`: trenzas por cualquier línea (`plait`), coronas, caracoles, redes de oro, nudo, cinta cruzada, diadema de metal y perlas. Se combinan con cualquier peinado: `braids("band|thin|rows|crown")`, `tails(..., wrapped=, knotted=)`, `hair(fillet=, pearls=, metal=)`. Cortes nuevos: `Cut::Bowl`, `Norman`, `Tonsure`. Los mechones de una misma línea van más finos donde se juntan (`now` en `ridged`), o la línea de tinta llena los surcos.
 - Fuentes: la búsqueda web da resúmenes, pero la red no deja abrir las páginas. Escudera, princesa y vikingo son más de fantasía que históricos; se le dijo.
-- **Pelo fino, segunda prueba** (`handoff/fino2`, NO está en el programa; la primera se borró, está en el historial, commit `dd40130`). Técnica de tarjetas, como en los juegos: cada mechón es una guía; una base oscura y encima 3 capas de cintas cada vez más ralas, con un atlas de 8 mechoncitos dibujados hebra a hebra (altura, tono, lado, transparencia), que se cruzan y acaban en punta. Luz de Scheuermann: difusa de 0,25 a 1, dos brillos corridos y rotos hebra a hebra, sombra propia y sombra del flequillo en la cara. 40 000 a 60 000 triángulos por personaje. `fino2/foto.sh` hace imágenes; `fino2/pagina.mjs`, la página (`prueba-pelo-fino-2.html`, con «Más anime», «Transparencia» y «Brillo»). Usa los `.vrm` de `S/ha`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,shield,viking`.
-- Ajuste que marcó la diferencia: si el contraste entre hebras es alto y el brillo bajo, el pelo liso parece veta de madera.
-- **Si lo aprueba:** llevar las cintas y el atlas a Rust. El `.vrm` puede llevar las cintas con su textura transparente, pero la luz de cada visor es la suya, así que se vería más sencillo que en la prueba.
+- La segunda prueba de pelo fino, hecha con cintas, le gustó, y pidió más:
+
+> «Me gustó bastante la última prueba de pelo fino, pero creo que se puede mejorar aún más, investiga a profundidad e implementa mejoras»
+
+**Pelo fino, tercera prueba (ronda 10), pendiente de su opinión.** Está en `handoff/fino3` y NO está en el programa. Las dos anteriores están en el historial (commits `dd40130` y `615e99d`).
+
+- **Peinado** (`peinar.js`): cada mechón del modelo es una guía suavizada (`guides`). De ella salen haces de cintas en 4 niveles (`cards`) con un atlas de 16 mechoncitos (`atlas`, 4096 × 2048, haces y dentro hacecillos de un tercio). Encima van hebras sueltas de geometría real, de 0,1 mm, que miran a la cámara (`wisps`), también en el nacimiento del pelo. Los huesos se mezclan entre filas.
+- **Sombra de volumen** (`light`): cuenta el pelo en celdas de 5 mm y mira en 18 direcciones. Sustituye al tono distinto por capa, que hacía parches.
+- **Luz** (`fino.js`): reflejo, paso y rebote interior de la hebra (R, TT y TRT, aproximación de Karis sobre Marschner, escrita de memoria porque la red no deja abrir el artículo), luz que rebota entre hebras y tiñe la sombra del color del pelo, contraluz y sombra del pelo sobre cara, cuello y ropa.
+- **Sin parches:** el relieve de la textura desplaza la profundidad (`relief`), así las cintas que se cruzan se entretejen.
+- **Sin grano al moverse** (`live=1`): primero lo opaco y luego los bordes mezclados. Es una sola pasada y es lo que usan la página, el vídeo y las imágenes finales. `live=0` es la transparencia exacta por acumulación.
+- Coste: unos 107 000 triángulos de cintas y 44 000 de hebras en Sora. Solo se ha probado en Chromium sin tarjeta gráfica, nunca en un teléfono.
+- `fino3/foto.sh` (imágenes), `fino3/video.mjs` (vídeo), `fino3/pagina.mjs` (`prueba-pelo-fino-3.html`, con tono, movimiento y ajustes). Antes hay que crear los `.vrm`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,longbraids,shield`.
+- **Si lo aprueba:** decidir si va al editor como estilo opcional (se puede: es lo mismo que hace la página) y si las cintas se llevan a Rust para el `.vrm`, donde cada visor pone su luz y se vería más sencillo.
 
 Lo que yo veo mejorable todavía: el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
 
@@ -132,7 +143,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
 | 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento |
 | 8 | Los 8 defectos del pelo, 7 peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; la prueba no le convenció del todo |
-| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha; falta su opinión |
+| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha; el pelo fino le gustó bastante, no dijo nada de los peinados |
+| 10 | Investigar a fondo y mejorar más el pelo fino | Hecha (tercera prueba); falta su opinión |
 
 ### Cabeza nueva (ronda 4)
 
@@ -220,4 +232,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 27 peinados nuevos (20 medievales) y una segunda prueba de pelo fino hecha con tarjetas. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 27 peinados nuevos (20 medievales) y una tercera prueba de pelo fino. La segunda ya me gustó bastante. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
