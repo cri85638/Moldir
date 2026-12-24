@@ -43,7 +43,8 @@ Al final de este turno se le enseñaron un antes/después de los maniquíes y el
 - **No pases a otra parte hasta que el usuario apruebe la actual.** Orden: cabeza (en curso) y después la axila, que marcó como «anti natural»: quiere pliegue delantero, trasero y hueco realistas.
 - Eligió «dupe ajustable» de dos modelos CC0: **Sakurada Fumiriya** para el hombre y **Sendagaya Shino** para la mujer. Son excepción a la regla de no usar mallas ajenas: solo estos dos, y por ser CC0.
 - Hecho: `crates/sculta-anime/data/heads.bin` (forma, párpados, pestañas, cejas, orejas y degradado de piel de ambos), leído por `src/kin.rs`; `Face::kin` va de 0 (mujer) a 1 (hombre). La cara y el cuello ya no reciben sombra de la luz: está pintada (`paint_skin`, `paint_neck`). El cuello se dobla con el cuerpo.
-- Se regenera con `refhead.py` (lectura), `GRID=1 lab > grid0.txt` **con el código anterior a `kin`** (la superficie base), `fithead.py` y `bakehead.py`. Necesita `madjin/vrm-samples` en `S/vrm-samples` y un venv con `numpy pillow opencv-python-headless mapbox_earcut`. Comparación: `CAST=heads.txt` y `cmp.py`.
+- El usuario marcó la mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Corregido con el borde real de las mallas (`JAW` en `fithead.py`, leído con `ridge.py`).
+- Se regenera con `refhead.py` (lectura), `handoff/data/grid0.txt` (superficie base, copiar a `S/`; `fit_chin.npy` también), `fithead.py` y `bakehead.py`. Necesita `madjin/vrm-samples` en `S/vrm-samples` y un venv con `numpy pillow opencv-python-headless mapbox_earcut`. Comparación: `CAST=heads.txt` y `cmp.py`.
 - itch.io exige verificación anti-robots: no se puede descargar desde aquí. Si el usuario quiere modelos de allí, tiene que subirlos.
 - Falta: su visto bueno; el pelo (aún es el anterior, solo se apoya en la cabeza nueva); rehacer `assets/readme_anime.png` cuando acabe la ronda.
 

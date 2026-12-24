@@ -688,8 +688,10 @@ pub fn paint_neck(skin: Rgb, kin: f64) -> Image {
         let front = 1.0 - ramp(0.50, 0.72, u);
         let under = ramp(0.25, 0.66, w) * front;
         let c = mix3(mix3(skin, side, ramp(0.25, 0.75, w)), tint(skin, [0.965, 0.852, 0.805]), 0.90 * under);
-        let line = ramp(0.972, 0.982, w) * ramp(0.08, 0.26, u) * (1.0 - ramp(0.49, 0.55, u));
-        mix3(c, tint(skin, [0.70, 0.46, 0.42]), 0.85 * line)
+        // Firm on a man, a hint on a woman.
+        let from = mix(0.968, 0.950, kin);
+        let line = ramp(from, from + 0.010, w) * ramp(0.19, 0.25, u) * (1.0 - ramp(0.480, 0.502, u));
+        mix3(c, mix3(tint(skin, [0.66, 0.42, 0.39]), tint(skin, [0.40, 0.23, 0.24]), kin), 0.90 * line)
     })
 }
 
@@ -811,7 +813,7 @@ fn arm_shade(skin: Rgb, marks: &[Curve], muscle: f64, round: f64, t: f64) -> Rgb
 
 /// Where the neck gets an ink line: not beside the edge of the jaw, which has its own.
 pub fn neck_mask() -> Image {
-    Image::paint(64, 64, |u, w| [f64::from(u8::from(w < 0.60 || u < 0.30)); 3])
+    Image::paint(64, 64, |u, w| [f64::from(u8::from(w < 0.60 || u < 0.235)); 3])
 }
 
 fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
