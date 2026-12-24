@@ -363,7 +363,7 @@ impl Character {
                         "hime" => (h.blunt, h.layers) = (1.0, 0.0),
                         "wavy" => (h.wave, h.volume, h.layers, h.part) = (1.0, 0.75, 0.55, 6.0),
                         "spiky" => (h.spiky, h.volume, h.layers) = (1.0, 0.6, 0.90),
-                        "messy" => (h.spiky, h.volume, h.layers, h.curl) = (0.55, 0.8, 0.95, -0.4),
+                        "messy" => (h.spiky, h.volume, h.layers, h.curl) = (0.55, 0.55, 0.95, -0.4),
                         "twin_tails" => (h.tails, h.tail_length, h.wave) = (Tails::Twin, 2.0, 0.35),
                         "low_twin" => (h.tails, h.tail_length, h.wave) = (Tails::LowTwin, 1.3, 0.25),
                         "ponytail" => (h.tails, h.tail_length, h.tail_width, h.wave) = (Tails::Pony, 1.8, 1.2, 0.25),

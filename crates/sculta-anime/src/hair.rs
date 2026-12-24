@@ -278,7 +278,7 @@ impl Hair {
                 let radial = v(ang.sin(), 0.0, ang.cos());
                 let w = self.wave * 0.045 * (drop / DROP * 5.0 + a[0] * 1.6 + 0.5 * self.rnd(id + 11)).sin() * (drop / DROP).min(1.0);
                 let side = v(ang.cos(), 0.0, -ang.sin());
-                p + radial * (out + 0.6 * w) + side * (w + fall.bend * (PI * u * 1.25).sin()) - Vec3::Z * (fall.back * 1.05 * (1.0 - (-1.7 * drop).exp()))
+                p + radial * (out + 0.6 * w) + side * (w + fall.bend * (PI * u * 1.25).sin()) - Vec3::Z * (fall.back * if fall.back < 0.0 { smooth(ramp(0.34, 0.88, drop)) } else { 1.05 * (1.0 - (-1.7 * drop).exp()) })
             })
             .collect();
         Lock { path, steps, d, width, thick: 0.30, root: 0.0, taper: 0.50, end: 0.0, id, layer: 2, zone: Zone::Back, with: None }
@@ -298,9 +298,9 @@ impl Hair {
             let r = |j: i64| 0.5 + 0.5 * self.rnd(k * 7 + j);
             let s = s * if i % 2 == 0 { 1.0 } else { -1.0 };
             let turn = rad(mix(2.5, 5.0, r(1))) * s;
-            let fall = Fall { bend: fall.bend + s * mix(0.008, 0.026, r(2)), flick: fall.flick + mix(-0.02, 0.04, r(3)), ..fall };
+            let fall = Fall { bend: fall.bend + s * mix(0.008, 0.026, r(2)) * (1.0 - 0.7 * self.spiky), flick: fall.flick + mix(-0.02, 0.04, r(3)), ..fall };
             let len = d[0] + (d[1] - d[0]) * mix(0.80, 0.95, r(4));
-            let child = like(self.draped(k, [a[0] + turn * 0.6, a[1] + turn * mix(1.0, 1.6, r(5))], [d[0], len], lift + mix(0.009, 0.015, r(6)), width * mix(0.34, 0.52, r(7)), fall, hook + s * (3.0 + 6.0 * self.spiky)));
+            let child = like(self.draped(k, [a[0] + turn * 0.6, a[1] + turn * mix(1.0, 1.6, r(5))], [d[0], len], lift + mix(0.009, 0.015, r(6)), width * mix(0.34, 0.52, r(7)) * mix(1.0, 1.35, ramp(0.35, 0.6, self.spiky)), fall, hook + s * (3.0 + 6.0 * self.spiky)));
             out.push(Lock { taper: (main - 0.10).max(0.25), layer: (child.layer + 1).min(2), with: Some(id), end: 0.0, ..child });
         }
     }
@@ -390,11 +390,14 @@ impl Hair {
         let crop = 1.0 - ramp(0.46, 0.64, self.back);
         let full = (0.60 + 0.90 * self.volume) * mix(1.0, 0.25, crop);
 
+        // Tousled hair: few broad locks below, so that the life is on top and not in frayed ends.
+        let wild = ramp(0.35, 0.55, sp) * (1.0 - ramp(0.75, 1.0, sp));
+
         // Back. The lowest step has the full length and closes the outline; the steps above it are
         // shorter, fewer, fuller and lighter.
         let steps = if tied { 0 } else { 3 };
         for step in 0..steps {
-            let count = [12, 10, 8][step];
+            let count = if wild > 0.3 { [12, 8, 6][step] } else { [12, 10, 8][step] };
             let short = [1.0, mix(0.95, 0.88, self.layers), mix(0.86, 0.46, self.layers)][step];
             for i in 0..count {
                 let k = next();
@@ -405,34 +408,37 @@ impl Hair {
                 // The hem hangs lowest in the middle.
                 let arc = 1.0 - 0.10 * ramp(0.9, 2.0, self.back) * (2.0 * f - 1.0).powi(2);
                 let len = self.back * short * arc * mix(1.0, BEAT[beat], uneven) * (1.0 + 0.02 * self.rnd(k + 50) * (1.0 - self.blunt));
-                let lift = [-0.010, 0.014, 0.038][step] + 0.010 * sp;
+                let lift = [-0.010 + 0.022 * wild, 0.014, 0.038][step] + 0.010 * sp;
                 // The ones over the ears turn back, behind the shoulders.
                 let deg = a.to_degrees();
                 let behind = rad(0.72 * far * ((112.0 - deg).max(0.0) - (deg - 248.0).max(0.0)));
                 let drift = rad((3.0 + 10.0 * sp) * self.rnd(k + 20) * (1.0 - self.blunt));
+                // From behind the hair is wide, from the side it lies close to the back.
+                let rear = ramp(-0.15, -0.85, a.cos()) * far;
+                let lift = lift * mix(1.0, 0.80, rear);
                 let fall = Fall {
-                    bell: full * mix([0.050, 0.105, 0.085][step], [0.120, 0.205, 0.175][step], far),
+                    bell: full.min(1.15) * mix([0.050, 0.105, 0.085][step], [0.120, 0.205, 0.175][step], far) * mix(1.0, 0.22, rear) * mix(1.0, 0.45, wild),
                     tuck: self.curl.max(0.0) * mix(1.0, [1.25, 1.0, 0.25][step], far) * mix(1.0, 0.45, self.blunt * far),
                     flick: -0.05 * self.curl.min(0.0) + 0.055 * sp * (0.7 + 0.3 * self.rnd(k + 90)) + [0.0, 0.0, 0.02][step] * (1.0 - self.blunt),
-                    back: mix(0.03, 0.17, far) * (1.0 - crop),
-                    bend: 0.024 * self.rnd(k + 60) * (1.0 - self.blunt),
+                    back: mix(0.03, mix(0.13, 0.015, rear), far) * (1.0 - crop),
+                    bend: 0.024 * self.rnd(k + 60) * (1.0 - self.blunt) * (1.0 - 0.7 * sp),
                     arch: 0.0,
                 };
-                let w = [0.128, 0.124, 0.108][step] * mix(1.0, WIDTHS[beat], [0.2, 0.35, 0.35][step] * (1.0 - self.blunt)) * self.back_width;
+                let w = [0.128, 0.124, 0.108][step] * mix(1.0, WIDTHS[beat], [0.2, 0.35, 0.35][step] * (1.0 - self.blunt)) * self.back_width * mix(1.0, 1.22, wild);
                 // Roots lie spread over the top of the head: from one point hair looks like a cap.
                 let root = [0.05, 0.07, 0.10][step] + 0.14 * hash(self.seed * 71 + k * 3 + 1);
                 let taper = [0.60, 0.50, 0.40][step] + 0.06 * self.rnd(k + 70);
-                let like = |l: Lock| Lock { layer: step, taper: mix(taper, 0.92, self.blunt), end: 0.55 * self.blunt, thick: mix(0.34, 0.28, self.blunt), ..l };
-                let company = if self.blunt > 0.5 { 0 } else { [0, 2, 1][step] };
+                let like = |l: Lock| Lock { layer: step, taper: mix(taper, 0.92, self.blunt), end: 0.55 * self.blunt, thick: mix(mix(0.34, 0.28, self.blunt), 0.52, wild), ..l };
+                let company = if self.blunt > 0.5 { 0 } else { if sp > 0.35 { [0, 1, 0][step] } else { [0, 2, 1][step] } };
                 self.clump(&mut out, k, [a, a + drift + behind], [root, end(len)], lift, w, fall, (4.0 + 12.0 * sp) * self.rnd(k + 30) * (1.0 - self.blunt), company, if i % 2 == 0 { 1.0 } else { -1.0 }, &like);
             }
         }
         // Behind the temple, over the top of the ear, where front and back part.
         if !tied {
             for s in [1.0, -1.0] {
-                for (deg, len) in [(80.0, 0.30), (91.0, 0.42)] {
+                for (deg, len) in [(79.0, mix(0.30, 0.58, far)), (90.0, mix(0.42, 0.70, far))] {
                     let k = next();
-                    let l = self.draped(k, [rad(deg) * s, rad(deg + 14.0 * far) * s], [0.07, end(len * mix(1.0, 0.8, crop))], -0.012, 0.085, Fall { tuck: 1.0, bell: 0.01, back: 0.05 * far, ..Fall::default() }, 0.0);
+                    let l = self.draped(k, [rad(deg) * s, rad(deg + 5.0 * far) * s], [0.07, end(len * mix(1.0, 0.8, crop))], -0.012, 0.085, Fall { tuck: 1.0, bell: 0.01, back: 0.05 * far, ..Fall::default() }, 0.0);
                     out.push(Lock { layer: 0, taper: 0.55, zone: Zone::Fixed, ..l });
                 }
             }
@@ -470,6 +476,41 @@ impl Hair {
             }
         }
 
+        // Tousled: short locks thrown over each other on top, so that the crown is no smooth bowl.
+        // Angle, root, tip, reach, half width, turn.
+        const TUFTS: [[f64; 6]; 15] = [
+            [14.0, 0.26, 0.84, 0.070, 0.080, 26.0],
+            [-22.0, 0.20, 0.74, 0.090, 0.090, -24.0],
+            [44.0, 0.16, 0.86, 0.100, 0.092, -22.0],
+            [-54.0, 0.20, 0.92, 0.095, 0.092, 24.0],
+            [84.0, 0.20, 0.74, 0.150, 0.092, 12.0],
+            [-80.0, 0.16, 0.82, 0.160, 0.096, -14.0],
+            [100.0, 0.18, 1.08, 0.140, 0.100, -12.0],
+            [-104.0, 0.18, 1.12, 0.130, 0.100, 14.0],
+            [136.0, 0.20, 0.80, 0.150, 0.100, 24.0],
+            [-140.0, 0.16, 0.92, 0.155, 0.104, -24.0],
+            [166.0, 0.14, 1.10, 0.130, 0.106, -20.0],
+            [-168.0, 0.20, 0.72, 0.140, 0.096, 22.0],
+            [30.0, 0.16, 0.56, 0.085, 0.074, -42.0],
+            [-120.0, 0.16, 0.56, 0.100, 0.078, 38.0],
+            [178.0, 0.16, 0.54, 0.095, 0.078, 30.0],
+        ];
+        if !tied && wild > 0.05 {
+            for [a, d0, d1, reach, w, turn] in TUFTS {
+                let k = next();
+                let (a, turn) = (rad(a + 9.0 * self.rnd(k)), rad(turn + 9.0 * self.rnd(k + 7)));
+                let reach = reach * wild * (1.0 + 0.20 * self.rnd(k + 5));
+                let path: Vec<Vec3> = (0..16)
+                    .map(|j| {
+                        let t = f64::from(j) / 15.0;
+                        let p = self.shell(a + turn * t.powf(1.5), mix(d0, d1, t), 0.026 * smooth(t * 3.0) - 0.040 * (1.0 - smooth(t * 5.0)));
+                        p + (p - MID).normalized() * (reach * t.powf(2.3))
+                    })
+                    .collect();
+                out.push(Lock { path, steps: Vec::new(), d: [d0, d1 + 0.15], width: w, thick: 0.36, root: 0.0, taper: 0.42, end: 0.0, id: k, layer: 2 - (k % 3 == 0) as usize, zone: Zone::Spike, with: None });
+            }
+        }
+
         // Beside the face: one leading lock, a shorter one over it and a loose strand. The two
         // sides differ, as they do on people.
         for s in [1.0, -1.0] {
@@ -481,15 +522,15 @@ impl Hair {
             for (deg, len, w, lift, layer) in [(mix(70.0, 64.0, self.blunt), 1.0, mix(0.084, 0.092, self.blunt), 0.006, 1), (58.0, mix(0.74, 0.86, fuller), 0.080, 0.020, 2), (51.0, mix(0.56, 0.48, fuller), 0.050, 0.030, 2)] {
                 let k = next();
                 // Loose strands have no place beside a straight cut.
-                if self.blunt > 0.5 && layer == 2 {
+                if (self.blunt > 0.5 && layer == 2) || (wild > 0.3 && w < 0.06) {
                     continue;
                 }
                 let l = self.sides * mix(len, 0.98, self.blunt) * (1.0 + 0.04 * self.rnd(k) * (1.0 - self.blunt));
                 let a = rad(deg) * s;
                 // Round the cheek, in at the chin, forward over the collar.
-                let fall = Fall { bell: 0.075 * full.max(0.5) * (1.0 - self.blunt), tuck: 1.3 * self.curl.max(0.0), flick: -0.05 * self.curl.min(0.0) + 0.04 * sp, back: -0.13 * long * (1.0 - self.blunt), bend: 0.012 * s, arch: 0.0 };
+                let fall = Fall { bell: 0.075 * full.max(0.5) * (1.0 - self.blunt), tuck: 1.3 * self.curl.max(0.0), flick: -0.05 * self.curl.min(0.0) + 0.04 * sp, back: -0.12 * long * (1.0 - self.blunt), bend: -0.012 * s, arch: 0.0 };
                 let like = |l: Lock| Lock { zone: Zone::Side, layer, taper: mix(0.46, 0.95, self.blunt), end: 0.86 * self.blunt, thick: mix(0.34, 0.46, self.blunt), ..l };
-                self.clump(&mut out, k, [a * 0.94, a + 0.08 * s], [0.05 + 0.10 * hash(self.seed * 37 + k), end(l)], lift, w * self.side_width, fall, -4.0 * s * (1.0 - self.blunt), if self.blunt > 0.5 || layer == 2 && w < 0.06 { 0 } else { 1 }, s, &like);
+                self.clump(&mut out, k, [a * 0.94, a + 0.08 * s], [0.05 + 0.10 * hash(self.seed * 37 + k), end(l)], lift, w * self.side_width, fall, -4.0 * s * (1.0 - self.blunt), if self.blunt > 0.5 || wild > 0.3 || layer == 2 && w < 0.06 { 0 } else { 1 }, s, &like);
             }
         }
 

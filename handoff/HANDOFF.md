@@ -65,6 +65,14 @@ Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo
 - **Pruebas:** `all_hair_hangs_on_chains`, `the_balls_follow_the_body`, `hair_swings_and_stays_out_of_the_body` (repite el paso de los visores).
 - El editor tiene movimientos (`moves.js`): girar, cabeza, caminar, saltar y viento.
 
+**Corregido después, a petición suya** (falta que lo apruebe):
+
+> «Noto que de lado se ve muy grueso el pelo largo y queda raro, corrige eso, además el peso despeinado messy se ve con mucha textura en l parte baja y muy plano arriba tipo bowl corrije eso»
+
+- De perfil, la melena larga cae pegada a la espalda (`rear` en `Hair::locks`); de frente y por detrás conserva el ancho. Los mechones junto a la cara despejan la mejilla y solo van hacia delante bajo la barbilla (`Fall::back` negativo): si caen rectos, se meten en el hombro.
+- `messy`: mechones revueltos arriba que rompen el contorno (`TUFTS`, según `wild`) y abajo menos mechones, más anchos y gruesos. Ojo: levantarlos mucho en la coronilla forma asas por las que se ve el cielo.
+- Vuelto a medir: 0 a 0,023 % en los siete, `hime` 0,055 %, `messy` 0 %. Figuras de prueba en `handoff/lab/mix2.txt`.
+
 Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física; con los brazos en cruz (T) y girando la cabeza, algún mechón largo queda atrapado un instante en el brazo.
 
 ### Después, en este orden
@@ -99,7 +107,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 154 476 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 156 730 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
