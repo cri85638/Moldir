@@ -1,6 +1,6 @@
 # Character editor
 
-One HTML file that runs Sculta's engine in the browser: a tab per part, sliders that act at once, a `.vrm` download and a button that copies the recipe as a `character(...)` call. The page is in Spanish. It needs no server or network once built.
+One HTML file that runs Sculta's engine in the browser: a tab per part, sliders that act at once, moves such as turning, jumping or wind to see the hair swing, a `.vrm` download and a button that copies the recipe as a `character(...)` call. The page is in Spanish. It needs no server or network once built.
 
 ```bash
 npm run build:wasm

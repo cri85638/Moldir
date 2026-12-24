@@ -826,7 +826,147 @@ fn the_file_is_a_valid_vrm() {
         let names = if bone.starts_with(char::is_uppercase) { vec![format!("left{bone}"), format!("right{bone}")] } else { vec![bone.into()] };
         assert!(names.iter().all(|n| human[n]["node"].is_u64()), "missing {bone}");
     }
-    assert_eq!(j["extensions"]["VRMC_springBone"]["springs"].as_array().map(Vec::len), Some(2));
+    // Hair swings in chains that name real bones and real pieces of the body.
+    let hair = &j["extensions"]["VRMC_springBone"];
+    let list = |v: &serde_json::Value| v.as_array().cloned().expect("a list");
+    let springs = list(&hair["springs"]);
+    assert_eq!(springs.iter().filter(|s| s["name"].as_str().is_some_and(|n| n.starts_with("tail"))).count(), 2);
+    let (nodes, balls, groups) = (list(&j["nodes"]).len(), list(&hair["colliders"]).len(), list(&hair["colliderGroups"]).len());
+    assert!(balls > 10 && groups == balls && list(&hair["colliders"]).iter().all(|c| size(&c["node"]) < nodes && c["shape"]["capsule"]["radius"].as_f64().is_some_and(|r| r > 0.01)));
+    for s in &springs {
+        assert!(list(&s["joints"]).len() > 1 && list(&s["joints"]).iter().all(|n| size(&n["node"]) < nodes && n["hitRadius"].as_f64().is_some_and(|r| r >= 0.0)));
+        assert!(list(&s["colliderGroups"]).iter().all(|g| size(g) < groups));
+    }
+    let used = list(&j["extensionsUsed"]);
+    assert!(["VRMC_springBone", "VRMC_springBone_limit"].iter().all(|n| used.iter().any(|u| u == n)));
+}
+
+/// Everything loose swings, the fringe too, and no hairstyle needs more bones than a file can have.
+#[test]
+fn all_hair_hangs_on_chains() {
+    let many: Vec<String> = (0..64).map(|i| format!("lock angle={} length=2", i * 5)).collect();
+    for style in words("hair") {
+        let m = design("girl", &[&format!("hair {style}")]).build();
+        let has = |zone: &str| m.springs.iter().filter(|s| s.name.starts_with(zone)).count();
+        assert!(has("fringe") >= 5 && has("side") >= 2, "{style}: {} in the fringe, {} beside the face", has("fringe"), has("side"));
+        let tied = ["twin_tails", "low_twin", "ponytail", "buns"].contains(style);
+        assert!(if tied { *style == "buns" || has("tail") > 0 } else { has("back") > 10 }, "{style}: the back hangs stiff");
+        assert!(m.bones.len() <= 255, "{style}: {} bones", m.bones.len());
+        // Most of the hair is bound to them.
+        let hair = piece(&m, "hair");
+        let head = m.bones.iter().position(|b| b.name == "head").expect("head");
+        let loose = hair.skin.iter().filter(|s| s.iter().any(|(b, w)| usize::from(*b) != head && *w > 0.5)).count();
+        assert!(tied || loose * 3 > hair.pos.len(), "{style}: only {loose} of {} points swing", hair.pos.len());
+        let mut parts = vec![format!("hair {style}")];
+        parts.extend(many.iter().cloned());
+        let m = design("girl", &parts.iter().map(String::as_str).collect::<Vec<_>>()).build();
+        assert!(m.bones.len() <= 255, "{style} with 64 more locks: {} bones", m.bones.len());
+        sound(&m, style);
+    }
+}
+
+/// The round pieces that hair slides off follow the body: skin and cloth lie close to them.
+#[test]
+fn the_balls_follow_the_body() {
+    for (who, parts) in [("girl", vec!["wear sailor"]), ("woman", vec!["body bust=2.5", "wear shirt"]), ("man", vec!["body muscle=2", "wear tshirt"]), ("boy", vec!["wear hoodie"])] {
+        let m = design(who, &parts).build();
+        let h = m.bounds()[1].y;
+        let off = |p: sculta_core::math::Vec3| m.balls.iter().map(|b| b.off(p)).fold(f64::MAX, f64::min);
+        for (name, low, high) in [("top", 0.62, 0.79), ("face", 0.89, 0.97)] {
+            let all: Vec<f64> = piece(&m, name).pos.iter().filter(|p| (low..high).contains(&(p.y / h)) && p.x.abs() < 0.14 * h).map(|p| off(*p)).collect();
+            assert!(all.len() > 30, "{who}: {name}");
+            let out = all.iter().filter(|d| **d > 0.022).count();
+            assert!(out * 12 < all.len(), "{who}: {out} of {} points of the {name} stand out of the balls, up to {:.3}", all.len(), all.iter().copied().fold(0.0, f64::max));
+            assert!(all.iter().all(|d| *d > -0.075), "{who}: a ball reaches {:.3} out of the {name}", -all.iter().copied().fold(0.0, f64::min));
+        }
+    }
+}
+
+/// Turning the head: the chains run as every VRM viewer runs them. Hair lags behind and swings, the
+/// fringe a little, and no joint ends up inside the body.
+#[test]
+fn hair_swings_and_stays_out_of_the_body() {
+    use sculta_core::math::Vec3;
+    for (who, style) in [("woman", "long"), ("girl", "hime"), ("girl", "bob"), ("girl", "twin_tails"), ("man", "short"), ("woman", "wavy")] {
+        let m = design(who, &[&format!("hair {style}")]).build();
+        let at: Vec<Vec3> = m.bones.iter().map(|b| b.at).collect();
+        let head = m.bones.iter().position(|b| b.name == "head").expect("head");
+        // Everything on the head turns with it.
+        let on_head = |mut b: usize| loop { if b == head { return true; } match m.bones[b].parent { Some(p) => b = p, None => return false } };
+        let spin = |p: Vec3, a: f64| { let (s, c) = a.sin_cos(); let d = p - at[head]; at[head] + Vec3::new(d.x * c + d.z * s, d.y, d.z * c - d.x * s) };
+        // The arms hang down, as they do on a figure that turns its head.
+        let mut balls = m.balls.clone();
+        for b in &mut balls {
+            let name = &m.bones[b.bone].name;
+            if name.ends_with("Arm") {
+                let joint = at[m.bones.iter().position(|x| x.name == if name.starts_with("left") { "leftUpperArm" } else { "rightUpperArm" }).expect("arm")];
+                let down = |p: Vec3| { let d = p - joint; let (s, c) = (70f64.to_radians() * -joint.x.signum()).sin_cos(); joint + Vec3::new(d.x * c - d.y * s, d.x * s + d.y * c, d.z) };
+                (b.a, b.b) = (down(b.a), down(b.b));
+            }
+        }
+        let (mut deepest, mut inside, mut all, mut swing) = (0.0f64, 0usize, 0usize, std::collections::HashMap::<String, f64>::new());
+        for s in &m.springs {
+            let rest: Vec<Vec3> = s.bones.iter().map(|b| at[*b]).collect();
+            let (mut tail, mut before) = (rest.clone(), rest.clone());
+            for f in 0..240 {
+                let turn = 0.6 * (f as f64 / 60.0 * 4.2).sin();
+                // The way each stretch wants to point: its rest direction, turned as the one above it is.
+                let mut last = spin(rest[0], turn);
+                let (mut from, mut to) = (Vec3::Y, Vec3::Y);
+                for k in 1..rest.len() {
+                    let long = (rest[k] - rest[k - 1]).len();
+                    let mut want = spin(rest[k] - rest[k - 1] + at[head], turn) - at[head];
+                    if k > 1 {
+                        // The shortest turn that takes `from` to `to`.
+                        let (axis, c) = (from.cross(to), from.dot(to));
+                        want = want * c + axis.cross(want) + axis * (axis.dot(want) / (1.0 + c).max(1e-6));
+                    }
+                    let want = want.normalized();
+                    let limited = |p: Vec3| {
+                        let d = (p - last).normalized();
+                        let (c, most) = (d.dot(want), s.limit.to_radians());
+                        if c >= most.cos() { d } else { want * most.cos() + (d - want * c).normalized() * most.sin() }
+                    };
+                    let mut next = tail[k] + (tail[k] - before[k]) * (1.0 - s.drag) + want * (s.stiffness / 60.0) - Vec3::Y * (s.gravity / 60.0);
+                    next = last + limited(next) * long;
+                    for b in &s.meets {
+                        let mut b = balls[*b];
+                        if on_head(b.bone) {
+                            (b.a, b.b) = (spin(b.a, turn), spin(b.b, turn));
+                        }
+                        b.r += s.room[k - 1];
+                        let d = b.off(next);
+                        if d < 0.0 {
+                            let line = b.b - b.a;
+                            let t = ((next - b.a).dot(line) / line.dot(line).max(1e-12)).clamp(0.0, 1.0);
+                            next += (next - b.a - line * t).normalized() * -d;
+                            next = last + limited(next) * long;
+                        }
+                    }
+                    (before[k], tail[k]) = (tail[k], next);
+                    let deep = s.meets.iter().map(|b| {
+                        let mut b = balls[*b];
+                        if on_head(b.bone) {
+                            (b.a, b.b) = (spin(b.a, turn), spin(b.b, turn));
+                        }
+                        -b.off(next)
+                    }).fold(0.0, f64::max);
+                    deepest = deepest.max(deep);
+                    inside += usize::from(deep > 0.005);
+                    all += 1;
+                    (from, to, last) = (want, (next - last).normalized(), next);
+                }
+                let far = (last - spin(rest[rest.len() - 1], turn)).len();
+                let e = swing.entry(s.name.trim_end_matches(char::is_numeric).to_string()).or_default();
+                *e = e.max(far);
+            }
+        }
+        // Viewers push each joint out once per step, so one may graze a second piece for a moment.
+        assert!(inside * 100 < all && deepest < 0.030, "{who}, {style}: {inside} of {all} joints in the body, up to {deepest:.3}");
+        let moved = |zone: &str| swing.get(zone).copied().unwrap_or(0.0);
+        assert!((0.004..0.060).contains(&moved("fringe")), "{who}, {style}: the fringe swings {:.3}", moved("fringe"));
+        assert!(moved("back").max(moved("tail")) > 0.010, "{who}, {style}: the long hair hangs still");
+    }
 }
 
 #[test]

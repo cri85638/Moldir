@@ -178,15 +178,25 @@ pub fn write(m: &Model) -> Vec<u8> {
             (s.name.to_string(), json!({ "isBinary": false, "morphTargetBinds": binds }))
         })
         .collect();
+    // Hair that swings. Every ball is a group of its own, so that each chain meets only those it
+    // hangs clear of.
+    let from = |b: &crate::model::Ball, p: Vec3| vec3(&(p - m.bones[b.bone].at));
+    let balls: Vec<Value> = m.balls.iter().map(|b| json!({ "node": b.bone, "shape": { "capsule": { "offset": from(b, b.a), "radius": b.r, "tail": from(b, b.b) } } })).collect();
+    let groups: Vec<Value> = (0..balls.len()).map(|i| json!({ "name": format!("body{i}"), "colliders": [i] })).collect();
     let springs: Vec<Value> = m
         .springs
         .iter()
-        .map(|c| {
-            let joints: Vec<Value> = c
+        .map(|s| {
+            let joints: Vec<Value> = s
+                .bones
                 .iter()
-                .map(|n| json!({ "node": n, "hitRadius": 0.02, "stiffness": 1.2, "gravityPower": 0.1, "gravityDir": [0.0, -1.0, 0.0], "dragForce": 0.45 }))
+                .zip(&s.room)
+                .map(|(n, room)| {
+                    json!({ "node": n, "hitRadius": room, "stiffness": s.stiffness, "gravityPower": s.gravity, "gravityDir": [0.0, -1.0, 0.0], "dragForce": s.drag,
+                        "extensions": { "VRMC_springBone_limit": { "specVersion": "1.0-draft", "limit": { "cone": { "angle": s.limit.to_radians() } } } } })
+                })
                 .collect();
-            json!({ "joints": joints })
+            json!({ "name": s.name, "joints": joints, "colliderGroups": s.meets })
         })
         .collect();
 
@@ -221,8 +231,8 @@ pub fn write(m: &Model) -> Vec<u8> {
         }
     });
     if !springs.is_empty() {
-        used.push("VRMC_springBone");
-        ext["VRMC_springBone"] = json!({ "specVersion": "1.0", "springs": springs });
+        used.extend(["VRMC_springBone", "VRMC_springBone_limit"]);
+        ext["VRMC_springBone"] = json!({ "specVersion": "1.0", "colliders": balls, "colliderGroups": groups, "springs": springs });
     }
     while b.bytes.len() % 4 != 0 {
         b.bytes.push(0);

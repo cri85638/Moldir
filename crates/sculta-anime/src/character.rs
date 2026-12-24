@@ -2,10 +2,10 @@
 
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
-use crate::hair::{ball_normal, paint_hair, Hair, Tails};
+use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
 use crate::head::{self, Expression, Face, Head};
 use crate::mesh::{mix, ramp, v, Mesh};
-use crate::model::{Bone, Model, Part, Shape, Toon};
+use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
@@ -209,6 +209,49 @@ impl Character {
         }
     }
 
+    /// The body as round pieces that hair slides off: head, neck, chest, shoulders and arms, with
+    /// room for what is worn over them.
+    fn balls(&self, m: &Model, fig: &Figure) -> Vec<Ball> {
+        let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
+        let cloth = 0.016 + match self.outfit.top { Top::Hoodie => 0.022, Top::Sweater | Top::Blazer => 0.010, _ => 0.0 };
+        let (h, hd) = (fig.head, |x: f64, y: f64, z: f64| fig.head_at(v(x, y, z)));
+        let f = &self.face;
+        let mut out = vec![
+            Ball { bone: bone("head"), a: hd(0.0, 0.585, -0.265), b: hd(0.0, 0.585, -0.405), r: 0.366 * h * f.width.min(1.0) },
+            // The face from the brow to the jaw.
+            Ball { bone: bone("head"), a: hd(0.0, 0.44, -0.185), b: hd(0.0, 0.27, -0.175), r: 0.262 * h * f.width.min(1.0) },
+            Ball { bone: bone("neck"), a: v(0.0, fig.y(0.955), fig.g(-0.026)), b: hd(0.0, 0.10, -0.32), r: 0.165 * h },
+        ];
+        // Across the trunk, as deep as it is and as wide.
+        let form = fig.torso(cloth);
+        for (name, share) in [("hips", 0.60), ("hips", 0.65), ("spine", 0.70), ("chest", 0.76), ("chest", 0.82), ("upperChest", 0.875), ("upperChest", 0.920)] {
+            let [_, wide, front, back, _] = crate::mesh::lookup(&form.0, fig.y(share));
+            let r = 0.5 * (front - back);
+            let at = |x: f64| v(x, fig.y(share), 0.5 * (front + back));
+            let half = (wide - r).max(0.001);
+            out.push(Ball { bone: bone(name), a: at(half), b: at(-half), r });
+        }
+        let s = form.1;
+        if s.out > 0.004 {
+            let r = 0.9 * s.wide + cloth;
+            let front = form.at(form.angle(s.x, s.y), s.y).z;
+            for side in [1.0, -1.0] {
+                let at = v(side * s.x, s.y, front + s.at(s.x, s.y) * 0.0 - r);
+                out.push(Ball { bone: bone("upperChest"), a: at, b: at, r });
+            }
+        }
+        let (joint, long) = (fig.shoulder(), fig.arm_length());
+        for (side, x) in [("left", 1.0), ("right", -1.0)] {
+            let n = |b: &str| bone(&format!("{side}{b}"));
+            let at = |along: f64| v((joint.x + along * long) * x, joint.y, joint.z);
+            let width = fig.shape.arm_width.max(1.0) * (1.0 + 0.30 * fig.shape.muscle * fig.male);
+            out.push(Ball { bone: n("Shoulder"), a: v(fig.g(0.030) * x, joint.y + fig.g(0.004), joint.z), b: at(0.0), r: fig.g(0.030) * (1.0 + 0.20 * fig.shape.muscle * fig.male) + cloth });
+            out.push(Ball { bone: n("UpperArm"), a: at(0.0), b: at(0.50), r: fig.g(0.031) * width + cloth });
+            out.push(Ball { bone: n("LowerArm"), a: at(0.50), b: at(1.0), r: fig.g(0.026) * width + cloth });
+        }
+        out
+    }
+
     pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         // Locks lie on the chest or on the back instead of sinking into the shoulders.
@@ -237,30 +280,48 @@ impl Character {
             n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
             *n = n.normalized();
         }
-        // Tails hang on their own bones.
+        // Every lock hangs on bones of its own.
+        let balls = self.balls(m, fig);
         let mut chains: Vec<Vec<u8>> = Vec::new();
         for (c, chain) in h.chains.iter().enumerate() {
             let mut ids = Vec::new();
             let mut parent = bone as usize;
-            for (k, p) in [0usize, 2, 3, 4, 5].iter().map(|i| chain[*i]).enumerate() {
-                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(p), human: false });
+            for (k, p) in chain.joints.iter().enumerate() {
+                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(*p), human: false });
                 parent = m.bones.len() - 1;
                 ids.push(parent);
             }
             chains.push(ids.iter().map(|i| *i as u8).collect());
-            m.springs.push(ids);
+            // How it moves: the fringe a little, long hair a lot, and all of it back to its shape.
+            let long = chain.joints.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f64>();
+            let (stiffness, drag, limit) = match chain.zone {
+                Zone::Fringe => (0.85, 0.34, 16.0),
+                Zone::Side => (mix(1.25, 1.00, ramp(0.3, 1.0, long)), 0.40, 16.0),
+                Zone::Back => (mix(1.40, 1.15, ramp(0.3, 1.4, long)), 0.40, mix(15.0, 30.0, ramp(0.5, 1.2, long))),
+                Zone::Tail => (0.95, 0.34, 20.0),
+                Zone::Spike | Zone::Fixed => (1.10, 0.32, 14.0),
+                Zone::Stray => (0.90, 0.25, 22.0),
+            };
+            // It meets what it hangs clear of at rest, and keeps no more room than it has there.
+            let at: Vec<Vec3> = chain.joints.iter().map(|p| fig.head_at(*p)).collect();
+            let meets: Vec<usize> = (0..balls.len()).filter(|b| at[1..].iter().all(|p| balls[*b].off(*p) >= 0.0)).collect();
+            let thick = chain.thick * fig.head;
+            let mut room: Vec<f64> = at[1..].iter().map(|p| meets.iter().map(|b| balls[*b].off(*p)).fold(thick.max(0.008), f64::min)).collect();
+            room.push(0.0);
+            m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: 0.0, limit, room, meets });
         }
+        m.balls = balls;
         h.hair.skin = h
             .swing
             .iter()
             .map(|s| match s {
                 None => [(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)],
                 Some((c, t)) => {
-                    // Bones sit at these shares of the way down the tail.
-                    let at = [0.17, 0.50, 0.67, 0.83, 1.01];
-                    let k = at.windows(2).position(|w| *t < w[1]).unwrap_or(3);
-                    let f = ramp(at[k], at[k + 1], *t) as f32;
-                    [(chains[*c][k], 1.0 - f), (chains[*c][(k + 1).min(3)], f), (0, 0.0), (0, 0.0)]
+                    let ids = &chains[*c];
+                    let k = (t.max(0.0) as usize).min(ids.len() - 2);
+                    let f = if *t < 0.0 { ramp(-1.0, 0.0, *t) } else { t - k as f64 } as f32;
+                    let (from, to) = if *t < 0.0 { (bone, ids[0]) } else { (ids[k], ids[k + 1]) };
+                    [(from, 1.0 - f), (to, f), (0, 0.0), (0, 0.0)]
                 }
             })
             .collect();

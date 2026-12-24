@@ -9,7 +9,7 @@ body{margin:0;height:100dvh;display:grid;grid-template:1fr/1fr 390px;font:14px/1
 #stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:#e6ebf5}
 canvas{width:100%;height:100%;display:block;touch-action:none}
 .float{position:absolute;left:12px;display:flex;gap:6px;flex-wrap:wrap}
-#views{top:12px}#faces{bottom:12px}
+#views{top:12px}#faces{bottom:12px}#moves{bottom:56px}
 #note{position:absolute;right:12px;top:16px;max-width:55%;text-align:right;color:#5a658a}
 aside{display:flex;flex-direction:column;min-height:0;border-left:1px solid #d9dfec}
 nav{display:flex;gap:6px;padding:10px 12px 0;flex-wrap:wrap;align-items:center}
@@ -35,7 +35,7 @@ footer button{flex:1;padding:11px;font-weight:600}#save{background:#33457c;color
 @media(max-width:820px){body{grid-template:46dvh 1fr/1fr}aside{border:0}.row{grid-template-columns:116px 1fr 40px}.pick{grid-template-columns:1fr;gap:4px}nav b{width:auto}footer{padding:8px 12px}#tabs button{padding:8px 4px}}
 </style>
 <body>
-<div id="stage"><canvas></canvas><div id="views" class="float"></div><div id="note">Cargando el motor…</div><div id="faces" class="float"></div></div>
+<div id="stage"><canvas></canvas><div id="views" class="float"></div><div id="note">Cargando el motor…</div><div id="moves" class="float"></div><div id="faces" class="float"></div></div>
 <aside>
 <nav><b>Ejemplos</b><span id="cast" class="chips"></span></nav>
 <nav><b>Base</b><span id="base" class="chips"></span></nav>

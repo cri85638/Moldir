@@ -50,21 +50,26 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 - **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
 - **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
 
-### Pelo: en curso, el usuario tiene que elegir
+### Pelo: hecho en el proyecto, a la espera de su aprobación
 
-> «antes de hacer nada dime varias opciones de hace el pelo y que sea algo dinámico, tengo algo de movimiento cuando se mueve el personaje» · «Dame un demostración de cada uno para ver cuál me gusta más»
-
-Se le mandó una demostración (página, dos vídeos y una hoja) con **A** mechones propios guiados por Shino y Sakurada, **B** el pelo original de Shino (CC0), **C** piezas grandes, **D** tiras con textura, y tres niveles de movimiento (suave, medio, completo). Es un prototipo en JavaScript en `handoff/pelo`, fuera del producto; **no hay que hacer nada en Rust hasta que elija**. Se le recomendó A con movimiento medio. Montaje: copiar `handoff/pelo` a `S/pelo` cambiando `__S__`, `CALVA=1 ./target/release/lab calva.txt ../pelo bald:0` en `S/lab`, `python3 S/pelo/shino.py` y `node S/pelo/build.mjs`.
+Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
 
 > «Hay forma de combinar el a y b?, me gustó del B que tiene ya como una forma y aún se mueve pero manteniendo esa forma sin verse completamente estirado el pelo y del A me gustó el acomodado del pelo y la textura que tiene y en capas, no se ve plano»
 
-Hecha la mezcla en el prototipo (`E` largo y `F` corto en `pelo.js`) y enviada: mechones con curva propia (`bell`, `tuckin`, `flick`), tres capas escalonadas (`layer`), mechones con acompañantes (`clump`) y un balanceo que gira cada mechón con su curva (`keep`). **Falta que la apruebe** y que diga el nivel de movimiento; entonces se pasa a Rust (`hair.rs`, cadenas `VRMC_springBone` con colisionadores).
+> «Si me gustó el a+b, pero hay que checar las colisiones con el cuerpo y hacer que el flequillo también tenga ese movimiento»
 
-Lecciones de la física: la cabeza arrastra la mayor parte del mechón (`carry`), cada tramo tiene un ángulo máximo (`bend`) y ningún nodo entra en el cuerpo más que en reposo (`room`). Sin eso el pelo vuela y tapa la cara.
+- **Forma** (`hair.rs`): cada mechón nace con su curva (`Fall`: `bell`, `tuck`, `flick`, `back`, `bend`, `arch`), lleva acompañantes finos (`clump`) y la melena va en tres capas con tonos distintos (`Lock::layer`, franjas de `paint_hair`). El pelo recogido se peina con mechones finos (`combed`).
+- **Movimiento:** todo el pelo suelto cuelga de cadenas `VRMC_springBone`, flequillo incluido (`Hair::chains`, máximo `MOST_JOINTS`; el archivo admite 255 huesos). Rigidez, freno y tope por zona en `Character::hair`. VRM endereza cada tramo respecto al anterior, así que la curva se conserva sola. El tope usa la extensión `VRMC_springBone_limit`, que otros visores pueden ignorar.
+- **Colisiones:** `Character::balls` (cabeza, cara, cuello, tronco, cadera, pecho, hombros, brazos). Cada cadena choca solo con lo que en reposo tiene fuera, y no exige más holgura que la que tiene en reposo.
+- **Medido** en `three-vrm`, malla contra malla, con `S/tools/medir.sh` y `choque.mjs`: puntos del pelo a más de 5 mm dentro del cuerpo, 0 a 0,04 % en los siete personajes y hasta 0,13 % en casos raros; sin choques, el largo pasaba de 0,6 %. Flequillo: las puntas se mueven de 2 a 5 cm.
+- **Pruebas:** `all_hair_hangs_on_chains`, `the_balls_follow_the_body`, `hair_swings_and_stays_out_of_the_body` (repite el paso de los visores).
+- El editor tiene movimientos (`moves.js`): girar, cabeza, caminar, saltar y viento.
+
+Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física; con los brazos en cruz (T) y girando la cabeza, algún mechón largo queda atrapado un instante en el brazo.
 
 ### Después, en este orden
 
-1. **Pelo**, como parte de la cabeza: es el antiguo, solo apoyado en la cabeza nueva, y es lo que más desentona (sobre todo la parte de atrás de Aoi). Se propuso guiarse por el de Sakurada y Shino, que es CC0. El usuario aún no ha contestado a eso.
+1. Lo que quede de la cabeza cuando la apruebe entera.
 2. **Axila y unión del brazo**, que marcó en rojo:
 
 > «también hay un problema con la coneccion del cuerpo con los brazos, esta es anti natural y sin sentido, corrigiendo para que sea una axila realista»
@@ -83,6 +88,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
+| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Hecha; pendiente de su aprobación |
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
 
 ### Cabeza nueva (ronda 4)
@@ -93,7 +99,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 33/33 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 135 063 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 154 476 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -124,7 +130,8 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes), `fullest()`, `foot_mesh`, `round_shoulder`, `round_seat`, `bones()`, `skin_at()` |
 | `character.rs` | Montaje de las piezas, expresiones, avisos `odd_proportions` |
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
-| `hair.rs`, `pose.rs`, `parts.rs` | Peinados, posturas, y palabras y límites del lenguaje |
+| `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, cadenas (`chains`) y su pintura |
+| `pose.rs`, `parts.rs` | Posturas, y palabras y límites del lenguaje |
 
 - Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
 - En las posturas, el giro X de `UpperArm` solo tuerce el brazo; para adelantarlo o atrasarlo se usa Y.
@@ -166,4 +173,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla también; vamos por el pelo: te digo qué demostración elijo. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos y las cejas están aprobados; la mirada y la barbilla también; el pelo nuevo está hecho y falta mi aprobación; después toca la axila. No pases a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { act, blow } from './moves.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -18,6 +19,8 @@ const TABS = [
   ['Ropa', [['top', 'Arriba', [['word', 'Prenda', { sailor: 'Marinero', shirt: 'Camisa', tshirt: 'Playera', sweater: 'Suéter', hoodie: 'Sudadera', blazer: 'Saco' }], ['color', 'Color'], ['trim', 'Detalles'], ['sleeves', 'Largo de mangas', 0.2, 1, 0.01], ['fit', 'Holgura', 0.5, 2.2, 0.02]]], ['bottom', 'Abajo', [['word', 'Prenda', { skirt: 'Falda', pants: 'Pantalón', shorts: 'Short' }], ['color', 'Color'], ['pattern', 'Diseño', { plain: 'Liso', plaid: 'Cuadros', stripes: 'Rayas', hem: 'Línea en el borde' }], ['hem', 'Altura del borde', 0.1, 0.5, 0.005], ['flare', 'Vuelo', 0.6, 1.8, 0.02]]], ['socks', 'Calcetas', [['height', 'Altura', 0, 0.6, 0.01], ['color', 'Color']]], ['shoes', 'Zapatos', [['word', 'Tipo', { loafers: 'Mocasines', sneakers: 'Tenis', boots: 'Botas', barefoot: 'Descalzo' }], ['color', 'Color']]], ['neckwear', 'Cuello', [['word', 'Tipo', { none: 'Nada', bow: 'Moño', tie: 'Corbata', scarf: 'Bufanda' }], ['color', 'Color'], ['size', 'Tamaño del moño', 0.5, 1.8, 0.02]]], ['extras', 'Accesorios', [['glasses', 'Lentes', 'flag'], ['cat_ears', 'Orejas de gato', 'flag'], ['hair_bow', 'Moño en el pelo', 'flag']]]]],
 ];
 const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre' };
+/** What the figure does, to see its hair move. */
+const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', saltar: 'Saltar', viento: 'Viento' };
 const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa' };
 
 // What the user changed: part -> key -> value. Everything else follows the base.
@@ -88,7 +91,7 @@ const s = new THREE.Scene(); s.background = new THREE.Color(0xe6ebf5);
 const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitControls(cam, r.domElement); orbit.enableDamping = true;
 const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62); s.add(key, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
 const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
-let vrm, face = '', wire = false, follow = false, framed = '', size = { top: 1.6, chin: 1.35 };
+let vrm, face = '', wire = false, follow = false, move = '', since = 0, wind = 0, framed = '', size = { top: 1.6, chin: 1.35 };
 const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
 new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
 
@@ -100,7 +103,7 @@ async function show(buffer) {
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
   watch();
   if (!framed) frame('all');
-  pose(0);
+  pose(0); vrm.springBoneManager?.reset();
 }
 /** The eyes follow the viewer round the figure, or look ahead. */
 function watch() { if (!vrm?.lookAt) return; vrm.lookAt.target = follow ? cam : null; if (!follow) vrm.lookAt.reset(); }
@@ -114,8 +117,9 @@ function frame(what) {
 const bone = (n, x, y, z) => vrm.humanoid.getNormalizedBoneNode(n)?.rotation.set(x, y, z);
 function pose(dt) {
   const t = performance.now() / 1000, a = Math.sin(t * 1.6);
-  bone('leftUpperArm', 0.05, 0, -1.16 - a * 0.02); bone('rightUpperArm', 0.05, 0, 1.16 + a * 0.02); bone('leftLowerArm', 0, -0.25, -0.08); bone('rightLowerArm', 0, 0.25, 0.08); bone('spine', 0.008 * a, 0, 0);
-  for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const j of ['Proximal', 'Intermediate', 'Distal']) { bone(`left${f}${j}`, 0, 0, -0.24); bone(`right${f}${j}`, 0, 0, 0.24); }
+  // The hair hangs on springs; vrm.update lets them swing.
+  const w = act(vrm, move ? t - since : 0, move || 'quieto'); if (w || wind) blow(vrm, w, t); wind = w;
+  if (!move) { bone('leftUpperArm', 0.05, 0, -1.16 - a * 0.02); bone('rightUpperArm', 0.05, 0, 1.16 + a * 0.02); bone('leftLowerArm', 0, -0.25, -0.08); bone('rightLowerArm', 0, 0.25, 0.08); bone('spine', 0.008 * a, 0, 0); }
   const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
   e.setValue('blink', !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
 }
@@ -155,6 +159,7 @@ function draw() {
 $('#cast').replaceChildren(...Object.keys(CAST).map((n) => el('button', { textContent: n, onclick: () => { ({ base, state } = copy(CAST[n])); framed = ''; draw(); rebuild(); } })));
 $('#views').replaceChildren(...[['all', 'Cuerpo'], ['face', 'Cara']].map(([v, t]) => { const b = el('button', { textContent: t, onclick: () => frame(v) }); b.dataset.v = v; return b; }), el('button', { textContent: 'Te mira', onclick: (e) => { follow = !follow; e.target.classList.toggle('on', follow); watch(); } }), el('button', { textContent: 'Malla', onclick: (e) => { wire = !wire; e.target.classList.toggle('on', wire); show(last); } }));
 $('#faces').replaceChildren(...Object.entries(FACES).map(([f, t]) => el('button', { textContent: t, className: f === face ? 'on' : '', onclick: (e) => { face = f; $('#faces').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } })));
+$('#moves').replaceChildren(...Object.entries(MOVES).map(([k, t]) => el('button', { textContent: t, className: k === move ? 'on' : '', onclick: (e) => { move = k; since = performance.now() / 1000; $('#moves').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } })));
 $('#save').onclick = () => { if (!last) return; const a = el('a', { href: URL.createObjectURL(new Blob([last])), download: 'personaje.vrm' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('#copy').onclick = async (e) => { const t = recipe(); try { await navigator.clipboard.writeText(t); } catch { const a = el('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } e.target.textContent = 'Copiada'; setTimeout(() => { e.target.textContent = 'Copiar receta'; }, 1400); };
 window.editor = { recipe, get state() { return state; } };

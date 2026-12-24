@@ -45,7 +45,7 @@ Never build everything and then look. Each step has its own view (`show=`) and i
 4. **Hair**, `show="head"`: silhouette from the front and the back first, then the fringe, then colour. Give `tips=` a neighbouring hue.
 5. **Clothes and colour**, everything: three colours, a main one on the large clothes, a quiet second, one accent repeated in two or three small places. Hair must stand out from the top.
 6. **Pose, face, props**, then close-ups with `view="front@x,y,z,size"` around the points in the reply.
-7. **Export** `out=["mio.vrm"]` and a posed picture. The file is always in T-pose, which is what animation needs.
+7. **Export** `out=["mio.vrm"]` and a posed picture. The file is always in T-pose, which is what animation needs. All loose hair, the fringe too, hangs on spring bones that keep the curve of each lock and slide off head, trunk and arms; VRM apps move it by themselves, pictures show it at rest.
 
 Use `eval(code=..., out=["mio.png"], size=700)`. The default view is a sheet with front, three-quarter, back and two close-ups.
 
@@ -80,7 +80,8 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Energetic | `hair("twin_tails", ahoge=true)` or `hair("spiky")`, warm accent, `pose="wave"` |
 | Taller look | `body(legs=1.05, heads=7.1)` |
 | Fringe covers the eyes | `bangs(length=0.8)` |
-| Flat or thin hair | `hair(volume=0.6)`, `hairback(width=1.15)` |
+| Flat or thin hair | `hair(volume=0.7)` (fuller over the back), `hair(layers=0.8)` (three clear steps), `hairback(width=1.15)` |
+| Tips turned in or out | `hair(curl=1.5)`, `hair(curl=-1)` |
 | Hair looks combed or like a helmet | `hair(layers=0.8)`, `hair(spiky=0.3)`, another `part=`, one or two `lock()` that break the outline |
 | Straight-cut fringe and ends | `hair(blunt=1)` |
 | Fuller or slighter woman | `"woman"` with `body(bust=2, glutes=2, waist=0.95)`, up to 3; `"girl"` is a teenager and stays slight |
