@@ -49,6 +49,8 @@ const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
 const JAW: f64 = 4.0;
 /// The neck the table above belongs to: half width, front and back.
 pub const NECK: [f64; 3] = [0.147, -0.236, -0.527];
+/// Loop of the neck in which the skin of the body ends.
+pub const COLLAR: f64 = 1.2;
 /// Heights over the chin at which the neck of the body is measured.
 pub const NECK_AT: [f64; 3] = [-0.20, -0.105, -0.02];
 
@@ -249,6 +251,10 @@ impl Head<'_> {
             let at = |j: usize| [NECK_AT[j], self.neck[j][k]];
             l[i] += (lookup(&[at(0), at(1), at(2)], y)[1] - NECK[k]) * neck;
         }
+        // At its foot the neck begins to widen into the shoulders.
+        let foot = 1.0 - ramp(0.9, 2.0, r);
+        l[4] *= 1.0 + 0.085 * foot;
+        l[5] -= 0.005 * foot;
         // A sharp chin climbs evenly from its tip, a round one stays low before it climbs.
         l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
         // A strong jaw has its corner higher and further back.
@@ -387,9 +393,9 @@ impl Head<'_> {
         (0..n).map(|i| if i < half.len() { half[i] } else { -half[n - i] }).collect()
     }
 
-    /// The underside of the jaw and the neck, down into the body.
+    /// The underside of the jaw and the neck, down to the skin of the body.
     fn under(&self) -> Mesh {
-        const ROWS: [f64; 12] = [0.0, 1.0, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, 3.88, JAW];
+        const ROWS: [f64; 11] = [COLLAR, 1.4, 1.75, 2.0, 2.3, 2.65, 3.0, 3.35, 3.7, 3.88, JAW];
         let around = Self::columns();
         let mut m = Mesh::default();
         let mut low: Option<Vec<u32>> = None;

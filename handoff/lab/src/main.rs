@@ -39,6 +39,7 @@ fn main() {
                 std::fs::write(format!("{out}/{name}.json"), format!("{{\"o\":[{},{},{}],\"h\":{}}}", o.x, o.y, o.z, x.x - o.x)).unwrap();
             }
             let man = if std::env::var("MAN").is_ok() || std::env::var("OBJ").is_ok() || views.iter().any(|v| v.starts_with("body")) { c.mannequin() } else { Default::default() };
+            if std::env::var("MANVRM").is_ok() { std::fs::write(format!("{out}/{name}_man.vrm"), sculta_anime::vrm::write(&man)).unwrap(); }
             if std::env::var("OBJ").is_ok() {
                 // The bare body for anat.py: vertices, faces, and the joints as comments.
                 let g = &man.parts[0].mesh; let mut o = String::new();

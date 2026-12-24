@@ -2,3 +2,7 @@ girl girl
 woman woman
 boy boy
 man man
+fuerte man | body muscle=2
+suave man | body muscle=0
+llena woman | body bust=2
+poca woman | body bust=0.4

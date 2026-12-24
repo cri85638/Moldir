@@ -167,6 +167,29 @@ impl Mesh {
         self.nrm.clear();
     }
 
+    /// Leaves out the vertices no face uses.
+    pub fn compact(&mut self) {
+        let mut to = vec![u32::MAX; self.pos.len()];
+        let mut from = Vec::new();
+        for i in self.quads.iter_mut().flatten() {
+            let old = *i as usize;
+            if to[old] == u32::MAX {
+                to[old] = from.len() as u32;
+                from.push(old);
+            }
+            *i = to[old];
+        }
+        fn pick<T: Copy>(of: &mut Vec<T>, from: &[usize]) {
+            if !of.is_empty() {
+                *of = from.iter().map(|i| of[*i]).collect();
+            }
+        }
+        pick(&mut self.pos, &from);
+        pick(&mut self.nrm, &from);
+        pick(&mut self.uv, &from);
+        pick(&mut self.skin, &from);
+    }
+
     pub fn append(&mut self, o: &Self) {
         let base = self.pos.len() as u32;
         self.pos.extend(&o.pos);
@@ -238,6 +261,10 @@ impl Mesh {
             for i in (0..pos.len()).filter(|i| k[*i] > 0.0 && !near[*i].is_empty()) {
                 let (n, f) = (near[i].len() as f64, 0.5 * k[i]);
                 pos[i] = old[i].lerp(near[i].iter().fold(Vec3::ZERO, |a, j| a + old[*j]) / n, f);
+                // The middle line of a half stays in the middle.
+                if old[i].x == 0.0 {
+                    pos[i].x = 0.0;
+                }
                 if was[i].is_empty() {
                     continue;
                 }

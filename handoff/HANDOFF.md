@@ -28,9 +28,34 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 > «Si apruebo la cabeza completa, pero créame el hand off para cambiar de chat»
 
-**Ahora toca la axila y la unión del brazo.** No cambies la cabeza ni el pelo si no lo pide.
+Al enseñarle la axila pidió dejarla para el final:
 
-### AHORA: axila y unión del brazo (sin empezar)
+> «Aún no vamos a hacer eso, quiero terminar de hacer el cuerpo de los dos, compara nuestros cuerpos con los modelos profesionales»
+
+Se le enseñó la comparación con dos cuerpos base de VRoid (`fem_vroid.vrm` y `masc_vroid.vrm` de `vrm-samples`, solo para medir) y aprobó este orden:
+
+> «Si lo apruebo, pero aún no hagas la parte de la ropa»
+
+**No toques la ropa** hasta que lo diga. No se corrige aunque la piel asome; se apunta aquí abajo.
+
+### Orden del cuerpo, mujer y hombre a la vez
+
+1. **Torso** (cuello, clavículas, pecho, abdomen, espalda): **hecho, falta que lo apruebe.**
+2. **Cadera** y unión con las piernas: corte visible donde empiezan, glúteos sin separar ni pliegue; la mujer es un 8 % más estrecha de cadera.
+3. **Piernas** y rodillas: muslo hundido por detrás, rodilla baja (35 % del alto suelo-cuello, el profesional 39 %) y sin forma, pantorrilla plana de perfil, pies muy juntos (x 3,5 % frente a 5,9 %).
+4. **Brazos y manos:** codo de la mujer; brazo del hombre demasiado grueso arriba; pulgar sin base en la palma, sin nudillos; mano del hombre un 10 % larga.
+5. **Pies:** sin arco, tobillo como un anillo, dedo gordo grande.
+6. **Axila**, al final.
+
+Se le prometió: sin detalles íntimos, los adolescentes conservan su figura y las formas marcadas son solo para adultos (`Torso::own_chest`), y el hombre sigue fuerte aunque la referencia sea delgada.
+
+**Cómo se modela** (`src/sculpt.rs`): la piel se construye como antes, `Mesh::refine` afina la malla (cada cuadro en cuatro, dos veces) y `Torso::carve` mueve cada punto según lo que hay debajo: una lista de trazos (`stroke`: sitio, anchura, relieve en milésimas de `girth`) por delante y otra por detrás, y el pecho (`chest`). Sirve igual para las demás partes. `Figure::root_of_neck` une cuerpo y cuello con curvas que respetan las dos direcciones; el cuello de la cabeza acaba en `head::COLLAR`. La ropa sigue usando la forma lisa (`Figure::torso`). La cintura del hombre es un 5 % más estrecha (`TORSO`), y eso sí lo sigue la ropa. Lo vigila `the_torso_has_form_and_grows_into_the_neck`.
+
+**Herramientas:** `S/tools/cp.sh torso "woman man"` compila y pone nuestro cuerpo junto al profesional (`todo torso cadera pierna mano pie`; deja `S/ya/woman_torso.png`; antes hay que crear la referencia con `node S/tools/cuerpo.mjs S/vrm-samples/vroid/fem_vroid.vrm S/cp/fem` y `masc_vroid.vrm S/cp/masc`). `S/tools/cerca.sh "woman man" 0.92 0.26 "0,40,90"` son primeros planos. `S/tools/medidas.py` y `relieve.py` miden dos `.vrm`. `S/tools/pruebas_partes.sh filtro` pasa solo algunas pruebas.
+
+**Apuntado para la ropa:** con camiseta, la piel de la nuca del hombre asoma sobre el cuello (Kai por detrás); agujeritos en la axila de casi todas las prendas; piel a la vista junto al cuello del suéter del hombre.
+
+### Axila y unión del brazo (al final)
 
 La marcó en rojo:
 
@@ -57,7 +82,7 @@ La marcó en rojo:
 - Pruebas que vigilan la zona: `muscles_show_on_chest_and_arms`, `the_balls_follow_the_body` y `hair_swings_and_stays_out_of_the_body`. Haz una nueva para la axila.
 - Enséñale antes y ahora, y no des la parte por cerrada hasta que la apruebe.
 
-**Después:** el resto del cuerpo, parte por parte, como él diga. También dijo que **se ignore de momento el tamaño del programa**, y se decidió seguir con estilo anime sobre anatomía creíble (no realista).
+**Medido en los cuerpos de VRoid** (en largos de brazo superior desde la articulación; `S/tools/axila.py`): el arranque del brazo baja 0,24 en la mujer (el nuestro 0,14) y por delante llega a 0,25 (el nuestro 0,13). Debajo, el peso del brazo sube de golpe: 0,08 en la articulación, 0,56 a 0,1 y 0,77 a 0,2; el nuestro 0,01, 0,23 y 0,50, y por eso se abre el arco. `S/tools/barro.sh sal "woman man"` saca las cuatro posturas en barro.
 
 ### Ojos y cejas: aprobados
 
@@ -172,7 +197,8 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha y aprobada |
 | 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
 | 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
-| 12 | Axila y unión del brazo | **Sin empezar: es lo siguiente** |
+| 12 | Comparar los cuerpos con modelos profesionales y terminarlos parte por parte, sin tocar la ropa | Torso hecho, pendiente de aprobar |
+| 13 | Axila y unión del brazo | Al final del cuerpo |
 
 ### Cabeza nueva (ronda 4)
 
@@ -182,7 +208,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 223 536 bytes, **24 KB por encima del límite** de `check_budgets.py` (3 200 000) (no se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar), y el editor web usado en un navegador, en formato móvil y de PC, sin errores. Último commit de código: `3f5bc53`. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 37/37 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 264 501 bytes, **64 KB por encima del límite** de `check_budgets.py` (3 200 000) (no se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar), y el editor web usado en un navegador, en formato móvil y de PC, sin errores. Eso del navegador es de la ronda 11; desde entonces no se ha repetido. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -215,6 +241,7 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
 | `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, pelo peinado (`combed`, `ridged`), coletas, cortes, cadenas (`chains`) y su pintura |
 | `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
+| `sculpt.rs` | Malla fina (`refine`) y relieve del cuerpo (`Torso`: huesos, músculos, pecho) |
 | `pose.rs`, `parts.rs` | Posturas, y palabras y límites del lenguaje |
 
 - Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
@@ -260,4 +287,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada completa: ojos, cejas, mirada, barbilla, pelo y pelo fino. Ahora toca la axila y la unión del brazo con el cuerpo, para que sea una axila realista. Antes de cambiar nada, enséñame cómo está ahora y dime qué vas a hacer. No pases a otra parte del cuerpo hasta que yo apruebe la axila. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada. Estamos terminando el cuerpo de la mujer y el hombre parte por parte, comparándolo con los modelos profesionales, sin tocar todavía la ropa: torso, cadera, piernas, brazos y manos, pies y, al final, la axila. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

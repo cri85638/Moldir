@@ -1000,3 +1000,34 @@ fn mistakes_are_answered_with_the_choices() {
         }
     }
 }
+
+/// Bone and muscle show on the bare body, the chest of a grown woman is not one bulge from side to
+/// side, a teenager keeps a soft one, and body and neck are one skin with and without clothes.
+#[test]
+fn the_torso_has_form_and_grows_into_the_neck() {
+    // How far the skin stands out in front at a place, in shares of the height.
+    let front = |c: &Character, m: &Model, x: f64, share: f64| {
+        let (g, h) = (piece(m, "body"), c.shape.height);
+        let y = Figure::new(c.shape).y(share);
+        g.pos.iter().filter(|p| (p.x - x * h).abs() < 0.004 * h && (p.y - y).abs() < 0.004 * h).map(|p| p.z).fold(f64::MIN, f64::max) / h
+    };
+    for who in BASES {
+        let c = design(who, &[]);
+        let bare = c.mannequin();
+        // The collar bone lies over the hollow below it, the breast bone between two halves.
+        let valley = front(&c, &bare, 0.034, 0.824) - front(&c, &bare, 0.0, 0.824);
+        match who {
+            "woman" => assert!(valley > 0.010, "{who}: one bulge, {valley:.4}"),
+            "girl" => assert!(valley < 0.006, "{who}: {valley:.4}"),
+            _ => assert!(valley > 0.0, "{who}: a flat chest, {valley:.4}"),
+        }
+        for (m, what) in [(bare, "bare"), (design(who, &["wear tshirt"]).build(), "in a T-shirt"), (design(who, &["wear sailor"]).build(), "in a sailor blouse")] {
+            let (body, neck) = (piece(&m, "body"), piece(&m, "neck"));
+            let low = neck.pos.iter().zip(&neck.uv).zip(&neck.nrm).filter(|((_, uv), _)| (f64::from(uv[1]) - neck.uv.iter().map(|u| f64::from(u[1])).fold(1.0, f64::min)).abs() < 1e-5);
+            for ((p, _), n) in low {
+                let met = body.pos.iter().position(|q| (*q - *p).len() < 1e-5).unwrap_or_else(|| panic!("{who} {what}: a gap at the neck, {p:?}"));
+                assert!(body.nrm[met].dot(*n) > 0.999, "{who} {what}: an edge at the neck");
+            }
+        }
+    }
+}

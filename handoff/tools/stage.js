@@ -53,3 +53,5 @@ window.shoot = ({ around = 0, up = 0, at, tall, w = 500, h = 500, hair = true, m
   return r.domElement.toDataURL('image/png');
 };
 window.isReady = true;
+window.arms = (deg) => { for (const [n, s] of [['leftUpperArm', -1], ['rightUpperArm', 1]]) { const b = vrm.humanoid.getNormalizedBoneNode(n); b.rotation.z = s * deg * Math.PI / 180 * (vrm.meta?.metaVersion === '0' ? -1 : 1); } vrm.update(0); scene.updateMatrixWorld(true); return bone('leftUpperArm'); };
+window.where = (n) => bone(n);

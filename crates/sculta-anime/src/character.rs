@@ -68,7 +68,7 @@ impl Character {
         let skin_shade = [0.965, 0.810, 0.785];
 
         // Skin of the body, without what the clothes hide.
-        let mut body = fig.skin(&m.bones, tailor.barefoot(), |p| tailor.shows_skin(p));
+        let mut body = fig.skin(&m.bones, tailor.barefoot(), &self.collar(&fig), |p| tailor.shows_skin(p));
         body.smooth_normals();
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
@@ -93,15 +93,8 @@ impl Character {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let line = 0.0042 * fig.head.min(0.30);
-        let mut body = fig.skin(&m.bones, true, |_| true);
+        let mut body = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
         body.smooth_normals();
-        // No specks of shade where the chest turns under: the drawn figure is one calm surface.
-        for n in &mut body.nrm {
-            if n.z > 0.3 && n.y < -0.12 {
-                n.y = -0.12;
-                *n = n.normalized();
-            }
-        }
         self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.head(&mut m, &fig, line, hex(0x3a4560));
         m
@@ -113,6 +106,15 @@ impl Character {
         }
         m.toons.push(toon);
         m.parts.push(Part { name, mesh, toon: m.toons.len() - 1 });
+    }
+
+    /// Where the skin of the body goes over into the neck of the head, the left half of the ring,
+    /// and the way down along the neck at each place.
+    fn collar(&self, fig: &Figure) -> Vec<[Vec3; 2]> {
+        let h = Head { face: &self.face, neck: fig.neck(), tuck: 0.0 };
+        let at = |a: f64, r: f64| { let p = fig.head_at(h.at(a, r)); v(if a.sin() < 1e-9 { 0.0 } else { p.x }, p.y, p.z) };
+        let around = Head::columns();
+        around[..=around.len() / 2].iter().map(|a| { let p = at(*a, head::COLLAR); [p, p - at(*a, head::COLLAR + 0.2)] }).collect()
     }
 
     pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb) {
@@ -183,6 +185,22 @@ impl Character {
                 _ => (painted_once(&format!("mouth {:?}", f.skin), || head::paint_mouth(f)), lit, 0.0, None),
             };
             self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: name == "lash" });
+        }
+        // Where the body goes over into the neck both have one light.
+        let [body, neck] = [m.parts.iter().position(|p| p.name == "body"), m.parts.iter().position(|p| p.name == "neck")];
+        if let (Some(b), Some(n)) = (body, neck) {
+            let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 2e5).round() as i64);
+            let ring: std::collections::HashSet<_> = self.collar(fig).into_iter().flat_map(|[p, _]| [key(p), key(v(-p.x, p.y, p.z))]).collect();
+            let mut whole = m.parts[b].mesh.clone();
+            let cut = whole.pos.len();
+            whole.append(&m.parts[n].mesh);
+            whole.smooth_normals();
+            for (part, from) in [(b, 0), (n, cut)] {
+                let g = &mut m.parts[part].mesh;
+                for (i, _) in g.pos.iter().enumerate().filter(|(_, p)| ring.contains(&key(**p))) {
+                    g.nrm[i] = whole.nrm[from + i];
+                }
+            }
         }
         let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant };
         for (name, x) in [

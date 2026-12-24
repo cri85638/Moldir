@@ -15,5 +15,6 @@ pub mod model;
 pub mod paint;
 pub mod parts;
 pub mod pose;
+pub mod sculpt;
 pub mod toon;
 pub mod vrm;

@@ -48,10 +48,10 @@ const TORSO: [[[f64; 5]; 16]; 2] = [
         [0.600, 0.1048, 0.0514, -0.0747, 2.5],
         [0.630, 0.1008, 0.0562, -0.0735, 2.35],
         [0.660, 0.0955, 0.0597, -0.0676, 2.35],
-        [0.695, 0.0892, 0.0612, -0.0590, 2.35],
-        [0.730, 0.0862, 0.0626, -0.0535, 2.35],
-        [0.758, 0.0882, 0.0638, -0.0550, 2.35],
-        [0.790, 0.0945, 0.0642, -0.0616, 2.35],
+        [0.695, 0.0866, 0.0612, -0.0590, 2.35],
+        [0.730, 0.0822, 0.0626, -0.0535, 2.35],
+        [0.758, 0.0838, 0.0638, -0.0550, 2.35],
+        [0.790, 0.0905, 0.0642, -0.0616, 2.35],
         [0.830, 0.1035, 0.0615, -0.0700, 2.4],
         [0.865, 0.1090, 0.0540, -0.0747, 2.45],
         [0.895, 0.1100, 0.0440, -0.0759, 2.5],
@@ -391,7 +391,7 @@ impl Figure {
     }
 
     /// What stands out in front: the bust, or the chest muscles of a man.
-    fn front(&self) -> Swell {
+    pub(crate) fn front(&self) -> Swell {
         let (s, m) = (&self.shape, self.male);
         let size = s.bust.min(Self::fullest(s)) * (1.0 - m);
         // A smaller one is also a little narrower and flatter below, a large one rounder, wider
@@ -646,12 +646,18 @@ impl Figure {
     }
 
     /// The skin: one mesh from the neck to fingertips and, when `bare`, to the toes; otherwise it
-    /// ends inside the shoe. `keep` drops what clothes hide.
-    pub fn skin(&self, bones: &[Bone], bare: bool, keep: impl Fn(Vec3) -> bool) -> Mesh {
+    /// ends inside the shoe. `keep` drops what clothes hide. It ends in `collar`, the left half of a
+    /// ring round the neck of the head from the front to the back: places, and which way the neck
+    /// comes down there.
+    pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> Mesh {
         let mut m = Mesh::default();
-        // It ends inside the jaw, where the head brings its own neck; the top carries its shadow.
-        let ys = self.torso_rows(0.575, 0.982);
-        let (rows, rim) = self.torso_half(&mut m, &self.torso(0.0), &ys, |_| 0.0, |a, y| torso_uv(a, self.share(y)));
+        const TOP: f64 = 0.9560;
+        let ys = self.torso_rows(0.575, TOP);
+        let mut form = self.torso(0.0);
+        if crate::sculpt::Torso::own_chest(self) {
+            form.1.out = 0.0;
+        }
+        let (rows, rim) = self.torso_half(&mut m, &form, &ys, |_| 0.0, |a, y| torso_uv(a, self.share(y)));
         // Torso and legs have their own places in the picture: the row between them is there twice.
         let hips: Vec<u32> = rows[0].iter().enumerate().map(|(i, k)| m.vert(m.pos[*k as usize], leg_uv(0.575, i as f64))).collect();
         const LEGS: [f64; 26] = [0.542, 0.532, 0.518, 0.50, 0.482, 0.465, 0.447, 0.43, 0.415, 0.40, 0.388, 0.376, 0.364, 0.352, 0.338, 0.320, 0.30, 0.28, 0.26, 0.235, 0.21, 0.18, 0.15, 0.12, 0.09, 0.065];
@@ -682,7 +688,22 @@ impl Figure {
         m.skin = skins;
         self.round_shoulder(&mut m);
         self.round_seat(&mut m);
-        m.quads.retain(|q| q.iter().any(|i| keep(m.pos[*i as usize])));
+        let shown = |m: &Mesh, q: &[u32; 4]| q.iter().any(|i| keep(m.pos[*i as usize]));
+        // The root of the neck grows out of the last rows, whether they show or not.
+        let high = torso_uv(0.0, ARM_ROWS[6])[1] - 1e-5;
+        m.quads = std::mem::take(&mut m.quads).into_iter().filter(|q| shown(&m, q) || q.iter().all(|i| { let u = m.uv[*i as usize]; u[0] < 0.6 && u[1] > high })).collect();
+        let naked = keep(v(0.0, self.y(0.75), self.g(0.05)));
+        for _ in 0..2 {
+            // Down over the hips and out over the shoulder, so the net changes where nothing shows.
+            m.refine(|m, q| q.iter().all(|i| {
+                let i = *i as usize;
+                match m.uv[i][0] { u if u < 0.6 => true, _ if !naked => false, u if u < 0.725 => m.pos[i].y > self.y(0.455), _ => m.pos[i].x > 0.0 && m.pos[i].x < self.shoulder().x + 0.30 * self.arm_length() && m.pos[i].y > self.y(0.80) }
+            }));
+        }
+        self.root_of_neck(&mut m, bones, TOP, collar);
+        crate::sculpt::Torso::new(self).carve(&mut m);
+        m.quads = std::mem::take(&mut m.quads).into_iter().filter(|q| shown(&m, q)).collect();
+        m.compact();
         let mut r = m.mirrored();
         let swap = |b: u8| {
             let n = &bones[b as usize].name;
@@ -692,6 +713,64 @@ impl Figure {
         r.skin.iter_mut().for_each(|s| s.iter_mut().for_each(|e| e.0 = swap(e.0)));
         m.append(&r);
         m
+    }
+
+    /// From the last row of the torso, at `top`, up to the neck of the head: every column leaves in
+    /// the direction in which the body arrives and ends in that of the neck.
+    fn root_of_neck(&self, m: &mut Mesh, bones: &[Bone], top: f64, collar: &[[Vec3; 2]]) {
+        let torso = |uv: [f32; 2]| uv[0] < 0.6;
+        let used: std::collections::HashSet<u32> = m.quads.iter().flatten().copied().collect();
+        let row = |m: &Mesh, w: f32| {
+            let mut row: Vec<u32> = used.iter().copied().filter(|i| { let u = m.uv[*i as usize]; torso(u) && (u[1] - w).abs() < 1e-5 }).collect();
+            row.sort_by(|a, b| m.uv[*a as usize][0].total_cmp(&m.uv[*b as usize][0]));
+            row
+        };
+        let w = torso_uv(0.0, top)[1];
+        let last = row(m, w);
+        if last.len() < 3 {
+            return;
+        }
+        // The upper back is round before the neck begins.
+        let edge: std::collections::HashSet<[u64; 3]> = last.iter().map(|i| m.pos[*i as usize].to_array().map(f64::to_bits)).collect();
+        m.relax(40, |p| if edge.contains(&p.to_array().map(f64::to_bits)) { 0.0 } else { ramp(self.y(0.900), self.y(0.940), p.y) * ramp(self.g(-0.035), self.g(-0.055), p.z) });
+        let below = used.iter().map(|i| m.uv[*i as usize]).filter(|u| torso(*u) && u[1] < w - 1e-5).map(|u| u[1]).fold(f32::MIN, f32::max);
+        let below = row(m, below);
+        let n = collar.len() - 1;
+        let turn = |p: Vec3| p.x.max(0.0).atan2(p.z - self.g(NECK_MID));
+        let around: Vec<f64> = collar.iter().map(|c| turn(c[0])).collect();
+        const STEPS: usize = 7;
+        let end = torso_uv(0.0, 0.984)[1];
+        let mut low = last.clone();
+        for step in 1..STEPS {
+            let t = step as f64 / STEPS as f64;
+            let next: Vec<u32> = last
+                .iter()
+                .map(|i| {
+                    let (p, uv) = (m.pos[*i as usize], m.uv[*i as usize]);
+                    let a = turn(p);
+                    let k = around.windows(2).position(|w| a <= w[1]).unwrap_or(n - 1);
+                    let f = ((a - around[k]) / (around[k + 1] - around[k])).clamp(0.0, 1.0);
+                    let (q, down) = (collar[k][0].lerp(collar[k + 1][0], f), collar[k][1].lerp(collar[k + 1][1], f).normalized());
+                    let from = below.iter().min_by(|a, b| { let d = |i: u32| (m.uv[i as usize][0] - uv[0]).abs(); d(**a).total_cmp(&d(**b)) }).map_or(p - Vec3::Y, |i| m.pos[*i as usize]);
+                    let far = (q - p).len();
+                    let (d0, d1) = ((p - from).normalized() * far, down * -far);
+                    let (t2, t3) = (t * t, t * t * t);
+                    let mut at = p * (2.0 * t3 - 3.0 * t2 + 1.0) + d0 * (t3 - 2.0 * t2 + t) + q * (3.0 * t2 - 2.0 * t3) + d1 * (t3 - t2);
+                    if p.x == 0.0 {
+                        at.x = 0.0;
+                    }
+                    let i = m.vert(at, [uv[0], (f64::from(uv[1]) + f64::from(end - uv[1]) * t) as f32]);
+                    m.skin.push(self.skin_at(bones, at));
+                    i
+                })
+                .collect();
+            m.stitch(&low, &next, false);
+            low = next;
+        }
+        let ring: Vec<u32> = collar.iter().enumerate().map(|(i, c)| { let at = m.vert(c[0], torso_uv(PI * i as f64 / n as f64, 0.984)); m.skin.push(self.skin_at(bones, c[0])); at }).collect();
+        zip_open(m, &low, &ring, |m, i| turn(m.pos[i as usize]));
+        let edge: std::collections::HashSet<[u64; 3]> = collar.iter().map(|c| c[0].to_array().map(f64::to_bits)).collect();
+        m.relax(10, |p| if edge.contains(&p.to_array().map(f64::to_bits)) { 0.0 } else { ramp(self.y(0.940), self.y(0.955), p.y) * ramp(0.0, self.g(0.020), p.x) });
     }
 
     /// The armhole is cut square into the rows of the torso: even out the places and the weights
@@ -1026,6 +1105,24 @@ fn zip(m: &mut Mesh, low: &[u32], high: &[u32], at: impl Fn(&Mesh, u32) -> f64) 
         }
     }
 }
+
+/// The same between two open rows that both run from the front to the back.
+fn zip_open(m: &mut Mesh, low: &[u32], high: &[u32], at: impl Fn(&Mesh, u32) -> f64) {
+    let (mut i, mut j) = (0, 0);
+    while i + 1 < low.len() || j + 1 < high.len() {
+        let next = |m: &Mesh, x: &[u32], i: usize| if i + 1 < x.len() { at(m, x[i + 1]) } else { f64::MAX };
+        if next(m, low, i) <= next(m, high, j) {
+            m.tri(low[i], low[i + 1], high[j]);
+            i += 1;
+        } else {
+            m.tri(low[i], high[j + 1], high[j]);
+            j += 1;
+        }
+    }
+}
+
+/// Middle of the neck where the body goes over into it, front to back.
+const NECK_MID: f64 = -0.026;
 
 /// Rows of the hole for the arm.
 pub const ARM_ROWS: [f64; 7] = [0.876, 0.890, 0.903, 0.916, 0.929, 0.941, 0.951];
