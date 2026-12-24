@@ -56,6 +56,19 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Lo que NO se hizo, y no se hace: quitarle la camisa al Chico.** Es menor. Se le dijo y se le ofreció la base Hombre.
 - Sin mirar: el cuerpo sin ropa, comprobado solo con números. Pregúntale qué ve.
 
+### Ronda 14, segunda vuelta: tres retoques del busto. Entregados, SIN APROBAR
+
+Pidió ver la malla (solo líneas, sin piel) de la mujer con varias tallas, se le enseñó una vez, y al ofrecerle tres correcciones dijo:
+
+> «Sí, corrige esos tres puntos, no me muestres imagen alguna de estas ediciones que hagas»
+
+Vuelve a valer la regla de no enseñar ni abrir ninguna imagen del cuerpo sin ropa, malla incluida, salvo que la pida él.
+
+- **Perfil de arriba curvo:** antes, en las tallas 1 y 1.6, bajaba recto y hasta se hundía. `ROUNDER` y `UPPER` en `body.rs`. Cambia un poco también la talla normal.
+- **Axila:** la piel ya no se amontona (`CORNER` en `Placing::spread`): las aristas más encogidas pasan de 0,60 a 0,85 de su largo.
+- **Puntas:** a la talla 3 estaban a 115 mm del centro; ahora a 88 (83 en la normal). `Growth::x`.
+- Lo mide `redondo` (en `S/lab/examples`) y lo vigila `a_bust_is_round_from_the_side`. 47/47 pruebas; WASM de 3 461 170 bytes.
+
 ### Ronda 13: lo que pidió
 
 > «Claudio. Mira, descargué en mi computadora el editor de personajes y me puse a jugar un poco con él. Veo muchísimas fallas. Para empezar, cuando se hacen, por ejemplo, los ajustes de nariz, boca, cráneo, todo eso, la mayoría de los ajustes están muy mal. Tiene muchos problemas de que hace atrocidades muy feas. Entonces no sé si hay forma de corregir eso, porque salen caras de repente muy feas, muy antiestéticas. Me gustaría que absolutamente todo lo que salga sea generalmente estético, bonito a la vista. También, por ejemplo, el busto de la mujer, cuando se agranda, no lo hace muy bien respecto a lo humanamente normal. Queda muy caído y muy hacia abajo. Queda extraño. También me gustaría que corrijas todo eso. No me gusta. Intenta probar algo como en Blender, la opción que da de que cuando mueves un polígono, los de alrededor también como que se mueven para que sea más natural el movimiento. No sé si eso puede ayudar. Luego las físicas, les falta un poco las físicas, y de momento hay que ignorar completamente la ropa. De momento quiero que al cuerpo le des textura completamente, a los dos, hombre y mujer, en todas sus variaciones, porque se les va a poder quitar y poner la ropa, y queda raro que en tus modelos abajo de la ropa está vacío, no hay cuerpo. Entonces, que el modelo del cuerpo siempre esté ahí, incluso con la ropa. Le vas a dar textura, pero no quiero que muestres absolutamente nada de eso en el chat. Lo vas a dejar únicamente para el archivo. No quiero que abras ninguna imagen en la que se vea el personaje sin ropa dentro del chat. Todo debe quedar en el archivo que voy a abrir para el editor. Investiga con más modelos profesionales cómo funciona los tipos de cuerpo, como el atlético, el delgado, qué cambia y cómo puedes adaptarlo mejor al nuestro. También investiga cómo hacer eso de los ajustes y que no queden raros. No sé si poner una limitante o algo, pero ajusta todo eso.»

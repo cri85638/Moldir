@@ -1329,6 +1329,45 @@ fn measures_leave_no_edges() {
     }
 }
 
+/// Seen from the side the chest runs down to the tip of the bust in a round line, not a straight one,
+/// and the two do not part from each other when they grow.
+#[test]
+fn a_bust_is_round_from_the_side() {
+    // The middle of the rings of the net: the point where most edges meet.
+    let bust = |size: f64| piece(&design("woman", &[&format!("body bust={size}")]).mannequin(), "body").clone();
+    let rest = bust(1.0);
+    let mut meet: std::collections::HashMap<[i64; 3], std::collections::HashSet<[i64; 3]>> = std::collections::HashMap::new();
+    let key = |i: u32| { let p = rest.pos[i as usize]; [p.x, p.y, p.z].map(|c| (c * 1e5).round() as i64) };
+    for t in rest.triangles() {
+        for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+            meet.entry(key(t[a])).or_default().insert(key(t[b]));
+        }
+    }
+    let f = Figure::new(design("woman", &[]).settled().shape);
+    let near = |i: &u32| { let p = rest.pos[*i as usize]; p.z > 0.05 && (0.03..0.12).contains(&p.x) && (f.y(0.81)..f.y(0.90)).contains(&p.y) };
+    let middle = (0..rest.pos.len() as u32).filter(near).max_by_key(|i| meet.get(&key(*i)).map_or(0, |m| m.len())).expect("bust") as usize;
+    let usual = rest.pos[middle].x;
+    for size in [1.0, 1.3, 1.6, 2.0, 2.5, 3.0] {
+        let g = bust(size);
+        let tip = g.pos[middle];
+        assert!((tip.x - usual).abs() < 0.008, "bust={size}: the tips part, {:.3} from the middle and {usual:.3} at first", tip.x);
+        let side = |y: f64| {
+            g.triangles()
+                .flat_map(|t| {
+                    let p = t.map(|i| g.pos[i as usize]);
+                    [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])].into_iter().filter(|(a, b)| (a.y - y) * (b.y - y) < 0.0 && (0.0..0.16).contains(&a.x)).map(|(a, b)| a.lerp(b, (y - a.y) / (b.y - a.y)).z).collect::<Vec<_>>()
+                })
+                .fold(f64::MIN, f64::max)
+        };
+        let top = tip.y + 0.089;
+        let (low, high) = (side(tip.y), side(top));
+        for t in [0.2, 0.3, 0.4, 0.5, 0.6] {
+            let over = side(tip.y + 0.089 * t) - (low + (high - low) * t);
+            assert!(over > 0.004, "bust={size}: {:.1} mm over the straight line at {t}", 1000.0 * over);
+        }
+    }
+}
+
 /// A fuller bust stands out further from the same fold: it neither sinks nor hangs.
 #[test]
 fn a_full_bust_grows_forwards_from_its_fold() {

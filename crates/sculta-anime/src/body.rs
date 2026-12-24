@@ -452,7 +452,7 @@ struct Growth {
 impl Growth {
     fn of(size: f64) -> Self {
         let m = (size - 1.0).max(0.0);
-        Self { out: 0.0150 * m * (1.0 - 0.04 * m), x: 0.0030 * m, y: 0.0035 * m, outer: 1.0 + 0.15 * m, up: 1.0 + 0.16 * m, down: 1.0 + 0.09 * m, round: 0.50 * m / (0.6 + m) }
+        Self { out: 0.0150 * m * (1.0 - 0.04 * m), x: -0.0030 * m, y: 0.0035 * m, outer: 1.0 + 0.15 * m, up: 1.0 + 0.13 * m, down: 1.0 + 0.09 * m, round: 0.75 * m / (0.6 + m) }
     }
 }
 
@@ -1329,9 +1329,18 @@ struct Placing<'a> {
     bust: Option<Spread>,
 }
 
+/// How much the bust of the finished body is rounded all over, see [`Growth::round`], and how much
+/// more above its middle, where the slope would run straight from the chest to the tip.
+const ROUNDER: f64 = 0.20;
+const UPPER: f64 = 0.65;
+/// How much less the skin is drawn towards the armpit than to the side or upwards.
+const CORNER: f64 = 1.2;
+
 /// How a bust larger than the usual one draws the skin around it over the ribs.
 struct Spread {
     grow: Growth,
+    /// How much of the usual one there is, up to 1.
+    size: f64,
     /// Its middle: way round the ribs and height; metres for a step round them.
     way: f64,
     y: f64,
@@ -1346,11 +1355,13 @@ impl<'a> Placing<'a> {
         let mut ribs = mine.clone();
         ribs.1.out = 0.0;
         let size = fig.shape.bust.min(Figure::fullest(&fig.shape));
-        let bust = (size > 1.0 && fig.male <= 0.5).then(|| {
+        let bust = (grown && size > 0.0 && fig.male <= 0.5).then(|| {
             let (x, y) = (fig.g(BUST[1]), fig.y(BUST[2]));
             let way = ribs.angle(x, y);
             let step = (ribs.at(way + 0.05, y) - ribs.at(way - 0.05, y)).len() / 0.10;
-            Spread { grow: Growth::of(1.0 + (size - 1.0) * (1.0 - fig.male)), way, y, step, reach: [0.040, 0.048, 0.050, 0.050].map(|k| fig.g(k)) }
+            let mut grow = Growth::of(1.0 + (size - 1.0) * (1.0 - fig.male));
+            grow.round += ROUNDER * size.min(1.0) * (1.0 - fig.male);
+            Spread { grow, size: size.min(1.0) * (1.0 - fig.male), way, y, step, reach: [0.040, 0.048, 0.050, 0.050].map(|k| fig.g(k)) }
         });
         let most = src.points.iter().map(|p| p.bust.len()).fold(1e-6, f64::max);
         Self { fig, base, src, mine, theirs, ribs, grown, most, bust }
@@ -1385,7 +1396,7 @@ impl<'a> Placing<'a> {
         let muscle = fig.relief(torso.x, y, way.cos() > 0.0) * ramp(0.05, 0.45, way.cos().abs());
         torso += v(if p.at.x == 0.0 { 0.0 } else { way.sin() }, 0.0, way.cos()) * muscle;
         if let Some(s) = &self.bust {
-            torso += self.spread(s, p, raw - p.bust * unit, unit, y, |r| (r.x / (b[1] * scale)).atan2(depth(r.z)));
+            torso += self.spread(s, p, raw - p.bust * unit * s.size, unit, y, |r| (r.x / (b[1] * scale)).atan2(depth(r.z)));
         }
         if !*grown {
             // Teenagers keep a plain figure.
@@ -1442,7 +1453,9 @@ impl<'a> Placing<'a> {
         let [inner, outer, up, down] = s.reach;
         let q = [dx / if dx < 0.0 { inner } else { outer }, dy / if dy > 0.0 { up } else { down }];
         let r = q[0].hypot(q[1]);
-        let far = 1.0 - ramp(0.85, 2.30, r);
+        // Towards the armpit there is no room: the skin there stays, or it would crowd in folds.
+        let corner = q[0].max(0.0) * q[1].max(0.0) / (r * r).max(1e-9);
+        let far = (1.0 - ramp(0.85, mix(2.60, 2.00, corner), r)) * (1.0 - CORNER * corner);
         // Nothing crosses the middle, and the skin of the back stays where it is.
         let free = ramp(0.0, 0.9 * s.way, from) * (1.0 - ramp(1.35, 2.10, from));
         let step = |d: f64, k: f64| d * (k - 1.0) * far;
@@ -1452,9 +1465,10 @@ impl<'a> Placing<'a> {
         let out = if long < 1e-5 {
             Vec3::ZERO
         } else {
-            // The way it points turns a little outwards on the wider ribs.
+            // What comes on top points forwards: the two do not part further with their size.
             let most = self.most * unit;
-            p.bust * unit * ((most + self.fig.g(g.out)) / most * fuller(long / self.most, g.round) / (long / self.most) - 1.0)
+            let more = p.bust * unit * s.size * ((most + self.fig.g(g.out)) / most * fuller(long / self.most, g.round + UPPER * s.size / g.up.powi(5) * ramp(-0.05, 0.50, q[1])) / (long / self.most) - 1.0);
+            v(0.30 * more.x, more.y, more.z)
         };
         let mut d = slid + out;
         if p.at.x == 0.0 {
