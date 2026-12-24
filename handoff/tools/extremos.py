@@ -17,4 +17,4 @@ for i,(k,cells) in enumerate(rows):
     for j,(m,v) in enumerate([('n0','')]+cells):
         for a,ang in enumerate(A): g.paste(Image.open(f'{d}/{m}_{V}_{ang}_0.png').convert('RGB').resize((c,c),Image.LANCZOS),(120+j*(w+6)+a*c,y))
         D.text((124+j*(w+6),y+2),v,font=F(14),fill=(20,20,20))
-g.save(out if out.endswith('.png') else out+'.png'); print(g.size)
+g.save((out if out.startswith('/') else S+'/'+out).removesuffix('.png')+'.png'); print(g.size)

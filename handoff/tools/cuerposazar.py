@@ -17,4 +17,4 @@ for i in range(n):
     x,y=i%m*(2*w+6),i//m*(h+6)
     for a,ang in enumerate(('0','75')): g.paste(Image.open(f'{d}/c{i}_full_{ang}_0.png').convert('RGB').resize((w,h),Image.LANCZOS),(x+a*w,y))
     D.text((x+4,y+2),str(i),font=F,fill=(200,30,30))
-g.save(out+'.png'); print(g.size)
+g.save((out if out.startswith('/') else S+'/'+out)+'.png'); print(g.size)

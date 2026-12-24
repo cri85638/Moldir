@@ -11,4 +11,4 @@ for j,n in enumerate(names):
     D.text((4,24+j*(c+4)+c/2),n,font=F(13),fill=(40,40,60))
     for q,dd in enumerate((S+'/ex/antes',d)):
         for i,(k,a) in enumerate(V): g.paste(Image.open(f'{dd}/{n}_{k}_{a}_0.png').convert('RGB').resize((c,c),Image.LANCZOS),(70+q*(len(V)*c+10)+i*c,24+j*(c+4)))
-g.save(out); print(g.size)
+g.save(out if out.startswith('/') else '__S__/'+out); print(g.size)
