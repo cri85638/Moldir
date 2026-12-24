@@ -16,6 +16,8 @@ pub enum Top {
     Sweater,
     Hoodie,
     Blazer,
+    /// Nothing over the plain layer of the body; for grown-ups.
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +25,8 @@ pub enum Bottom {
     Skirt,
     Pants,
     Shorts,
+    /// Nothing over the plain layer of the body; for grown-ups.
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +82,24 @@ pub struct Outfit {
     pub neck: Neck,
     pub neck_color: Rgb,
     pub neck_size: f64,
+    /// The plain top and shorts painted on the body, which are always there.
+    pub under: Rgb,
 }
+
+/// A shoe from heel to toe: depth, half width, height, sideways shift.
+const UPPER: [[f64; 5]; 11] = [
+    [0.0, -0.0560, 0.0075, 0.030, 0.000],
+    [0.1, -0.0530, 0.0175, 0.046, 0.000],
+    [0.2, -0.0425, 0.0212, 0.054, 0.000],
+    [0.3, -0.0260, 0.0218, 0.057, 0.000],
+    [0.4, -0.0070, 0.0214, 0.053, 0.001],
+    [0.5, 0.0140, 0.0225, 0.042, 0.002],
+    [0.6, 0.0350, 0.0250, 0.033, 0.003],
+    [0.7, 0.0550, 0.0265, 0.028, 0.003],
+    [0.8, 0.0725, 0.0245, 0.024, 0.001],
+    [0.9, 0.0855, 0.0180, 0.020, -0.002],
+    [1.0, 0.0925, 0.0030, 0.0085, -0.004],
+];
 
 /// Skirt outline by height share: half width, front, back.
 const SKIRT: [[f64; 4]; 8] = [
@@ -224,6 +245,7 @@ impl Tailor<'_> {
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
             Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
             Top::Blazer => c(0.622, 0.964, 0.0130, 0.62, 0.0120, 0.0),
+            Top::None => c(0.655, 0.976, 0.0, 0.0, 0.0, 0.0),
         }
     }
 
@@ -268,7 +290,7 @@ impl Tailor<'_> {
                 let span = 0.35 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).clamp(0.0, 1.0) * c.loose;
                 r[3] = mix(r[3], r[3].min(chest[3] * 0.98), (loose + span).min(1.0));
             }
-            if share < band && self.outfit.bottom != Bottom::Skirt {
+            if share < band && matches!(self.outfit.bottom, Bottom::Pants | Bottom::Shorts) {
                 let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
                 let gap = 0.0125;
                 r[1] = r[1].max(w + gap);
@@ -450,6 +472,7 @@ impl Tailor<'_> {
             Bottom::Skirt => 0.575,
             Bottom::Pants => if self.barefoot() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
+            Bottom::None => 0.575,
         };
         share < covered && share > o.socks - 0.02 && (share > 0.02 || self.barefoot())
     }
@@ -460,6 +483,13 @@ impl Tailor<'_> {
 
     fn upper(&self, out: &mut Vec<Piece>) {
         let o = self.outfit;
+        if o.top == Top::None {
+            // A scarf needs no collar.
+            if o.neck == Neck::Scarf {
+                self.neckwear(out, &self.fig.torso(0.0), 0.940, 0.0);
+            }
+            return;
+        }
         let c = self.cut();
         let form = self.form(&c);
         let base = o.top_color;
@@ -592,6 +622,7 @@ impl Tailor<'_> {
                     p
                 }));
             }
+            Top::None => {}
             Top::Hoodie => {
                 self.hoodie(out, &c, &form, &common);
                 self.neckwear(out, &form, 0.940, 0.185);
@@ -672,7 +703,7 @@ impl Tailor<'_> {
         let mut m = self.shell(&c, &form, |_| 0.0);
         // Only the front and the neck are ever seen.
         let g = self.fig;
-        let keep = |p: Vec3| p.y > g.y(0.76) && p.x.abs() < g.g(0.066) && (p.z > g.g(-0.025) || p.y > g.y(0.95));
+        let keep = |p: Vec3| p.y > g.y(0.76) && p.x.abs() < g.g(0.090) && (p.z > g.g(-0.025) || p.y > g.y(0.95));
         m.quads.retain(|q| q.iter().all(|i| keep(m.pos[*i as usize])));
         out.push(Piece { name: "shirt", mesh: m, image: Image::paint(512, 512, |u, w| Self::placket(white, spot(u, w), dark, ink, 0.70)), double_sided: true });
         self.shirt_collar(out, &form, white, true);
@@ -905,7 +936,10 @@ impl Tailor<'_> {
         if o.bottom == Bottom::Skirt {
             let (mesh, image) = self.skirt();
             out.push(Piece { name: "skirt", mesh, image, double_sided: true });
-            // Plain shorts under every skirt.
+            // Plain shorts under every skirt; a whole body brings its own.
+            if f.whole() {
+                return;
+            }
             let mut m = Mesh::default();
             // Low and tight at the hips, where a raised leg would push them through the pleats.
             let form = f.torso(-0.005);
@@ -915,6 +949,9 @@ impl Tailor<'_> {
             let mut m = m.both_sides();
             self.weigh(&mut m);
             out.push(Piece { name: "undershorts", mesh: m, image: Image::flat(times(c, 0.45)), double_sided: true });
+            return;
+        }
+        if o.bottom == Bottom::None {
             return;
         }
         let shorts = o.bottom == Bottom::Shorts;
@@ -1158,23 +1195,9 @@ impl Tailor<'_> {
         let boots = o.shoes == Shoes::Boots;
         let sneakers = o.shoes == Shoes::Sneakers;
         let fat = f.g(if sneakers { 0.0025 } else { 0.0 });
-        // Heel to toe: depth, half width, height, sideways shift.
-        const UPPER: [[f64; 5]; 11] = [
-            [0.0, -0.0560, 0.0075, 0.030, 0.000],
-            [0.1, -0.0530, 0.0175, 0.046, 0.000],
-            [0.2, -0.0425, 0.0212, 0.054, 0.000],
-            [0.3, -0.0260, 0.0218, 0.057, 0.000],
-            [0.4, -0.0070, 0.0214, 0.053, 0.001],
-            [0.5, 0.0140, 0.0225, 0.042, 0.002],
-            [0.6, 0.0350, 0.0250, 0.033, 0.003],
-            [0.7, 0.0550, 0.0265, 0.028, 0.003],
-            [0.8, 0.0725, 0.0245, 0.024, 0.001],
-            [0.9, 0.0855, 0.0180, 0.020, -0.002],
-            [1.0, 0.0925, 0.0030, 0.0085, -0.004],
-        ];
-        let cx = f.g(FOOT_X + 0.0030) * mix(1.0, 1.06, f.male) + f.stance();
+        let cx = self.foot_x();
         let k = f.shape.feet;
-        let sole = f.g(if sneakers { 0.0145 } else { 0.0085 });
+        let sole = self.sole();
         // Where a low shoe ends: the instep and the ankle stay free.
         const LOW: [[f64; 2]; 6] = [[0.0, 0.030], [0.12, 0.034], [0.30, 0.029], [0.44, 0.027], [0.56, 0.036], [0.62, 0.060]];
         let section = |t: f64, grow: f64, flat: Option<[f64; 2]>, low_cut: bool| -> Vec<Vec3> {
@@ -1212,7 +1235,9 @@ impl Tailor<'_> {
         let loafers = o.shoes == Shoes::Loafers;
         // The foot itself, in sock or skin, fills the opening.
         let foot = if o.socks > 0.02 { o.sock_color } else { self.skin };
-        out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
+        if o.socks > 0.02 || !f.whole() {
+            out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
+        }
         if o.shoes == Shoes::None {
             return;
         }
@@ -1304,6 +1329,63 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "shoe_tops", mesh: m, image: shaft, double_sided: true });
+    }
+
+    /// Middle of a shoe sideways, and the thickness of its sole.
+    fn foot_x(&self) -> f64 {
+        self.fig.g(FOOT_X + 0.0030) * mix(1.0, 1.06, self.fig.male) + self.fig.stance()
+    }
+
+    fn sole(&self) -> f64 {
+        self.fig.g(if self.outfit.shoes == Shoes::Sneakers { 0.0145 } else { 0.0085 })
+    }
+
+    /// Puts the bare feet of a body into the shoes or the socks: as long, as wide and as high as
+    /// there is room inside.
+    pub fn into_shoes(&self, body: &mut Mesh) {
+        if self.barefoot() {
+            return;
+        }
+        let f = self.fig;
+        let (low, high) = (f.y(0.052), f.y(0.090));
+        let (k, sole, room) = (f.shape.feet, self.sole(), f.g(0.0012) + 0.0035);
+        let deep = |t: f64| f.g(-0.022 + (lookup(&UPPER, t)[1] + 0.022) * k) + f.heel();
+        let (heel, toe) = body.pos.iter().filter(|p| p.y < f.y(0.020)).fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.z), a.1.max(p.z)));
+        let (from, to) = (deep(0.05).max(heel), deep(0.94).min(toe));
+        let place = |p: Vec3| {
+            let z = from + (p.z - heel) / (toe - heel) * (to - from);
+            let (mut a, mut b) = (0.0, 1.0);
+            for _ in 0..24 {
+                let m = 0.5 * (a + b);
+                if deep(m) < z { a = m } else { b = m }
+            }
+            let [_, _, w, h, dx] = lookup(&UPPER, a);
+            let h = h * (1.0 - 0.30 * ramp(0.46, 0.62, a));
+            let cx = self.foot_x() + f.g(dx * k);
+            let wide = (f.g(w * k * mix(1.0, 1.12, f.male)) - room).max(0.002);
+            let (lo, hi) = (sole * 0.7, f.g(h) + sole * 0.5);
+            let mid = lo + (hi - lo) * 0.34;
+            let d = [(p.x.abs() - cx) / wide, (p.y - mid) / if p.y > mid { (hi - mid - room).max(0.002) } else { (mid - lo - 0.001).max(0.002) }];
+            let far = d[0].hypot(d[1]).max(1.0);
+            v((cx + (p.x.abs() - cx) / far).copysign(p.x), mid + (p.y - mid) / far, z)
+        };
+        let id = |n: String| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
+        for (p, w) in body.pos.iter_mut().zip(&mut body.skin).filter(|(p, _)| p.y < high) {
+            let own = 1.0 - ramp(low, high, p.y);
+            let side = if p.x < 0.0 { "right" } else { "left" };
+            *p = p.lerp(place(*p), own);
+            let toes = ramp(f.g(0.045), f.g(0.070), p.z);
+            let all = w.iter().map(|e| (e.0, f64::from(e.1) * (1.0 - own))).chain([(id(format!("{side}Foot")), own * (1.0 - toes)), (id(format!("{side}Toes")), own * toes)]);
+            let mut one: Vec<(u8, f64)> = Vec::new();
+            for (b, s) in all {
+                match one.iter_mut().find(|e| e.0 == b) {
+                    Some(e) => e.1 += s,
+                    None => one.push((b, s)),
+                }
+            }
+            *w = crate::body::pack(one);
+        }
+        body.smooth_normals();
     }
 
     fn weigh_foot(&self, m: &mut Mesh) {

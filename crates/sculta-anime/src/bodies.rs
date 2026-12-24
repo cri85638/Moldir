@@ -15,6 +15,9 @@ pub struct Point {
     pub on_bust: f64,
     /// Bones as places in [`Body::bones`] with their share of the pull.
     pub pull: [(u8, f32); 4],
+    /// Colour of the skin here against that of the upper chest: warmer in folds and where bones are
+    /// near, light on nails.
+    pub tone: [f32; 3],
 }
 
 /// Which piece a face belongs to.
@@ -23,6 +26,22 @@ pub enum Piece {
     Body,
     Foot,
     Hand,
+    Toenail,
+    Nail,
+}
+
+impl Piece {
+    pub fn foot(self) -> bool {
+        matches!(self, Self::Foot | Self::Toenail)
+    }
+
+    pub fn hand(self) -> bool {
+        matches!(self, Self::Hand | Self::Nail)
+    }
+
+    pub fn nail(self) -> bool {
+        matches!(self, Self::Toenail | Self::Nail)
+    }
 }
 
 pub struct Body {
@@ -76,13 +95,14 @@ impl Reader {
             .map(|_| {
                 let (at, bust, on_bust) = (self.point(), self.point(), self.number());
                 let pull = [(); 4].map(|()| (self.byte(), f32::from(self.byte()) / 255.0));
-                Point { at, bust, on_bust, pull }
+                let tone = [(); 3].map(|()| f32::from(self.byte()) / 200.0);
+                Point { at, bust, on_bust, pull, tone }
             })
             .collect();
         let quads = (0..quads)
             .map(|_| {
                 let q = [(); 4].map(|()| u32::from(self.count()));
-                (q, match self.byte() { 1 => Piece::Foot, 2 => Piece::Hand, _ => Piece::Body })
+                (q, match self.byte() { 1 => Piece::Foot, 2 => Piece::Hand, 3 => Piece::Toenail, 4 => Piece::Nail, _ => Piece::Body })
             })
             .collect();
         Body { arm, points, quads, rim }

@@ -8,6 +8,7 @@ use crate::head::{self, Expression, Face, Head};
 use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
+use crate::skin::{self, Colours};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -50,6 +51,7 @@ impl Default for Character {
                 shoe_color: hex(0x6b3a2a),
                 neck: Neck::Bow,
                 neck_color: hex(0xd8344a),
+                under: hex(0x4a5168),
             },
             glasses: None,
             cat_ears: false,
@@ -70,7 +72,17 @@ impl Character {
         let mut face = self.face;
         face.cheeks += 0.16 * more - 0.18 * less;
         face.jaw += 0.24 * more + 0.05 * firm * shape.male;
-        Self { shape, face: face.settled(), ..self.clone() }
+        // Whatever was asked for in whatever order: nobody but a grown-up goes without clothes.
+        let mut outfit = self.outfit.clone();
+        if !Figure::new(shape).whole() {
+            if outfit.top == Top::None {
+                outfit.top = Top::Shirt;
+            }
+            if outfit.bottom == Bottom::None {
+                (outfit.bottom, outfit.hem) = (Bottom::Shorts, 0.50);
+            }
+        }
+        Self { shape, face: face.settled(), outfit, ..self.clone() }
     }
 
     pub fn build(&self) -> Model {
@@ -86,27 +98,77 @@ impl Character {
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
         let skin_shade = [0.965, 0.810, 0.785];
 
-        // Skin of the body, without what the clothes hide.
-        let mut body = fig.skin(&m.bones, tailor.barefoot(), &self.collar(&fig), |p| tailor.shows_skin(p));
+        let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
+        // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
+        // the clothes leave free.
+        let whole = fig.whole();
+        let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot(), &self.collar(&fig), |p| whole || tailor.shows_skin(p));
         body.smooth_normals();
-        // Where skin goes on a little way under cloth it lies deeper.
-        for (p, n) in body.pos.iter_mut().zip(&body.nrm) {
-            if !tailor.shows_skin(*p) {
-                *p = *p - *n * if p.y < fig.y(0.60) { 0.009 } else { 0.005 };
+        if whole {
+            // Close pieces take the skin along; a skirt only at the hips, and what hangs down does not.
+            let close = |_: Vec3| 1.0;
+            let hips = |p: Vec3| ramp(fig.y(0.540), fig.y(0.590), p.y);
+            let over: Vec<(&Mesh, &dyn Fn(Vec3) -> f64)> = clothes
+                .iter()
+                .filter_map(|c| match c.name {
+                    "top" | "shirt" | "trousers" | "socks" | "shoe_tops" => Some((&c.mesh, &close as &dyn Fn(Vec3) -> f64)),
+                    "skirt" => Some((&c.mesh, &hips as &dyn Fn(Vec3) -> f64)),
+                    _ => None,
+                })
+                .collect();
+            tailor.into_shoes(&mut body);
+            // More where a joint folds the cloth against the skin.
+            let joints = ["leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm", "leftLowerLeg", "rightLowerLeg"].map(|n| (m.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| b.at), if n.ends_with("UpperArm") { 0.022 } else { 0.006 }));
+            // Skin that shows stays as it is, and where the neck of the head begins nothing moves, or
+            // the two would part.
+            let ring: Vec<Vec3> = self.collar(&fig).iter().flat_map(|c| [c[0], v(-c[0].x, c[0].y, c[0].z)]).collect();
+            let free = |p: Vec3| if tailor.shows_skin(p) { 0.0 } else if p.y < fig.y(0.92) { 1.0 } else { ramp(0.002, 0.030, ring.iter().map(|r| (*r - p).len()).fold(f64::MAX, f64::min)) };
+            crate::fit::under(&mut body, &over, |p| joints.iter().map(|(at, more)| 0.0045 + more * ramp(fig.g(0.085), fig.g(0.040), (p - *at).len())).fold(0.0, f64::max), |p| if p.x.abs() > fig.shoulder().x + 0.2 * fig.arm_length() { 0.010 } else { 0.034 }, free);
+            // Folds close when arms hang: where skin comes near its cloth then, it gives way more.
+            let part = |name, mesh: &Mesh| {
+                let mut mesh = mesh.clone();
+                if mesh.nrm.is_empty() {
+                    mesh.smooth_normals();
+                }
+                Part { name, mesh, toon: 0 }
+            };
+            let flat: Vec<&Mesh> = over.iter().map(|o| o.0).collect();
+            let met = crate::fit::over(&body, &flat, 0.010);
+            let mut still = Model { bones: m.bones.clone(), parts: over.iter().map(|o| part("cloth", o.0)).collect(), ..Default::default() };
+            still.parts.push(part("body", &body));
+            let mut need = vec![0.0_f64; body.pos.len()];
+            for pose in ["relaxed", "walk"] {
+                let bent = still.posed(&crate::pose::named(pose).expect("pose"), &[]);
+                let (skin, cloth) = bent.parts.split_last().expect("body");
+                let cloth: Vec<&Mesh> = cloth.iter().map(|p| &p.mesh).collect();
+                for (i, met) in met.iter().enumerate() {
+                    if let Some(met) = met.filter(|_| free(body.pos[i]) > 0.99) {
+                        need[i] = need[i].max((0.003 - met.above(skin.mesh.pos[i], &cloth)).clamp(0.0, 0.025));
+                    }
+                }
+            }
+            let push: Vec<Vec3> = met.iter().zip(&need).map(|(m, need)| m.map_or(Vec3::ZERO, |m| m.out(&flat) * -need)).collect();
+            crate::fit::dent(&mut body, &push);
+        } else {
+            // Where skin goes on a little way under cloth it lies deeper.
+            for (p, n) in body.pos.iter_mut().zip(&body.nrm) {
+                if !tailor.shows_skin(*p) {
+                    *p = *p - *n * if p.y < fig.y(0.60) { 0.009 } else { 0.005 };
+                }
             }
         }
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let body_paint = painted_once(&format!("body {:?} {:?}", self.shape, self.face.skin), || head::paint_body(self.face.skin, &fig));
+        let colours = Colours { skin: self.face.skin, under: self.outfit.under, warmth: 0.8, straps: self.outfit.top != Top::Sailor };
+        let body_paint = painted_once(&format!("body {:?} {colours:?}", self.shape), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, ink);
         painted_once(&format!("hair {:?} {:?}", self.hair, self.face.skin), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
-        let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
         for Piece { name, mesh, image, double_sided } in clothes {
             let ink = times(image.average(), 0.38);
             self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
@@ -123,9 +185,10 @@ impl Character {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let line = 0.0042 * fig.head.min(0.30);
-        let mut body = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
+        let (mut body, patches) = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: head::paint_body(hex(0xd5dae6), &fig), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        let colours = Colours { skin: hex(0xd5dae6), under: hex(0xaab3c8), warmth: 0.0, straps: true };
+        self.add(&mut m, "body", body, Toon { name: "body", image: skin::paint(colours, &fig, &patches), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, hex(0x3a4560));
         m
@@ -264,14 +327,14 @@ impl Character {
         let Some([root, tip]) = fig.breast() else { return };
         let size = ramp(0.3, 2.6, self.shape.bust);
         let sway = self.shape.sway;
-        // As many turns to and fro in a second as a body of that size makes; VRM counts the pull
-        // for a joint of one metre.
-        let beat = mix(6.6, 4.0, size);
+        // As many turns to and fro in a second as a body of that size makes, somewhat more than in
+        // life, as on finished avatars; VRM counts the pull for a joint of one metre.
+        let beat = mix(5.0, 3.5, size);
         let stiffness = (2.0 * std::f64::consts::PI * beat / 60.0).powi(2) * (tip - root).len() * 60.0;
         for side in ["left", "right"] {
             let of = |n: &str| m.bones.iter().position(|b| b.name == format!("{side}{n}")).expect("bone of the bust");
             let bones = vec![of("Bust"), of("BustEnd")];
-            m.springs.push(Spring { name: format!("bust_{side}"), bones, stiffness: stiffness / sway.max(0.2), drag: mix(0.28, 0.22, size), gravity: 0.0, limit: mix(9.0, 13.0, size) * sway, room: vec![0.0; 2], meets: Vec::new() });
+            m.springs.push(Spring { name: format!("bust_{side}"), bones, stiffness: stiffness / sway.max(0.2), drag: mix(0.11, 0.08, size), gravity: 0.0, limit: mix(11.0, 16.0, size) * sway, room: vec![0.0; 2], meets: Vec::new() });
         }
     }
 

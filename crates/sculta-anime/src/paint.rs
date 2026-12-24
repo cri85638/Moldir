@@ -101,6 +101,61 @@ impl Image {
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
     pub fn paint(w: usize, h: usize, f: impl Fn(f64, f64) -> Rgb) -> Self {
+        let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
+        Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
+    }
+
+    /// Paint surfaces that lie in the picture: `f` gets the number of a triangle, where in it the
+    /// pixel lies, as shares of its corners, and the place in the picture as for [`Image::paint`].
+    /// What no triangle covers takes the colour of its neighbours, so no edge shows a gap.
+    pub fn cover(w: usize, h: usize, ground: Rgb, tris: &[[[f32; 2]; 3]], f: impl Fn(usize, [f64; 3], [f64; 2]) -> Rgb) -> Self {
+        Self::kept(|| {
+            // In which round a pixel got its colour: 1 from a triangle, later ones from beside it.
+            let (mut px, mut round) = (vec![bytes(ground); w * h], vec![0_u8; w * h]);
+            for (n, t) in tris.iter().enumerate() {
+                let p = t.map(|c| [f64::from(c[0]) * w as f64 - 0.5, (1.0 - f64::from(c[1])) * h as f64 - 0.5]);
+                let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+                if area.abs() < 1e-9 {
+                    continue;
+                }
+                let end = |k: usize, f: fn(f64, f64) -> f64| p.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
+                let (x0, x1) = ((end(0, f64::min) - 1.0).ceil().max(0.0) as usize, (end(0, f64::max) + 1.0).floor().min(w as f64 - 1.0) as usize);
+                let (y0, y1) = ((end(1, f64::min) - 1.0).ceil().max(0.0) as usize, (end(1, f64::max) + 1.0).floor().min(h as f64 - 1.0) as usize);
+                // How far a pixel may lie beside an edge, three quarters of its width.
+                let slack = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); -0.75 * (a[0] - b[0]).hypot(a[1] - b[1]) / area.abs() });
+                for y in y0..=y1 {
+                    for x in x0..=x1 {
+                        let q = [x as f64, y as f64];
+                        let k = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); ((a[0] - q[0]) * (b[1] - q[1]) - (a[1] - q[1]) * (b[0] - q[0])) / area });
+                        let inside = k.iter().all(|k| *k >= 0.0);
+                        if inside || (k.iter().zip(slack).all(|(k, s)| *k >= s) && round[y * w + x] == 0) {
+                            let k = k.map(|k| k.max(0.0));
+                            let all: f64 = k.iter().sum();
+                            px[y * w + x] = bytes(f(n, k.map(|k| k / all), [(q[0] + 0.5) / w as f64, 1.0 - (q[1] + 0.5) / h as f64]));
+                            round[y * w + x] = 1;
+                        }
+                    }
+                }
+            }
+            for now in 1..=4 {
+                for y in 0..h {
+                    for x in 0..w {
+                        if round[y * w + x] == 0 {
+                            let around = [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)];
+                            if let Some((a, b)) = around.into_iter().find(|(a, b)| *a < w && *b < h && (1..=now).contains(&round[b * w + a])) {
+                                px[y * w + x] = px[b * w + a];
+                                round[y * w + x] = now + 1;
+                            }
+                        }
+                    }
+                }
+            }
+            Self::new(w, h, px)
+        })
+    }
+
+    /// The picture painted before in its place, or the one that `f` paints now.
+    fn kept(f: impl FnOnce() -> Self) -> Self {
         let again = TAPE.with(|t| {
             let mut t = t.borrow_mut();
             let t = t.as_mut()?;
@@ -111,8 +166,7 @@ impl Image {
         if let Some(i) = again {
             return i;
         }
-        let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
-        let image = Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect());
+        let image = f();
         TAPE.with(|t| {
             if let Some(t) = t.borrow_mut().as_mut() {
                 t.images.push(image.clone());

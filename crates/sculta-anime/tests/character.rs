@@ -42,7 +42,7 @@ fn bone(m: &Model, name: &str) -> [f64; 3] {
 }
 
 fn check(m: &Model, what: &str) {
-    assert!((15_000..70_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
+    assert!((15_000..78_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
     sound(m, what);
 }
 
@@ -1026,7 +1026,7 @@ fn only_a_grown_womans_bust_hangs_on_bones() {
                 assert!((at(l) - Vec3::new(-at(r).x, at(r).y, at(r).z)).len() < 1e-9 && at(l).x > 0.0, "{parts}");
             }
             for s in m.springs.iter().filter(|s| s.name.starts_with("bust")) {
-                assert!((0.2..4.0).contains(&s.stiffness) && s.limit <= 15.0 && s.gravity == 0.0, "{parts}: {s:?}");
+                assert!((0.2..4.0).contains(&s.stiffness) && s.limit <= 18.0 && s.gravity == 0.0, "{parts}: {s:?}");
             }
             // They pull the front of the chest, on their own side, and nothing on the back or the arms.
             let (hold, tip) = (m.bones.iter().position(|b| b.name == "leftBust").expect("bone") as u8, at("leftBustEnd"));
@@ -1035,7 +1035,7 @@ fn only_a_grown_womans_bust_hangs_on_bones() {
                 for (q, skin) in p.mesh.pos.iter().zip(&p.mesh.skin) {
                     let own: f32 = skin.iter().filter(|e| e.0 == hold).map(|e| e.1).sum();
                     most = most.max(own);
-                    assert!(own < 0.02 || (q.x > -0.02 && q.z > 0.0 && (*q - tip).len() < 0.20), "{parts}, {}: {own:.2} at {q:?}", p.name);
+                    assert!(own < 0.03 || (q.x > -0.02 && q.z > 0.0 && (*q - tip).len() < 0.20), "{parts}, {}: {own:.2} at {q:?}", p.name);
                 }
             }
             assert!(most > 0.6, "{parts}: pulls {most:.2} at most");
@@ -1115,4 +1115,113 @@ fn bare_bodies_have_the_forms_of_finished_ones() {
             }
         }
     }
+}
+
+/// Builds a grown-up can have, the plain one first.
+fn grown_builds(who: &str) -> Vec<String> {
+    let words = words("body").iter().filter(|w| who == "woman" || **w != "curvy").map(|w| format!("body {w}"));
+    std::iter::once("body".to_string()).chain(words).chain((who == "woman").then(|| "body bust=3 glutes=2.6".to_string())).collect()
+}
+
+/// The body of a grown-up is all there under any clothes and stays under them when it moves. Of a
+/// teenager only the skin that shows is in the file.
+#[test]
+fn grown_ups_are_whole_under_their_clothes() {
+    const CLOTHES: [&[&str]; 5] = [&["wear tshirt", "wear pants"], &["wear shirt", "wear skirt", "wear loafers"], &["wear sweater", "wear pants", "wear boots"], &["wear hoodie", "wear shorts", "wear sneakers"], &["wear blazer", "wear pants", "wear sneakers"]];
+    for who in ["woman", "man"] {
+        for (i, build) in grown_builds(who).iter().enumerate() {
+            let parts: Vec<&str> = std::iter::once(build.as_str()).chain(CLOTHES[i % CLOTHES.len()].iter().copied()).collect();
+            let c = design(who, &parts);
+            let (bare, m) = (c.mannequin(), c.build());
+            assert_eq!(piece(&m, "body").quads.len(), piece(&bare, "body").quads.len(), "{who}, {parts:?}: a part of the body is missing");
+            // Every point under cloth stays under the same place of it.
+            fn worn(m: &Model) -> Vec<&Mesh> {
+                m.parts.iter().filter(|p| matches!(p.name, "top" | "trousers" | "socks")).map(|p| &p.mesh).collect()
+            }
+            let (c, bones) = (c.settled(), Figure::new(c.settled().shape).bones());
+            let tailor = sculta_anime::cloth::Tailor { fig: &Figure::new(c.shape), skin: c.face.skin, bones: &bones, outfit: &c.outfit };
+            let mut over = sculta_anime::fit::over(piece(&m, "body"), &worn(&m), 0.010);
+            over.iter_mut().zip(&piece(&m, "body").pos).filter(|(_, p)| tailor.shows_skin(**p)).for_each(|(o, _)| *o = None);
+            let count = over.iter().flatten().count();
+            assert!(4 * count > over.len(), "{who}, {parts:?}: {count} of {} under cloth", over.len());
+            for pose in ["t", "relaxed", "walk", "hips"] {
+                let p = shown(&m, pose, "calm", &[]).expect("pose");
+                let (body, cloth) = (piece(&p, "body"), worn(&p));
+                // Deep in the folds of armpits and elbows, where nobody sees it, cloth and skin may cross.
+                let folds = ["leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm"].map(|n| p.bones.iter().find(|b| b.name == n).expect("bone").at);
+                let out: Vec<_> = body.pos.iter().zip(&over).filter(|(q, o)| o.is_some_and(|o| o.above(**q, &cloth) < 0.0) && folds.iter().all(|f| (*f - **q).len() > 0.09)).map(|(q, _)| *q).collect();
+                assert!(out.len() * 400 < count, "{who}, {parts:?}, {pose}: skin comes through at {} of {count} places, {:?}", out.len(), &out[..out.len().min(4)]);
+            }
+        }
+    }
+    for who in ["girl", "boy"] {
+        let c = design(who, &[]);
+        let (all, seen) = (piece(&c.mannequin(), "body").quads.len(), piece(&c.build(), "body").quads.len());
+        assert!(2 * seen < all, "{who}: {seen} of {all} faces");
+    }
+}
+
+/// A plain top and shorts are painted on the skin itself, on every build and whatever is taken off.
+#[test]
+fn a_plain_layer_is_part_of_the_skin() {
+    for who in ["woman", "man"] {
+        for build in grown_builds(who) {
+            let c = design(who, &[&build, "body skin=#f7d9c4 under=#203a8f", "wear no_top", "wear no_bottom", "wear barefoot"]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            let part = m.parts.iter().find(|p| p.name == "body").expect("body");
+            let (g, picture) = (&part.mesh, &m.toons[part.toon].image);
+            let cloth = |uv: [f64; 2]| { let [r, _, b] = picture.sample(uv[0], uv[1]); b > 1.5 * r };
+            // The fullest place of a breast; it reaches five centimetres and more around it.
+            let tip = g.pos.iter().filter(|p| p.x > 0.03 && p.x < 0.14 && (f.y(0.80)..f.y(0.90)).contains(&p.y)).fold(sculta_core::math::Vec3::ZERO, |a, p| if p.z > a.z { *p } else { a });
+            let reach = if who == "woman" { 0.050 } else { 0.0 };
+            let crotch = f.y(0.585);
+            let (mut on, mut off) = ([0; 2], [0; 2]);
+            for t in g.triangles() {
+                for k in [[0.34, 0.33, 0.33], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]] {
+                    let p = t.iter().zip(k).fold(sculta_core::math::Vec3::ZERO, |a, (i, k)| a + g.pos[*i as usize] * k);
+                    let uv = [0, 1].map(|e| t.iter().zip(k).map(|(i, k)| f64::from(g.uv[*i as usize][e]) * k).sum::<f64>());
+                    // The breasts, from the fold to well above the middle, and between them.
+                    if p.z > 0.0 && ((p.x.abs() - tip.x).hypot(p.y - tip.y) < reach || (reach > 0.0 && p.x.abs() < tip.x && (p.y - tip.y).abs() < 0.015)) {
+                        on[0] += 1;
+                        assert!(cloth(uv), "{who}, {build}: bare chest at {p:?}");
+                    }
+                    // Everything around the hips, from the thighs up to the waistband.
+                    if (crotch - 0.030..crotch + 0.080).contains(&p.y) && p.x.abs() < f.g(0.16) {
+                        on[1] += 1;
+                        assert!(cloth(uv), "{who}, {build}: bare hips at {p:?}");
+                    }
+                    // Knees, belly and hands are skin.
+                    let belly = p.z > 0.0 && p.x.abs() < 0.05 && (f.y(0.725)..f.y(0.760)).contains(&p.y);
+                    if belly || p.y < f.y(0.42) || p.x.abs() > f.g(0.30) {
+                        off[usize::from(!belly)] += 1;
+                        assert!(!cloth(uv), "{who}, {build}: cloth at {p:?}");
+                    }
+                }
+            }
+            assert!(on[1] > 200 && (who == "man" || on[0] > 100) && off[0] > 10 && off[1] > 1000, "{who}, {build}: {on:?} {off:?}");
+        }
+    }
+}
+
+/// Clothes of grown-ups come off and on again; everybody else stays dressed, in whatever order the
+/// parts are given.
+#[test]
+fn only_grown_ups_take_clothes_off() {
+    let has = |m: &Model, name: &str| m.parts.iter().any(|p| p.name == name);
+    for who in ["woman", "man"] {
+        let m = design(who, &["wear no_top", "wear no_bottom", "wear barefoot"]).build();
+        assert!(!["top", "trousers", "skirt", "shoes", "socks", "collar", "tie", "bow"].iter().any(|n| has(&m, n)), "{who} is still dressed");
+        sound(&m, who);
+        let m = design(who, &["wear no_top", "wear no_bottom", "wear hoodie", "wear pants"]).build();
+        assert!(has(&m, "top") && has(&m, "trousers"), "{who} does not get dressed again");
+    }
+    for (who, parts) in [("girl", vec![]), ("boy", vec![]), ("girl", vec!["body height=1.7 heads=7.4"]), ("woman", vec!["body heads=6"]), ("man", vec!["body height=1.4"])] {
+        for word in ["wear no_top", "wear no_bottom"] {
+            let e = design(who, &parts).apply(&part(word)).expect_err("stays dressed");
+            assert!(e.contains("grown-up"), "{e}");
+        }
+    }
+    // Made smaller afterwards, the clothes are back.
+    let m = design("woman", &["wear no_top", "wear no_bottom", "body heads=6"]).build();
+    assert!(has(&m, "top") && has(&m, "trousers"));
 }

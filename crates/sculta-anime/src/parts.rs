@@ -29,7 +29,7 @@ pub struct Part {
 
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 17] = [
-    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin"]),
+    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
@@ -85,9 +85,9 @@ const BROW_NAMES: [&str; eyes::BROWS.len()] = {
     out
 };
 
-const GARMENTS: [&str; 21] = [
+const GARMENTS: [&str; 23] = [
     "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
-    "no_neckwear", "glasses", "cat_ears", "hair_bow",
+    "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom",
 ];
 
 /// Kinds of body, each as factors of the usual one of its base, a woman's and a man's: height,
@@ -278,7 +278,8 @@ impl Character {
                     ("sway", &mut s.sway, 0.0, 1.5),
                     ("male", &mut s.male, 0.0, 1.0),
                 ])?;
-                paint("skin", &mut f.skin)
+                paint("skin", &mut f.skin)?;
+                paint("under", &mut self.outfit.under)
             }
             "head" => numbers(part, &mut [
                 ("width", &mut f.width, 0.8, 1.2),
@@ -606,6 +607,7 @@ impl Character {
                         Top::Sweater => (hex(0xf2dfc0), hex(0x7a3b4a), Neck::Bow),
                         Top::Hoodie => (hex(0xe8a05a), hex(0xfff3e0), Neck::None),
                         Top::Blazer => (hex(0x2f3a5f), hex(0xb03040), Neck::Tie),
+                        Top::None => (o.top_color, o.trim, o.neck),
                     };
                     if top == Top::TShirt {
                         o.sleeve = 0.32;
@@ -658,6 +660,20 @@ impl Character {
                     (o.shoes, o.shoe_color) = (shoes, c);
                 }
                 paint("color", &mut o.shoe_color)
+            }
+            // Down to the plain layer of the body. Whoever is no grown-up, in years or in form, stays
+            // dressed.
+            "no_top" | "no_bottom" => {
+                only(&[])?;
+                if !crate::body::Figure::new(self.shape.settled()).whole() {
+                    return Err(format!("\"{name}\" is for the bases \"woman\" and \"man\" with grown-up measures; everyone else stays dressed"));
+                }
+                if name == "no_top" {
+                    (o.top, o.neck) = (Top::None, Neck::None);
+                } else {
+                    o.bottom = Bottom::None;
+                }
+                Ok(())
             }
             "barefoot" => {
                 only(&[])?;

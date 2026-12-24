@@ -186,42 +186,73 @@ pub fn even(t: f64) -> f64 {
 /// Place of the arm in the picture of the skin, beside that of the neck: `t` and `k` as in
 /// [`Figure::arm`].
 fn arm_uv(t: f64, k: f64) -> [f32; 2] {
-    [(ARM_AT + 0.25 * k / LIMB as f64) as f32, (0.03 + 0.94 * t) as f32]
+    [(ARM_AT + ROUND * k / LIMB as f64) as f32, (0.38 + 0.60 * t) as f32]
 }
+
+/// How wide the half torso lies in it.
+const WIDE: f64 = 0.43;
 
 /// Place of the torso in that picture: half way round from the front, and the position up the body.
 pub fn torso_uv(a: f64, share: f64) -> [f32; 2] {
-    [(0.01 + 0.58 * a / PI) as f32, (0.01 + 0.98 * (share - 0.56) / 0.44) as f32]
+    [(0.01 + WIDE * a / PI) as f32, (0.01 + 0.98 * (share - 0.56) / 0.44) as f32]
 }
 
-/// Place of the leg: half way round from the front, on both sides alike, and the position.
+/// Place of the leg: once around from the inner side over the front, in steps of its ring, and the
+/// position.
 fn leg_uv(share: f64, k: f64) -> [f32; 2] {
-    let a = (-54.0 + k * 360.0 / LIMB as f64).to_radians();
-    [(0.61 + 0.11 * a.cos().clamp(-1.0, 1.0).acos() / PI) as f32, (0.01 + 0.98 * share / 0.60) as f32]
+    [(LEG_AT + ROUND * k / LIMB as f64) as f32, (0.19 + 0.80 * share / 0.60) as f32]
 }
+
+/// Left edge of the leg in that picture.
+const LEG_AT: f64 = 0.465;
+/// How wide a limb lies in it. Faces that close the ring reach a little further.
+const ROUND: f64 = 0.232;
+
+/// Places of hand, thumb and foot in that picture, seen from above and from below: left, bottom,
+/// width and height. All lie along their length.
+const ENDS: [[f64; 4]; 6] = [
+    [0.740, 0.255, 0.240, 0.090],
+    [0.740, 0.153, 0.240, 0.090],
+    [0.740, 0.022, 0.114, 0.118],
+    [0.866, 0.022, 0.114, 0.118],
+    [0.470, 0.014, 0.115, 0.150],
+    [0.595, 0.014, 0.115, 0.150],
+];
 
 /// What a point of the picture of the skin shows.
 pub enum Spot {
-    /// Angle from the front (0) to the back (pi) and the position on the body.
+    /// Angle from the front (0) to the back (pi), on a leg either way round, and the position on the
+    /// body.
     Torso(f64, f64),
     Leg(f64, f64),
     /// Once around from the inner front over the back, and shoulder (0) to wrist (1).
     Arm(f64, f64),
+    /// Hands and feet, which bring their colours along.
+    End,
 }
 
 pub fn spot(u: f64, w: f64) -> Spot {
-    let y = (w - 0.01) / 0.98;
     if u > ARM_AT - 0.005 {
-        Spot::Arm((u - ARM_AT) / 0.25, (w - 0.03) / 0.94)
-    } else if u > 0.60 {
-        Spot::Leg((u - 0.61) / 0.11 * PI, y * 0.60)
+        if w < 0.36 { Spot::End } else { Spot::Arm((u - ARM_AT) / ROUND, (w - 0.38) / 0.60) }
+    } else if u > LEG_AT - 0.010 {
+        let a = (u - LEG_AT) / ROUND * 2.0 * PI - 0.5 * PI;
+        if w < 0.175 { Spot::End } else { Spot::Leg(a.cos().clamp(-1.0, 1.0).acos(), (w - 0.19) / 0.80 * 0.60) }
     } else {
-        Spot::Torso(((u - 0.01) / 0.58).clamp(0.0, 1.0) * PI, 0.56 + 0.44 * y)
+        Spot::Torso(((u - 0.01) / WIDE).clamp(0.0, 1.0) * PI, 0.56 + 0.44 * (w - 0.01) / 0.98)
     }
 }
 
-/// A place in that picture without any drawing.
-const PLAIN: [f32; 2] = [0.725, 0.02];
+/// A triangle of the skin in its picture: at each corner the place there, the colour against the
+/// plain one, and the place on the finished body it comes from, in shares of its height from the
+/// sole to the foot of the neck.
+pub struct Patch {
+    pub uv: [[f32; 2]; 3],
+    pub tone: [[f32; 3]; 3],
+    pub at: [Vec3; 3],
+}
+
+/// Marks a point that has no place in that picture yet.
+const PLAIN: [f32; 2] = [-1.0, -1.0];
 
 /// Left edge of the arm in that picture.
 pub const ARM_AT: f64 = 0.735;
@@ -513,6 +544,12 @@ impl Figure {
             self.seat(),
             self.belly(),
         )
+    }
+
+    /// A grown-up in form and size. Only these have a whole body under their clothes, which can be
+    /// taken off down to its plain layer; what a teenager wears stays on, with nothing under it.
+    pub fn whole(&self) -> bool {
+        Self::fullest(&self.shape) > 1.0
     }
 
     /// Full figures belong to grown-ups: whatever is asked, a teenager or a figure with the
@@ -876,7 +913,7 @@ impl Figure {
     /// The points are those of a body made by hand, a woman's or a man's. Each keeps its place on
     /// the torso, a leg or an arm, and moves as much as that place of this figure differs from the
     /// same place of the figure the body was made for: with plain measures nothing changes.
-    pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> Mesh {
+    pub fn skin(&self, bones: &[Bone], bare: bool, collar: &[[Vec3; 2]], keep: impl Fn(Vec3) -> bool) -> (Mesh, Vec<Patch>) {
         let man = self.male > 0.5;
         let all = crate::bodies::bodies();
         let src = &all.two[usize::from(man)];
@@ -892,8 +929,8 @@ impl Figure {
         let along = |x: f64| if x < el.x { ELBOW * (x - sh.x) / (el.x - sh.x) } else { ELBOW + (1.0 - ELBOW) * (x - el.x) / (wr.x - el.x) };
         let is_arm = |i: usize| src.points[i].at.y > 0.80 && along(src.points[i].at.x) > 0.02;
         let mut m = Mesh::default();
-        // Way round the torso, the leg or the arm for the picture of the skin.
-        let mut turn: Vec<f64> = Vec::new();
+        // Way round the torso, the leg and the arm for the picture of the skin.
+        let mut turn: Vec<[f64; 3]> = Vec::new();
         for (p, share) in src.points.iter().zip(&shares) {
             let share = *share;
             let y = self.y(share);
@@ -904,7 +941,8 @@ impl Figure {
             let side = |front: bool| if front { ((a[2] - mid) / (b[2] * scale - was)).max(0.0) } else { ((mid - a[3]) / (was - b[3] * scale)).max(0.0) };
             let depth = |z: f64| (z - was) / ((if z > was { b[2] * scale - was } else { was - b[3] * scale }).max(1e-6));
             let mut torso = v(raw.x * a[1] / (b[1] * scale), y, mid + (raw.z - was) * side(raw.z > was));
-            let mut way = (raw.x / (b[1] * scale)).atan2(depth(raw.z));
+            let way = (raw.x / (b[1] * scale)).atan2(depth(raw.z));
+            let mut ways = [way; 3];
             // A fuller or a slighter seat, and the plates of the chest of a man.
             let behind = ramp(0.05, 0.55, -way.cos());
             torso.z -= (self.seat().at(torso.x, y) - base.seat().at(torso.x, base.y(share)) * scale) * behind * ramp(0.500, 0.560, share);
@@ -932,9 +970,7 @@ impl Figure {
                 let ([_, _, w, d], [x, z, w1, d1]) = (round(&base, a).map(|q| q * scale), round(self, a));
                 let on = v(x + (raw.x - bx) * w1 / w, y, z + (raw.z - bz) * d1 / d);
                 at = torso.lerp(on, leg);
-                if share < 0.575 {
-                    way = a;
-                }
+                ways[1] = a;
             }
             // On the arm and the hand.
             let t = along(p.at.x);
@@ -949,9 +985,7 @@ impl Figure {
                 let size = self.shape.hands;
                 let on = self.shoulder() + v(t.min(1.0) * self.arm_length() + (p.at.x - wr.x).max(0.0) * unit * size, d.y * mix(h1 / h, size, hand), d.z * mix(w1 / w, size, hand));
                 at = at.lerp(on, arm);
-                if t > 0.02 {
-                    way = a;
-                }
+                ways[2] = a;
             }
             at.x = if p.at.x == 0.0 { 0.0 } else { at.x.max(self.g(0.0006)) };
             m.vert(at, PLAIN);
@@ -962,38 +996,76 @@ impl Figure {
                 pull.push((b as u8, own));
             }
             m.skin.push(pack(pull));
-            turn.push(way);
+            turn.push(ways);
         }
         // Torso, legs and arms have their own places in the picture of the skin: a point where two
         // of them meet is there twice, and so is one where the picture of the arm closes.
         let mut twins: std::collections::HashMap<(u32, u8), u32> = std::collections::HashMap::new();
+        let mut patches: Vec<Patch> = Vec::with_capacity(2 * src.quads.len());
+        let mut order: Vec<u8> = Vec::with_capacity(2 * src.quads.len());
+        // Where hands and feet lie, to fill their places in the picture.
+        let is_thumb = |i: u32| src.points[i as usize].pull.iter().filter(|(b, _)| all.bones[*b as usize].contains("Thumb")).map(|(_, w)| w).sum::<f32>() > 0.35;
+        let end_of = |q: &[u32; 4], piece: crate::bodies::Piece| if piece.foot() { 2 } else { u8::from(q.iter().all(|i| is_thumb(*i))) };
+        let ends = [0, 1, 2].map(|end| {
+            let on = || src.quads.iter().filter(|q| (q.1.foot() || q.1.hand()) && end_of(&q.0, q.1) == end).flat_map(|q| q.0).map(|i| src.points[i as usize].at);
+            [on().reduce(Vec3::min).expect("points"), on().reduce(Vec3::max).expect("points")]
+        });
         for (q, piece) in &src.quads {
             let n = if q[2] == q[3] { 3 } else { 4 };
             let mean = |f: &dyn Fn(usize) -> f64| q[..n].iter().map(|i| f(*i as usize)).sum::<f64>() / n as f64;
             let share = mean(&|i| shares[i]);
-            if *piece == crate::bodies::Piece::Foot && !bare {
-                continue;
-            }
             let limb = q[..n].iter().all(|i| is_arm(*i as usize));
-            let round = |i: usize| ((-54.0 - turn[i].to_degrees()) / 18.0).rem_euclid(LIMB as f64);
-            let kind = if *piece != crate::bodies::Piece::Body || (limb && mean(&|i| along(src.points[i].at.x)) > 0.99) { 0 } else if limb { 1 } else if share < 0.575 { 3 } else { 4 };
-            let closes = kind == 1 && { let k = q[..n].iter().map(|i| round(*i as usize)); k.clone().fold(f64::MIN, f64::max) - k.fold(f64::MAX, f64::min) > 0.5 * LIMB as f64 };
+            let height = mean(&|i| src.points[i].at.y);
+            let on = |i: usize| src.points[q[i] as usize].at;
+            let below = (on(2) - on(0)).cross(on(3) - on(1)).normalized().y;
+            let kind = if piece.hand() || (limb && mean(&|i| along(src.points[i].at.x)) > 0.99) {
+                5 + 2 * end_of(q, crate::bodies::Piece::Hand) + u8::from(below < 0.0)
+            } else if piece.foot() {
+                // The ankle and the heel go with the leg.
+                if height > 0.012 && below.abs() < 0.55 && !piece.nail() && mean(&|i| src.points[i].at.z) < 0.040 { 3 } else { 9 + u8::from(below < -0.35) }
+            } else if limb {
+                1
+            } else if share < 0.575 {
+                3
+            } else {
+                4
+            };
+            let round = |i: usize| (if kind == 1 { -54.0 - turn[i][2].to_degrees() } else { 90.0 + turn[i][1].to_degrees() } / 18.0).rem_euclid(LIMB as f64);
+            let closes = matches!(kind, 1 | 3) && { let k = q[..n].iter().map(|i| round(*i as usize)); k.clone().fold(f64::MIN, f64::max) - k.fold(f64::MAX, f64::min) > 0.5 * LIMB as f64 };
             let ids = q.map(|i| {
                 let k = i as usize;
                 let over = closes && round(k) < 0.5 * LIMB as f64;
-                *twins.entry((i, kind + u8::from(over))).or_insert_with(|| {
+                *twins.entry((i, 2 * kind + u8::from(over))).or_insert_with(|| {
                     let uv = match kind {
-                        0 => PLAIN,
+                        5.. => {
+                            let ([low, high], [x, y, w, h]) = (ends[usize::from((kind - 5) / 2)], ENDS[usize::from(kind - 5)]);
+                            let p = src.points[k].at;
+                            let (along, across) = ((p.x - low.x) / (high.x - low.x), (p.z - low.z) / (high.z - low.z));
+                            let (a, b) = if kind > 8 { (across, along) } else { (along, 1.0 - across) };
+                            [(x + w * a) as f32, (y + h * b) as f32]
+                        }
                         1 => arm_uv(along(src.points[k].at.x).clamp(0.0, 1.0), round(k) + if over { LIMB as f64 } else { 0.0 }),
-                        3 => leg_uv(shares[k], (turn[k].to_degrees() + 54.0) / 18.0),
-                        _ => torso_uv(turn[k].clamp(0.0, PI), shares[k]),
+                        3 => leg_uv(shares[k], round(k) + if over { LIMB as f64 } else { 0.0 }),
+                        _ => torso_uv(turn[k][0].clamp(0.0, PI), shares[k]),
                     };
                     let (at, pull) = (m.pos[k], m.skin[k]);
                     m.skin.push(pull);
                     m.vert(at, uv)
                 })
             });
-            m.quads.push(ids);
+            for t in [[0, 1, 2], [0, 2, 3]].iter().take(n - 2) {
+                // Nails lie over the skin seen from above, and behind it from below.
+                order.push(if piece.nail() { if below > 0.0 { 2 } else { 0 } } else { 1 });
+                patches.push(Patch {
+                    uv: t.map(|i| m.uv[ids[i] as usize]),
+                    // The neck of the head goes on in the plain colour.
+                    tone: t.map(|i| { let (c, k) = (src.points[q[i] as usize].tone, (ramp(0.950, 0.990, on(i).y) * ramp(0.086, 0.060, on(i).x)) as f32); if kind == 4 { c.map(|c| c + (1.0 - c) * k) } else { c } }),
+                    at: t.map(on),
+                });
+            }
+            if !piece.foot() || bare {
+                m.quads.push(ids);
+            }
         }
         if !bare {
             self.leg_in_shoe(&mut m, bones);
@@ -1010,15 +1082,28 @@ impl Figure {
         self.root_of_neck(&mut m, bones, &src.rim, collar);
         m.quads = std::mem::take(&mut m.quads).into_iter().filter(|q| q.iter().any(|i| keep(m.pos[*i as usize]))).collect();
         m.compact();
-        let mut r = m.mirrored();
         let swap = |b: u8| {
             let n = &bones[b as usize].name;
             let other = if let Some(t) = n.strip_prefix("left") { format!("right{t}") } else if let Some(t) = n.strip_prefix("right") { format!("left{t}") } else { n.clone() };
             bones.iter().position(|x| x.name == other).expect("pair") as u8
         };
+        // The middle line belongs to both halves: pulled by one side more, it would open in a pose.
+        for (s, _) in m.skin.iter_mut().zip(&m.pos).filter(|(_, p)| p.x == 0.0) {
+            let mut w: Vec<(u8, f64)> = Vec::new();
+            for (b, k) in s.iter().flat_map(|e| [(e.0, f64::from(e.1)), (swap(e.0), f64::from(e.1))]) {
+                match w.iter_mut().find(|e| e.0 == b) {
+                    Some(e) => e.1 += k,
+                    None => w.push((b, k)),
+                }
+            }
+            *s = pack(w);
+        }
+        let mut r = m.mirrored();
         r.skin.iter_mut().for_each(|s| s.iter_mut().for_each(|e| e.0 = swap(e.0)));
         m.append(&r);
-        m
+        let mut patches: Vec<(u8, Patch)> = order.into_iter().zip(patches).collect();
+        patches.sort_by_key(|p| p.0);
+        (m, patches.into_iter().map(|p| p.1).collect())
     }
 
     /// Where a point of the finished body lies with the bust of this figure: a smaller one sinks
@@ -1171,7 +1256,7 @@ impl Figure {
                         at.x = 0.0;
                     }
                     m.skin.push(self.skin_at(bones, at));
-                    m.vert(at, torso_uv(f64::from(uv[0] - 0.01) / 0.58 * PI, self.share(at.y)))
+                    m.vert(at, torso_uv(f64::from(uv[0] - 0.01) / WIDE * PI, self.share(at.y)))
                 })
                 .collect();
             m.stitch(&low, &next, false);

@@ -1,4 +1,4 @@
-# bodiesbin.py salida.bin   Escribe data/bodies.bin (ver src/bodies.rs). Antes: horneacuerpo.py
+# bodiesbin.py salida.bin   Escribe data/bodies.bin (ver src/bodies.rs). Antes: horneacuerpo.py y tonos.py
 import pickle,numpy as np,struct,sys
 from collections import defaultdict,Counter,deque
 S='__S__/'
@@ -9,11 +9,12 @@ def ours(n):
     for a,b in THUMB.items():
         if n.endswith(a): return n.replace(a,b)
     return n
+TONE=np.load(S+'tonos.npz')  # tonos.py: color de cada punto frente al tono pedido
 out=struct.pack('<B',len(NAMES)); 
 for n in NAMES: out+=struct.pack('<B',len(n))+n.encode()
 for sex,(P,Q,W,g,B,names) in enumerate(pickle.load(open(S+'cuerpos.pkl','rb'))):
     P=P+[0,0,SHIFT[sex]]; k=P[Q][:,:,1].max(1)<CUT[sex]; Q,g=Q[k],g[k]
-    u=np.unique(Q); to=-np.ones(len(P),int); to[u]=np.arange(len(u)); P,W,Q=P[u],W[u],to[Q]
+    u=np.unique(Q); to=-np.ones(len(P),int); to[u]=np.arange(len(u)); tone=TONE[('fem','masc')[sex]][u]; P,W,Q=P[u],W[u],to[Q]
     e=Counter(tuple(sorted((a[i],a[(i+1)%4]))) for a in Q for i in range(4) if a[i]!=a[(i+1)%4]); adj=defaultdict(list)
     for (i,j),c in e.items():
         if c==1 and not(P[i][0]==0 and P[j][0]==0): adj[i].append(j); adj[j].append(i)
@@ -58,7 +59,11 @@ for sex,(P,Q,W,g,B,names) in enumerate(pickle.load(open(S+'cuerpos.pkl','rb'))):
             for i,n in enumerate(NAMES):
                 if n.startswith('left'): j=NAMES.index('right'+n[4:]); m=(w[i]+w[j])/2; w[i]=w[j]=m
         t=np.argsort(-w)[:4]; q=w[t]/w[t].sum(); b=np.floor(q*255+.5).astype(int); b[0]+=255-b.sum()
-        out+=struct.pack('<7h',*np.round(np.r_[P[v],flat[v],mask[v]]*25000).astype(int))+bytes(x for a,c in zip(t,b) for x in(int(a),int(c)))
-    for a,h in zip(Q,g): out+=struct.pack('<4HB',*a,h)
+        out+=struct.pack('<7h',*np.round(np.r_[P[v],flat[v],mask[v]]*25000).astype(int))+bytes(x for a,c in zip(t,b) for x in(int(a),int(c)))+bytes(np.clip(np.round(tone[v]*200),0,255).astype(int).tolist())
+    small=np.zeros(len(P),bool)  # unas: piezas sueltas de pocos puntos
+    for c in parts:
+        if len(c)<40: small[c]=True
+    print('caras de unas',sum(small[q[0]] for q in Q),'piezas de cara',sorted(set(map(int,g))))
+    for a,h in zip(Q,g): out+=struct.pack('<4HB',*a,{1:3,2:4}.get(int(h),h) if small[a[0]] else h)
     print('cuerpo',sex,'puntos',len(P),'cuadros',len(Q),'aro',len(rim),(P[rim]*100).round(1).tolist()[::3])
 open(sys.argv[1],'wb').write(out); print(len(out),'bytes')
