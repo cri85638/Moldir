@@ -26,17 +26,17 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 > «Bien ya apruebo por completo el cuerpo, ahora quiero que le pongas un esqueleto completo incluso dedo por dedo, esqueleto de animación, no realista»
 
-**Lo que está sin aprobar es la ronda 15, el esqueleto** (abajo). La ropa sigue sin tocarse hasta que él lo diga. Lo que decía al empezar este chat, ya superado:
+**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). Se le recomendó seguir con la ropa, empezando por la unión de las mangas; **no empezar hasta que elija**. Lo que decía al empezar este chat, ya superado:
 
 > «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
 
-**Lo primero en el chat nuevo:** pregúntale qué vio al usar la pestaña «Huesos» y corrige eso. No empieces nada nuevo por tu cuenta.
+**Lo primero en el chat nuevo:** pregúntale con qué quiere seguir, si todavía no lo ha dicho. No empieces nada nuevo por tu cuenta.
 
 | Parte | Estado |
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
-| Esqueleto y pestaña «Huesos» (ronda 15) | Entregado, **sin aprobar** |
+| Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa | No se toca hasta que él lo diga |
 
 ### Reglas de trabajo que ha dado
@@ -47,7 +47,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
-### Ronda 15 (lo último): esqueleto de animación. Entregada, SIN APROBAR
+### Ronda 15 (lo último): esqueleto de animación. APROBADA
 
 - **Ya existía:** el esqueleto VRM con tres huesos por dedo de la mano; se midió (`dedos`) y caen a 1–3 mm del centro de cada articulación.
 - **Nuevo en el motor:** un hueso por dedo del pie (`leftBigToe`, `Second`, `Middle`, `Fourth`, `Little`; `TOES`, `toe_by_toe` en `body.rs`), la punta del pie en su altura (`BALL`), y `leftLowerArmTwist`, que gira con la mano al 55 % (`Bone::follows`, en el `.vrm` una `VRMC_node_constraint` de tipo roll). Sin mandíbula: la boca va con expresiones. 66 huesos, 70 en la mujer con busto; con el pelo, tope 255.
@@ -277,7 +277,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
 | 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
-| 15 | Esqueleto de animación completo, dedo por dedo | Entregada en `editor.html`; **sin aprobar** |
+| 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -409,4 +409,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza y el cuerpo están aprobados; el esqueleto todavía no. Primero pregúntame qué vi al usar la pestaña «Huesos» y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo y el esqueleto están aprobados. Primero pregúntame con qué quiero seguir. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
