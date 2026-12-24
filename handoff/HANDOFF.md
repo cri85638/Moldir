@@ -38,51 +38,31 @@ Se le enseñó la comparación con dos cuerpos base de VRoid (`fem_vroid.vrm` y 
 
 **No toques la ropa** hasta que lo diga. No se corrige aunque la piel asome; se apunta aquí abajo.
 
-### Orden del cuerpo, mujer y hombre a la vez
+### El cuerpo, mujer y hombre a la vez: enseñado, FALTA QUE LO APRUEBE
 
-1. **Torso** (cuello, clavículas, pecho, abdomen, espalda): **hecho, falta que lo apruebe.**
-2. **Cadera** y unión con las piernas: corte visible donde empiezan, glúteos sin separar ni pliegue; la mujer es un 8 % más estrecha de cadera.
-3. **Piernas** y rodillas: muslo hundido por detrás, rodilla baja (35 % del alto suelo-cuello, el profesional 39 %) y sin forma, pantorrilla plana de perfil, pies muy juntos (x 3,5 % frente a 5,9 %).
-4. **Brazos y manos:** codo de la mujer; brazo del hombre demasiado grueso arriba; pulgar sin base en la palma, sin nudillos; mano del hombre un 10 % larga.
-5. **Pies:** sin arco, tobillo como un anillo, dedo gordo grande.
-6. **Axila**, al final.
+Al ver el primer torso modelado a mano dijo:
 
-Se le prometió: sin detalles íntimos, los adolescentes conservan su figura y las formas marcadas son solo para adultos (`Torso::own_chest`), y el hombre sigue fuerte aunque la referencia sea delgada.
+> «Todavía le falta bastante detalle, tanto los glúteos de los dos, hombre y mujer, en los cuales no hay la separación entre ambos, como la forma del Busto en la mujer, que no es ni siquiera muy parecida a la del profesional. En el profesional son más como globos de agua y lo tuyo son más como triángulos suavizados. […] En cuanto al hombre, su pecho está demasiado marcado Y en las dos, la parte entre el pubis y el abdomen es inexistente. […] ( no muestres los modelos 3D sólidos completos en gris, que solo se vean en tipo malla)»
 
-**Cómo se modela** (`src/sculpt.rs`): la piel se construye como antes, `Mesh::refine` afina la malla (cada cuadro en cuatro, dos veces) y `Torso::carve` mueve cada punto según lo que hay debajo: una lista de trazos (`stroke`: sitio, anchura, relieve en milésimas de `girth`) por delante y otra por detrás, y el pecho (`chest`). Sirve igual para las demás partes. `Figure::root_of_neck` une cuerpo y cuello con curvas que respetan las dos direcciones; el cuello de la cabeza acaba en `head::COLLAR`. La ropa sigue usando la forma lisa (`Figure::torso`). La cintura del hombre es un 5 % más estrecha (`TORSO`), y eso sí lo sigue la ropa. Lo vigila `the_torso_has_form_and_grows_into_the_neck`.
+> «Veo que una parte del problema es que usas muchas subdivisiones en la malla, tu densidad de malla es mucha, intenta copiar las mallas de los modelos profesionales»
 
-**Herramientas:** `S/tools/cp.sh torso "woman man"` compila y pone nuestro cuerpo junto al profesional (`todo torso cadera pierna mano pie`; deja `S/ya/woman_torso.png`; antes hay que crear la referencia con `node S/tools/cuerpo.mjs S/vrm-samples/vroid/fem_vroid.vrm S/cp/fem` y `masc_vroid.vrm S/cp/masc`). `S/tools/cerca.sh "woman man" 0.92 0.26 "0,40,90"` son primeros planos. `S/tools/medidas.py` y `relieve.py` miden dos `.vrm`. `S/tools/pruebas_partes.sh filtro` pasa solo algunas pruebas.
+**Regla nueva: al usuario, el cuerpo solo se le enseña en malla** (`malla.mjs`, `mallas.sh`), nunca en sólido gris. El barro (`cerca.sh`, `cp.sh`) es solo para revisar uno mismo.
 
-**Apuntado para la ropa:** con camiseta, la piel de la nuca del hombre asoma sobre el cuello (Kai por detrás); agujeritos en la axila de casi todas las prendas; piel a la vista junto al cuello del suéter del hombre.
+**Qué se hizo:** la piel ya no se genera con filas y tubos. Es la malla de dos cuerpos CC0 de VRoid, `HairSample_Female` y `HairSample_Male` (mismo cuerpo base que el `fem_vroid` que se le enseñó; ese y `masc_vroid` son «Other» y no se copian). 8 400 triángulos en la mujer y 8 000 en el hombre; antes 55 200. Con ella llegaron axila, codos, manos con uñas, rodillas y pies con arco, así que los pasos de cadera, piernas, brazos, manos, pies y axila están hechos a la vez.
 
-### Axila y unión del brazo (al final)
+- `data/bodies.bin` (130 kB) y `src/bodies.rs`: media malla en cuadros, pesos de los huesos, aro del cuello y cuánto separa el busto la piel de las costillas. Se rehace con `python3 S/tools/horneacuerpo.py && python3 S/tools/bodiesbin.py crates/sculta-anime/data/bodies.bin`.
+- `Figure::skin` (`body.rs`): cada punto conserva su sitio en torso, pierna o brazo y se mueve lo que ese sitio de la figura difiere del cuerpo original (`Figure::model`). Con las medidas normales sale el cuerpo tal cual.
+- Las tablas `MARKS`, `TORSO`, `LEG` y `ARM` se midieron en esos cuerpos (`S/tools/tablascuerpo.py`), por sexo, y la ropa las sigue. Las proporciones son las profesionales: rodilla más alta, espinilla más larga que el muslo, brazo y antebrazo iguales. Las pruebas de anatomía se cambiaron a esas medidas.
+- Busto: `busty()` (menos de 1 se hunde hacia las costillas, más de 1 crece como una bola). Pecho del hombre: `plate()`, solo lo que pasa de su músculo base (0,6).
+- Adolescentes: torso liso como un maniquí (`grown` falso), como se prometió.
+- El cuello de la cabeza y el cuerpo se unen en `root_of_neck`, en el aro `head::COLLAR`.
+- Lo vigila `bare_bodies_have_the_forms_of_finished_ones`.
 
-La marcó en rojo:
+**Ropa: no se rediseña hasta que él lo diga.** Solo se tocó lo justo para que siga cubriendo: `SKIRT` algo más ancha, la piel que queda bajo la tela se hunde 5 a 9 mm (`Character::build`) y los zapatos siguen al tobillo (`Figure::heel`). Queda apuntado: agujeritos en la axila de casi todas las prendas (la ropa sigue con la unión vieja del brazo, `torso_half`) y piel a la vista junto al cuello del suéter del hombre.
 
-> «también hay un problema con la coneccion del cuerpo con los brazos, esta es anti natural y sin sentido, corrigiendo para que sea una axila realista»
+**Herramientas:** `S/tools/cp.sh torso "woman man"` compila y deja los maniquíes en `S/ya` (repartos en `lab/bodies.txt`); `S/tools/mallas.sh "fem woman" 0.80 0.46 "0,45,90,180" salida.png` y `malladetalle.mjs` sacan las mallas; `S/tools/barro.sh sal "woman man"` las cuatro posturas del brazo; `S/tools/tabla.py`, `seccion.py` y `busto.py` comparan cortes; `S/tools/licencias.py` lista las licencias; `S/tools/pruebas_partes.sh filtro` pasa solo algunas pruebas.
 
-**Cómo está hoy** (mirado al cerrar este chat con `CAST=axila.txt MAN=1 SIZE=520 S/tools/go.sh ax 330 "wabajo wmedio wcruz walto mabajo mcruz malto" arm "0,45,90,180"`):
-
-- Con el brazo abajo o a medias queda una ranura fina entre brazo y torso, con el fondo a la vista, que acaba arriba en un arco redondo. No hay pliegue delantero, ni trasero, ni hueco.
-- En cruz, el brazo sale del torso como un tubo recto, con una esquina casi a 90° debajo y el hombro sin deltoides.
-- De perfil, el brazo es una losa con el borde recto encima del torso.
-- En hombres es igual, solo que con los músculos pintados.
-
-**Causa:** el brazo es un tubo cosido a un agujero cuadrado del torso; al bajarlo unos 70° la piel se aplasta.
-
-**Dónde está** (`body.rs`): agujero en `torso_half` con las filas `ARM_ROWS`; brazo en `arm()` con la tabla `ARM`; articulación en `shoulder()` y `ARM_AT`; pesos en `skin_at()`; suavizado en `round_shoulder()`; músculos en `PECS` y `Swell`. Las mangas repiten la misma unión en `cloth.rs` (`shell`, agujero `rim` y `sleeve_uv`), así que hay que cambiarlas a la vez. El pelo choca con los brazos (`Character::balls`): si cambia el hombro, revisa las bolas y vuelve a medir.
-
-**Plan que ya se le contó:** modelar el pliegue delantero (pectoral), el trasero (dorsal) y el hueco entre los dos; rehacer la unión; comprobarla con el brazo abajo, a 45°, en cruz y levantado; y ajustar las mangas.
-
-**Consejos:**
-
-- Mide antes en modelos de referencia (`handoff/guia-anatomia.md` y la sección 7) cómo resuelven la axila y los pesos del hombro.
-- Hay que verla en las siete figuras de `axila.txt`, y vestida con todas las prendas de arriba, porque casi siempre se verá la manga.
-- Mira también desde abajo (`"0^-30,45^-30"`) y en movimiento en el editor.
-- Pruebas que vigilan la zona: `muscles_show_on_chest_and_arms`, `the_balls_follow_the_body` y `hair_swings_and_stays_out_of_the_body`. Haz una nueva para la axila.
-- Enséñale antes y ahora, y no des la parte por cerrada hasta que la apruebe.
-
-**Medido en los cuerpos de VRoid** (en largos de brazo superior desde la articulación; `S/tools/axila.py`): el arranque del brazo baja 0,24 en la mujer (el nuestro 0,14) y por delante llega a 0,25 (el nuestro 0,13). Debajo, el peso del brazo sube de golpe: 0,08 en la articulación, 0,56 a 0,1 y 0,77 a 0,2; el nuestro 0,01, 0,23 y 0,50, y por eso se abre el arco. `S/tools/barro.sh sal "woman man"` saca las cuatro posturas en barro.
+**Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
 
 ### Ojos y cejas: aprobados
 
@@ -197,18 +177,17 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha y aprobada |
 | 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
 | 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
-| 12 | Comparar los cuerpos con modelos profesionales y terminarlos parte por parte, sin tocar la ropa | Torso hecho, pendiente de aprobar |
-| 13 | Axila y unión del brazo | Al final del cuerpo |
+| 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa | Malla profesional CC0 adaptada, pendiente de aprobar |
 
 ### Cabeza nueva (ronda 4)
 
-- Sigue a dos modelos de muestra de VRoid **CC0**: **Sakurada Fumiriya** (hombre) y **Sendagaya Shino** (mujer). Son la única excepción a la regla de no usar mallas ajenas.
+- Sigue a dos modelos de muestra de VRoid **CC0**: **Sakurada Fumiriya** (hombre) y **Sendagaya Shino** (mujer). Con los cuerpos `HairSample_Female` y `HairSample_Male`, también CC0, son la única excepción a la regla de no usar mallas ajenas.
 - `crates/sculta-anime/data/heads.bin` guarda forma, párpados, pestañas, cejas, orejas y degradado de piel; lo lee `src/kin.rs`. `Face::kin` va de 0 (mujer) a 1 (hombre). Con todos los controles a 1 sale la cabeza original.
 - La cara y el cuello **no reciben sombra de la luz**: está pintada (`paint_skin`, `paint_neck`), como en los originales. El cuello se dobla con el cuerpo. Con el pelo largo suelto las orejas se pegan (`Head::tuck`).
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 37/37 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 264 501 bytes, **64 KB por encima del límite** de `check_budgets.py` (3 200 000) (no se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar), y el editor web usado en un navegador, en formato móvil y de PC, sin errores. Eso del navegador es de la ronda 11; desde entonces no se ha repetido. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 37/37 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 374 307 bytes, **174 KB por encima del límite** de `check_budgets.py` (3 200 000) (no se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar), y el editor web usado en un navegador, en formato móvil y de PC, sin errores. Eso del navegador es de la ronda 11; desde entonces no se ha repetido. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -236,12 +215,12 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `lashes.rs` | Pestañas dibujadas con números (`INKS`) |
 | `head.rs` | `LOOPS` y superficie base, `fit` (desplazamiento a las cabezas CC0), `under` (cuello y mandíbula), `ear`, `eye_rings`, `mouth`, `paint_skin`, `paint_neck`, `paint_body` |
 | `kin.rs`, `data/heads.bin` | Datos de Sakurada y Shino |
-| `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes), `fullest()`, `foot_mesh`, `round_shoulder`, `round_seat`, `bones()`, `skin_at()` |
+| `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes), `fullest()`, `skin()`, `busty()`, `root_of_neck()`, `bones()`, `skin_at()` (pesos de la ropa) |
 | `character.rs` | Montaje de las piezas, expresiones, avisos `odd_proportions` |
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
 | `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, pelo peinado (`combed`, `ridged`), coletas, cortes, cadenas (`chains`) y su pintura |
 | `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
-| `sculpt.rs` | Malla fina (`refine`) y relieve del cuerpo (`Torso`: huesos, músculos, pecho) |
+| `bodies.rs`, `data/bodies.bin` | Los dos cuerpos CC0 de los que sale la piel |
 | `pose.rs`, `parts.rs` | Posturas, y palabras y límites del lenguaje |
 
 - Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
@@ -287,4 +266,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada. Estamos terminando el cuerpo de la mujer y el hombre parte por parte, comparándolo con los modelos profesionales, sin tocar todavía la ropa: torso, cadera, piernas, brazos y manos, pies y, al final, la axila. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza está aprobada. El cuerpo de la mujer y el hombre ya usa mallas profesionales CC0 y falta que yo lo apruebe. Enséñame el cuerpo solo en malla. No toques todavía la ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

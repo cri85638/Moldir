@@ -251,10 +251,6 @@ impl Head<'_> {
             let at = |j: usize| [NECK_AT[j], self.neck[j][k]];
             l[i] += (lookup(&[at(0), at(1), at(2)], y)[1] - NECK[k]) * neck;
         }
-        // At its foot the neck begins to widen into the shoulders.
-        let foot = 1.0 - ramp(0.9, 2.0, r);
-        l[4] *= 1.0 + 0.085 * foot;
-        l[5] -= 0.005 * foot;
         // A sharp chin climbs evenly from its tip, a round one stays low before it climbs.
         l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
         // A strong jaw has its corner higher and further back.
@@ -749,7 +745,8 @@ pub fn paint_body(skin: Rgb, fig: &Figure) -> Image {
                     let flank = marks[7].at(q, 0.0022);
                     let belly = belly.iter().map(|b| b.at(q, 0.0022)).fold(0.0, f64::max);
                     let groin = marks[8].at(q, 0.0022);
-                    c = mix3(c, shade, strong * plate.max(0.8 * middle).max(0.7 * flank).max(0.6 * belly).max(0.7 * groin));
+                    // The form shows them by itself; only a very strong body gets them drawn as well.
+                    c = mix3(c, shade, strong * mix(0.35, 1.0, ramp(0.9, 2.2, muscle)) * plate.max(0.8 * middle).max(0.7 * flank).max(0.6 * belly).max(0.7 * groin));
                 }
             } else {
                 let spine = marks[9].at(q, 0.0022);

@@ -70,6 +70,12 @@ impl Character {
         // Skin of the body, without what the clothes hide.
         let mut body = fig.skin(&m.bones, tailor.barefoot(), &self.collar(&fig), |p| tailor.shows_skin(p));
         body.smooth_normals();
+        // Where skin goes on a little way under cloth it lies deeper.
+        for (p, n) in body.pos.iter_mut().zip(&body.nrm) {
+            if !tailor.shows_skin(*p) {
+                *p = *p - *n * if p.y < fig.y(0.60) { 0.009 } else { 0.005 };
+            }
+        }
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
             let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();

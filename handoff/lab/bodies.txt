@@ -6,3 +6,5 @@ fuerte man | body muscle=2
 suave man | body muscle=0
 llena woman | body bust=2
 poca woman | body bust=0.4
+maxima woman | body bust=3 glutes=3
+media woman | body bust=1.5 glutes=1.5

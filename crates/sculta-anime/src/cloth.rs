@@ -84,12 +84,12 @@ pub struct Outfit {
 const SKIRT: [[f64; 4]; 8] = [
     [0.080, 0.170, 0.116, -0.160],
     [0.300, 0.146, 0.096, -0.140],
-    [0.420, 0.135, 0.086, -0.130],
-    [0.500, 0.127, 0.078, -0.122],
-    [0.580, 0.119, 0.068, -0.112],
-    [0.650, 0.103, 0.064, -0.096],
-    [0.710, 0.080, 0.066, -0.058],
-    [0.768, 0.0660, 0.0670, -0.0380],
+    [0.420, 0.143, 0.094, -0.132],
+    [0.500, 0.136, 0.086, -0.124],
+    [0.580, 0.127, 0.076, -0.113],
+    [0.650, 0.108, 0.070, -0.099],
+    [0.710, 0.0815, 0.0725, -0.060],
+    [0.768, 0.0660, 0.0720, -0.0380],
 ];
 
 /// How much higher the inner edge of a pleat hangs, as a share of the girth.
@@ -1014,7 +1014,9 @@ impl Tailor<'_> {
             let p = v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)));
             // The waistband fits whoever wears it.
             let q = body.at(a, p.y);
-            let wider = if q.x.hypot(q.z) > p.x.hypot(p.z) && s > 0.62 { q } else { p };
+            let far = (q.x.hypot(q.z) / p.x.hypot(p.z).max(1e-6)).max(1.0);
+            let far = mix(1.0, far, ramp(0.560, 0.630, s));
+            let wider = v(p.x * far, p.y, p.z * far);
             let mut p = wider.lerp(q, ramp(band - 0.050, band - 0.012, s));
             // Behind, the cloth falls from the fullest place of the seat.
             let full = seat.at(p.x, p.y.max(seat.y));
@@ -1188,7 +1190,7 @@ impl Tailor<'_> {
                             m + if s > 0.0 { round(s, 0.86) * (hi - m) } else { round(s, 0.6) * (m - lo) }
                         }
                     };
-                    v(x, y, f.g(z) + grow * if t > 0.95 { 1.0 } else if t < 0.05 { -1.0 } else { 0.0 })
+                    v(x, y, f.g(z) + f.heel() + grow * if t > 0.95 { 1.0 } else if t < 0.05 { -1.0 } else { 0.0 })
                 })
                 .collect()
         };

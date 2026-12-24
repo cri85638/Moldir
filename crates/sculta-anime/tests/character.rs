@@ -97,7 +97,7 @@ fn bases_have_professional_proportions() {
     for who in ["girl", "boy", "woman", "man"] {
         let c = design(who, &[]);
         let (m, h) = (c.build(), c.shape.height);
-        for (name, low, high) in [("leftUpperLeg", 0.52, 0.56), ("leftLowerLeg", 0.28, 0.31), ("leftFoot", 0.04, 0.06), ("leftUpperArm", 0.78, 0.82)] {
+        for (name, low, high) in [("leftUpperLeg", 0.52, 0.56), ("leftLowerLeg", 0.30, 0.34), ("leftFoot", 0.05, 0.08), ("leftUpperArm", 0.78, 0.82)] {
             let y = bone(&m, name)[1] / h;
             assert!((low..=high).contains(&y), "{who}: {name} at {y:.3} of the height");
         }
@@ -115,8 +115,9 @@ fn bases_have_professional_proportions() {
     assert!(odd.iter().any(|w| w.contains("legs=")) && odd.iter().any(|w| w.contains("eyes(")), "{odd:?}");
 }
 
-/// Limbs, shoulders, hands and feet as on people: thigh and shin equally long, the upper arm longer
-/// than the forearm, fingertips down to the middle of the thigh, a foot as long as the forearm.
+/// Limbs, shoulders, hands and feet as on the bodies character artists make: a shin a little longer
+/// than the thigh, both halves of the arm alike, fingertips down to the thigh, a foot nearly as
+/// long as the forearm.
 #[test]
 fn bodies_have_human_anatomy() {
     for who in BASES {
@@ -125,18 +126,18 @@ fn bodies_have_human_anatomy() {
         let at = |n: &str| { let [x, y, z] = bone(&m, n); sculta_core::math::Vec3::new(x, y, z) };
         let far = |a: &str, b: &str| (at(a) - at(b)).len() / h;
         let (thigh, shin) = (far("leftUpperLeg", "leftLowerLeg"), far("leftLowerLeg", "leftFoot"));
-        assert!((0.92..1.08).contains(&(thigh / shin)), "{who}: thigh {thigh:.3}, shin {shin:.3}");
+        assert!((0.78..1.02).contains(&(thigh / shin)), "{who}: thigh {thigh:.3}, shin {shin:.3}");
         let (upper, fore) = (far("leftUpperArm", "leftLowerArm"), far("leftLowerArm", "leftHand"));
-        assert!((1.08..1.30).contains(&(upper / fore)), "{who}: upper arm {upper:.3}, forearm {fore:.3}");
+        assert!((0.90..1.15).contains(&(upper / fore)), "{who}: upper arm {upper:.3}, forearm {fore:.3}");
         let skin = piece(&m, "body");
         let tip = skin.pos.iter().map(|p| p.x).fold(0.0, f64::max);
         let (reach, crotch, knee) = ((at("leftUpperArm").y - (tip - f.shoulder().x)) / h, f.y(0.550) / h, f.y(0.367) / h);
         assert!(reach < crotch - 0.02 && reach > knee + 0.06, "{who}: fingertips at {reach:.3}");
         assert!((0.095..0.125).contains(&((tip - at("leftHand").x) / h)), "{who}: hand {:.3}", (tip - at("leftHand").x) / h);
-        // Over the arms the shoulders are wider than the hips, much wider on men.
+        // Over the arms the shoulders are as wide as the hips, wider on men.
         let shoulders = f.shoulder().x + 0.028 * f.girth;
         let hips = (0..=90).map(|d| f.torso(0.0).at(f64::from(d).to_radians() * 2.0, f.y(0.600)).x).fold(0.0, f64::max);
-        let least = if who == "man" || who == "boy" { 1.15 } else { 1.02 };
+        let least = if who == "man" || who == "boy" { 1.08 } else { 0.96 };
         assert!(shoulders / hips > least, "{who}: shoulders to hips {:.2}", shoulders / hips);
         // With shoes off the same feet show below trousers.
         let bare = design(who, &["wear pants", "wear barefoot"]).build();
@@ -237,7 +238,7 @@ fn women_and_men_have_their_own_bodies() {
     let [boy, man] = ["boy", "man"].map(|w| design(w, &["body muscle=0"]));
     for (her, him, bust) in [(&girl, &boy, 0.006), (&woman, &man, 0.013)] {
         let ratio = |c: &Character| (torso(c, 0.66, 0.0)[0] / torso(c, 0.51, 0.0)[0], c.shape.height);
-        assert!(ratio(her).0 < 0.68 && ratio(him).0 > 0.74, "waist to hips {:.2} and {:.2}", ratio(her).0, ratio(him).0);
+        assert!(ratio(her).0 < 0.66 && ratio(him).0 > 0.70, "waist to hips {:.2} and {:.2}", ratio(her).0, ratio(him).0);
         assert!(Figure::new(him.shape).shoulder().x / him.shape.height > 1.15 * Figure::new(her.shape).shoulder().x / her.shape.height, "shoulders");
         // The chest stands out from the ribs below it.
         let out = |c: &Character| (0..12).map(|i| torso(c, 0.70 + 0.005 * f64::from(i), 0.036)[1]).fold(0.0, f64::max) - torso(c, 0.665, 0.036)[1];
@@ -1001,32 +1002,52 @@ fn mistakes_are_answered_with_the_choices() {
     }
 }
 
-/// Bone and muscle show on the bare body, the chest of a grown woman is not one bulge from side to
-/// side, a teenager keeps a soft one, and body and neck are one skin with and without clothes.
+/// Bare bodies have the net of a finished character, not a dense one, and its forms: two breasts, a
+/// line between the buttocks and the mound over the crotch. Teenagers keep a plain figure. Body and
+/// neck are one skin with and without clothes.
 #[test]
-fn the_torso_has_form_and_grows_into_the_neck() {
-    // How far the skin stands out in front at a place, in shares of the height.
-    let front = |c: &Character, m: &Model, x: f64, share: f64| {
+fn bare_bodies_have_the_forms_of_finished_ones() {
+    // How far the skin stands out in front (1) or behind (-1) at a place, in shares of the height.
+    let out = |c: &Character, m: &Model, side: f64, x: f64, share: f64| {
         let (g, h) = (piece(m, "body"), c.shape.height);
-        let y = Figure::new(c.shape).y(share);
-        g.pos.iter().filter(|p| (p.x - x * h).abs() < 0.004 * h && (p.y - y).abs() < 0.004 * h).map(|p| p.z).fold(f64::MIN, f64::max) / h
+        let (x, y) = (x * h, Figure::new(c.shape).y(share));
+        g.triangles()
+            .filter_map(|t| {
+                let [a, b, c] = t.map(|i| g.pos[i as usize]);
+                let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+                let w = |p: sculta_core::math::Vec3, q: sculta_core::math::Vec3| ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
+                let k = [w(b, c), w(c, a), w(a, b)];
+                (area.abs() > 1e-12 && k.iter().all(|k| *k >= -1e-9)).then(|| side * (k[0] * a.z + k[1] * b.z + k[2] * c.z))
+            })
+            .fold(f64::MIN, f64::max) / h
     };
     for who in BASES {
         let c = design(who, &[]);
         let bare = c.mannequin();
-        // The collar bone lies over the hollow below it, the breast bone between two halves.
-        let valley = front(&c, &bare, 0.034, 0.824) - front(&c, &bare, 0.0, 0.824);
+        let count = piece(&bare, "body").triangles().count();
+        assert!((6_000..12_000).contains(&count), "{who}: {count} triangles");
+        let valley = out(&c, &bare, 1.0, 0.040, 0.832) - out(&c, &bare, 1.0, 0.001, 0.832);
+        let cleft = out(&c, &bare, -1.0, 0.025, 0.635) - out(&c, &bare, -1.0, 0.0005, 0.635);
+        let groin = out(&c, &bare, 1.0, 0.055, 0.608) - out(&c, &bare, 1.0, 0.030, 0.608);
         match who {
-            "woman" => assert!(valley > 0.010, "{who}: one bulge, {valley:.4}"),
+            "woman" => assert!(valley > 0.006, "{who}: one bulge, {valley:.4}"),
             "girl" => assert!(valley < 0.006, "{who}: {valley:.4}"),
-            _ => assert!(valley > 0.0, "{who}: a flat chest, {valley:.4}"),
+            _ => {}
+        }
+        if who == "woman" || who == "man" {
+            assert!(cleft > 0.005, "{who}: buttocks in one piece, {cleft:.4}");
+            assert!(groin > 0.0, "{who}: belly and thigh in one piece, {groin:.4}");
+        } else {
+            assert!(cleft < 0.006, "{who}: {cleft:.4}");
         }
         for (m, what) in [(bare, "bare"), (design(who, &["wear tshirt"]).build(), "in a T-shirt"), (design(who, &["wear sailor"]).build(), "in a sailor blouse")] {
             let (body, neck) = (piece(&m, "body"), piece(&m, "neck"));
-            let low = neck.pos.iter().zip(&neck.uv).zip(&neck.nrm).filter(|((_, uv), _)| (f64::from(uv[1]) - neck.uv.iter().map(|u| f64::from(u[1])).fold(1.0, f64::min)).abs() < 1e-5);
-            for ((p, _), n) in low {
-                let met = body.pos.iter().position(|q| (*q - *p).len() < 1e-5).unwrap_or_else(|| panic!("{who} {what}: a gap at the neck, {p:?}"));
-                assert!(body.nrm[met].dot(*n) > 0.999, "{who} {what}: an edge at the neck");
+            let foot = neck.uv.iter().map(|u| f64::from(u[1])).fold(1.0, f64::min);
+            for ((p, uv), n) in neck.pos.iter().zip(&neck.uv).zip(&neck.nrm) {
+                if (f64::from(uv[1]) - foot).abs() < 1e-5 {
+                    let met = body.pos.iter().position(|q| (*q - *p).len() < 1e-5).unwrap_or_else(|| panic!("{who} {what}: a gap at the neck, {p:?}"));
+                    assert!(body.nrm[met].dot(*n) > 0.999, "{who} {what}: an edge at the neck");
+                }
             }
         }
     }

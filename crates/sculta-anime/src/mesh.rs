@@ -205,7 +205,8 @@ impl Mesh {
         self
     }
 
-    /// The other half of a left/right pair: mirrored across `x = 0` with faces kept outward.
+    /// The other half of a left/right pair: mirrored across `x = 0` with faces kept outward and
+    /// split along the same diagonal.
     #[must_use]
     pub fn mirrored(&self) -> Self {
         let flip = |p: &Vec3| v(-p.x, p.y, p.z);
@@ -214,7 +215,7 @@ impl Mesh {
             nrm: self.nrm.iter().map(flip).collect(),
             uv: self.uv.clone(),
             skin: self.skin.clone(),
-            quads: self.quads.iter().map(|q| if q[2] == q[3] { [q[1], q[0], q[2], q[2]] } else { [q[3], q[2], q[1], q[0]] }).collect(),
+            quads: self.quads.iter().map(|q| if q[2] == q[3] { [q[1], q[0], q[2], q[2]] } else { [q[0], q[3], q[2], q[1]] }).collect(),
         }
     }
 
