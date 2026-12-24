@@ -55,7 +55,7 @@ export function guides(geo) {
   const base = new Float32Array(n * 4), way = new Float32Array(n * 3), out = [], p = new V(), q = new V(), at = (i, o) => o.fromBufferAttribute(P, i), kinds = {}, skin = (i) => { const o = []; for (let e = 0; e < 4; e++) { const w = SW.getComponent(i, e); if (w > 0) o.push([SI.getComponent(i, e), w]); } return o; };
   for (const [r, list] of parts) {
     const f = first.get(r); if (!f) continue; list.sort((a, b) => a - b); const b0 = list[0], per = Math.max(...f) - Math.min(...f) - 1, rows = Math.floor(list.length / per); if (rows < 2) continue;
-    const kind = per <= 13 ? 'lock' : per === 41 ? (rows >= 17 ? 'bun' : 'cap') : per === 29 ? 'bun' : 'comb'; kinds[kind] = (kinds[kind] ?? 0) + 1;
+    const kind = per <= 13 ? 'lock' : per === 41 ? (rows >= 17 ? 'bun' : 'cap') : per === 29 || per === 15 ? 'bun' : 'comb'; kinds[kind] = (kinds[kind] ?? 0) + 1;
     const loop = kind === 'lock' && at(b0, p).distanceTo(at(b0 + (rows - 1) * per, q)) < 1e-4, strip = Math.floor(uv.getX(b0) * 8 + 1e-3);
     let fat = 0; if (kind === 'lock') for (let i = 0; i < per; i++) fat = Math.max(fat, at(b0 + (rows - 1) * per + i, p).distanceTo(at(b0 + (rows - 1) * per, q)));
     const tight = kind === 'comb' || loop || per === 13 || ((per === 9 || per === 7) && rows > 24 && fat > 0.003);

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow } from './moves.js';
+import { fine } from './fine.js';
 
 const $ = (q) => document.querySelector(q);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -95,15 +96,23 @@ let vrm, face = '', wire = false, follow = false, move = '', since = 0, wind = 0
 const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
 new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
 
+/** How the page draws the hair: as in the file, or as fine strands grown from its locks. */
+const look = { on: false, toon: 0, airy: 1, shine: 1, ...(() => { try { return JSON.parse(localStorage.getItem('sculta-anime-hair')); } catch { return null; } })() };
+let strands = null;
+function comb() {
+  strands?.dispose(); strands = null; if (!look.on || wire || !vrm) return;
+  const { color, tips } = values().hair; try { strands = fine(r, s, vrm, { ...look, color, tips }); } catch (e) { console.warn(e); look.on = false; }
+}
 async function show(buffer) {
   const g = await loader.parseAsync(buffer.slice(0), '');
+  strands?.dispose(); strands = null;
   const old = vrm; vrm = g.userData.vrm; s.add(vrm.scene);
   if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
   vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
   watch();
   if (!framed) frame('all');
-  pose(0); vrm.springBoneManager?.reset();
+  pose(0); vrm.springBoneManager?.reset(); comb();
 }
 /** The eyes follow the viewer round the figure, or look ahead. */
 function watch() { if (!vrm?.lookAt) return; vrm.lookAt.target = follow ? cam : null; if (!follow) vrm.lookAt.reset(); }
@@ -124,7 +133,7 @@ function pose(dt) {
   e.setValue('blink', !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
 }
 let before = performance.now();
-r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) pose(dt); r.render(s, cam); });
+r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) pose(dt); strands?.prepare(cam); r.render(s, cam); });
 
 // The controls.
 let tab = 0, timer;
@@ -138,10 +147,17 @@ function choose(p, w) {
 }
 /** A colour shown as it lies in the iris: dark above, light below. */
 const swatch = (w) => { const i = MEASURES[base].iris[w].iris; return `box-shadow:inset 0 -5px ${i.second},inset 0 -11px ${i.color};padding-bottom:16px`; };
+/** Anime or fine hair, with its own controls. */
+function finish() {
+  const keep = () => { try { localStorage.setItem('sculta-anime-hair', JSON.stringify(look)); } catch { /* private mode */ } };
+  const pick = (on, t) => el('button', { textContent: t, className: look.on === on ? 'on' : '', onclick: () => { look.on = on; keep(); $('#note').textContent = on ? 'Peinando…' : ''; draw(); setTimeout(() => { comb(); $('#note').textContent = ''; }, 30); } });
+  const slide = (k, label, low, high) => { const out = el('output', { textContent: look[k].toFixed(2) }); return el('label', { className: 'row' }, el('span', { textContent: label }), el('input', { type: 'range', min: low, max: high, step: 0.05, value: look[k], oninput: (e) => { look[k] = +e.target.value; out.textContent = look[k].toFixed(2); strands?.set(look); keep(); } }), out); };
+  return el('section', {}, el('header', {}, el('h3', { textContent: 'Acabado' })), el('div', { className: 'chips' }, pick(false, 'Anime'), pick(true, 'Pelo fino')), ...(look.on ? [slide('toon', 'Más anime', 0, 1), slide('airy', 'Transparencia', 0.5, 2), slide('shine', 'Brillo', 0, 2), el('small', { textContent: 'El pelo fino se ve aquí. El archivo .vrm se descarga con el acabado anime.' })] : []));
+}
 function draw() {
   const v = values(), start = MEASURES[base].start;
   $('#tabs').replaceChildren(...TABS.map(([name], i) => el('button', { textContent: name, className: i === tab ? 'on' : '', onclick: () => { tab = i; draw(); frame(['Cuerpo', 'Ropa'].includes(name) ? 'all' : 'face'); } })));
-  $('#panel').replaceChildren(...TABS[tab][1].map(([p, title, rows]) => {
+  $('#panel').replaceChildren(...(TABS[tab][0] === 'Pelo' ? [finish()] : []), ...TABS[tab][1].map(([p, title, rows]) => {
     const reset = el('button', { className: 'reset', textContent: 'Restablecer', onclick: () => { delete state[p]; draw(); rebuild(); } });
     return el('section', {}, el('header', {}, el('h3', { textContent: title || TABS[tab][0] }), reset), ...rows.map(([k, label, low, high, step]) => {
       const now = v[p]?.[k] ?? false;

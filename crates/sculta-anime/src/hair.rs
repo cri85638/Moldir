@@ -968,7 +968,7 @@ impl Hair {
                 self.combed(parts, head, v(0.0, 0.290 + up, -0.660), None);
                 self.bun(parts, c, 0.118 * self.tail_width, 0.0);
                 let ring: Vec<Vec3> = (0..=48).map(|i| { let (s, q) = (f64::from(i) / 48.0 * 2.0 * PI).sin_cos(); c + v(0.122 * s, 0.116 * q, -0.018 + 0.03 * q) * self.tail_width }).collect();
-                self.plait(parts, &ring, &Plaited { chain: None, size: 0.72 * self.tail_width, thin: 1.0, tuft: 0.0, closed: true, d: [1.0, 1.15], id: 460, out: &|p| (p - c).normalized() - Vec3::Z * 0.9 });
+                self.plait(parts, &ring, &Plaited { chain: None, size: 0.72 * self.tail_width, thin: 1.0, tuft: 0.0, closed: true, drawn: &[], d: [1.0, 1.15], id: 460, out: &|p| (p - c).normalized() - Vec3::Z * 0.9 });
                 return;
             }
             Tails::Crown => {
@@ -1060,14 +1060,17 @@ impl Hair {
             if self.braided || self.wrapped {
                 let fine: Vec<Vec3> = (6..=60).map(|i| clear(spline3(&line, f64::from(i) / 10.0), line[4].z > MID.z + 0.08)).collect();
                 if self.braided {
-                    self.plait(parts, &fine, &Plaited { chain: Some(n), size: 0.98 * self.tail_width, thin: 0.66, tuft: 0.20, closed: false, d: [1.05, 1.05 + len / DROP], id, out: &plaits::level_out });
-                    if self.wrapped {
-                        self.bands(parts, &fine, n);
-                    }
+                    let drawn = if self.wrapped { Self::drawn(&fine) } else { vec![] };
+                    self.plait(parts, &fine, &Plaited { chain: Some(n), size: 0.98 * self.tail_width, thin: 0.66, tuft: 0.20, closed: false, drawn: &drawn, d: [1.05, 1.05 + len / DROP], id, out: &plaits::level_out });
+                    Self::bands(parts, &fine, n, 0.98 * self.tail_width, 0.66, &drawn);
                 } else {
                     self.wound(parts, &fine, n, id);
                 }
-                ends(parts, 0.030 + 0.024 * self.tail_width, 0.020);
+                let r = 0.016 + 0.046 * self.tail_width;
+                if !self.knotted {
+                    self.gathered(parts, knot + out * 0.030, out, r);
+                }
+                ends(parts, r, 0.019);
                 continue;
             }
             // Locks of different length around a core, turning about each other a little on the way
@@ -1428,11 +1431,7 @@ fn spline_mid(path: &[Vec3], t: f64) -> Vec3 {
 }
 
 fn torus(c: Vec3, axis: Vec3, r: f64, thick: f64) -> Mesh {
-    ring_of(c, axis, r, thick, 16, 8)
-}
-
-/// A ring of `around` times `sides` faces.
-fn ring_of(c: Vec3, axis: Vec3, r: f64, thick: f64, around: usize, sides: usize) -> Mesh {
+    let (around, sides) = (16, 8);
     let side = axis.cross(if axis.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }).normalized();
     let up = side.cross(axis);
     let ring = |k: usize| {

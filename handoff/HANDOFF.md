@@ -83,7 +83,14 @@ Después contestó:
 
 > «Me gustó bastante la última prueba de pelo fino, pero creo que se puede mejorar aún más, investiga a profundidad e implementa mejoras»
 
-**Pelo fino, tercera prueba (ronda 10), pendiente de su opinión.** Está en `handoff/fino3` y NO está en el programa. Las dos anteriores están en el historial (commits `dd40130` y `615e99d`).
+**Pelo fino, tercera prueba (ronda 10): APROBADA.** Dijo:
+
+> «Si lo apruebo, de los peinados medievales solo falta que por ejemplo las dos coletas/trenzas que tienen algo rojo a lo largo de ellas se ponga un poco más grande o algo porque atraviesan el pelo y se ve pelo de por medio»
+
+- **Ya está en el editor** como acabado opcional (pestaña Pelo → «Acabado»: Anime o Pelo fino, con tres controles): `extras/anime-editor/groom.js` (peinado) y `fine.js` (luz). El `.vrm` se descarga siempre con el pelo anime. Se prueba con `S/tools/editor_fino.mjs` (móvil) y `editor_fino.mjs pc`; solo, porque sin tarjeta gráfica tarda unos 3 minutos.
+- **Cintas de las trenzas, corregidas:** eran aros redondos sobre una trenza más ancha que gruesa. Ahora son una cinta plana con la forma de la trenza (`ribbon`), que además la aprieta (`drawn` en `Plaited`). Igual con las ligas de la punta y del arranque (`gathered` rellena el hueco). Falta que lo vea.
+
+El banco de la prueba sigue en `handoff/fino3`. Las dos anteriores están en el historial (commits `dd40130` y `615e99d`).
 
 - **Peinado** (`peinar.js`): cada mechón del modelo es una guía suavizada (`guides`). De ella salen haces de cintas en 4 niveles (`cards`) con un atlas de 16 mechoncitos (`atlas`, 4096 × 2048, haces y dentro hacecillos de un tercio). Encima van hebras sueltas de geometría real, de 0,1 mm, que miran a la cámara (`wisps`), también en el nacimiento del pelo. Los huesos se mezclan entre filas.
 - **Sombra de volumen** (`light`): cuenta el pelo en celdas de 5 mm y mira en 18 direcciones. Sustituye al tono distinto por capa, que hacía parches.
@@ -92,7 +99,7 @@ Después contestó:
 - **Sin grano al moverse** (`live=1`): primero lo opaco y luego los bordes mezclados. Es una sola pasada y es lo que usan la página, el vídeo y las imágenes finales. `live=0` es la transparencia exacta por acumulación.
 - Coste: unos 107 000 triángulos de cintas y 44 000 de hebras en Sora. Solo se ha probado en Chromium sin tarjeta gráfica, nunca en un teléfono.
 - `fino3/foto.sh` (imágenes), `fino3/video.mjs` (vídeo), `fino3/pagina.mjs` (`prueba-pelo-fino-3.html`, con tono, movimiento y ajustes). Antes hay que crear los `.vrm`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,longbraids,shield`.
-- **Si lo aprueba:** decidir si va al editor como estilo opcional (se puede: es lo mismo que hace la página) y si las cintas se llevan a Rust para el `.vrm`, donde cada visor pone su luz y se vería más sencillo.
+- Posible siguiente paso, si lo pide: llevar las cintas a Rust para el `.vrm`, donde cada visor pone su luz y se vería más sencillo.
 
 Lo que yo veo mejorable todavía: el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
 
@@ -144,7 +151,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento |
 | 8 | Los 8 defectos del pelo, 7 peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; la prueba no le convenció del todo |
 | 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha; el pelo fino le gustó bastante, no dijo nada de los peinados |
-| 10 | Investigar a fondo y mejorar más el pelo fino | Hecha (tercera prueba); falta su opinión |
+| 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
+| 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; falta que apruebe la cabeza entera |
 
 ### Cabeza nueva (ronda 4)
 
@@ -154,7 +162,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 219 262 bytes, **19 KB por encima del límite** de `check_budgets.py` (3 200 000); no se cambió el límite porque el usuario pidió ignorar el tamaño de momento, hay que decidirlo antes de fusionar y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 223 536 bytes, **24 KB por encima del límite** de `check_budgets.py` (3 200 000); no se cambió el límite porque el usuario pidió ignorar el tamaño de momento, hay que decidirlo antes de fusionar y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -232,4 +240,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 27 peinados nuevos (20 medievales) y una tercera prueba de pelo fino. La segunda ya me gustó bastante. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. El pelo también: los 27 peinados nuevos y el pelo fino, que ya está en el editor. Lo último fue corregir las cintas de las trenzas. Pregúntame si apruebo la cabeza entera. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

@@ -1,7 +1,7 @@
 //! Plaits and what goes with them: braids laid over the head or hanging from it, coils over the
 //! ears, nets, knots, bands of metal and strings of pearls.
 
-use super::{along, beside, even, even_table, hash, mix, rad, ramp, ring_of, shine_v, spline3, torus, v, Bangs, Chain, Hair, HairParts, Head, Lock, Mesh, Skin, Swing, Tails, Vec3, Zone, DROP, MID, PI, RADII};
+use super::{along, beside, even, even_table, hash, mix, rad, ramp, shine_v, spline3, torus, v, Bangs, Chain, Hair, HairParts, Head, Lock, Mesh, Skin, Swing, Tails, Vec3, Zone, DROP, MID, PI, RADII};
 use crate::cloth::cord;
 
 /// A braid worn on top of any hairstyle.
@@ -33,6 +33,8 @@ pub(super) struct Plaited<'a> {
     pub tuft: f64,
     /// Its ends meet.
     pub closed: bool,
+    /// Where ribbon draws it in, as shares of its length.
+    pub drawn: &'a [f64],
     /// Distance from the crown at both ends, for the picture.
     pub d: [f64; 2],
     pub id: i64,
@@ -47,6 +49,24 @@ pub(super) fn level_out(p: Vec3) -> Vec3 {
 
 fn round_out(p: Vec3) -> Vec3 {
     p - v(MID.x, MID.y - 0.10, MID.z)
+}
+
+/// A flat ribbon that closes round a braid of thickness `size`: wide across and flat like the braid,
+/// with room for the bulge of its strands. `high` is half its width along the braid.
+fn ribbon(c: Vec3, way: Vec3, across: Vec3, size: f64, high: f64) -> Mesh {
+    let out = way.cross(across);
+    let (wide, deep) = (0.112 * size + 0.007, 0.074 * size + 0.007);
+    let rings: Vec<Vec<Vec3>> = (0..=20)
+        .map(|i| {
+            let (s, q) = (f64::from(i % 20) / 20.0 * 2.0 * PI).sin_cos();
+            // Rounder than an ellipse at the shoulders, where the strands are.
+            let k = (q.abs().powf(2.6) + s.abs().powf(2.6)).powf(-1.0 / 2.6);
+            let side = across * (q * k * wide) + out * (s * k * deep);
+            let lip = side.normalized();
+            [(1.0, -0.004), (0.82, 0.004), (0.0, 0.006), (-0.82, 0.004), (-1.0, -0.004)].iter().map(|(y, l)| c + side + lip * *l + way * (y * high)).chain([c + side * 0.80]).collect()
+        })
+        .collect();
+    crate::mesh::tube(&rings, |_, _| [0.5, 0.5], false, false)
 }
 
 impl HairParts {
@@ -80,7 +100,16 @@ impl Hair {
             let across = (how.out)(p).cross(way).normalized();
             (p, way, across, way.cross(across).normalized())
         };
-        let size = |t: f64| how.size * mix(1.0, how.thin, t) * if how.closed { 1.0 } else { mix(0.72, 1.0, ramp(0.0, 0.10, t)) };
+        // Drawn in by the tie it comes from, by ribbon on the way and by the tie at its end.
+        let grip = |at: f64, t: f64| (-((t - at) * long / 0.050).powi(2)).exp();
+        let size = |t: f64| {
+            let free = how.size * mix(1.0, how.thin, t);
+            if how.closed {
+                return free;
+            }
+            let held = how.drawn.iter().map(|at| 0.24 * grip(*at, t)).fold(if how.tuft > 0.0 { 0.40 * grip(1.0 - tuft, t) } else { 0.0 }, f64::max);
+            free * mix(0.40, 1.0, ramp(0.0, 0.16 / long, t)) * (1.0 - held)
+        };
         let bound = |p: Vec3| how.chain.map(|c| (c, beside(&parts.chains[c].joints, p)));
         let mut done = Mesh::default();
         let mut swing = Vec::new();
@@ -119,7 +148,7 @@ impl Hair {
             return;
         }
         // The tie swings with the end of the braid.
-        parts.tie(&ring_of(p, way, 0.052 * small, 0.017 * small, 12, 6), last);
+        parts.tie(&ribbon(p, way, across, small, 0.020), last);
         for i in 0..6i64 {
             let k = how.id + 20 + i;
             let (s, c) = (f64::from(i as i32) / 6.0 * 2.0 * PI).sin_cos();
@@ -146,7 +175,7 @@ impl Hair {
         let wide = self.plait_width;
         for (i, p) in self.plaits.iter().enumerate() {
             let id = 900 + 100 * i as i64;
-            let on = Plaited { chain: None, size: wide, thin: 1.0, tuft: 0.0, closed: false, d: [0.75, 1.0], id, out: &round_out };
+            let on = Plaited { chain: None, size: wide, thin: 1.0, tuft: 0.0, closed: false, drawn: &[], d: [0.75, 1.0], id, out: &round_out };
             match p {
                 Plait::Crown => {
                     let lift = if self.loose() { 0.050 } else { 0.022 };
@@ -192,7 +221,7 @@ impl Hair {
 
     /// What sits on the knots over the ears, or hangs from them.
     pub(super) fn at_the_ears(&self, parts: &mut HairParts, c: Vec3, s: f64, id: i64) {
-        let on = Plaited { chain: None, size: 0.70 * self.tail_width, thin: 1.0, tuft: 0.0, closed: false, d: [0.95, 1.15], id, out: &level_out };
+        let on = Plaited { chain: None, size: 0.70 * self.tail_width, thin: 1.0, tuft: 0.0, closed: false, drawn: &[], d: [0.95, 1.15], id, out: &level_out };
         match self.tails {
             Tails::Horns => {
                 // Two turns of a braid, the middle further out.
@@ -241,6 +270,21 @@ impl Hair {
                 parts.trim(1, &cord(&rim, |_| 0.0085), None);
             }
         }
+    }
+
+    /// The hair gathered inside a tie, so that nothing shows through between it and the braid.
+    pub(super) fn gathered(&self, parts: &mut HairParts, c: Vec3, out: Vec3, r: f64) {
+        let side = out.cross(if out.x.abs() < 0.8 { Vec3::X } else { Vec3::Z }).normalized();
+        let up = out.cross(side);
+        let rows: Vec<Vec<Vec3>> = (0..=8)
+            .map(|j| {
+                let (s, q) = (PI * (f64::from(j) / 8.0 - 0.5)).sin_cos();
+                (0..=14).map(|i| { let (a, b) = (f64::from(i) / 14.0 * 2.0 * PI).sin_cos(); c + out * (s * r * 1.35) + (side * b + up * a) * (q * r) }).collect()
+            })
+            .collect();
+        let m = Mesh::grid(&rows, |j, i| [((4.0 + 3.0 * (1.0 - (2.0 * i as f64 / 14.0 - 1.0).abs())) / 8.0) as f32, shine_v(1.0 + 0.01 * j as f64) as f32]);
+        parts.swing.extend(m.pos.iter().map(|_| None));
+        parts.hair.append(&m);
     }
 
     /// Hair tied in an open knot of itself.
@@ -314,19 +358,21 @@ impl Hair {
         }
     }
 
-    /// Rings of ribbon round a braid that hangs.
-    pub(super) fn bands(&self, parts: &mut HairParts, line: &[Vec3], chain: usize) {
-        let far = even_table(line);
+    /// Where ribbon is wound round a braid that hangs, as shares of its length.
+    pub(super) fn drawn(line: &[Vec3]) -> Vec<f64> {
         let long: f64 = line.windows(2).map(|w| (w[1] - w[0]).len()).sum();
         let n = (long / 0.34).floor() as usize;
-        for i in 1..n {
-            let t = i as f64 / n as f64;
-            let p = along(line, &far, t);
+        (1..n).map(|i| i as f64 / n as f64).collect()
+    }
+
+    /// Ribbon round a braid of thickness `size`, tapering to `thin`, at the places `drawn`.
+    pub(super) fn bands(parts: &mut HairParts, line: &[Vec3], chain: usize, size: f64, thin: f64, drawn: &[f64]) {
+        let far = even_table(line);
+        for t in drawn {
+            let p = along(line, &far, *t);
             let way = (along(line, &far, t + 0.02) - along(line, &far, t - 0.02)).normalized();
             let at = Some((chain, beside(&parts.chains[chain].joints, p)));
-            for k in [-0.013, 0.013] {
-                parts.tie(&ring_of(p + way * k, way, 0.078 * self.tail_width * mix(1.0, 0.66, t), 0.012, 12, 5), at);
-            }
+            parts.tie(&ribbon(p, way, level_out(p).cross(way).normalized(), size * mix(1.0, thin, *t) * 0.76, 0.034), at);
         }
     }
 
