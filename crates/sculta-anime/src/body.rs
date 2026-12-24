@@ -321,10 +321,19 @@ fn fuller(high: f64, round: f64) -> f64 {
 /// A closed outline that changes with height with what stands out of it, chest in front, seat
 /// behind and a belly: the torso and everything worn over it.
 #[derive(Debug, Clone)]
-pub struct Form(pub Vec<[f64; 5]>, pub Swell, pub Swell, pub Swell);
+pub struct Form(pub Vec<[f64; 5]>, pub Swell, pub Swell, pub Swell, pub Option<std::sync::Arc<crate::drape::Cover>>);
 
 impl Form {
     pub fn at(&self, a: f64, y: f64) -> Vec3 {
+        let p = self.drawn(a, y);
+        match &self.4 {
+            Some(c) => c.at(c.way(p), y).lerp(p, c.high(y)),
+            None => p,
+        }
+    }
+
+    /// As the table has it, without a [`Cover`](crate::drape::Cover).
+    fn drawn(&self, a: f64, y: f64) -> Vec3 {
         let [_, w, zf, zb, n] = lookup(&self.0, y);
         let (s, c) = a.sin_cos();
         let mid = 0.5 * (zf + zb);
@@ -572,6 +581,7 @@ impl Figure {
             self.front(),
             self.seat(),
             self.belly(),
+            None,
         )
     }
 

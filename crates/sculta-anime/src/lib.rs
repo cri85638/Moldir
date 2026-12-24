@@ -7,6 +7,7 @@ pub mod bodies;
 pub mod body;
 pub mod character;
 pub mod cloth;
+pub mod drape;
 pub mod eyes;
 pub mod fit;
 pub mod hair;

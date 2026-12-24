@@ -5,7 +5,7 @@ fn part(s: &str) -> Part { let mut w = s.split_whitespace(); let k = w.next().un
 fn main() {
     let f = std::env::args().nth(1).unwrap_or_default(); let mut jobs = vec![];
     for who in ["woman", "man"] { for b in ["", "body slim", "body athletic", "body muscular", "body curvy", "body stout", "body petite"] { if who == "man" && b == "body curvy" { continue; }
-        for t in ["wear tshirt|wear pants", "wear tshirt|wear shorts|wear barefoot", "wear shirt|wear skirt", "wear sweater|wear pants|wear boots", "wear hoodie|wear shorts|wear sneakers", "wear blazer|wear pants|wear sneakers", "wear sailor|wear skirt|wear loafers"] { let n = format!("{who}|{b}|{t}"); if n.contains(&f) { jobs.push(n); } } } }
+        for t in ["wear tshirt|wear pants", "wear tshirt|wear shorts|wear barefoot", "wear shirt|wear skirt", "wear sweater|wear pants|wear boots", "wear hoodie|wear shorts|wear sneakers", "wear blazer|wear pants|wear sneakers", "wear sailor|wear skirt|wear loafers", "wear tunic color=#884433", "wear gown"] { let n = format!("{who}|{b}|{t}"); if n.contains(&f) { jobs.push(n); } } } }
     let jobs = std::sync::Mutex::new(jobs); let out = std::sync::Mutex::new(vec![]);
     std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop { let Some(n) = jobs.lock().unwrap().pop() else { break };
         let mut it = n.split('|'); let mut c = base(it.next().unwrap()).unwrap(); for p in it.filter(|p| !p.is_empty()) { c.apply(&part(p)).unwrap(); }

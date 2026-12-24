@@ -413,7 +413,7 @@ impl Cloth {
             let (n, d) = (flat(sum[i as usize]).normalized(), flat(back[&i]).normalized());
             let far = deep(&p);
             let make = |at: Vec3| Point { at: if line { v(0.0, at.y, at.z) } else { v(at.x.max(0.0), at.y, at.z) }, ..p.clone() };
-            let (one, two) = (make(p.at - n * thick), make(p.at - n * (thick + 0.0020) + d * far));
+            let (one, two) = (make(p.at - n * thick), make(p.at - n * (thick + 0.0010 + 0.14 * far) + d * far));
             self.points.extend([one, two]);
             let k = self.points.len() as u32;
             lined.insert(i, [k - 2, k - 1]);

@@ -114,18 +114,6 @@ const UPPER: [[f64; 5]; 11] = [
     [1.0, 0.0925, 0.0030, 0.0085, -0.004],
 ];
 
-/// Skirt outline by height share: half width, front, back.
-const SKIRT: [[f64; 4]; 8] = [
-    [0.080, 0.170, 0.116, -0.160],
-    [0.300, 0.146, 0.096, -0.140],
-    [0.420, 0.143, 0.094, -0.132],
-    [0.500, 0.136, 0.086, -0.124],
-    [0.580, 0.127, 0.076, -0.113],
-    [0.650, 0.108, 0.070, -0.099],
-    [0.710, 0.0815, 0.0725, -0.060],
-    [0.768, 0.0660, 0.0720, -0.0380],
-];
-
 /// How much higher the inner edge of a pleat hangs, as a share of the girth.
 const PLEAT: f64 = 0.0045;
 
@@ -261,14 +249,14 @@ impl Tailor<'_> {
             Top::Shirt => c(if tucked { self.band() - 0.030 } else { 0.690 }, 0.974, 0.0060, 0.45, 0.0070, 0.005),
             Top::TShirt => c(0.655, 0.976, 0.0080, 0.75, 0.0120, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
-            Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
+            Top::Hoodie => c(0.632, 0.966, 0.0130, 0.90, 0.0150, 0.008),
             Top::Blazer => c(0.622, 0.964, 0.0130, 0.62, 0.0120, 0.0),
             Top::Tunic | Top::Gown | Top::None => c(0.655, 0.976, 0.0, 0.0, 0.0, 0.0),
         }
     }
 
     fn form(&self, c: &Cut) -> Form {
-        let (f, o) = (self.fig, self.outfit);
+        let f = self.fig;
         let mut form = f.torso(c.ease);
         // Cloth hangs over the bust from one side to the other and falls from there, the looser
         // the straighter; it never clings below.
@@ -287,51 +275,8 @@ impl Tailor<'_> {
         b.firm = mix(b.firm, 2.7, large);
         b.round += 0.75 * large;
         form.2.down *= mix(1.2, 2.2, c.loose);
-        // Women's tops are cut to the waist.
-        // So are those of a man who has something to show.
-        let loose = c.loose * mix(0.24, 1.0 - 0.55 * f.shape.muscle.min(1.5), f.male);
-        let chest = lookup(&form.0, f.y(0.862));
-        let band = self.band();
-        let tucked = self.tucked() && c.hem < band - 0.029;
-        let body = f.torso(0.0);
         for r in &mut form.0 {
             let share = f.share(r[0]);
-            if tucked && share < band + 0.040 {
-                // A little full above the waistband, close below it.
-                let [_, w, zf, zb, _] = lookup(&body.0, r[0]);
-                let ease = mix(0.0025, 0.0110 * self.outfit.fit, ramp(band + 0.006, band + 0.040, share));
-                (r[1], r[2], r[3]) = (w + ease, zf + ease, zb - ease);
-                continue;
-            }
-            if share < 0.862 {
-                r[1] = mix(r[1], r[1].max(chest[1] * 0.985), loose);
-                r[2] = mix(r[2], r[2].max(chest[2] * 0.97), loose);
-                // Over a full seat the back of the cloth spans the hollow above it.
-                let span = 0.35 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).clamp(0.0, 1.0) * c.loose;
-                r[3] = mix(r[3], r[3].min(chest[3] * 0.98), (loose + span).min(1.0));
-            }
-            if share < band + 0.030 && matches!(self.outfit.bottom, Bottom::Pants | Bottom::Shorts) {
-                // Also a little above the waistband, or its edge would cut through a tight one.
-                let [_, w, zf, zb, _] = lookup(&f.torso(0.0).0, r[0]);
-                let gap = mix(0.0125, 0.0040, ramp(band + 0.008, band + 0.030, share));
-                r[1] = r[1].max(w + gap);
-                r[2] = r[2].max(zf + gap);
-                r[3] = r[3].min(zb - gap);
-            }
-            if share < band && self.outfit.bottom == Bottom::Skirt {
-                // Hang over the skirt, not through it, as wide as a stout body makes it. At its band it
-                // is as narrow as the body.
-                let [_, w, zf, zb] = lookup(&SKIRT, share);
-                let ([_, bw, bf, bb, _], snug) = (lookup(&body.0, r[0]), ramp(band - 0.050, band, share));
-                let wide = mix(1.0, 1.10, f.male) * 1.05 * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, share)) * (1.0 + 0.065 * (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).max(0.0));
-                // Where the body is wider than the skirt was drawn, both keep its outline.
-                let stout = ramp(-0.004, 0.010, bw + 0.0055 - f.g(w * wide));
-                let gap = 0.007 + 0.007 * stout;
-                r[1] = r[1].max(mix(f.g(w * wide).max(bw + 0.0055), bw + 0.0055, snug) + gap);
-                r[2] = r[2].max(mix(f.g(zf * wide).max(bf + 0.0055), bf + 0.0055, snug) + gap);
-                r[3] = r[3].min(mix(f.g(zb * wide).min(bb - 0.0055), bb - 0.0055, snug) - gap);
-                r[4] = mix(r[4].min(2.1), r[4], snug.max(stout));
-            }
             if share > 0.945 {
                 // Close to the neck the cloth lies on the shoulders.
                 let k = 0.35 * c.ease;
@@ -339,7 +284,58 @@ impl Tailor<'_> {
                 r[0] += 0.4 * c.ease;
             }
         }
-        form
+        form.covered(self.cover(c))
+    }
+
+    /// Where the cloth of a top lies on the body: on the shoulders, the chest and the hips, drawn
+    /// across what lies between them.
+    fn cover(&self, c: &Cut) -> crate::drape::Cover {
+        let (f, o) = (self.fig, self.outfit);
+        let (s, band) = (f.skinned(), self.band());
+        let tucked = self.tucked() && c.hem < band - 0.029;
+        let low = if tucked { band } else { c.hem };
+        // Women's tops are cut to the waist, and so are those of a man who has something to show.
+        let cut = mix(0.28, 0.62 - 0.25 * f.shape.muscle.min(1.5), f.male);
+        let across = 0.55 + 0.45 * c.loose;
+        let mut m = s
+            .skin
+            .clone()
+            .each(|a, y, r| {
+                let ease = if tucked { mix(0.0025, c.ease, ramp(f.y(band + 0.002), f.y(band + 0.050), y)) } else { c.ease };
+                mix(r, s.band.far(a, y), across) + ease
+            })
+            .taut([f.y(low), f.y(0.925)], |a| {
+                let front = ramp(-0.10, 0.55, a.cos());
+                [c.loose * mix(cut, 0.90, front), mix(0.010, 0.026, c.loose)]
+            })
+            .even(12, [f.y(low - 0.02), f.y(0.925)]);
+        // What is worn round the hips lies under it, or over it when it is tucked in.
+        match o.bottom {
+            Bottom::Skirt if tucked => {
+                let inner = self.pleated().each(|_, y, r| r * (1.0 - 0.110 * ramp(f.y(band - 0.018), f.y(o.hem), y)));
+                m = m.within(&inner, 0.0030, |y| y < f.y(band));
+            }
+            Bottom::Pants | Bottom::Shorts => {
+                let mut under = f.torso(0.0062);
+                under.0.iter_mut().for_each(|r| r[1] += 0.002);
+                let under = crate::drape::Cover::of(f, &under);
+                if tucked {
+                    return m.within(&under, 0.0030, |y| y < f.y(band));
+                }
+                m = m.over(&under, |y| (y < f.y(band + 0.030)).then(|| mix(0.0085, -0.0010, ramp(f.y(band + 0.008), f.y(band + 0.030), y))));
+            }
+            Bottom::Skirt => m = m.over(&self.pleated(), |y| (y < f.y(band + 0.012)).then(|| mix(0.0065, 0.0, ramp(f.y(band), f.y(band + 0.012), y)))),
+            _ => {}
+        }
+        m
+    }
+
+    /// The outside of a pleated skirt.
+    fn pleated(&self) -> crate::drape::Cover {
+        let (f, o) = (self.fig, self.outfit);
+        let open = 0.30 * o.flare + 0.12 * (o.flare - 1.0).max(0.0);
+        let band = self.band();
+        f.skirt_cover(band, 0.0055, [0.80 * open, open, 0.62 * open]).each(|_, y, r| r * (1.0 + 0.060 * ramp(f.y(band - 0.018), f.y(o.hem), y)))
     }
 
     fn weigh(&self, m: &mut Mesh) {
@@ -367,17 +363,17 @@ impl Tailor<'_> {
             let skin = p.skin + p.out * (0.6 * ease + 0.0025);
             // Down from the collar bones the cloth has a form of its own, above them it lies on the skin.
             let side = (ramp(0.58, 0.88, p.skin.x / joint.x) * ramp(0.846, 0.892, p.share)).max(ramp(0.868, 0.938, p.share));
-            form.at(p.way, f.y(p.share)).lerp(skin.lerp(arm, ramp(0.0, 0.16, p.arm)), side)
+            form.beyond(p.skin, f.y(p.share), p.way).lerp(skin.lerp(arm, ramp(0.0, 0.16, p.arm)), side)
         });
         m.iron(9, |p| ramp(0.835, 0.875, p.share) * (1.0 - ramp(0.10, 0.30, p.arm)) * ramp(0.35, 0.60, p.skin.x / joint.x).max(ramp(0.855, 0.890, p.share)));
+        // Creases of the skin do not show through.
+        let band = self.band();
+        m.iron(4, |p| ramp(0.870, 0.845, p.share) * ramp(band + 0.028, band + 0.048, p.share) * ramp(-0.05, -0.20, p.arm) * ramp(0.42, 0.55, p.skin.x / joint.x));
         // Seams and edges run where the cloth lies now, not where the skin below it does.
         for p in m.points.iter_mut().filter(|p| p.arm < 0.0) {
-            let [_, w, front, back, _] = lookup(&form.0, p.at.y);
-            let mid = 0.5 * (front + back);
-            let depth = (p.at.z - mid) / if p.at.z > mid { front - mid } else { mid - back };
             let own = ramp(-0.10, -0.35, p.arm);
             p.share = mix(p.share, f.share(p.at.y), own);
-            p.way = if p.skin.x == 0.0 { p.way } else { mix(p.way, (p.at.x / w).atan2(depth), own * ramp(0.880, 0.925, p.share) * (1.0 - ramp(0.35, 0.60, p.skin.x / joint.x))) };
+            p.way = if p.skin.x == 0.0 { p.way } else { mix(p.way, form.way(p.at), own * (1.0 - ramp(0.880, 0.925, p.share) * ramp(0.35, 0.60, p.skin.x / joint.x))) };
         }
         m
     }
@@ -400,7 +396,7 @@ impl Tailor<'_> {
             m.cut(|p| if p.skin.x > 0.62 * f.shoulder().x { 1.0 } else { p.way - open(p.share) });
         }
         self.collar_up(&mut m, form, c.neck, self.outfit.top == Top::TShirt, &open);
-        m.hem(0.0035, |p| if p.arm > 0.05 { 0.030 } else if p.share < c.hem + 0.01 { 0.040 } else { 0.012 });
+        m.hem(0.0035, |p| if p.arm > 0.05 { 0.030 } else if p.share < c.hem + 0.01 { 0.026 } else { 0.012 });
         // Round the hips it goes with what is worn there.
         for p in m.points.iter_mut().filter(|p| p.share < 0.760 && p.arm < 0.0) {
             let own = ramp(0.760, 0.710, p.share);
@@ -802,7 +798,7 @@ impl Tailor<'_> {
         let mut m = self.shell(&c, &form, |_| 0.0);
         // Only the front and the neck are ever seen.
         let g = self.fig;
-        let keep = |p: Vec3| p.y > g.y(0.76) && p.x.abs() < g.g(0.090) && (p.z > g.g(-0.025) || p.y > g.y(0.95));
+        let keep = |p: Vec3| p.y > g.y(0.76) && p.x.abs() < g.g(0.064) && (p.z > g.g(-0.025) || p.y > g.y(0.95));
         m.quads.retain(|q| q.iter().all(|i| keep(m.pos[*i as usize])));
         out.push(Piece { name: "shirt", mesh: m, image: Image::paint(512, 512, |u, w| Self::placket(white, spot(u, w), dark, ink, 0.70)), double_sided: true });
         self.shirt_collar(out, &form, white, true);
@@ -855,7 +851,7 @@ impl Tailor<'_> {
                 (0..=14).map(|i| [mix(-half, half, f64::from(i) / 14.0).to_radians(), mix(0.666, 0.752, t)]).collect()
             })
             .collect();
-        let pocket = self.drape(form, &rows, |i, j| 0.0025 + 0.005 * (PI * i).sin() * (0.4 + 0.6 * (PI * j * 0.9).sin()));
+        let pocket = self.drape(form, &rows, |i, j| 0.0022 + 0.0018 * (PI * i).sin() * (0.4 + 0.6 * (PI * j * 0.9).sin()));
         out.push(Piece {
             name: "pocket",
             mesh: pocket,
@@ -1159,28 +1155,16 @@ impl Tailor<'_> {
         let (f, o) = (self.fig, self.outfit);
         let pleats = 24;
         let rows = 9;
-        let body = f.torso(0.0055);
-        let (band, seat) = (self.band(), body.2);
-        // Room for fuller hips and thighs.
-        let more = (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).max(0.0);
+        let band = self.band();
+        let cover = self.pleated();
         let point = |a: f64, s: f64, step: f64| {
-            let wide = mix(1.0, 1.10, f.male) * f.shape.hips * mix(1.0, o.flare, ramp(0.72, 0.58, s)) * (1.0 + 0.065 * more);
-            let [_, w, zf, zb] = lookup(&SKIRT, s);
-            let (sn, cs) = a.sin_cos();
-            let mid = 0.5 * (zf + zb);
             let open = ramp(band - 0.018, o.hem, s);
-            let k = 1.0 + (step - 0.5) * 0.125 * open;
-            let p = v(f.g(w * k * wide) * sn, f.y(s) + f.g(PLEAT) * (1.0 - step) * open, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k * mix(1.0, wide, 0.8)));
-            // The waistband fits whoever wears it.
-            let q = body.at(a, p.y);
-            let far = (q.x.hypot(q.z) / p.x.hypot(p.z).max(1e-6)).max(1.0);
-            let far = mix(1.0, far, ramp(0.560, 0.630, s));
-            let wider = v(p.x * far, p.y, p.z * far);
-            let mut p = wider.lerp(q, ramp(band - 0.050, band - 0.012, s));
-            // Behind, the cloth falls from the fullest place of the seat.
-            let full = seat.at(p.x, p.y.max(seat.y));
-            p.z -= full * mix(0.62, 1.0, ramp(o.hem, 0.60, s)) * ramp(0.05, 0.55, -cs) * (1.0 - ramp(band - 0.050, band - 0.012, s));
-            p
+            // The inner edge of a pleat lies under the next one.
+            let y = f.y(s) + f.g(PLEAT) * (1.0 - step) * open;
+            let mut p = cover.at(a, f.y(s));
+            let q = v(a.sin(), 0.0, a.cos()) * (cover.far(a, f.y(s)) * (1.0 - step) * 0.110 * open);
+            p = p - q;
+            v(p.x, y, p.z)
         };
         let share = |j: usize| mix(o.hem, band, j as f64 / rows as f64);
         let mut m = Mesh::default();

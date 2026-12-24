@@ -295,7 +295,12 @@ fn muscles_show_on_chest_and_arms() {
         let m = c.build();
         piece(&m, "top").pos.iter().filter(|p| (0.04..0.09).contains(&p.x) && (0.735..0.765).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max)
     };
-    assert!(shirt(&strong) > shirt(&soft) + 0.010, "the chest does not show through the shirt");
+    let bare = |c: &Character| {
+        let m = c.mannequin();
+        piece(&m, "body").pos.iter().filter(|p| (0.04..0.09).contains(&p.x) && (0.735..0.765).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max)
+    };
+    let (cloth, chest) = (1000.0 * (shirt(&strong) - shirt(&soft)), 1000.0 * (bare(&strong) - bare(&soft)));
+    assert!(chest > 5.0 && cloth > 0.75 * chest, "the chest stands out {chest:.1} mm further and the shirt over it {cloth:.1}");
 }
 
 /// From the side: the neck leans forward out of a rounded upper back into a head that sits over
@@ -648,7 +653,7 @@ fn skirts_and_trousers_stay_under_the_top() {
                     // An open blazer shows what is behind its front edges.
                     if out > 0.0 && !(top == "blazer" && a.abs() < 0.5) {
                         seen += 1;
-                        cut += usize::from(p.x.hypot(p.z) > out);
+                        cut += usize::from(!covered(over, *p));
                     }
                 }
                 assert!(seen > 20 && cut == 0, "{who}: {cut} of {seen} points of the {part} stick out of the {top}");
@@ -1235,6 +1240,44 @@ fn medieval_clothes_hang_together() {
         // They come off and change places with others.
         let m = design(who, &["wear gown", "wear shirt", "wear pants", "wear sneakers"]).build();
         assert!(!m.parts.iter().any(|p| matches!(p.name, "skirt" | "belt" | "border")), "{who}: something of the gown is left");
+    }
+}
+
+/// Clothes rest on the body and fall from it; they do not stand off like a balloon. Measured on the
+/// middle of front and back, where the cloth of every garment is held by chest, shoulder blades and seat.
+#[test]
+fn clothes_are_not_blown_up() {
+    let edge = |gs: &[&Mesh], y: f64, side: f64| {
+        let mut far = f64::MIN;
+        for g in gs {
+            for t in g.triangles() {
+                let p = t.map(|i| g.pos[i as usize]);
+                for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                    if (a.y - y) * (b.y - y) < 0.0 {
+                        let q = a.lerp(b, (y - a.y) / (b.y - a.y));
+                        if q.x.abs() < 0.13 { far = far.max(q.z * side); }
+                    }
+                }
+            }
+        }
+        far
+    };
+    for (who, build) in [("woman", "body curvy"), ("woman", "body bust=3"), ("woman", "body slim"), ("man", "body stout"), ("man", "body athletic")] {
+        for wear in [&["wear tunic"][..], &["wear gown"], &["wear shirt", "wear skirt"], &["wear tshirt", "wear pants"], &["wear sweater", "wear pants"], &["wear hoodie", "wear pants"]] {
+            let c = design(who, &[&[build], wear].concat());
+            let (m, f, bare) = (c.build(), Figure::new(c.settled().shape), c.mannequin());
+            let cloth: Vec<&Mesh> = m.parts.iter().filter(|p| matches!(p.name, "top" | "skirt" | "trousers")).map(|p| &p.mesh).collect();
+            let body = [piece(&bare, "body")];
+            let off = |share: f64, side: f64| 1000.0 * (edge(&cloth, f.y(share), side) - edge(&body, f.y(share), side));
+            // Behind: on the shoulder blades, in the small of the back and on the seat.
+            for (share, most) in [(0.87, 20.0), (0.83, 26.0), (0.79, 34.0), (0.75, 34.0), (0.65, 24.0), (0.62, 24.0), (0.60, 30.0)] {
+                assert!(off(share, -1.0) < most, "{who}, {build}, {wear:?}: {:.0} mm off the back at {share}", off(share, -1.0));
+            }
+            // In front: from the collar bones to the fullest place it follows the chest.
+            for share in [0.88, 0.86, 0.84] {
+                assert!(off(share, 1.0) < 24.0, "{who}, {build}, {wear:?}: {:.0} mm off the chest at {share}", off(share, 1.0));
+            }
+        }
     }
 }
 

@@ -2,10 +2,10 @@
 //! of embroidery. They are cut from the net of the body like all tops, and their skirts fall from the
 //! belt in soft folds.
 
-use super::{folds, shade_of, spot, Piece, Spot, Tailor, Top, SKIRT};
-use crate::body::{Figure, Form, LIMB};
+use super::{folds, shade_of, spot, Piece, Spot, Tailor, Top};
+use crate::body::{Form, LIMB};
 use crate::garment::Cloth;
-use crate::mesh::{lookup, mix, ramp, v, Mesh, Skin};
+use crate::mesh::{mix, ramp, v, Mesh, Skin};
 use crate::paint::{edge, hash, hex, mix3, oval, stroke, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
@@ -23,8 +23,8 @@ struct Fall {
     /// From the belt to the hem, as positions on the body.
     top: f64,
     hem: f64,
-    /// Times as wide as a school skirt.
-    wide: f64,
+    /// How much it opens for every metre it falls: in front, at the sides and behind.
+    wide: [f64; 3],
     /// How many folds and how deep they are at the hem, in shares of the girth.
     folds: f64,
     deep: f64,
@@ -99,29 +99,25 @@ impl Tailor<'_> {
     fn belted(&self, ease: f64, loose: f64) -> Form {
         let f = self.fig;
         let mut form = f.torso(ease);
-        let b = &mut form.1;
-        let full = (b.out / f.g(0.0235) - 1.0).clamp(0.0, 1.0) * (1.0 - f.male);
-        b.span = mix(mix(0.35, 0.75, loose) / (1.0 + 0.4 * full), 0.80, f.male);
-        b.down *= mix(1.1, 1.8, loose);
-        b.round += 0.5 * full;
-        let chest = lookup(&form.0, f.y(0.862));
-        let waist = self.waist();
-        for r in &mut form.0 {
-            let share = f.share(r[0]);
-            if share < 0.862 {
-                let k = loose * ramp(waist - 0.01, waist + 0.05, share);
-                r[1] = mix(r[1], r[1].max(chest[1] * 0.95), k);
-                r[2] = mix(r[2], r[2].max(chest[2] * 0.90), k);
-                r[3] = mix(r[3], r[3].min(chest[3] * 0.95), k);
-            }
+        for r in form.0.iter_mut().filter(|r| f.share(r[0]) > 0.945) {
+            (r[1], r[2], r[3]) = (r[1] - 0.5 * ease, r[2] - 0.5 * ease, r[3] + 0.5 * ease);
         }
-        form
+        let s = f.skinned();
+        let waist = self.waist();
+        let across = 0.50 + 0.50 * loose;
+        let cover = s
+            .skin
+            .clone()
+            .each(|a, y, r| mix(r, s.band.far(a, y), across) + ease)
+            .taut([f.y(waist), f.y(0.925)], |a| [mix(0.20, 0.85, loose) * mix(0.55, 1.0, ramp(-0.10, 0.55, a.cos())), mix(0.006, 0.030, loose)])
+            .even(8, [f.y(waist - 0.03), f.y(0.925)]);
+        form.covered(cover)
     }
 
     /// Draws a torso in under the belt, with a little cloth hanging over it.
     fn girded(&self, m: &mut Cloth, over: f64) {
         let f = self.fig;
-        let (waist, body) = (self.waist(), f.torso(0.0058));
+        let (waist, body) = (self.waist(), f.close(0.0052));
         let ways: Vec<Vec3> = m.points.iter().map(|p| {
             let in_ = (-((p.share - waist) / 0.020).powi(2)).exp();
             let hang = over * (-((p.share - waist - 0.040) / 0.022).powi(2)).exp();
@@ -196,10 +192,10 @@ impl Tailor<'_> {
         // A slit at the throat, held together above.
         let open = |y: f64| if y > 0.893 { 0.17 * ramp(0.893, 0.925, y) } else { 0.0 };
         self.linen(out, |p| self.neckline(p, 0.050, 0.950, 0.950, 2.2), 0.90, false);
-        let form = self.belted(0.0100 * o.fit, 0.55);
+        let form = self.belted(0.0062 * o.fit, 0.45);
         let end = o.sleeve;
         let mut m = self.lifted(waist, 0.0070 * o.fit, end, &form, &[], false, |t, _| (0.0095 * ramp(-0.12, 0.12, t) + 0.0060 * ramp(0.10, 0.55, t) * ramp(1.05, 0.75, t)) * o.fit + 0.0015);
-        self.girded(&mut m, 0.0060);
+        self.girded(&mut m, 0.0035);
         m.cut(|p| (p.share - waist - 0.001) * 1.5);
         m.cut(|p| end - p.arm);
         m.cut(|p| self.neckline(p.at, HIGH[0], HIGH[1], HIGH[2], HIGH[3]));
@@ -237,7 +233,7 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "top", mesh, image, double_sided: true });
-        let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { mix(0.430, 0.415, f.male) }, wide: 0.90 * o.fit.clamp(0.85, 1.3), folds: 15.0, deep: 0.0110 };
+        let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { mix(0.430, 0.415, f.male) }, wide: [0.13, 0.20, 0.09].map(|w| w * o.fit.powi(2).clamp(0.5, 2.0)), folds: 15.0, deep: 0.0110 };
         self.falls(out, &fall, base, ground);
         self.belt(out, &fall, waist, hex(0x5c3a26), hex(0xd9b45b), true);
     }
@@ -307,7 +303,7 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "top", mesh, image, double_sided: true });
-        let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { 0.040 }, wide: 1.08 * o.fit.clamp(0.85, 1.3), folds: 17.0, deep: 0.0170 };
+        let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { 0.040 }, wide: [0.15, 0.19, 0.13].map(|w| w * o.fit.powi(2).clamp(0.5, 2.0)), folds: 17.0, deep: 0.0170 };
         self.falls(out, &fall, base, ground);
         self.belt(out, &fall, waist, ground, o.trim, false);
     }
@@ -327,29 +323,17 @@ impl Tailor<'_> {
     /// the body, and how far inside the cloth it lies.
     fn hangs<'a>(&'a self, fall: &'a Fall) -> impl Fn(f64, f64, f64) -> Vec3 + 'a {
         let f = self.fig;
-        let (body, tight) = (f.torso(0.0100), f.torso(0.0060));
-        let seat = body.2;
-        let more = (f.shape.glutes.min(Figure::fullest(&f.shape)) - 1.0).max(0.0);
+        let cover = f.skirt_cover(fall.top, 0.0065, fall.wide);
+        let band = f.skinned();
         move |a: f64, s: f64, less: f64| {
             let k = fall.down(s);
             let y = f.y(s);
-            let [_, w, zf, zb] = lookup(&SKIRT, s);
-            let wide = mix(1.0, 1.08, f.male) * f.shape.hips * mix(1.0, fall.wide, ramp(0.0, 0.5, k)) * (1.0 + 0.065 * more);
-            let (sn, cs) = a.sin_cos();
-            let mid = 0.5 * (zf + zb);
-            let p = v(f.g(w * wide) * sn, y, f.g(mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * mix(1.0, wide, 0.9)));
-            // Over the hips it lies on whoever wears it.
-            let q = body.at(a, y.max(f.y(0.575)));
-            let far = (q.x.hypot(q.z) / p.x.hypot(p.z).max(1e-6)).max(1.0);
-            let far = mix(1.0, far, ramp(0.520, 0.620, s));
-            let mut p = v(p.x * far, y, p.z * far);
-            p.z -= seat.at(p.x, y.max(seat.y)) * mix(0.55, 1.0, ramp(fall.hem.max(0.35), 0.60, s)) * ramp(0.05, 0.55, -cs);
-            let on = tight.at(a, f.y(fall.top));
-            let start = v(on.x, y, on.z);
-            let mut p = start.lerp(p, ramp(0.012, 0.085, fall.top - s));
-            let away = v(p.x, 0.0, p.z - f.g(-0.012)).normalized();
-            let deep = f.g(0.0012 + fall.deep * k.powf(0.9)) * ramp(0.02, 0.13, k);
-            p += away * (deep * (fall.wave(a) - 0.35) * 2.0 + 0.0018 - less);
+            let far = cover.far(a, y);
+            // Where it lies on the body its folds are flat; where it hangs free they open.
+            let free = ramp(0.004, 0.060, far - band.band.far(a, y) - 0.0065);
+            let deep = f.g(0.0008 + fall.deep * k.powf(0.9) * mix(0.30, 1.0, free)) * ramp(0.02, 0.13, k);
+            let p = cover.at(a, y);
+            let mut p = p + v(a.sin(), 0.0, a.cos()) * (deep * (fall.wave(a) - 0.35 * free) * 2.0 - less);
             // The hem hangs lower where a fold comes forward.
             p.y -= f.g(0.004) * k * k * (fall.wave(a) - 0.5);
             p
@@ -434,7 +418,7 @@ impl Tailor<'_> {
     fn belt(&self, out: &mut Vec<Piece>, fall: &Fall, waist: f64, c: Rgb, metal: Rgb, leather: bool) {
         let f = self.fig;
         const ROUND: usize = 56;
-        let body = f.torso(0.0098);
+        let body = f.close(0.0092);
         let half = if leather { 0.0125 } else { 0.0095 };
         let dip = |a: f64| if leather { 0.0 } else { 0.020 * (-(a / 0.55).powi(2)).exp() };
         let at = |a: f64, h: f64, off: f64| {
