@@ -54,15 +54,26 @@ Se le enseñaron diez hojas con todo. Lo que hay:
 
 > «De momento lo apruebo pero aún no acabamos el pelo, crea el hand off para cambiar de chat»
 
-Le gusta el estado actual como base, pero quiere seguir con el pelo. **No dijo qué falta: pregúntaselo lo primero, y no pases a la axila hasta que dé el pelo por acabado.** Lo que yo veo mejorable, para proponérselo:
+Le gustaba el estado de la ronda 7 como base. En el chat siguiente se le enseñó una hoja con 8 defectos numerados y contestó:
 
-- `messy` justo de perfil: la parte de atrás del lado es la zona más lisa (se le ofreció añadir mechones ahí y no contestó).
-- Sora y Rei de perfil: queda piel a la vista junto a la mandíbula y el cuello, entre los mechones de la cara y la melena.
-- `hime` es el peinado que más roza el cuerpo (0,055 %).
-- En Aoi y Mio, el arranque de la coleta entra 14 a 22 mm en la cabeza en reposo (`tail>head` en el medidor). Puede ser normal, porque nace ahí; no se ha mirado de cerca.
-- Los laterales de `wavy` rozan el brazo al girar (hasta 23 mm en la prueba, dentro de su límite).
-- Se le preguntó si quería más o menos movimiento en flequillo, lados o melena y no contestó a eso.
+> «Si mejora como tú dices e intenta hacer una prueba en la que a los mechones de pelo modelado les pongas una textura súper realista de pelo fino, con transparencia para ver que tal queda, esto solo va a ser una prueba»
 
+**Hecho (ronda 8), pendiente de que lo apruebe:**
+
+1. **Coronilla:** la tapa sigue la misma superficie que los mechones (`on_shell` + `shell`), sin escalón ni rendijas.
+2. **Raya de atrás:** el pelo recogido es una sola superficie peinada con surcos (`combed` → `ridged`), con raya limpia.
+3. **Coletas:** 15 mechones finos alrededor de su línea (`TAIL`), con la goma a la vista.
+4. **Largo por detrás:** los tonos de las capas se igualan hacia abajo (`tone` en `paint_hair`), ya no hay corte seco.
+5. **Perfil de Sora y Rei:** mechones de debajo hasta el cuello del vestido; se mueven con la melena.
+6. **Brillo:** un aro de luz continuo con dientes finos arriba y abajo.
+7. **`messy`:** mechones sueltos también en los lados (`FLICKS`). **`short`:** cortado alrededor de la oreja, pegado en la nuca (`crop` en `shell`).
+8. **Siete peinados nuevos** (18 en total): `braid`, `twin_braids`, `half_up`, `wolf`, `curly`, `undercut`, `slick`. Además `curls=0..1` en cualquier peinado y `tails(braided=true)`; tipos de coleta nuevos `low` y `half_up`. `Cut` guarda el rapado y el peinado hacia atrás. Todos están en el editor web.
+
+Choques con el cuerpo, medidos: 0 a 0,028 % en los siete personajes; en los nuevos, 0 a 0,019 %; `hime`, 0,047 %.
+
+**Prueba de pelo fino realista** (`handoff/fino`, NO está en el programa): los mismos mechones con miles de hebras pintadas, transparencia, dos capas de hebras sueltas y luz de pelo real (dos brillos, sombra propia, luz de detrás). `fino/foto.sh` hace imágenes fijas y `fino/pagina.mjs` una página para girarla en el móvil (`prueba-pelo-fino.html`). Usa los `.vrm` de `S/ha` (`CAST=cast.txt S/tools/vrms.sh sora,rei,kai,aoi`). Solo se ha probado en Chromium, no en un teléfono real. Si le gusta, falta decidir si se ofrece como estilo aparte y cómo exportarlo: el `.vrm` no admite esa luz, solo una textura con transparencia, y se vería más sencillo que en la prueba.
+
+Lo que yo veo mejorable todavía: el salto de los laterales a la parte de atrás en `slick`, y el flequillo de `curly`, que es más liso que el resto. Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
 
 Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
 
@@ -109,7 +120,8 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 | 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
 | 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
 | 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
-| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento; el usuario quiere seguir con el pelo |
+| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Aprobada de momento |
+| 8 | Los 8 defectos del pelo, peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; falta su opinión |
 
 ### Cabeza nueva (ronda 4)
 
@@ -119,7 +131,7 @@ También dijo que **se ignore de momento el tamaño del programa**, y se decidi�
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
 - itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
 
-**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 156 730 bytes (límite 3 200 000) y el editor web usado en un navegador, en PC y en móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
+**Comprobado en el último commit de código:** 36/36 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, WASM de 3 179 612 bytes (límite 3 200 000: queda poco margen) y el editor web usado en un navegador, en formato móvil, sin errores. Suite completa del repositorio (pasada en `a44adf0`, antes de la mirada y la barbilla): 971 pruebas pasan y fallan 7, todas ajenas (abajo). No se han probado otros visores además de `three-vrm`.
 
 **Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
 
@@ -175,6 +187,7 @@ SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen
 - Comparar con los originales: clonar desde `/` con `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/madjin/vrm-samples S/vrm-samples`, luego `node S/tools/sheet.mjs S/vrm-samples/vroid/beta/Sakurada_Fumiriya.vrm S/pro/K head` y `.../Sendagaya_Shino.vrm S/pro/W1 head`, y `CAST=heads.txt SIZE=900 S/tools/go.sh hd 640 "k w" bald "0,45,60,90"`. Después `cmp.py` (cabezas) o `jawsheet.py` (mandíbula).
 - Rehacer `heads.bin` (solo si se cambia la forma): venv con `numpy pillow opencv-python-headless mapbox_earcut` y, por orden, `fithead.py` y `bakehead.py crates/sculta-anime/data/heads.bin`. Usan `S/grid0.txt` y `S/fit_chin.npy`, que `setup.sh` ya copia.
 - Anatomía: `OBJ=1 CAST=bodies.txt S/tools/go.sh body 330 "woman man" body 0` y luego `python3 S/tools/anat.py S/body mhF woman mhM man`, con `makehumancommunity/mpfb2` clonado en `/home/user/makehumancommunity/mpfb2`.
+- `S/tools/pruebas.sh` pasa las pruebas de personajes y resume lo que falla; `S/tools/editor_peinados.mjs` toca los peinados nuevos en el editor.
 - `handoff/guia-anatomia.md`: medidas de modelos profesionales.
 
 Pruebas:
@@ -195,4 +208,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. El pelo lo apruebo de momento, pero aún no lo hemos acabado: seguimos con él. Antes de cambiar nada, pregúntame qué quiero mejorar del pelo y dime lo que tú ves mejorable. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. Vamos por la cabeza: los ojos, las cejas, la mirada y la barbilla están aprobados. Seguimos con el pelo: ya se arreglaron 8 defectos, hay 7 peinados nuevos y una prueba de pelo fino realista. Antes de cambiar nada, pregúntame qué me parecen. No pases a la axila ni a otra parte hasta que yo apruebe la cabeza. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
