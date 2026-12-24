@@ -6,6 +6,7 @@
 //! skull almost as deep as it is high, cheeks that turn back early, a small nose, eyes a little
 //! below the middle and about as wide as the gap between them.
 
+use crate::bend::Bend;
 use crate::body::{spot, Figure, Spot};
 use crate::kin::near;
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
@@ -163,6 +164,8 @@ pub struct Face {
     pub mouth_y: f64,
     /// Colour in the cheeks, 0 to 1.
     pub blush: f64,
+    /// Where eyes and brows rest: single measures go only so far from there.
+    pub home: crate::bend::Home,
 }
 
 impl Default for Face {
@@ -206,7 +209,9 @@ impl Default for Face {
             mouth: 1.0,
             mouth_y: 0.0,
             blush: 0.35,
+            home: Default::default(),
         }
+        .at_home()
     }
 }
 
@@ -239,27 +244,13 @@ pub struct HeadParts {
 
 impl Head<'_> {
     fn row(&self, r: f64) -> Loop {
-        let f = self.face;
         let mut l = spline(&LOOPS, r);
-        let head = ramp(2.0, 3.2, r);
-        let (low, y) = (1.0 - ramp(0.16, 0.42, l[1]), l[0]);
-        // Width of the jaw below the ears, and of the cheeks between jaw and eyes.
-        l[4] *= 1.0 + head * ((f.width - 1.0) + (f.jaw - 1.0) * low + (f.cheeks - 1.0) * (-((l[1] - 0.27) / 0.10).powi(2)).exp());
+        let y = l[0];
         // The neck of a strong man is wider than that of a girl.
         let neck = 1.0 - ramp(1.6, 4.6, r);
         for (k, i) in [4, 3, 5].into_iter().enumerate() {
             let at = |j: usize| [NECK_AT[j], self.neck[j][k]];
             l[i] += (lookup(&[at(0), at(1), at(2)], y)[1] - NECK[k]) * neck;
-        }
-        // A sharp chin climbs evenly from its tip, a round one stays low before it climbs.
-        l[7] *= 1.0 + 0.55 * (0.5 - f.point) * low;
-        // A strong jaw has its corner higher and further back.
-        l[1] += 0.55 * (f.jaw - 1.0).max(0.0) * head * (1.0 - ramp(4.5, 9.0, r));
-        // Depth from the widest spot forwards stays, the back of the skull moves.
-        l[5] = l[6] + (l[5] - l[6]) * (1.0 + head * (f.depth - 1.0));
-        for (k, at) in l.iter_mut().take(3).enumerate() {
-            let h = *at;
-            *at = if h > 0.45 { 0.45 + (h - 0.45) * f.crown } else { h - 0.12 * (f.chin - 1.0) * (1.0 - ramp(0.0, 0.30, y)) * head * if k == 0 { 1.0 } else { 0.4 } };
         }
         l
     }
@@ -270,30 +261,26 @@ impl Head<'_> {
         let (x, y) = (w * s, mix(yf, ys, self.rise(s.abs(), r, climb)));
         let fall = mix(lookup(&FALL_JAW, s.abs())[1], lookup(&FALL, s.abs())[1], ramp(JAW, 8.0, r) + 1.0 - ramp(2.0, 3.4, r));
         let col = FRONT.windows(2).position(|k| s.abs() <= k[1]).map_or(17.0, |i| i as f64 + (s.abs() - FRONT[i]) / (FRONT[i + 1] - FRONT[i]));
-        let p = v(x, y, zf - (zf - zw) * fall + self.relief(x, y)) + self.fit(col, r, s);
-        v(p.x * (1.0 + self.round_chin(p.y) * ramp(2.4, 3.4, r)), p.y, p.z)
+        v(x, y, zf - (zf - zw) * fall + self.relief(x, y)) + self.fit(col, r, s)
     }
 
-    /// How much wider the tip of the chin is than that of the plain head, `y` over the chin: a
-    /// round chin is a U, a sharp one a V. A long chin gets broader too, or its tip would be drawn
-    /// out to a point.
-    fn round_chin(&self, y: f64) -> f64 {
-        let f = self.face;
-        let long = f.chin - 1.0;
-        let wide = 0.90 * (0.5 - f.point) + 1.2 * long.max(0.0);
-        wide * ramp(0.16, 0.02, y + 0.12 * long)
+    /// The outline of the lower face of the plain head from the front, from the chin along the jaw
+    /// and up the cheek.
+    pub(crate) fn outline(&self) -> Vec<Vec3> {
+        let jaw = (0..=14).map(|i| self.front(f64::from(i) / 14.0, JAW));
+        jaw.chain([4.6, 5.3, 6.1, 7.0, 8.0].map(|r| self.front(1.0, r))).collect()
     }
 
     /// The way from the plain surface to that of the finished heads it follows.
     fn fit(&self, col: f64, r: f64, side: f64) -> Vec3 {
         let d = crate::kin::fit(self.face.kin, col, r);
-        v(d.x * self.face.width * if side < 0.0 { -1.0 } else { 1.0 }, d.y, d.z)
+        v(d.x * if side < 0.0 { -1.0 } else { 1.0 }, d.y, d.z)
     }
 
     /// How high loop `r` has climbed `s` of the way to the side.
     fn rise(&self, s: f64, r: f64, climb: f64) -> f64 {
         let jaw = ramp(2.6, 3.6, r) * (1.0 - ramp(4.4, 6.5, r));
-        mix(s.powf(climb), lookup(&RISE_JAW, s)[1].max(0.0).powf(1.0 + 0.5 * (0.5 - self.face.point)), jaw)
+        mix(s.powf(climb), lookup(&RISE_JAW, s)[1].max(0.0), jaw)
     }
 
     /// Point of the skull at angle `a` (0 front, positive to the left) on loop `r`.
@@ -313,15 +300,12 @@ impl Head<'_> {
 
     /// Nose and lips, added to the front of the plain face.
     fn relief(&self, x: f64, y: f64) -> f64 {
-        let f = self.face;
-        let nose = y > 0.175;
-        let y = y - if nose { 0.01 * f.nose_y } else { 0.01 * f.mouth_y };
         let [_, out, wide] = lookup(&RELIEF, y);
         // Cheek and brow stand out, the eye lies between them: that gives the far side of the face
         // its line when the head is turned.
         let swell = |at: f64, high: f64, w: f64, h: f64| (-((x.abs() - at) / w).powi(2) - ((y - high) / h).powi(2)).exp();
-        let bones = 0.016 * f.cheeks * swell(0.170, 0.165, 0.080, 0.088) + 0.013 * swell(0.165, 0.505, 0.085, 0.052);
-        out * if nose { f.nose } else { 1.0 } * (-(x / wide).powi(2)).exp() + bones
+        let bones = 0.016 * swell(0.170, 0.165, 0.080, 0.088) + 0.013 * swell(0.165, 0.505, 0.085, 0.052);
+        out * (-(x / wide).powi(2)).exp() + bones
     }
 
     /// The face straight behind the front-view position `(x, y)`.
@@ -330,6 +314,17 @@ impl Head<'_> {
         let p = self.above(x, y);
         let q = self.above(2.0 * x - p.x, 2.0 * y - p.y);
         v(x, y, q.z)
+    }
+
+    /// The same for a lash: past the edge of the face it stands out straight beside the temple
+    /// instead of running back along it.
+    pub(crate) fn beside(&self, x: f64, y: f64) -> Vec3 {
+        const EDGE: f64 = 0.292;
+        if x.abs() <= EDGE {
+            return self.on_face(x, y);
+        }
+        let (a, b) = (self.on_face((EDGE - 0.03) * x.signum(), y), self.on_face(EDGE * x.signum(), y));
+        v(x, y, b.z + (b.z - a.z) / 0.03 * (x.abs() - EDGE))
     }
 
     fn above(&self, x: f64, y: f64) -> Vec3 {
@@ -358,9 +353,8 @@ impl Head<'_> {
     }
 
     pub(crate) fn eye_flat(&self, side: f64, p: [f64; 2]) -> [f64; 2] {
-        let f = self.face;
-        let [at, _] = eye(f.kin);
-        [side * (at[0] * f.eye_gap * f.width + p[0]), at[1] + 0.01 * f.eye_y + p[1]]
+        let [at, _] = eye(self.face.kin);
+        [side * (at[0] + p[0]), at[1] + p[1]]
     }
 
     pub fn build(&self, e: &Expression) -> HeadParts {
@@ -378,7 +372,13 @@ impl Head<'_> {
             line.append(&self.fold(side, e));
             brow.append(&self.brow(side, e));
         }
-        HeadParts { skin: self.skull(e), neck: self.under(), white, iris, shine, lash, brow, line, mouth: self.mouth(e) }
+        let mut out = HeadParts { skin: self.skull(e), neck: self.under(), white, iris, shine, lash, brow, line, mouth: self.mouth(e) };
+        // Built as the finished head it comes from; now its own form, with all that lies on it.
+        let bend = Bend::new(self.face);
+        for m in [&mut out.skin, &mut out.neck, &mut out.white, &mut out.iris, &mut out.shine, &mut out.lash, &mut out.brow, &mut out.line, &mut out.mouth] {
+            m.pos.iter_mut().for_each(|p| *p = bend.skin(*p));
+        }
+        out
     }
 
     /// Angles of the columns of the head: once round from the front to the left.
@@ -449,7 +449,7 @@ impl Head<'_> {
             }
         }
         let top = rows.len() - 1;
-        let crown = m.vert(v(0.0, 1.0 + 0.55 * (self.face.crown - 1.0), -0.313), [0.99, 0.99]);
+        let crown = m.vert(v(0.0, 1.0, -0.313), [0.99, 0.99]);
         for i in 0..n {
             m.tri(id(top, i), id(top, i + 1), crown);
         }
@@ -558,7 +558,7 @@ impl Head<'_> {
             let mut q = root + (*p - root) * f.ears;
             q.x -= 0.72 * self.tuck * (q.x - 0.350).max(0.0);
             let uv = if uv[0] < -0.5 { [0.99, 0.5] } else { [(EAR[0][0] + EAR[1][0] * uv[0]) as f32, (EAR[0][1] - EAR[1][1] * uv[1]) as f32] };
-            m.vert(v(q.x + root.x * (f.width - 1.0), q.y, q.z), uv);
+            m.vert(q, uv);
         }
         k.ear_tris.iter().for_each(|t| m.tri(t[0], t[1], t[2]));
         m
@@ -613,8 +613,8 @@ impl Head<'_> {
     fn mouth(&self, e: &Expression) -> Mesh {
         const N: usize = 16;
         let f = self.face;
-        let wide = mix(0.046, 0.076, f.kin) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * f.mouth * (1.0 - 0.52 * e.round * e.mouth.min(1.0));
-        let (y0, open) = (mix(0.1345, 0.1565, f.kin) + 0.01 * f.mouth_y, 0.062 * e.mouth * f.mouth.powf(0.5));
+        let wide = mix(0.046, 0.076, f.kin) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * (1.0 - 0.52 * e.round * e.mouth.min(1.0));
+        let (y0, open) = (mix(0.1345, 0.1565, f.kin), 0.062 * e.mouth * f.mouth.powf(0.5));
         let mut rows: Vec<Vec<[f64; 2]>> = Vec::new();
         let lip = |x: f64| {
             let bow = (1.0 - x * x).max(0.0);
@@ -820,7 +820,7 @@ const EAR: [[f64; 2]; 2] = [[0.895, 0.205], [0.098, 0.198]];
 pub fn paint_skin(f: &Face) -> Image {
     let blush = tint(f.skin, [1.0, 0.74, 0.70]);
     let ink = tint(f.skin, [0.66, 0.40, 0.33]);
-    let (nose, lip) = (0.01 * f.nose_y, mix(0.1345, 0.1565, f.kin) + 0.01 * f.mouth_y);
+    let lip = mix(0.1345, 0.1565, f.kin);
     let ear = near(f.kin);
     let at = eye(f.kin)[0];
     let spot = crate::eyes::Spot::new(f);
@@ -844,7 +844,7 @@ pub fn paint_skin(f: &Face) -> Image {
         }
         c = mix3(c, f.lash, spot.rim(x.abs(), y));
         // The bridge of the nose: a fine upright shade, softer to one side.
-        let q = [x, y - nose];
+        let q = [x, y];
         let soft = oval(q, [0.011, 0.268], [0.0085, 0.026], 0.0);
         c = mix3(c, ink, 0.13 * f.nose.min(1.2) * edge(soft, 0.018));
         let bridge = stroke(q, &[[0.0, 0.246, 0.0006], [0.0, 0.264, 0.0017], [0.0, 0.305, 0.0002]]);

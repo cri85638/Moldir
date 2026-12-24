@@ -74,6 +74,11 @@ pub fn ink(name: &str) -> Option<&'static Ink> {
 }
 
 impl Ink {
+    /// Longest of the spikes over the middle of the eye, in half eyes.
+    pub(crate) fn tallest(&self) -> f64 {
+        self.spikes.iter().filter(|k| (0.15..0.85).contains(&k[0])).map(|k| k[1]).fold(0.0, f64::max)
+    }
+
     /// Thickness of the band at `t` on the way from the nose to the temple.
     pub(crate) fn thick(&self, t: f64) -> f64 {
         let [a, b, c] = self.band;
@@ -105,7 +110,7 @@ impl Head<'_> {
         let mut m = Mesh::default();
         let put = |p: [f64; 2], lift: f64, m: &mut Mesh| {
             let s = self.eye_flat(side, p);
-            m.vert(self.on_face(s[0], s[1]) + Vec3::Z * lift, [0.5, 0.5])
+            m.vert(self.beside(s[0], s[1]) + Vec3::Z * lift, [0.5, 0.5])
         };
 
         // The band, from just inside the eye outwards.

@@ -2,6 +2,7 @@
 //! eyes in separate painted layers, hair from tapered locks, clothes as their own pieces.
 
 pub mod avatar;
+pub mod bend;
 pub mod bodies;
 pub mod body;
 pub mod character;

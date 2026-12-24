@@ -1,5 +1,6 @@
 //! A whole character from its description.
 
+use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
@@ -58,7 +59,17 @@ impl Default for Character {
 }
 
 impl Character {
+    /// The nearest character that looks good: whatever was asked for, all measures stay within what
+    /// finished ones have.
+    pub fn settled(&self) -> Self {
+        Self { face: self.face.settled(), ..self.clone() }
+    }
+
     pub fn build(&self) -> Model {
+        self.settled().built()
+    }
+
+    fn built(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit };
@@ -97,6 +108,10 @@ impl Character {
 
     /// The body without clothes or hair as a grey mannequin, to judge proportions.
     pub fn mannequin(&self) -> Model {
+        self.settled().bare()
+    }
+
+    fn bare(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let line = 0.0042 * fig.head.min(0.30);
@@ -316,6 +331,10 @@ impl Character {
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
         let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck(), tuck: self.hair.over_ears() }, &clear);
+        // The hair takes the form of the head under it.
+        let bend = Bend::new(&self.face);
+        let all = std::iter::once(&mut h.hair).chain(h.trims.iter_mut().map(|t| &mut t.0));
+        all.flat_map(|m| m.pos.iter_mut()).chain(h.chains.iter_mut().flat_map(|c| c.joints.iter_mut())).for_each(|p| *p = bend.hair(*p));
         h.hair.smooth_normals();
         h.hair.blend_normals(0.50, ball_normal);
         // Long hair hangs straight down for the light, or all its locks turn dark at one height.
@@ -392,6 +411,7 @@ impl Character {
     fn extras(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let puff = 0.05 * self.hair.volume;
+        let bend = Bend::new(&self.face);
         let mut fix = |name: &'static str, mut g: Mesh, image: Image, both: bool| {
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
@@ -402,7 +422,7 @@ impl Character {
             let f = &self.face;
             let mut g = Mesh::default();
             let [at, _] = head::eye(f.kin);
-            let (ex, ey) = (0.97 * at[0] * f.eye_gap * f.width, at[1] - 0.004 + 0.01 * f.eye_y);
+            let (ex, ey) = (0.97 * at[0], at[1] - 0.004);
             let (w, h) = (0.108 * f.eye_width.max(0.95), 0.079 * f.eye_height.clamp(0.94, 1.4));
             // The lenses follow the curve of the face a little ahead of the lashes.
             let front = |x: f64| 0.126 - 1.15 * (x.abs() - 0.04).max(0.0).powi(2);
@@ -422,6 +442,7 @@ impl Character {
             let gap = ex - w;
             let bridge: Vec<Vec3> = (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; v(gap * x, ey + 0.016 + 0.010 * (1.0 - x * x), front(0.0) + 0.004) }).collect();
             g.append(&cord(&bridge, |_| 0.0024));
+            g.pos.iter_mut().for_each(|p| *p = bend.worn(*p));
             fix("glasses", g, Image::flat(c), false);
         }
         if self.cat_ears {
@@ -451,6 +472,7 @@ impl Character {
                 let x = (u + 0.5).fract() - 0.5;
                 mix3(c, pink, crate::paint::edge(x.abs() - 0.155 * (1.0 - 0.55 * w), 0.02) * ramp(0.93, 0.86, w))
             });
+            g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("cat_ears", g, image, false);
         }
         if let Some(c) = self.hair_bow {
@@ -470,6 +492,7 @@ impl Character {
                 let y = z.cross(x);
                 g.append(&bow(Vec3::ZERO, 0.17).mapped(|p| at + x * p.x + y * p.y + z * p.z));
             }
+            g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("hair_bow", g, Image::flat(c), true);
         }
     }

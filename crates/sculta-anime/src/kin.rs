@@ -127,6 +127,11 @@ pub fn blend<const N: usize>(k: f64, f: impl Fn(&Kin) -> [f64; N]) -> [f64; N] {
     std::array::from_fn(|i| mix(a[i], b[i], k))
 }
 
+/// How high the brows lie, in head heights.
+pub fn level(k: f64) -> f64 {
+    blend(k, |k| [k.brow.at.iter().map(|p| p[1]).sum::<f64>() / k.brow.at.len() as f64])[0]
+}
+
 /// How far the plain surface moves at column `col` (0 front to 22 back) of loop `r`.
 pub fn fit(k: f64, col: f64, r: f64) -> Vec3 {
     let (x, y) = (col.clamp(0.0, COLS as f64 - 1.0), (2.0 * r).clamp(0.0, ROWS as f64 - 1.0));

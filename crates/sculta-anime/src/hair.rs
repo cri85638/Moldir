@@ -676,7 +676,9 @@ impl Hair {
         }
 
         // The fringe: a low row that closes it, and over it the shaped locks, each on an arch.
-        if self.blunt <= 0.5 && matches!(self.bangs, Bangs::Straight | Bangs::Swept | Bangs::Spiky) {
+        // Only a straight one is cut straight: what is swept or parted ends in points.
+        let cut = if self.bangs == Bangs::Straight { self.blunt } else { 0.0 };
+        if cut <= 0.5 && matches!(self.bangs, Bangs::Straight | Bangs::Swept | Bangs::Spiky) {
             let lean = if self.bangs == Bangs::Swept { 9.0 } else { 0.0 } + self.bang_sweep;
             for [a, fall, w] in [[-47.0, 0.215, 0.076], [-31.0, 0.140, 0.080], [-15.0, 0.104, 0.082], [1.0, 0.096, 0.082], [17.0, 0.110, 0.082], [33.0, 0.150, 0.080], [48.0, 0.225, 0.074]] {
                 let k = next();
@@ -689,14 +691,14 @@ impl Hair {
             let k = next();
             // Thrown over to one side it stays clear of the shorn one.
             let fall = if under && a1 < -30.0 { 0.02 + 0.10 * (fall - 0.15) } else { fall };
-            let fall = (0.60 - 0.496) + (fall - (0.60 - 0.496)) * self.bang_length + 0.008 * self.rnd(k) * (1.0 - self.blunt);
+            let fall = (0.60 - 0.496) + (fall - (0.60 - 0.496)) * self.bang_length + 0.008 * self.rnd(k) * (1.0 - cut);
             // Moving the parting carries the roots with it and the tips half the way.
             let (a0, a1) = (a0 + self.part * ramp(0.05, 0.12, root), a1 + 0.35 * self.part * ramp(0.05, 0.12, root) + self.bang_sweep);
             let deep = if root < 0.06 { 0.01 + 0.07 * hash(self.seed * 53 + k * 7) } else { 0.0 };
             let taper = if self.bangs == Bangs::Spiky { 0.24 } else if w < 0.03 { 0.25 } else { 0.42 };
-            let like = |l: Lock| Lock { zone: Zone::Fringe, taper: mix(taper, 0.95, self.blunt), end: 0.90 * self.blunt, thick: 0.36, layer: if lift < 0.020 { 1 } else { 2 }, ..l };
+            let like = |l: Lock| Lock { zone: Zone::Fringe, taper: mix(taper, 0.95, cut), end: 0.90 * cut, thick: 0.36, layer: if lift < 0.020 { 1 } else { 2 }, ..l };
             let bow = Fall { bell: 0.020, tuck: 1.2, arch: 0.016 + 0.014 * self.volume, ..Fall::default() };
-            let company = usize::from(w > 0.055 && self.blunt <= 0.5);
+            let company = usize::from(w > 0.055 && cut <= 0.5);
             self.clump(&mut out, k, [rad(a0) * if root < 0.06 { 0.85 } else { 1.0 }, rad(a1)], [root + deep, end(fall)], lift, w * self.bang_width, bow, hook, company, if hook > 0.0 { 1.0 } else { -1.0 }, &like);
         }
 

@@ -225,6 +225,7 @@ pub fn base(name: &str) -> Result<Character, String> {
         }
         _ => return Err(format!("\"{name}\" is not one of {}", BASES.join("|"))),
     }
+    c.face = c.face.at_home();
     Ok(c)
 }
 
@@ -293,6 +294,7 @@ impl Character {
                     (f.eye_width, f.eye_height, f.eye_tilt, f.lid) = (s.width, s.height, s.tilt, s.lid);
                     (f.lash_size, f.flick, f.iris_size, f.cut) = (s.lash, s.flick, s.iris, s.cut);
                     (f.ink, f.lash_cut, f.fold, f.shadow) = (lashes::ink(s.ink), [1.0; 4], s.fold, (s.shadow > 0).then(|| hex(s.shadow)));
+                    (f.home.eye, f.home.cut) = ([s.width, s.height, s.tilt, s.lid, s.lash, s.flick, s.iris], s.cut);
                 }
                 numbers(part, &mut [
                     ("width", &mut f.eye_width, 0.6, 1.5),
@@ -374,6 +376,7 @@ impl Character {
                     let clean = eyes::BROWS[eyes::CLEAN..].iter().any(|b| b.0 == *w);
                     (f.brow_size, f.brow_y, f.brow_tilt) = (*size, *y, *tilt);
                     f.brow_cut = BrowCut { own: f64::from(u8::from(*w != "natural")), arch: *arch, peak: *peak, corner: *corner, length: *length, inner: *inner, outer: *outer, clean, slit: if *w == "slit" { 0.70 } else { 0.0 } };
+                    (f.home.brow, f.home.line) = ([*size, *y, *tilt], f.brow_cut);
                 }
                 if get("arch").is_some() || get("peak").is_some() || get("corner").is_some() {
                     f.brow_cut.own = 1.0;

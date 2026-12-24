@@ -410,7 +410,7 @@ impl Head<'_> {
         const DEEP: f64 = 0.17;
         let at = |x: f64, y: f64| self.eye_point(side, [x, y], 0.0);
         let out = (at(0.6, 0.0) - at(-0.6, 0.0)).cross(at(0.0, 0.6) - at(0.0, -0.6)).normalized();
-        at(0.0, 0.0) - out * (DEEP * out.z.signum())
+        crate::bend::Bend::new(self.face).skin(at(0.0, 0.0)) - out * (DEEP * out.z.signum())
     }
 
     /// The white, from the rim of the iris outwards.
@@ -563,7 +563,7 @@ impl Head<'_> {
             // What hangs down at the outer corner folds up with the eye.
             let off = [off[0], if off[1] < 0.0 && k == 0 { off[1] * mix(0.25, 1.0, open) } else { off[1] }];
             let s = self.eye_at(side, [now[i][k][0] + off[0], now[i][k][1] + off[1]]);
-            m.vert(self.on_face(s[0], s[1]) + Vec3::Z * if k == 0 { 0.0075 } else { 0.004 }, [0.5, 0.5]);
+            m.vert(self.beside(s[0], s[1]) + Vec3::Z * if k == 0 { 0.0075 } else { 0.004 }, [0.5, 0.5]);
         }
         for t in &kin.lash.tris {
             if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
@@ -588,7 +588,7 @@ impl Head<'_> {
         };
         // Short brows keep to the middle over the eye.
         let along = |t: f64| x0 + (x1 - x0) * (t * b.length + 0.40 * (1.0 - b.length).max(0.0));
-        let moved = |x: f64, t: f64| 0.01 * (f.brow_y + f.eye_y) + f.brow_tilt.to_radians() * (x - 0.16) + 0.026 * e.brow + 0.042 * e.brow_slant * (t - 0.45);
+        let moved = |x: f64, t: f64| 0.01 * f.brow_y + f.brow_tilt.to_radians() * (x - 0.16) + 0.026 * e.brow + 0.042 * e.brow_slant * (t - 0.45);
         let own = |t: f64| level - 0.010 + 0.034 * b.arch * bend(t);
         let mut m = Mesh::default();
         if b.clean {
@@ -609,7 +609,7 @@ impl Head<'_> {
                     let h = h * cap(t) * cap(1.0 - t);
                     // The shaved line leans.
                     let lean = if b.slit > 0.0 && (t - b.slit).abs() < 0.03 { 0.35 } else { -slope * k };
-                    let now = [1.0, -1.0].map(|s| { let (x, y) = (x + s * h * lean, own(t) + s * h * k); m.vert(self.on_face(side * x * f.width, y + moved(x, t)) + Vec3::Z * 0.005, [0.5, 0.5]) });
+                    let now = [1.0, -1.0].map(|s| { let (x, y) = (x + s * h * lean, own(t) + s * h * k); m.vert(self.on_face(side * x, y + moved(x, t)) + Vec3::Z * 0.005, [0.5, 0.5]) });
                     if let Some(o) = last {
                         if side > 0.0 { m.quad(o[1], now[1], now[0], o[0]) } else { m.quad(o[0], now[0], now[1], o[1]) }
                     }
@@ -626,7 +626,7 @@ impl Head<'_> {
             // Heavy brows are evenly thick, or every uneven spot would grow with them.
             let even = (0.0052 / (0.5 * (high - low)).max(0.0012)).powf(0.75 * ramp(1.3, 2.2, f.brow_size));
             let y = mix(mid, own(t), b.own) + (p[1] - mid) * thick(t) * even + moved(x, t);
-            m.vert(self.on_face(side * x * f.width, y) + Vec3::Z * 0.005, [0.5, 0.5]);
+            m.vert(self.on_face(side * x, y) + Vec3::Z * 0.005, [0.5, 0.5]);
         }
         for t in &kin.brow.tris {
             if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
@@ -674,7 +674,7 @@ pub(crate) struct Spot {
 impl Spot {
     pub(crate) fn new(f: &Face) -> Self {
         let [at, half] = eye(f.kin);
-        let (mid, size) = ([at[0] * f.eye_gap * f.width, at[1] + 0.01 * f.eye_y], [half[0] * f.eye_width, half[1] * f.eye_height]);
+        let (mid, size) = (at, [half[0] * f.eye_width, half[1] * f.eye_height]);
         let h = Head { face: f, neck: [crate::head::NECK; 3], tuck: 0.0 };
         let lid = (0..=40)
             .map(|i| {
