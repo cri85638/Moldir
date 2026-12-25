@@ -56,6 +56,29 @@ try {
   }
   for (const link of readFileSync(join(SKILL, "SKILL.md"), "utf8").matchAll(/\]\((references\/[^)#]+)/g)) assert.ok(existsSync(join(SKILL, link[1])), link[1]);
   assert.match(anime("random", "--theme", "beach").out, /school\|casual/);
+
+  // Hair from a picture: a character is drawn, its hair read from the drawing and put on a bald
+  // head, and both outlines have to agree. Needs Python with its libraries.
+  const python = process.env.PYTHON ?? "python3";
+  if (spawnSync(python, ["-c", "import numpy, PIL, skimage"]).status !== 0) {
+    console.log("NOTE: numpy, pillow and scikit-image are not here; hair from a picture was not tested");
+  } else {
+    const place = ["--photo", "900x900", "--eyes", "450,400", "--chin", "450,518"];
+    for (const [style, turn, least] of [["messy", 0, 0.80], ["bob", -20, 0.84], ["long", 15, 0.84]]) {
+      const body = 'iris("brown"), wear("tshirt", color="#d0d0d0", trim="#b0b0b0")';
+      writeFileSync(join(tmp, "a.sculta"), `a = character("girl", [hair("${style}", color="#2f9e63", tips="#2f9e63"), ${body}])\n`);
+      assert.equal(anime("frame", "a.sculta", ...place, "--turn", String(turn), "--out", "a.png").code, 0);
+      const read = spawnSync(python, [join(SKILL, "scripts/picture.py"), "hair", "a.png", "--eyes", "450,400", "--chin", "450,518", "--turn", String(turn), "--hair", "450,240", "390,260", "510,260", "--out", "b.sculta"], { cwd: tmp, encoding: "utf8" });
+      assert.equal(read.status, 0, read.stdout + read.stderr);
+      writeFileSync(join(tmp, "b.sculta"), `${readFileSync(join(tmp, "b.sculta"), "utf8")}b = character("girl", _hair + [${body}])\n`);
+      const drawnBack = anime("frame", "b.sculta", ...place, "--turn", String(turn), "--out", "b.png");
+      assert.equal(drawnBack.code, 0, drawnBack.out);
+      const green = "import numpy as n; from PIL import Image as I; a, b = [(lambda p: p[..., 1] > p[..., 0] + 22)(n.asarray(I.open(f).convert('RGB').crop((0, 0, 900, 560))).astype(int)) for f in ('a.png', 'b.png')]; print((a & b).sum() / (a | b).sum())";
+      const same = Number(spawnSync(python, ["-c", green], { cwd: tmp, encoding: "utf8" }).stdout);
+      console.log(`hair from a picture, ${style} turned ${turn}: ${(100 * same).toFixed(0)}% of the outline`);
+      assert.ok(same > least, `${style}: only ${same.toFixed(2)} of the hair lies where the picture has it`);
+    }
+  }
   console.log("anime skill: ok");
 } finally {
   rmSync(tmp, { recursive: true, force: true });

@@ -74,7 +74,7 @@ fn every_word_gives_sound_meshes() {
     }
     let longest = KINDS.iter().filter(|k| !FACE.contains(&k.0)).map(|k| k.1.len()).max().expect("kinds");
     for i in 0..longest {
-        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "panel" | "mark")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
+        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && k.0 != "strand").map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only.
         let who = if calls.contains(&"body curvy") { "woman" } else { BASES[i % BASES.len()] };
@@ -865,8 +865,8 @@ fn the_file_is_a_valid_vrm() {
 fn all_hair_hangs_on_chains() {
     let many: Vec<String> = (0..64).map(|i| format!("lock angle={} length=2", i * 5)).collect();
     for style in words("hair") {
-        // Traced hair is stiff: it is a drawing laid round the head, not a set of locks.
-        if *style == "traced" {
+        // Its locks come from a picture.
+        if *style == "drawn" {
             continue;
         }
         let m = design("girl", &[&format!("hair {style}")]).build();
@@ -1904,18 +1904,38 @@ fn a_coat_goes_over_any_top_and_comes_off_again() {
     }
 }
 
+/// A lock made after a picture shows where it was drawn when the head is turned the same way, on the
+/// head and beside it, and swings like any other.
 #[test]
-fn traced_hair_follows_its_outline() {
-    let square = Arg::Points(vec![[-0.3, 0.6, 0.0], [0.3, 0.6, 0.0], [0.3, 0.9, 0.0], [-0.3, 0.9, 0.0]]);
-    let mut c = design("boy", &["hair traced"]);
-    for side in ["front", "back", "free"] {
-        c.apply(&Part::new("panel", Some(side.into()), vec![("points".into(), square.clone())]).expect("panel")).expect("applies");
+fn a_drawn_lock_lies_where_the_picture_has_it() {
+    use sculta_anime::hair::shown;
+    let way = |p: &[[f64; 3]]| ("points".to_string(), Arg::Points(p.to_vec()));
+    let mass = Arg::Points(vec![[-0.2, -0.40, 0.40], [0.4, -0.46, 0.46], [0.7, -0.44, 0.44], [0.95, -0.24, 0.24], [1.08, -0.02, 0.02]]);
+    // A fringe lock, one beside the face and a point off the outline.
+    let locks = [[[0.02, 1.05, 0.02], [0.10, 0.80, 0.05], [0.12, 0.50, 0.0]], [[0.0, 1.05, 0.02], [0.36, 0.70, 0.05], [0.38, 0.02, 0.0]], [[0.0, 1.05, 0.02], [-0.40, 0.82, 0.04], [-0.62, 0.66, 0.0]]];
+    for turn in [-30.0, 0.0, 25.0] {
+        let shift = -0.385 * f64::to_radians(turn).sin();
+        let mut c = design("girl", &["hair short"]);
+        let mass = if let Arg::Points(m) = &mass { Arg::Points(m.iter().map(|r| [r[0], r[1] + shift, r[2] + shift]).collect()) } else { unreachable!() };
+        c.apply(&Part::new("hair", Some("drawn".into()), vec![("turn".into(), Arg::Num(turn)), ("mass".into(), mass)]).expect("hair")).expect("applies");
+        for l in &locks {
+            c.apply(&Part::new("strand", None, vec![way(&l.map(|p| [p[0] + shift, p[1], p[2]]))]).expect("strand")).expect("applies");
+        }
+        let (m, f) = (c.build(), Figure::new(c.settled().shape));
+        check(&m, "drawn");
+        let [zero, one] = [0.0, 1.0].map(|z| f.head_at(sculta_core::math::Vec3::new(0.0, 0.0, z)));
+        let head = |p: sculta_core::math::Vec3| sculta_core::math::Vec3::new(p.x / f.head, (p.y - f.chin) / f.head, (p.z - zero.z) / (one.z - zero.z));
+        for l in &locks {
+            let tip = [l[2][0] + shift, l[2][1]];
+            let off = piece(&m, "hair").pos.iter().map(|p| { let q = shown(turn, head(*p)); (q[0] - tip[0]).hypot(q[1] - tip[1]) }).fold(9.0, f64::min);
+            assert!(off < 0.012, "turned {turn}: the tip drawn at {tip:.2?} is {off:.3} heads away");
+        }
+        assert!(m.springs.len() >= locks.len(), "turned {turn}: only {} locks swing", m.springs.len());
     }
-    c.apply(&Part::new("mark", Some("front".into()), vec![("points".into(), square)]).expect("mark")).expect("applies");
-    let m = c.build();
-    check(&m, "traced");
-    assert!(!piece(&m, "hair_cut").quads.is_empty());
-    // Without the traced base there is nothing to lay a panel on, and a preset takes its place.
-    assert!(design("boy", &[]).apply(&part("panel front")).is_err());
-    assert!(design("boy", &["hair traced", "hair short"]).hair.traced.is_none());
+    // Another style takes its place, and the outline belongs to it alone.
+    let mut c = design("boy", &["hair drawn"]);
+    c.apply(&Part::new("strand", None, vec![way(&locks[0])]).expect("strand")).expect("applies");
+    c.apply(&part("hair short")).expect("applies");
+    assert!(c.hair.drawn.is_none() && c.hair.strands.is_empty());
+    assert!(c.apply(&part("hair turn=10")).is_err());
 }

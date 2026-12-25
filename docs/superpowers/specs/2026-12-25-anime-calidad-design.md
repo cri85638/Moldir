@@ -39,6 +39,7 @@ un error: ese trabajo ya estaba hecho y aprobado en `claude/quirky-mccarthy-d877
 
 ## Límites conocidos
 
-- El pelo calcado necesita la cabeza de frente y no se balancea.
+- El pelo de una imagen se hace con mechones 3D (`picture hair`); lo que la imagen no enseña, atrás y al otro
+  lado, se inventa en el mismo estilo.
 - No hay corte rapado muy corto, kimono, armadura ni alas: van como objetos o no van.
 - `playera` tiene cuello cerrado; no hay cuello en V sin camisa debajo.

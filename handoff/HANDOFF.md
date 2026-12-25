@@ -51,6 +51,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Al azar:** `anime random --count 6`; temas y caracteres en `draw.mjs` (`SETS`, `MOODS`, `STYLES`).
 - **Desde una imagen:** `picture look`, `colors`, `compare`; el motor dice ahora `eyes=` y `chin=` en su respuesta.
 - **Blusa marinera** (`Top::Sailor` en `cloth.rs`): ya no asoman jirones en el escote; la banda arrugada se mete bajo el cuello. `sleeves_grow_out_of_the_torso` no cuenta como hueco un borde con el cuello justo encima.
+- **Pelo desde una imagen, REHECHO.** Dijo: «La generación de pelo a partir de una imagen está fatal arreglalo». El calcado (`traced.rs`, `trace_hair.py`, `panel()`, `mark()`) era una lámina plana inflada, sin mechones ni huesos, y solo valía de frente: se quitó. Ahora `picture.py hair` (`skills/sculta-anime/scripts/hair.py`) separa el pelo, busca puntas y huecos en el contorno, sigue la dirección de las líneas del dibujo y escribe `hair("drawn")` con `strand()`; `crates/sculta-anime/src/hair/drawn.rs` pone cada mechón en 3D según el giro de la cabeza. Probado con 8 dibujos libres (CC0) de tres autores. SIN REVISAR por el dueño. Los 38 estilos de antes salen idénticos byte a byte.
 - **Cara estilizada ELIMINADA por el dueño** (vio dos hombres con ella): «Este tipo de cara está horrible elimínala usa el otro preset de cara». Se quitó `head("sleek")` con `sleek=`, `maxilla=` y `forward=`, para hombre y mujer: motor, editor, sorteo y guía. Queda solo la suave, cuyas mallas salen idénticas a las de antes. **No la ofrezcas ni la rehagas.** El código sigue en el historial, en `d4e2dec`.
 
 ### Ronda 17b: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). Cuerpo y ropa APROBADOS («Apruebo todo»)
@@ -62,8 +63,8 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 > «El pelo no es exacto, hazlo exacto, igualito [...] siempre que no es del mismo pelo exactamente se crea desde cero.»
 
 - **Ropa** (`cloth/coat.rs`): `tabard`, `coat` (capucha, solapa con `pattern="flap"`), `belt`, `boots` con `height="knee"`, y `pose="hip"`.
-- **Pelo calcado** (`traced.rs`, `scripts/trace_hair.py`): `hair("traced")`, `panel()`, `mark()`. Ejemplo: `examples/anime/rudeus.sculta` y su plan `rudeus.hair.json`.
-- **Queda:** el pelo calcado es rígido, sin huesos; de perfil puro se nota la unión de los mechones laterales; la espalda es inventada, porque la imagen solo enseña el frente. El WASM ya está recompilado, pero el editor no tiene botones para `coat`, `tabard`, `belt` ni para el pelo calcado.
+- ~~Pelo calcado (`traced.rs`)~~: sustituido en la ronda 22 por mechones 3D (`hair("drawn")`).
+- **Queda:** la espalda es inventada, porque la imagen solo enseña el frente. El WASM ya está recompilado, pero el editor no tiene botones para `coat`, `tabard`, `belt` ni para el pelo dibujado.
 
 ### Ronda 18b: colisiones, dedos y animación de vergüenza (misma rama). SIN REVISAR por el dueño
 

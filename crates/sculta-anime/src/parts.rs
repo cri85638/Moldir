@@ -4,12 +4,11 @@
 use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::cloth::{Coat, Bottom, Neck, Pattern, Shoes, Top};
-use crate::hair::{Bangs, Cut, Extra, Plait, Tails};
+use crate::hair::{Bangs, Cut, Drawn, Extra, Plait, Strand, Tails};
 use crate::lashes;
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
 use crate::pose;
-use crate::traced::{Mark, Panel, Side, Traced};
 
 /// A value as the caller wrote it.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +30,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 19] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 18] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -40,15 +39,14 @@ pub const KINDS: [(&str, &[&str], &[&str]); 19] = [
     ("brows", &BROW_NAMES, &["color", "size", "y", "tilt", "arch", "peak", "corner", "length", "inner", "outer", "slit"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick", "crown_braid", "maiden", "temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "valkyrie", "shieldmaiden", "braided_bun", "loop_braids", "princess", "florentine", "tonsure", "page", "bowl", "norman", "viking", "suebian", "squire", "traced"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "fillet", "pearls", "metal", "seed", "mass", "inside", "ink", "line"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick", "crown_braid", "maiden", "temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "valkyrie", "shieldmaiden", "braided_bun", "loop_braids", "princess", "florentine", "tonsure", "page", "bowl", "norman", "viking", "suebian", "squire", "drawn"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "fillet", "pearls", "metal", "seed", "mass", "turn"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
     ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted"]),
     ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
-    ("panel", &["front", "back", "free"], &["points", "lift", "puff", "depth", "color"]),
-    ("mark", &["front", "back"], &["points", "color"]),
+    ("strand", &["lock", "tail"], &["points", "width", "lift", "layer", "mirror", "behind", "depth"]),
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size"]),
     ("prop", &[], &[]),
 ];
@@ -190,18 +188,11 @@ fn color(key: &str, a: &Arg) -> Result<Rgb, String> {
     }
 }
 
-fn outline(part: &Part) -> Result<Vec<[f64; 2]>, String> {
+/// The way of a lock through the picture: place, and half its width there if it is known.
+fn way(part: &Part) -> Result<Vec<[f64; 3]>, String> {
     match part.args.iter().find(|a| a.0 == "points").map(|a| &a.1) {
-        Some(Arg::Points(p)) if (3..=1024).contains(&p.len()) && p.iter().all(|p| p[0].abs() < 4.0 && p[1].abs() < 4.0) => Ok(p.iter().map(|p| [p[0], p[1]]).collect()),
-        _ => Err("points= takes 3 to 1024 (x, y) points in head heights, y up from the chin".into()),
-    }
-}
-
-fn side(name: Option<&str>) -> Side {
-    match name {
-        Some("back") => Side::Back,
-        Some("free") => Side::Free,
-        _ => Side::Front,
+        Some(Arg::Points(p)) if (2..=64).contains(&p.len()) && p.iter().all(|p| p[0].abs() < 5.0 && p[1].abs() < 6.0 && (0.0..=0.5).contains(&p[2])) => Ok(p.clone()),
+        _ => Err("points= takes 2 to 64 places (x, y) or (x, y, half width) from the root to the tip, in head heights from the chin".into()),
     }
 }
 
@@ -456,6 +447,8 @@ impl Character {
                         "page" => (Bangs::Straight, 0.64, 0.62),
                         "shieldmaiden" => (Bangs::None, 1.7, 0.0),
                         "tonsure" | "bowl" | "norman" => (Bangs::None, 0.42, 0.30),
+                        // The picture brings the front.
+                        "drawn" => (Bangs::None, 0.66, 0.0),
                         "temple_braids" | "ram_horns" | "long_braids" | "crespine" | "coazzone" | "loop_braids" | "viking" | "suebian" => (Bangs::None, 0.42, 0.0),
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
@@ -502,7 +495,8 @@ impl Character {
                     }
                 }
                 if let Some(w) = name {
-                    h.traced = (w == "traced").then(|| Traced::new(h));
+                    h.drawn = (w == "drawn").then(Drawn::default);
+                    h.strands.clear();
                 }
                 if let Some(a) = get("color") {
                     h.color = color("color", a)?;
@@ -528,42 +522,28 @@ impl Character {
                 }
                 paint("metal", &mut h.metal)?;
                 flags(part, &mut [("ahoge", &mut h.ahoge), ("fillet", &mut h.fillet), ("pearls", &mut h.pearls)])?;
-                let own = ["mass", "inside", "ink", "line"].into_iter().find(|k| get(k).is_some());
-                let Some(t) = &mut h.traced else {
-                    return own.map_or(Ok(()), |k| Err(format!("{k}= belongs to hair(\"traced\")")));
+                let own = ["mass", "turn"].into_iter().find(|k| get(k).is_some());
+                let Some(d) = &mut h.drawn else {
+                    return own.map_or(Ok(()), |k| Err(format!("{k}= belongs to hair(\"drawn\")")));
                 };
-                if name.is_some() && get("color").is_some() {
-                    let fresh = Traced { mass: Vec::new(), panels: Vec::new(), marks: Vec::new(), ..Traced::new(&crate::hair::Hair { color: h.color, ..Default::default() }) };
-                    *t = fresh;
-                }
                 match get("mass") {
                     None => {}
-                    Some(Arg::Points(p)) if (2..=256).contains(&p.len()) && p.iter().all(|r| r[1] < r[2]) && p.windows(2).all(|w| w[0][0] < w[1][0]) => t.mass.clone_from(p),
+                    Some(Arg::Points(p)) if (2..=256).contains(&p.len()) && p.iter().all(|r| r[1] < r[2] && r.iter().all(|c| c.abs() < 6.0)) && p.windows(2).all(|w| w[0][0] < w[1][0]) => d.mass.clone_from(p),
                     Some(_) => return Err("mass= takes rows (y, left, right) from the lowest to the highest, left below right".into()),
                 }
-                numbers(part, &mut [("line", &mut t.line, 0.0, 0.05)])?;
-                paint("inside", &mut t.inside)?;
-                paint("ink", &mut t.ink)
+                numbers(part, &mut [("turn", &mut d.turn, -60.0, 60.0)])
             }
-            "panel" | "mark" => {
-                let points = outline(part)?;
-                let side = side(name);
-                let Some(t) = &mut h.traced else { return Err("goes on hair(\"traced\"), which must come first".into()) };
-                if t.panels.len() + t.marks.len() >= 512 {
-                    return Err("at most 512 panels and marks".into());
+            "strand" => {
+                if h.strands.len() >= 160 {
+                    return Err("at most 160 strands".into());
                 }
-                if part.kind == "mark" {
-                    let mut c = t.ink;
-                    paint("color", &mut c)?;
-                    t.marks.push(Mark { side, outline: points, color: c });
-                    return Ok(());
-                }
-                let mut p = Panel { side, outline: points, lift: 0.0, puff: 0.015, depth: 0.0, color: None };
-                numbers(part, &mut [("lift", &mut p.lift, 0.0, 0.3), ("puff", &mut p.puff, 0.0, 0.2), ("depth", &mut p.depth, -1.0, 1.0)])?;
-                if let Some(a) = get("color") {
-                    p.color = Some(color("color", a)?);
-                }
-                t.panels.push(p);
+                let mut s = Strand { points: way(part)?, width: 0.05, lift: 0.014, layer: 1, mirror: false, behind: false, tail: None };
+                let (mut layer, mut depth) = (1.0, -0.40);
+                numbers(part, &mut [("width", &mut s.width, 0.004, 0.4), ("lift", &mut s.lift, -0.05, 0.3), ("layer", &mut layer, 0.0, 2.0), ("depth", &mut depth, -1.2, 0.6)])?;
+                flags(part, &mut [("mirror", &mut s.mirror), ("behind", &mut s.behind)])?;
+                s.layer = layer as usize;
+                s.tail = (name == Some("tail")).then_some(depth);
+                h.strands.push(s);
                 Ok(())
             }
             "bangs" => {

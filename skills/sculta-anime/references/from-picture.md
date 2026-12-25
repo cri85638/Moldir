@@ -34,15 +34,30 @@ Keep `pose="stand"` and `face="calm"` while you compare, unless the picture smil
 
 ## 4 Hair
 
-Choose a style word and set `bangs()`, `sidelocks()`, `hairback()`, `tails()`, `lock()`. If after two rounds the outline is still not the one in the picture, trace it. Tracing copies the hair as it lies in the picture, so the head has to be seen from the front: turned by more than about 10 degrees, the traced hair sits askew on the model. In that case ask for a front view, or stay with the nearest style, `bangs("none")` for a bare forehead and a few `lock()`, and say that the hair is close, not exact.
+Do not look for a similar style: make the hair of the picture. `picture hair` finds it, reads which way it runs and writes every lock as a round 3D strand on the head, with bones that swing. The head may be turned up to about 40 degrees.
 
-To trace:
+```bash
+picture hair photo.png --eyes 389,318 518,318 --chin 455,462 \
+  --hair 430,140 600,250 380,430 400,185 --out hair.sculta --show hair.png
+```
 
-1. Write `hair.json`: `chin` and `unit` (pixels from the chin to the crown of the skull, without hair), `colors` (`base`, `light`, `inside`, `ink`), `mass` (rows `[y, left, right]` of the hair without stray tips, from the top down) and `panels`: the outline of every mass of hair as points, `"side"` `front`, `back` or `free`. [`examples/rudeus.hair.json`](../examples/rudeus.hair.json) is a finished one, [`examples/rudeus.sculta`](../examples/rudeus.sculta) the character made with it.
-2. `python3 "${CLAUDE_SKILL_DIR}/scripts/trace_hair.py" photo.png hair.json > hair.sculta` takes the lines, shadows and lights from the picture and writes `_hair = [...]`.
-3. Put that list first: `hero = character("boy", _hair + [ ... ])`. Correct the plan, not the traced recipe.
+1. `--eyes` are the two pupils, `--chin` the tip of the chin. `--hair` are places on the hair, one in every tone it has: in the light, in shadow, on a highlight, on the far side, on a piece that hangs apart. Check them with `picture colors`; one that lies on skin spoils the result, and the tool warns of it.
+2. **Open `hair.png`.** The red outline has to hold all of the hair and nothing else, with lines that run as the hair does. Until it does, correct and run again:
 
-Traced hair is stiff: it does not swing. Say so if the model is meant to move.
+| In `hair.png` | Do |
+| --- | --- |
+| Clothes, a hat or skin inside the outline | `--not x,y` on them, once for every tone |
+| A brow or a beard of the same colour | `--erase x,y,w,h` round it |
+| Hair is missing | one more `--hair` place on it |
+| Tied tails, pigtails | `--tail tie way tip` for each, on its middle; three to five places |
+| All lines meet in the wrong place | `--part x,y` where the hair parts |
+| Wavy or curly hair | `--wave 0.5` to `1`, `--curls 0.5` to `1` |
+| The back is longer or shorter than what shows | `--back`: 0.45 short, 0.75 bob, 1.6 shoulder blades, 2.5 waist |
+
+3. Put the list first: `hero = character("girl", _hair + [ ... ])`. The command prints how far the head is turned: use that number for `picture compare --turn`.
+4. Look at the model from the front, the side and behind. The back and the hidden side are made up in the same spirit; say so. A single lock is changed in `hair.sculta`: `strand(points=[(x,y,half width),...])` runs from the root to the tip.
+
+Braids, buns and shorn sides are styles, not strands: take `tails()`, `braids()` or the style word, and use `strand()` only for the fringe. [`examples/rudeus.sculta`](../examples/rudeus.sculta) has hair made this way.
 
 ## 5 Compare and correct
 

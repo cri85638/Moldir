@@ -24,5 +24,4 @@ pub mod parts;
 pub mod pose;
 pub mod skin;
 pub mod toon;
-pub mod traced;
 pub mod vrm;

@@ -14,12 +14,11 @@ const out = resolve(process.argv[2] ?? join(root, 'dist'));
 const to = join(out, 'sculta-anime');
 rmSync(to, { recursive: true, force: true });
 mkdirSync(join(to, 'engine'), { recursive: true });
-for (const f of ['SKILL.md', 'references', 'scripts']) cpSync(join(from, f), join(to, f), { recursive: true, dereference: true });
+for (const f of ['SKILL.md', 'references', 'scripts']) cpSync(join(from, f), join(to, f), { recursive: true, dereference: true, filter: (p) => !p.includes('__pycache__') });
 cpSync(join(root, 'wasm/sculta.wasm'), join(to, 'engine/sculta.wasm'));
 cpSync(join(root, 'LICENSE'), join(to, 'LICENSE.txt'));
 mkdirSync(join(to, 'examples'));
 for (const f of ['yuki', 'kai', 'vera', 'rudeus']) cpSync(join(root, `examples/anime/${f}.sculta`), join(to, `examples/${f}.sculta`));
-cpSync(join(root, 'examples/anime/rudeus.hair.json'), join(to, 'examples/rudeus.hair.json'));
 
 // The page to turn a model round, in one file.
 const deps = process.env.PAGE_DEPS ?? root;
