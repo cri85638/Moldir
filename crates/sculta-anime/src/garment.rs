@@ -295,6 +295,67 @@ impl Cloth {
         self.faces.iter().flat_map(|f| sides(f)).filter(|(a, b)| !used.contains(&(*b, *a)) && !(self.points[*a as usize].at.x == 0.0 && self.points[*b as usize].at.x == 0.0)).collect()
     }
 
+    /// Evens an open edge out along itself: a cut runs from line to line of the net and would be ragged.
+    pub fn even_edge(&mut self, rounds: usize, there: impl Fn(&Point) -> bool) {
+        // Scraps that hang on by one side only stand out of the line.
+        for _ in 0..3 {
+            let rim: std::collections::HashSet<(u32, u32)> = self.rim().into_iter().collect();
+            let before = self.faces.len();
+            let points = &self.points;
+            self.faces.retain(|f| {
+                let open = (0..f.len()).filter(|i| rim.contains(&(f[*i], f[(i + 1) % f.len()]))).count();
+                open + 1 < f.len() || !f.iter().all(|i| there(&points[*i as usize]))
+            });
+            if self.faces.len() == before {
+                break;
+            }
+        }
+        let mut near: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (a, b) in self.rim() {
+            if there(&self.points[a as usize]) && there(&self.points[b as usize]) {
+                near.entry(a).or_default().push(b);
+                near.entry(b).or_default().push(a);
+            }
+        }
+        let mut line: Vec<(u32, [u32; 2])> = near.into_iter().filter_map(|(i, n)| <[u32; 2]>::try_from(n).ok().map(|n| (i, n))).filter(|(i, _)| self.points[*i as usize].skin.x > 0.0).collect();
+        line.sort_unstable();
+        let from: Vec<Vec3> = self.points.iter().map(|p| p.at).collect();
+        for step in 0..2 * rounds {
+            // There and a little back, so that the opening does not grow.
+            let by = if step % 2 == 0 { 0.50 } else { -0.46 };
+            let to: Vec<Vec3> = line.iter().map(|(i, [a, b])| { let p = self.points[*i as usize].at; p + ((self.points[*a as usize].at + self.points[*b as usize].at) * 0.5 - p) * by }).collect();
+            for ((i, _), q) in line.iter().zip(to) {
+                self.points[*i as usize].at = q;
+            }
+        }
+        // The next row comes along half the way, or the edge would fold over it.
+        let on: std::collections::HashSet<u32> = line.iter().map(|(i, _)| *i).collect();
+        let mut along: HashMap<u32, (Vec3, f64)> = HashMap::new();
+        for f in &self.faces {
+            for (k, a) in f.iter().enumerate() {
+                let b = f[(k + 1) % f.len()];
+                for (a, b) in [(*a, b), (b, *a)] {
+                    if on.contains(&a) && !on.contains(&b) && from[b as usize].x > 0.0 {
+                        let e = along.entry(b).or_insert((Vec3::ZERO, 0.0));
+                        *e = (e.0 + self.points[a as usize].at - from[a as usize], e.1 + 1.0);
+                    }
+                }
+            }
+        }
+        for (i, (by, n)) in along {
+            self.points[i as usize].at = from[i as usize] + by * (0.5 / n);
+        }
+        // Where a face turned over all the same, its points stay where they were cut.
+        for _ in 0..3 {
+            let facing = |at: &dyn Fn(u32) -> Vec3, f: &[u32]| (1..f.len() - 1).fold(Vec3::ZERO, |n, k| n + (at(f[k]) - at(f[0])).cross(at(f[k + 1]) - at(f[0])));
+            let over: Vec<u32> = self.faces.iter().filter(|f| { let (a, b) = (facing(&|i| from[i as usize], f), facing(&|i| self.points[i as usize].at, f)); a.dot(b) < 0.25 * a.len() * b.len() }).flat_map(|f| f.iter().copied()).collect();
+            if over.is_empty() {
+                break;
+            }
+            over.iter().for_each(|i| self.points[*i as usize].at = from[*i as usize]);
+        }
+    }
+
     /// The points along an open edge that starts on the middle line, or at an opening beside it, in
     /// front where `there` holds, in the order in which they follow each other to the back.
     pub fn edge(&self, there: impl Fn(&Point) -> bool) -> Vec<u32> {

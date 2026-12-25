@@ -1123,6 +1123,8 @@ impl Hair {
         ];
         for (i, [around, l, wide, away]) in TAIL.into_iter().enumerate() {
             let k = id + i as i64;
+            // Beside a wide tail from a picture a loose strand would swing out in front of the shoulder.
+            let away = if self.drawn.is_some() { away.min(1.05) } else { away };
             let spread = 0.076 * away * slim * width;
             let l = l * (1.0 + 0.05 * self.rnd(k));
             let steps: Vec<f64> = (0..24).map(|j| (f64::from(j) / 23.0).powf(1.30)).collect();

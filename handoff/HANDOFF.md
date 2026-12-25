@@ -39,6 +39,19 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
+### Ronda 23: pelo mejor y ropa desde una imagen (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
+
+> «Mejora la calidad del pelo y que también genere la ropa»
+
+- **Pelo dibujado** (`hair/drawn.rs`, `hair.py`): coronilla en cúpula y a la altura de los demás peinados (antes salía plana y baja); mechones más anchos, anillo de luz continuo; ningún mechón se despega de la cabeza en forma de asa; las coletas ya no dejan melena suelta detrás. Opciones nuevas: `--box` (si hay más gente en el dibujo) y `--shoulders` (para que el pelo largo acabe a la altura correcta del cuerpo). Un punto de `--hair` que cae en la piel se descarta solo.
+- **Ropa desde una imagen** (`skills/sculta-anime/scripts/clothes.py`, `picture.py clothes`): lee escote, mangas, bajos, ancho de falda y pantalón, calcetines, colores y lo dibujado en la tela, y escribe `_clothes`.
+- **Motor** (`cloth/drawn.rs`): prendas `top` (escotes de palabra o por puntos, sin mangas) y `dress`; `skirt pleats=false`; `print("top|sleeves|bottom", points=, color=)`, que se proyecta como se ve de frente. El escote tiene un mínimo de altura, más alto en `girl` y `boy`.
+- **Escala de alturas:** las partes del motor no cuentan las alturas en línea recta (`Figure::y`, `bend`). `clothes.py` lleva la tabla (`COUNT`, `HIGH`): si cambia `marks` en `body.rs`, hay que rehacerla.
+- **Fallo antiguo arreglado:** los adolescentes sin calcetín tenían un agujero en el tobillo, y con calcetín salían rayitas; la pierna dentro del zapato estaba cosida del revés (`leg_in_shoe`). Con mocasines o tenis usan ahora sus propios pies.
+- **Al azar:** el tema `casual` usa también tops, vestidos y rayas.
+- **Probado** con un dibujo libre (CC0) de seis personas con ropa muy distinta, y con una prueba automática de ida y vuelta (`tests/anime_skill.mjs`).
+- **No sabe leer:** armaduras, kimonos, capas, volantes, cinturones cruzados, tatuajes, letras y logos finos, ni cabezas rapadas de un solo lado. La espalda es inventada.
+
 ### Ronda 22: la skill funciona sola (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
 > «Mi objetivo es que al mandarlo como skill a un chat code de Claude me pueda generar una amplia variedad de personajes aleatorios estéticos y de alta calidad, también que le pueda mandar una foto de un personaje y me pueda hacer un modelo 3D»

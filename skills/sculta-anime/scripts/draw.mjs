@@ -196,10 +196,21 @@ function design(lot, wish) {
     if (female) wear('socks', { height: lot.pick(['knee', 'thigh', 'tights', 'ankle']), color: lot.pick(['#f6f6f6', '#26262e', '#26262e']) });
     wear('loafers', { color: shoes });
   } else if (theme === 'casual') {
-    const top = lot.bag('top casual', ['hoodie', 'tshirt', 'sweater', 'hoodie', 'shirt']);
-    wear(top, { color: main, trim: accent, fit: top === 'hoodie' && lot.chance(0.5) ? lot.between(1.05, 1.25) : undefined });
-    const low = lot.bag(`low casual ${female}`, female ? ['pants', 'skirt', 'shorts', 'pants'] : ['pants', 'pants', 'shorts']);
-    wear(low, { color: second, pattern: low === 'skirt' ? lot.pick(['plain', 'plaid']) : undefined });
+    const top = lot.bag(`top casual ${female}`, female ? ['hoodie', 'dress', 'top', 'sweater', 'tshirt', 'dress', 'shirt', 'top'] : ['hoodie', 'top', 'tshirt', 'sweater', 'hoodie', 'shirt', 'top']);
+    const neckline = lot.pick(female ? ['scoop', 'boat', 'v', 'square', 'crew'] : ['crew', 'crew', 'scoop', 'v']);
+    const cut = { neckline, sleeves: lot.pick([grown ? 'none' : 'short', 'short', 0.55, 'long']) };
+    if (top === 'dress') wear(top, { color: main, ...cut, hem: lot.between(0.30, 0.43), flare: lot.between(0.8, 1.4), pleats: lot.chance(0.25) ? true : undefined });
+    else if (top === 'top') wear(top, { color: main, ...cut });
+    else wear(top, { color: main, trim: accent, fit: top === 'hoodie' && lot.chance(0.5) ? lot.between(1.05, 1.25) : undefined });
+    const low = top === 'dress' ? 'dress' : lot.bag(`low casual ${female}`, female ? ['pants', 'skirt', 'shorts', 'pants'] : ['pants', 'pants', 'shorts']);
+    if (low !== 'dress') wear(low, { color: second, pattern: low === 'skirt' ? lot.pick(['plain', 'plaid']) : undefined, pleats: low === 'skirt' && lot.chance(0.4) ? false : undefined });
+    // One or three stripes round the chest, or one down the side.
+    if ((top === 'top' || top === 'dress') && lot.chance(0.6)) {
+      const tone = Math.abs(light(second) - light(main)) > 0.18 ? second : mix(main, light(main) > 0.5 ? '#20222c' : '#ffffff', 0.7);
+      const band = (y, h) => parts.push(`print("top", points=[(-181, ${y}), (181, ${y}), (181, ${(y - h).toFixed(3)}), (-181, ${(y - h).toFixed(3)})], color="${tone}")`);
+      if (lot.chance(0.5)) band(0.838, 0.032);
+      else for (const y of [0.845, 0.820, 0.795]) band(y, 0.012);
+    }
     if (top === 'sweater' || top === 'shirt') wear('no_neckwear');
     if ((top === 'hoodie' || top === 'tshirt') && lot.chance(0.25)) wear('scarf', { color: mix(accent, second, 0.35) });
     wear('socks', { height: low === 'pants' ? 'ankle' : lot.pick(female ? ['ankle', 'knee', 'tights'] : ['ankle', 'knee']), color: low === 'pants' ? '#f4f4f4' : lot.pick(['#f6f6f6', '#2a2a32']) });

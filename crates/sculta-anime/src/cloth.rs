@@ -10,7 +10,9 @@ use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
 mod coat;
+mod drawn;
 mod medieval;
+pub use drawn::{Cloth as On, Neckline, Print};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Top {
@@ -28,6 +30,8 @@ pub enum Top {
     Tabard,
     /// Nothing over the plain body; for grown-ups.
     None,
+    /// A plain top of any neckline, with or without sleeves. Last, as the folds go by the order.
+    Plain,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +92,12 @@ pub struct Outfit {
     pub pattern: Pattern,
     /// Hem of the skirt or shorts as a share of the chin height; the knee is at 0.37.
     pub hem: f64,
+    /// A skirt without pleats, and one that belongs to its top as a dress.
+    pub smooth: bool,
+    pub dress: bool,
+    /// The neck of a plain top, and what is drawn on the clothes.
+    pub neckline: Option<Neckline>,
+    pub prints: Vec<Print>,
     /// Width of the skirt or the trouser legs, 1 as usual.
     pub flare: f64,
     /// Top of the socks, the same way; 0 for bare legs, 0.6 for tights.
@@ -262,7 +272,7 @@ impl Tailor<'_> {
 
     /// A shirt goes into the waistband unless it is given a hem of its own.
     fn tucked(&self) -> bool {
-        self.outfit.top == Top::Shirt && self.outfit.top_hem == 0.0
+        self.outfit.top == Top::Shirt && self.outfit.top_hem == 0.0 || self.outfit.dress && self.outfit.top == Top::Plain
     }
 
     fn cut(&self) -> Cut {
@@ -275,6 +285,8 @@ impl Tailor<'_> {
             Top::Sailor => c(0.700, 0.955, 0.0070, 0.62, 0.0080, 0.005),
             Top::Shirt => c(if tucked { self.band() - 0.030 } else { 0.690 }, 0.974, 0.0070, 0.50, 0.0100, 0.007),
             Top::TShirt => c(0.655, 0.976, 0.0095, 0.80, 0.0170, 0.0),
+            // Cut close: a wide one is asked for with fit=.
+            Top::Plain => c(if tucked { self.band() - 0.030 } else { 0.660 }, 0.976, 0.0062, 0.45, 0.0095, 0.002),
             Top::Sweater => c(0.660, 0.962, 0.0125, 0.80, 0.0150, 0.010),
             Top::Hoodie => c(0.632, 0.966, 0.0145, 0.92, 0.0190, 0.012),
             Top::Blazer => c(0.612, 0.964, 0.0140, 0.66, 0.0155, 0.0),
@@ -372,6 +384,7 @@ impl Tailor<'_> {
             Top::Blazer => (waist, 1.0, 0.30, false),
             Top::Shirt => (0.80, 0.45, 0.14, false),
             Top::TShirt => (0.80, 0.55, 0.12, false),
+            Top::Plain => (0.80, 0.35, 0.10, false),
             Top::Sailor => (waist, 1.0, 0.16, false),
             Top::Sweater => (0.78, 0.60, 0.06, true),
             Top::Hoodie => (0.80, 0.70, 0.08, true),
@@ -439,16 +452,25 @@ impl Tailor<'_> {
         let steps = if long { vec![c.sleeve - 0.047, c.sleeve - 0.040] } else { Vec::new() };
         let mut m = self.lifted(c.hem, c.ease, c.sleeve, form, &steps, false, |t, _| {
             let cuff = if long { ramp(c.sleeve - 0.047, c.sleeve - 0.040, t) } else { 0.0 };
-            let flare = if long { 0.0 } else { 0.35 * c.sleeve_ease * (t / c.sleeve).max(0.0) };
+            let flare = if long { 0.0 } else { 0.35 * c.sleeve_ease * (t / c.sleeve.max(0.05)).max(0.0) };
             mix(c.sleeve_ease * ramp(-0.12, 0.12, t) + flare + c.puff * ramp(0.35, 0.85, t) + 0.0015, 0.45 * c.sleeve_ease, cuff)
         });
         m.cut(|p| (p.share - c.hem) * 1.5);
-        m.cut(|p| c.sleeve - p.arm);
+        if c.sleeve > 0.0 {
+            m.cut(|p| c.sleeve - p.arm);
+        } else {
+            m.cut(|p| self.armhole(p.skin.y) - p.arm);
+            m.even_edge(8, |p| p.share > 0.80);
+        }
         if open(0.940) > 0.0 || open(0.90) > 0.0 || open(c.hem) > 0.0 {
             // Only round the neck: on top of the shoulders front and back lie close together.
             m.cut(|p| if p.skin.x > 0.62 * f.shoulder().x { 1.0 } else { p.way - open(p.share) });
         }
-        self.collar_up(&mut m, form, c.neck, self.outfit.top == Top::TShirt, &open);
+        if let Some(n) = self.worn_neck() {
+            self.cut_neck(&mut m, &n);
+        } else {
+            self.collar_up(&mut m, form, c.neck, matches!(self.outfit.top, Top::TShirt | Top::Plain), &open);
+        }
         m.hem(if self.outfit.top == Top::Blazer { 0.0058 } else { 0.0045 }, |p| if p.arm > 0.05 { 0.030 } else if p.share < c.hem + 0.01 { 0.026 } else { 0.012 });
         // Round the hips it goes with what is worn there.
         for p in m.points.iter_mut().filter(|p| p.share < 0.760 && p.arm < 0.0) {
@@ -593,6 +615,7 @@ impl Tailor<'_> {
         self.lower(&mut out);
         self.upper(&mut out);
         self.feet(&mut out);
+        self.printed(&mut out);
         self.coat(&mut out);
         self.hip_belt(&mut out);
         out
@@ -603,9 +626,16 @@ impl Tailor<'_> {
         let f = self.fig;
         let o = self.outfit;
         let share = f.share(p.y);
+        if self.bare_neck(p) == Some(true) && o.coat.is_none() {
+            return true;
+        }
+        // Beside an armhole it goes on a little way under the cloth, up over the shoulder too.
+        if share > 0.895 && o.sleeve <= 0.0 && o.coat.is_none() && !matches!(o.top, Top::Tabard | Top::Gown | Top::Tunic) && self.past_the_armhole(p) > 0.0 {
+            return true;
+        }
         if share > 0.80 && p.x.abs() > f.g(0.09) {
             let t = (p.x.abs() - f.shoulder().x) / f.arm_length();
-            return t > if o.coat.is_some() { 0.90 } else { o.sleeve - 0.06 };
+            return if o.coat.is_none() && o.sleeve <= 0.0 { self.past_the_armhole(p) > 0.0 } else { t > if o.coat.is_some() { 0.90 } else { o.sleeve - 0.06 } };
         }
         if share > 0.6 {
             // Only the neck, and the throat in a sailor's V.
@@ -614,11 +644,16 @@ impl Tailor<'_> {
         }
         let covered = match o.bottom {
             Bottom::Skirt => 0.575,
-            Bottom::Pants | Bottom::Hose => if self.barefoot() { 0.075 } else { 0.0 },
+            Bottom::Pants | Bottom::Hose => if self.barefoot() || self.own_feet() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
             Bottom::None => 0.575,
         };
-        share < covered && !(self.strapped() && share < 0.24) && share > o.socks - 0.02 && (share > 0.02 || self.barefoot())
+        share < covered && !(self.strapped() && share < 0.24) && share > o.socks - 0.02 && (share > 0.02 || self.barefoot() || self.own_feet())
+    }
+
+    /// Whether a teenager's own feet, which are not modelled under socks, show in low shoes.
+    pub fn own_feet(&self) -> bool {
+        !self.fig.whole() && matches!(self.outfit.shoes, Shoes::Loafers | Shoes::Sneakers) && self.outfit.socks <= 0.02 && self.outfit.bottom != Bottom::Hose
     }
 
     pub fn barefoot(&self) -> bool {
@@ -777,6 +812,10 @@ impl Tailor<'_> {
                     }
                     p
                 }));
+                self.neckwear(out, &form, 0.950, 0.185);
+            }
+            Top::Plain => {
+                push(out, "top", self.shell(&c, &form, closed), paint(&|s| self.plain_paint(s, common(s, base))));
                 self.neckwear(out, &form, 0.950, 0.185);
             }
             Top::Sweater => {
@@ -1153,7 +1192,7 @@ impl Tailor<'_> {
         let c = o.bottom_color;
         let dark = shade_of(c);
         if o.bottom == Bottom::Skirt {
-            let (mesh, image) = self.skirt();
+            let (mesh, image) = if o.smooth { self.plain_skirt() } else { self.skirt() };
             out.push(Piece { name: "skirt", mesh, image, double_sided: true });
             // Plain shorts under every skirt; a whole body brings its own.
             if f.whole() {
@@ -1340,17 +1379,7 @@ impl Tailor<'_> {
             }
             n.iter().map(|d| d.normalized()).collect()
         };
-        let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
-        let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));
-        m.paint_skin(|p| -> Skin {
-            let s = f.share(p.y);
-            // The cloth over a thigh goes with it, the folds between the legs hang back.
-            let over = ramp(0.0, 0.045, p.x.abs() / f.girth);
-            let leg = mix(0.78, 0.86, over) * (1.0 - ramp(0.535, 0.655, s));
-            let l = ramp(-0.075, 0.075, p.x / f.girth);
-            let up = 0.5 * ramp(band - 0.065, band + 0.005, s);
-            crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
-        });
+        self.bind_skirt(&mut m, band);
         let c = o.bottom_color;
         let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.75));
         let tall = band - o.hem;
@@ -1479,7 +1508,7 @@ impl Tailor<'_> {
         let strapped = self.strapped();
         let foot = if strapped { c } else { foot };
         let foot = if o.bottom == Bottom::Hose && o.socks <= 0.02 { o.bottom_color } else { foot };
-        if o.socks > 0.02 || !f.whole() || o.bottom == Bottom::Hose {
+        if o.socks > 0.02 || (!f.whole() && !self.own_feet()) || o.bottom == Bottom::Hose {
             out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
         }
         if o.shoes == Shoes::None {

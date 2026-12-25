@@ -69,6 +69,9 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Traveller or mage | `wear("tabard")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")`, `pose="hip"` |
 | Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |
+| Top without a collar, tank top | `wear("top", neckline="scoop|v|boat|square|sweetheart|straps|crew")`, `sleeves="none"`, `"short"`, `"long"` or a share of the arm |
+| Dress | `wear("dress", neckline="v", sleeves="none", hem=0.36, flare=1.2)`, `pleats=true` for a pleated one; smooth skirt alone: `wear("skirt", pleats=false)` |
+| Stripe, braces, a sign on the chest | `print("top", points=[(degrees round, height), ...], color=)`, also `"sleeves"` and `"bottom"`; heights: chest 0.84, waist 0.72, knee 0.37 |
 | Shirt worn loose | `wear("shirt", hem=0.70)` |
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
 | Looser clothes | `wear("hoodie", fit=1.3)` |

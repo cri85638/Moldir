@@ -1273,8 +1273,12 @@ impl Figure {
 
     /// Without its foot the leg runs on down into the shoe.
     fn leg_in_shoe(&self, m: &mut Mesh, bones: &[Bone]) {
+        // A seam of the picture has every point twice: it is no edge.
+        let mut first: std::collections::HashMap<[u64; 3], u32> = std::collections::HashMap::new();
+        let one: Vec<u32> = m.pos.iter().zip(0..).map(|(p, i)| *first.entry([p.x, p.y, p.z].map(f64::to_bits)).or_insert(i)).collect();
         let mut used: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
         for q in &m.quads {
+            let q = q.map(|i| one[i as usize]);
             for e in 0..4 {
                 if q[e] != q[(e + 1) % 4] {
                     *used.entry((q[e], q[(e + 1) % 4])).or_insert(0) += 1;
@@ -1282,17 +1286,21 @@ impl Figure {
             }
         }
         let low = self.y(0.12);
-        let edge: std::collections::HashMap<u32, u32> = used.keys().filter(|(a, b)| m.pos[*a as usize].y < low && !used.contains_key(&(*b, *a))).map(|(a, b)| (*b, *a)).collect();
+        let edge: std::collections::HashMap<u32, u32> = used.keys().filter(|(a, b)| m.pos[*a as usize].y < low && !used.contains_key(&(*b, *a))).map(|(a, b)| (*a, *b)).collect();
         let Some(first) = edge.keys().min().copied() else { return };
         let mut high = vec![first];
         while let Some(n) = edge.get(high.last().expect("not empty")).filter(|n| **n != first && high.len() < edge.len()) {
             high.push(*n);
         }
         let around: Vec<f64> = high.iter().map(|i| { let p = m.pos[*i as usize]; let [x, z, ..] = self.leg_round(0.060, 0.0); ((p.x - x).atan2(p.z - z).to_degrees() + 54.0) / 18.0 }).collect();
-        for share in [0.045, 0.030] {
+        // Every point goes on down in its own column, or the leg would be wrung there.
+        let ends: Vec<Vec3> = high.iter().map(|i| m.pos[*i as usize]).collect();
+        let mid = ends.iter().fold(Vec3::ZERO, |a, p| a + *p) / ends.len() as f64;
+        for (share, close) in [(0.045, 0.90), (0.030, 0.84)] {
             let ring: Vec<u32> = around
                 .iter()
-                .map(|k| { let p = self.leg(self.y(share), *k, 0.0); m.skin.push(self.skin_at(bones, p)); m.vert(p, leg_uv(share, *k)) })
+                .zip(&ends)
+                .map(|(k, e)| { let p = Vec3 { y: self.y(share).min(e.y - 0.002), ..mid + (*e - mid) * close }; m.skin.push(self.skin_at(bones, p)); m.vert(p, leg_uv(share, *k)) })
                 .collect();
             m.stitch(&ring, &high, true);
             high = ring;

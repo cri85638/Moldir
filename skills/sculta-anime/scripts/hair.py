@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make hair after a picture: finds the hair, its points and gaps, and writes every lock as a strand.
 
-  python3 picture.py hair PICTURE --eyes x,y x,y --chin x,y --hair x,y [x,y ...] [--turn DEG] [--not x,y ...]
+  python3 picture.py hair PICTURE --eyes x,y x,y --chin x,y --hair x,y [x,y ...] [--shoulders x,y x,y] [--turn DEG] [--box x,y,w,h] [--not x,y ...]
                   [--erase x,y,w,h ...] [--tail x,y x,y [x,y ...]] [--part x,y] [--back LENGTH] [--wave 0..1] [--curls 0..1] [--out hair.sculta] [--show hair.png]
 
 All places are pixels of the picture (see `picture.py look`).
@@ -10,6 +10,8 @@ All places are pixels of the picture (see `picture.py look`).
   --hair           places on the hair, one in every tone it has: lit, shaded, a light, the far side
   --turn           degrees the head is turned to the viewer's right, negative to the left; without it
                    the turn is measured on the hair, and printed
+  --shoulders      the two joints of the shoulders, for hair that hangs down to them or further
+  --box            only this part of the picture, if others stand beside the figure
   --not            places that look like hair and are not: a hat, clothes of the same colour
   --erase          boxes with something of the very colour of the hair: a brow that touches it, a beard
   --tail           a tied tail: its tie, places on the way if it bends, and its tip; once for each
@@ -37,6 +39,8 @@ from picture import load, numbers
 UNIT = 480      # pixels to a head height, chin to crown, in the working picture
 EYE = 0.395     # height of the eyes over the chin on the model, in head heights
 EYES_APART = 0.360  # between the pupils of the model, in head heights
+CROWN = 1.085   # least height of the hair at the crown
+NECK = 0.375    # from the chin down to the joints of the shoulders
 MIDDLE = 0.60   # height of the widest line of the head
 CHIN_Z, MID_Z = 0.0, -0.335
 THICK = 0.022      # what a lock adds to the outline by its own thickness
@@ -145,15 +149,23 @@ def find_hair(pic, seeds, others):
         marks, _ = nd.label(like)
         rim = np.unique(np.concatenate([marks[0], marks[:, 0], marks[:, -1]]))
         ground |= np.isin(marks, rim[rim > 0])
-    for p, h in zip(seeds, hair):
+    # A place that slipped onto the skin would take all of it along.
+    wrong = []
+    for k, h in enumerate(hair):
         others = [np.linalg.norm((h - q) * [0.5, 1, 1]) for q in hair if q is not h]
-        if others and min(np.linalg.norm((h - t) * [0.5, 1, 1]) for t in not_hair) < 0.6 * min(others):
-            print(f"WARN {p[0]:g},{p[1]:g} looks more like skin or cloth than like the other places on the hair")
+        near = min(np.linalg.norm((h - t) * [0.5, 1, 1]) for t in not_hair)
+        if len(others) - len(wrong) > 1 and near < 9 and near < 0.6 * min(others):
+            wrong.append(k)
+            print(f"WARN {seeds[k][0]:g},{seeds[k][1]:g} lies on skin or cloth and is left out")
+    hair = [h for k, h in enumerate(hair) if k not in wrong]
+    seeds = [p for k, p in enumerate(seeds) if k not in wrong]
     not_hair += [g for g in getattr(pic, "grounds", []) if min(np.linalg.norm((g - h) * [0.5, 1, 1]) for h in hair) > 8]
     far = lambda tones: np.min([np.linalg.norm(flat - t * [0.50, 1.0, 1.0], axis=2) for t in tones], axis=0)
     a, b = far(hair), far(not_hair)
     darkest = min(h[0] for h in hair)
     ink = (lab[..., 0] < min(30, darkest - 12)) & ~ground
+    if pic.only is not None:
+        ground |= ~pic.only
     yes = (a < b) & (a < 24) & ~ink & ~ground
     no = ~yes & ~ink
     pic.yes = yes
@@ -169,9 +181,11 @@ def find_hair(pic, seeds, others):
     seeded = {marks[int(np.clip(round(y), 0, pic.h - 1)), int(np.clip(round(x), 0, pic.w - 1))] for x, y in map(pic.small, seeds)} - {0}
     if seeded:
         size = nd.sum(solid, marks, range(1, n + 1))
+        # Other people may have such hair too: a loose piece lies near the head.
+        far = lambda k: (lambda y, x: abs(pic.head(x, y)[0]) > 0.75 or pic.head(x, y)[1] < -0.35)(*nd.center_of_mass(solid, marks, k))
         face = lambda k: (lambda y, x: abs(pic.head(x, y)[0]) < 0.24 and -0.25 < pic.head(x, y)[1] < 0.45)(*nd.center_of_mass(solid, marks, k))
         # A smaller piece belongs to it if it has the very colour, but brows, eyes and a beard do not.
-        main = [k for k in range(1, n + 1) if k in seeded or (size[k - 1] > 0.004 * UNIT ** 2 and np.median(a[marks == k]) < 9 and not face(k))]
+        main = [k for k in range(1, n + 1) if k in seeded or (size[k - 1] > 0.004 * UNIT ** 2 and np.median(a[marks == k]) < 9 and not face(k) and not far(k))]
         solid = np.isin(marks, main)
         # Thin points of hair have its colour, a line alone does not reach far.
         for k in range(int(0.16 * UNIT)):
@@ -227,13 +241,15 @@ def cut_tail(pic, mask, places):
     far, at = nd.distance_transform_edt(body, return_indices=True)
     table = np.zeros(mask.shape)
     table[way[::4, 0].astype(int), way[::4, 1].astype(int)] = wide[::4]
-    near = far < 1.6 * table[at[0], at[1]] + 0.03 * UNIT
+    near = far < 2.0 * table[at[0], at[1]] + 0.03 * UNIT
     # Nothing of the head itself, whose hair begins behind the tail.
     u, v = np.meshgrid(np.arange(pic.w), np.arange(pic.h))
     (cx, cy), across = pic.px(pic.middle(), MIDDLE), 0.40 * UNIT
-    tie = np.hypot(u - cx, np.minimum(v - cy, 0)) < across
+    tie = np.hypot(u - cx, np.where(v < cy, v - cy, 0.95 * (v - cy))) < across
     pic.cut |= grow(near & mask, 0.04)
     mask &= ~(near & ~tie)
+    # Beside it a thread may be left.
+    mask &= ~(mask & ~opened(mask, 0.024) & grow(near & ~tie, 0.06))
     n = 8
     pick = np.linspace(0, len(soft) - 1, n).astype(int)
     return [(*pic.head(soft[i][1], soft[i][0]), max(0.02, wide[i] / UNIT)) for i in pick]
@@ -403,19 +419,23 @@ class Volume:
         rows = np.array(rows[::-1])
         for c in (1, 2):
             rows[:, c] = nd.gaussian_filter1d(rows[:, c], 1.6, mode="nearest")
-        self.lift = max(1.0, (1.047 - MIDDLE) / (self.top - MIDDLE))
-        self.raw = rows
+        self.lift = max(1.0, (CROWN - MIDDLE) / (self.top - MIDDLE))
+        self.raw, self.neck = rows, 1.0
         self.rows = self.round_the_skull(rows)
-        # How much wider the head of the model is there.
-        level = [self.at(y, rows)[1] for y in (0.60, 0.68, 0.76, 0.84)]
-        self.broad = min(1.30, max(1.0, float(np.median([self.at(y)[1] / max(h, 0.1) for y, h in zip((0.60, 0.68, 0.76, 0.84), level)]))))
 
     def round_the_skull(self, rows):
         """The head of the model is there even where the hair of the picture lies closer or does not
         reach round it."""
         rows = rows.copy()
         y = np.where(rows[:, 0] > MIDDLE, MIDDLE + (rows[:, 0] - MIDDLE) * self.lift, rows[:, 0])
-        skull = 0.375 * np.sqrt(np.clip(1 - np.clip((y - MIDDLE) / 0.402, 0, 1) ** 2, 0, 1)) + 0.030
+        skull = 0.375 * np.sqrt(np.clip(1 - np.clip((y - MIDDLE) / max(CROWN - MIDDLE, self.top - MIDDLE), 0, 1) ** 2, 0, 1)) + 0.030
+        # Flat on top as it may be drawn, it closes in a dome.
+        top = MIDDLE + (self.top - MIDDLE) * self.lift
+        over = y > MIDDLE - 0.10
+        dome = np.sqrt(1 - np.clip((y - MIDDLE) / (top - MIDDLE), 0, 1) ** 2.2)
+        for c, s in ((1, -1), (2, 1)):
+            most = max(0.371, np.max(s * (rows[over, c] - self.mid), initial=0)) * dome
+            rows[:, c] = self.mid + s * np.minimum(s * (rows[:, c] - self.mid), most)
         there = np.clip((y - 0.28) / 0.17, 0, 1)
         # Low down the hair may lie closer to the neck, but not in front of it.
         low = np.where(rows[:, 0] < 0.28, 0.20, 0.0)
@@ -427,6 +447,23 @@ class Volume:
         r = np.array(self.rows if rows is None else rows)
         l, h = np.interp(y, r[:, 0], r[:, 1]), np.interp(y, r[:, 0], r[:, 2])
         return 0.5 * (l + h), 0.5 * (h - l)
+
+    def edge(self, y, side, rows):
+        """How far beside the middle the hair ends on that side."""
+        c, s = (2, 1) if side > 0 else (1, -1)
+        return float(np.mean([s * (np.interp(y + d, [r[0] for r in rows], [r[c] for r in rows]) - self.mid) for d in (-0.06, -0.03, 0, 0.03, 0.06)]))
+
+    def wider(self, y, side, tip):
+        """How far a place so far beside the middle moves out with the outline; `tip` 1 at the end of a lock."""
+        new, old = (self.edge(y, side, rows) for rows in (self.rows, self.raw))
+        far = abs(side)
+        if far < old:
+            to = far * new / max(old, 0.05)
+        else:
+            # A point stands off the model as far as off the picture; beside the ear thin hair lies
+            # outside of the mass anyway.
+            to = max(far, new) + min(0.07, far - old) * float(np.clip((y - 0.50) / 0.10, 0, 1)) * tip * (new > old)
+        return math.copysign(1, side) * float(np.clip(to - far, -0.10, 0.16))
 
     def depth(self, p):
         """How far towards the viewer the hair lies at a place, from the middle of the head."""
@@ -532,7 +569,7 @@ def join(pic, rows, flow):
     if head is None:
         return None
     # Above the gaps it spreads under its neighbours.
-    w = min(max(1.25 * low[0, 2], 0.8 * low[:, 2].max(), 0.034), 0.105)
+    w = min(max(1.25 * low[0, 2], 0.8 * low[:, 2].max(), 0.050), 0.110)
     head = np.c_[head, w * slender(np.linspace(0, 1, len(head)))]
     head[-1, 2] = 0.5 * (w + low[0, 2])
     line = np.concatenate([head[:-1], low])
@@ -542,7 +579,7 @@ def join(pic, rows, flow):
 
 def slender(t):
     """Width of a lock on its way out of the crown."""
-    return 0.42 + 0.58 * np.sin(np.clip(np.asarray(t) * 1.7, 0, 1) * math.pi / 2)
+    return 0.16 + 0.84 * np.sin(np.clip(np.asarray(t) * 2.4, 0, 1) * math.pi / 2)
 
 
 def thin(line):
@@ -566,12 +603,19 @@ def lifted(volume, line, wide=1.0):
     """Places of the picture on the model, whose skull may be higher and wider than the one in the
     picture, and its eyes further apart."""
     line = np.array(line, float)
-    for p in line:
+    for k, p in enumerate(line):
         far = abs(p[0])
-        p[0] += math.copysign(min(far, 0.20) * max(0.0, 1 - max(0.0, far - 0.20) / 0.34), p[0]) * (wide - 1)
-        p[0] += (p[0] - volume.mid) * (volume.broad - 1) * min(1.0, max(0.0, (p[1] - 0.28) / 0.27)) * min(1.0, abs(p[0] - volume.mid) / 0.30)
+        # Most beside the eyes, nothing at the outline.
+        edge = max(0.30, volume.edge(p[1], p[0], volume.raw))
+        more = min(wide - 1, 0.75 * (edge - 0.20) / 0.20)
+        p[0] += math.copysign(min(far, 0.20) * max(0.0, 1 - max(0.0, far - 0.20) / (edge - 0.20)), p[0]) * more
+        # What lay on the outline of the picture lies on that of the model.
+        out = p[0] - volume.mid
+        p[0] += volume.wider(p[1], out, float(np.clip((k / max(len(line) - 1, 1) - 0.6) / 0.4, 0, 1))) * min(1.0, max(0.0, (p[1] - 0.20) / 0.20)) 
         if p[1] > MIDDLE:
             p[1] = MIDDLE + (p[1] - MIDDLE) * volume.lift
+        elif p[1] < 0:
+            p[1] *= volume.neck
     return line
 
 
@@ -592,7 +636,7 @@ def undercoat(pic, mask, volume, flow):
         if d @ normal[i] < 0.35 or p[1] > volume.top - 0.10:
             continue
         here = np.array([*p, volume.depth(p)])
-        if last is not None and np.linalg.norm(here - last) < 0.058:
+        if last is not None and np.linalg.norm(here - last) < 0.078:
             continue
         last = here
         way = flow.from_crown(p - 0.010 * d)
@@ -600,7 +644,7 @@ def undercoat(pic, mask, volume, flow):
             continue
         t = np.linspace(0, 1, len(way))
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]
-        w = 0.056 * slender(t) * np.clip((far[-1] - far) / 0.13, 0.04, 1) ** 0.55
+        w = 0.074 * slender(t) * np.clip((far[-1] - far) / 0.13, 0.04, 1) ** 0.55
         out.append(thin(np.c_[way, w]))
     return out
 
@@ -618,7 +662,7 @@ def fill(pic, mask, volume, flow, strands):
     spots = deep(spots[np.lexsort((spots[:, 0], np.round(spots[:, 1] / 0.08)))])
     out, k = [], 0
     for p in spots:
-        if have and min(np.linalg.norm(h - p, axis=1).min() for h in have[-90:]) < 0.052:
+        if have and min(np.linalg.norm(h - p, axis=1).min() for h in have[-90:]) < 0.074:
             continue
         up, low = flow.from_crown(p[:2]), flow.trace(p[:2], 1)
         if up is None or len(up) + len(low) < 14:
@@ -629,7 +673,7 @@ def fill(pic, mask, volume, flow, strands):
         t = np.linspace(0, 1, len(line))
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
         k += 1
-        w = [0.046, 0.034, 0.054, 0.040, 0.030][k % 5] * slender(t)
+        w = [0.082, 0.058, 0.090, 0.066, 0.074][k % 5] * slender(t)
         # It runs out in a point over the last stretch.
         w = w * np.clip((far[-1] - far) / min(0.26, 0.5 * far[-1]), 0, 1) ** 0.75
         out.append((thin(np.c_[line, w]), 1 + k % 2, beside_the_jaw(pic, volume, line)))
@@ -663,7 +707,7 @@ def tones(pic, mask):
     tip = np.median(low, axis=0) if len(low) > 50 else base
     tip = tip if np.linalg.norm(tip[1:] - base[1:]) > 12 else base + [4, 0, 0]
     light = np.mean(lab[:, 0] > base[0] + 11)
-    return hexed(base), hexed(tip), round(float(min(1.0, 0.15 + 6 * light)), 2)
+    return hexed(base), hexed(tip), round(float(min(1.0, 0.45 + 4 * light)), 2)
 
 
 def show(pic, mask, strands, tails, path):
@@ -695,7 +739,12 @@ def make(picture, opt):
     both = [numbers(p, 2) for p in opt["eyes"]]
     eyes, chin = [float(np.mean([p[i] for p in both])) for i in (0, 1)], numbers(opt["chin"][0], 2)
     pic = Picture(picture, eyes, chin, float(opt.get("turn", ["0"])[0]))
-    pic.eyes = eyes
+    pic.eyes, pic.only = eyes, None
+    if "box" in opt:
+        x, y, w, h = numbers(opt["box"][0], 4)
+        (a, b), (c, d) = pic.small((x, y)), pic.small((x + w, y + h))
+        pic.only = np.zeros((pic.h, pic.w), bool)
+        pic.only[max(0, int(b)):max(0, int(d)), max(0, int(a)):max(0, int(c))] = True
     whole = find_hair(pic, [numbers(p, 2) for p in opt["hair"]], [numbers(p, 2) for p in opt.get("not", [])])
     for box in opt.get("erase", []):
         x, y, w, h = numbers(box, 4)
@@ -711,6 +760,10 @@ def make(picture, opt):
     if "turn" not in opt:
         pic.turn = math.radians(measured_turn(pic, mask))
     volume = Volume(pic, mask)
+    if "shoulders" in opt:
+        # So that long hair ends at the same place of the body, however long the neck is drawn.
+        below = -np.mean([pic.head(*pic.small(numbers(p, 2)))[1] for p in opt["shoulders"]])
+        volume.neck = float(np.clip(NECK / max(below, 0.05), 0.7, 2.4))
     root = pic.head(*pic.small(numbers(opt["part"][0], 2))) if "part" in opt else None
     pic.ears = covered_ears(pic, mask)
     flow = Flow(pic, mask, volume, root)
@@ -734,9 +787,10 @@ def make(picture, opt):
     wide = 1.0
     if len(both) == 2:
         gap = abs(both[0][0] - both[1][0]) / pic.unit / max(0.6, math.cos(pic.turn))
-        wide = min(1.35, max(0.85, EYES_APART / max(gap, 0.05)))
+        wide = min(1.90, max(0.85, EYES_APART / max(gap, 0.05)))
     ys = np.where(opened(mask, 0.020).any(1))[0]
     low = pic.head(0, ys[-1])[1]
+    low *= volume.neck if low < 0 else 1
     back = float(opt["back"][0]) if "back" in opt else min(4.5, max(0.42, MIDDLE - low - (0.04 if low < 0.2 else 0.0)))
     turn = round(math.degrees(pic.turn), 1)
     extra = "".join(f"{k}={float(opt[k][0]):g}, " for k in ("wave", "curls") if k in opt)
@@ -745,7 +799,7 @@ def make(picture, opt):
     out = [f'hair("drawn", color="{base}", tips="{tip}", shine={shine:g}, spiky={spiky:g}, {extra}turn={turn:g},', "    mass=[" + ",".join(row((lifted(volume, [[0, r[0]]])[0][1], *r[1:])) for r in volume.rows) + "]),", f"hairback(length={back:.2f}),"]
     for line, layer, where in strands:
         twin = ", mirror=true" if far_side(pic, volume, line) else ""
-        out.append(f'strand(points=[{",".join(row(p) for p in lifted(volume, line, wide))}], layer={layer}, lift={[0.012, 0.023, 0.033][layer]}{twin}{", behind=true" if where else ""}),')
+        out.append(f'strand(points=[{",".join(row(p) for p in lifted(volume, line, wide))}], layer={[1, 2, 2][layer]}, lift={[0.012, 0.022, 0.034][layer]}{twin}{", behind=true" if where else ""}),')
     for line in tails:
         out.append(f'strand("tail", points=[{",".join(row(p) for p in lifted(volume, line, wide))}]),')
     name = opt.get("out", ["hair.sculta"])[0]
@@ -761,7 +815,7 @@ def main(args):
     for a in args:
         if a.startswith("--"):
             key = a[2:]
-            if key not in ("eyes", "chin", "hair", "turn", "not", "erase", "tail", "part", "back", "wave", "curls", "out", "show"):
+            if key not in ("eyes", "chin", "hair", "turn", "box", "shoulders", "not", "erase", "tail", "part", "back", "wave", "curls", "out", "show"):
                 sys.exit(f"ERR no such option: {a}\n\n{__doc__.strip()}")
             if key == "tail":
                 opt.setdefault("tails", []).append([])

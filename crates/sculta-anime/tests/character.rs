@@ -74,10 +74,10 @@ fn every_word_gives_sound_meshes() {
     }
     let longest = KINDS.iter().filter(|k| !FACE.contains(&k.0)).map(|k| k.1.len()).max().expect("kinds");
     for i in 0..longest {
-        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && k.0 != "strand").map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
+        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "print")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
-        // One build is for grown women only.
-        let who = if calls.contains(&"body curvy") { "woman" } else { BASES[i % BASES.len()] };
+        // One build is for grown women only, and taking clothes off for grown-ups.
+        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom")) { "woman" } else { BASES[i % BASES.len()] };
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     }
 }
@@ -1902,6 +1902,54 @@ fn a_coat_goes_over_any_top_and_comes_off_again() {
         let off = design("boy", &[top, "wear coat", "wear no_coat"]).build();
         assert_eq!(off.parts.len(), bare.parts.len(), "{top}");
     }
+}
+
+/// Clothes cut and drawn after a picture: necklines end where they are asked for and never lower than
+/// the age allows, sleeves can be left out, and a shape is painted where it was drawn.
+#[test]
+fn drawn_clothes_follow_their_measures() {
+    let points = |p: &[[f64; 2]]| ("points".to_string(), Arg::Points(p.iter().map(|p| [p[0], p[1], 0.0]).collect()));
+    for who in BASES {
+        let grown = matches!(who, "woman" | "man");
+        for (i, neck) in ["crew", "scoop", "v", "boat", "square", "sweetheart", "straps"].iter().enumerate() {
+            let sleeves = ["none", "short", "long"][i % 3];
+            let c = design(who, &[&format!("wear {} neckline={neck} sleeves={sleeves}", if i % 2 == 0 { "top" } else { "dress" })]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            check(&m, &format!("{who} {neck} {sleeves}"));
+            let top = piece(&m, "top");
+            // In the middle in front, the highest place of the cloth.
+            let high = top.pos.iter().filter(|p| p.x.abs() < 0.004 && p.z > 0.0).map(|p| f.share(p.y)).fold(0.0, f64::max);
+            let least = if grown { 0.835 } else { 0.875 };
+            assert!((least..0.960).contains(&high), "{who} {neck}: the neckline lies at {high:.3}");
+            let reach = top.pos.iter().map(|p| p.x.abs()).fold(0.0, f64::max);
+            let (joint, arm) = (f.shoulder().x, f.arm_length());
+            let far = (reach - joint) / arm;
+            assert!(match sleeves { "none" => far < 0.12, "short" => (0.25..0.45).contains(&far), _ => far > 0.85 }, "{who} {neck}: sleeves={sleeves} reach {far:.2} of the arm");
+        }
+    }
+    // One that is asked lower than it may be is held.
+    let mut c = design("girl", &["wear top"]);
+    c.apply(&Part::new("wear", Some("top".into()), vec![("neckline".into(), Arg::Points(vec![[0.0, 0.72, 0.0], [0.6, 0.98, 0.0]]))]).expect("wear")).expect("applies");
+    let (m, f) = (c.build(), Figure::new(c.settled().shape));
+    assert!(piece(&m, "top").pos.iter().filter(|p| p.x.abs() < 0.004 && p.z > 0.0).map(|p| f.share(p.y)).fold(0.0, f64::max) > 0.875);
+    // A stripe round the chest: its colour is there, and goes with the garment it is on.
+    let stripe = Part::new("print", Some("top".into()), vec![points(&[[-181.0, 0.84], [181.0, 0.84], [181.0, 0.80], [-181.0, 0.80]]), ("color".into(), Arg::Text("#ff0000".into()))]).expect("print");
+    let plain = design("woman", &["wear top color=#00ff00"]);
+    let red = |c: &Character| {
+        let m = c.build();
+        let part = m.parts.iter().find(|p| p.name == "top").expect("top");
+        let toon = &m.toons[part.toon];
+        let image = &toon.image;
+        (0..100).flat_map(|i| (0..100).map(move |j| (i, j))).filter(|(i, j)| { let p = image.sample(f64::from(*i) / 100.0, f64::from(*j) / 100.0); p[0] > 0.5 && p[1] < 0.3 }).count()
+    };
+    let mut striped = plain.clone();
+    striped.apply(&stripe).expect("applies");
+    assert_eq!(red(&plain), 0);
+    assert!(red(&striped) > 100, "the stripe is not on the cloth");
+    striped.apply(&part("wear shirt")).expect("applies");
+    assert_eq!(striped.outfit.prints.len(), 0);
+    let bad = Part::new("print", Some("top".into()), vec![points(&[[0.0, 0.8], [1.0, 0.8]])]).expect("print");
+    assert!(plain.clone().apply(&bad).expect_err("two places").contains("3 to 256"));
 }
 
 /// A lock made after a picture shows where it was drawn when the head is turned the same way, on the

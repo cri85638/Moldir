@@ -45,6 +45,10 @@ impl Default for Character {
                 bottom_color: hex(0x33457c),
                 pattern: Pattern::Plain,
                 hem: 0.470,
+                smooth: false,
+                dress: false,
+                neckline: None,
+                prints: Vec::new(),
                 socks: 0.33,
                 sock_color: hex(0x2d3350),
                 shoes: Shoes::Loafers,
@@ -105,7 +109,10 @@ impl Character {
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
         let whole = fig.whole();
-        let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot(), &self.collar(&fig), |p| whole || tailor.shows_skin(p));
+        let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot() || tailor.own_feet(), &self.collar(&fig), |p| whole || tailor.shows_skin(p));
+        if tailor.own_feet() {
+            tailor.into_shoes(&mut body);
+        }
         body.smooth_normals();
         if whole {
             // Close pieces take the skin along; a skirt only at the hips, and what hangs down does not.
@@ -121,11 +128,11 @@ impl Character {
                 .collect();
             tailor.into_shoes(&mut body);
             // More where a joint folds the cloth against the skin.
-            let joints = ["leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm", "leftLowerLeg", "rightLowerLeg"].map(|n| (m.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| b.at), if n.ends_with("UpperArm") { 0.022 } else { 0.006 }));
+            let joints = ["leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm", "leftLowerLeg", "rightLowerLeg"].map(|n| (m.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| b.at), if n.ends_with("UpperArm") { if self.outfit.sleeve > 0.0 { 0.022 } else { 0.0 } } else { 0.006 }));
             // Skin that shows stays as it is, and where the neck of the head begins nothing moves, or
             // the two would part.
             let ring: Vec<Vec3> = self.collar(&fig).iter().flat_map(|c| [c[0], v(-c[0].x, c[0].y, c[0].z)]).collect();
-            let free = |p: Vec3| if tailor.shows_skin(p) { 0.0 } else if p.y < fig.y(0.92) { 1.0 } else { ramp(0.002, 0.030, ring.iter().map(|r| (*r - p).len()).fold(f64::MAX, f64::min)) };
+            let free = |p: Vec3| if tailor.shows_skin(p) { 0.0 } else if p.y < fig.y(0.92) { tailor.beside_the_arm(p) } else { ramp(0.002, 0.030, ring.iter().map(|r| (*r - p).len()).fold(f64::MAX, f64::min)) };
             crate::fit::under(&mut body, &over, |p| joints.iter().map(|(at, more)| 0.0045 + more * ramp(fig.g(0.085), fig.g(0.040), (p - *at).len())).fold(0.0, f64::max), |p| if p.x.abs() > fig.shoulder().x + 0.2 * fig.arm_length() { 0.010 } else { 0.034 }, free);
             // Folds close when arms hang: where skin comes near its cloth then, it gives way more.
             let part = |name, mesh: &Mesh| {
@@ -145,7 +152,7 @@ impl Character {
                 let (skin, cloth) = bent.parts.split_last().expect("body");
                 let cloth: Vec<&Mesh> = cloth.iter().map(|p| &p.mesh).collect();
                 for (i, met) in met.iter().enumerate() {
-                    if let Some(met) = met.filter(|_| free(body.pos[i]) > 0.99) {
+                    if let Some(met) = met.filter(|_| free(body.pos[i]) > 0.3) {
                         need[i] = need[i].max((0.003 - met.above(skin.mesh.pos[i], &cloth)).clamp(0.0, 0.025));
                     }
                 }
@@ -164,7 +171,7 @@ impl Character {
             let near = ramp(-0.40, -0.20, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) };
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) && self.outfit.neckline.is_none() };
         let s = &self.shape;
         let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });

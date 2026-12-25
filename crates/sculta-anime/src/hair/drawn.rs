@@ -10,6 +10,9 @@ use sculta_core::math::Vec3;
 /// How far in front of the middle of the neck the chin lies, which is where the picture is held on.
 const CHIN_Z: f64 = 0.0;
 
+/// How high over the skull hair stands at least at the crown, as that of the other styles does.
+const CROWN: f64 = 0.083;
+
 /// The picture: how it looks at the head, and the outline of the mass of the hair.
 #[derive(Debug, Clone, Default)]
 pub struct Drawn {
@@ -75,12 +78,17 @@ impl Drawn {
         let i = m.windows(2).position(|w| y <= w[1][0]).unwrap_or(m.len() - 2);
         let t = ((y - m[i][0]) / (m[i + 1][0] - m[i][0]).max(1e-9)).clamp(0.0, 1.0);
         let mid = self.view().middle();
-        Some([1, 2].map(|k| mix(m[i][k], m[i + 1][k], t) - mid))
+        // Up to the crown it closes in a dome: a drawing is often flat on top, and a head seen from
+        // all sides may not be.
+        let high = ((y - MID.y) / (self.top()? - MID.y)).clamp(0.0, 1.0);
+        let round = (1.0 - high.powf(2.2)).sqrt();
+        let most = |k: usize| m.iter().filter(|r| r[0] > MID.y - 0.10).map(|r| (r[k] - mid).abs()).fold(RADII[0], f64::max) * round;
+        Some([(mix(m[i][1], m[i + 1][1], t) - mid).max(-most(1)), (mix(m[i][2], m[i + 1][2], t) - mid).min(most(2))])
     }
 
     /// How high the hair stands.
     pub(super) fn top(&self) -> Option<f64> {
-        self.mass.last().map(|r| r[0].max(MID.y + RADII[1] + 0.045))
+        self.mass.last().map(|r| r[0].max(MID.y + RADII[1] + CROWN))
     }
 
     /// Made-up hair stays behind the outline of the picture, or it would bury the points that stand
@@ -106,7 +114,7 @@ impl Drawn {
         let e = self.view();
         let reach = |r: [f64; 3], to: f64| to * (r[0] * e.c).hypot(if to * e.s > 0.0 { r[1] } else { r[2] } * e.s);
         // Never inside the skull.
-        let round = 1.0 - ((y - MID.y).max(0.0) / RADII[1]).min(1.0).powi(2);
+        let round = 1.0 - ((y - MID.y).max(0.0) / self.top().map_or(RADII[1], |t| t - MID.y)).min(1.0).powi(2);
         let bone = [RADII[0], RADII[2], RADII[3]].map(|r| r * round.sqrt() + 0.030);
         let skull = |to: f64| reach(bone, to);
         let bare = ramp(0.20, 0.45, y);
@@ -154,6 +162,14 @@ impl Hair {
         (v(MID.x + x, y, MID.z + z), (1.0 - across * across).sqrt())
     }
 
+    /// Both edges of the volume at a height, as the picture shows them.
+    fn sides(&self, d: &Drawn, y: f64) -> (f64, f64) {
+        let e = d.view();
+        let deep = self.below_crown(y);
+        let drawn = d.edges(y).map_or((0.0, 0.0), |[l, h]| (l + e.middle(), h + e.middle()));
+        (0..60).map(|i| { let p = self.shell(rad(6.0 * i as f64), deep, 0.0) - MID; e.of(p.x, p.z).0 + e.middle() }).fold(drawn, |(l, h), u| (l.min(u), h.max(u)))
+    }
+
     /// Distance from the crown of a height, as `shell` counts it.
     fn below_crown(&self, y: f64) -> f64 {
         let top = self.crown();
@@ -172,8 +188,19 @@ impl Hair {
             let line: Vec<Vec3> = s.points.iter().map(|p| v(p[0], p[1], p[2])).collect();
             let fine: Vec<Vec3> = (0..=80).map(|k| spline3(&line, f64::from(k) / 80.0 * (line.len() - 1) as f64)).collect();
             let long: f64 = fine.windows(2).map(|w| (w[1] - w[0]).len()).sum();
-            let n = (long / mix(0.045, 0.030, self.curls.max(0.5 * self.wave.min(1.0)))).round().clamp(9.0, mix(34.0, 60.0, self.curls)) as usize;
+            let n = (long / mix(0.034, 0.026, self.curls.max(0.5 * self.wave.min(1.0)))).round().clamp(12.0, mix(46.0, 64.0, self.curls)) as usize;
             let fine = even(&fine, n);
+            // On its way over the head it stays on the volume, or it would stand off like a handle; only
+            // towards its tip may it stand out, and below the ears it hangs free.
+            let fine: Vec<Vec3> = fine
+                .iter()
+                .enumerate()
+                .map(|(k, p)| {
+                    let (lo, hi) = self.sides(d, p.y);
+                    let free = 0.012 + 0.30 * ramp(0.42, 0.18, p.y) + 0.60 * ramp(0.55, 0.95, k as f64 / (n - 1) as f64);
+                    v(p.x.clamp(lo.min(0.0) - free, hi.max(0.0) + free), p.y, p.z)
+                })
+                .collect();
             // Which way it lies on the head, then its depth evened out: where it leaves the volume
             // the depth would jump, and that shows from the side.
             let mut depth: Vec<f64> = fine.iter().map(|p| { let (q, _) = self.seen(d, p.x, p.y, s.behind && p.y < 0.50); e.of(q.x - MID.x, q.z - MID.z).1 }).collect();
@@ -202,7 +229,7 @@ impl Hair {
                     let t = k as f64 / (n - 1) as f64;
                     let (_, square) = self.seen(d, p.x, p.y, s.behind && p.y < 0.50);
                     // Towards the viewer only, so it stays where it was drawn.
-                    let w = w + (s.lift * smooth(t * 3.0) - 0.022 * (1.0 - smooth(t * 6.0))) * mix(0.35, 1.0, square);
+                    let w = w + (s.lift * smooth(t * 3.0) - 0.014 * (1.0 - smooth(t * 5.0))) * mix(0.35, 1.0, square);
                     let (x, z) = e.back(p.x - e.middle(), w);
                     v(MID.x + x, p.y, MID.z + z)
                 })
@@ -229,14 +256,18 @@ impl Hair {
             let (from, to) = (self.below_crown(fine[0].y), self.below_crown(tip.y));
             let wide: Vec<f64> = if line.iter().any(|p| p.z > 0.0) { fine.iter().map(|p| p.z.max(0.0012)).collect() } else { Vec::new() };
             let width = if wide.is_empty() { s.width } else { wide.iter().copied().fold(0.0, f64::max) };
-            let l = Lock { path, steps: Vec::new(), d: [from, to.max(from + 0.25)], width, thick: 0.34, root: 0.55, taper: 0.42, end: 0.0, id, layer: s.layer, zone, with: None, wide };
+            // The ring of light and the roots lie at a height, however the lock gets there.
+            let to = to.max(from + 0.25);
+            let mut far = 0.0f64;
+            let steps: Vec<f64> = fine.iter().map(|p| { far = far.max((self.below_crown(p.y) - from) / (to - from)).min(1.0); far }).collect();
+            let l = Lock { path, steps, d: [from, to], width, thick: 0.34, root: 0.55, taper: 0.42, end: 0.0, id, layer: s.layer, zone, with: None, wide };
             let mut all = vec![l];
             let l = &all[0];
-            if s.layer > 0 && l.width > 0.034 {
+            if s.layer > 0 && l.width > 0.055 {
                 // Slimmer ones lie on a broad one, inside its outline, and stop short of its tip.
                 let across: Vec<Vec3> = (0..n).map(|k| { let along = l.path[(k + 1).min(n - 1)] - l.path[k.saturating_sub(1)]; (l.path[k] - v(MID.x, l.path[k].y.min(MID.y + 0.1), MID.z)).cross(along).normalized() }).collect();
                 let broad = |k: usize| l.wide.get(k).copied().unwrap_or(l.width);
-                let some: Vec<Lock> = [(-0.46, 0.44, 0.93), (0.40, 0.34, 0.86)]
+                let some: Vec<Lock> = [(if self.rnd(id) > 0.0 { 0.42 } else { -0.42 }, 0.46, 0.92)]
                     .into_iter()
                     .enumerate()
                     .map(|(j, (side, share, long))| {
@@ -247,7 +278,7 @@ impl Hair {
                         Lock {
                             path: (0..m).map(|k| l.path[k] + across[k] * (side * broad(k)) + (l.path[k] - MID).normalized() * (0.30 * broad(k) * smooth(t(k) * 3.0))).collect(),
                             wide: (0..m).map(|k| (broad(k) * share * (1.0 - ramp(0.45, 1.0, t(k)).powf(1.4))).max(0.0012)).collect(),
-                            d: [l.d[0], mix(l.d[0], l.d[1], long)],
+                            steps: l.steps[..m].to_vec(),
                             width: l.width * share,
                             id: id * 10 + j as i64,
                             layer: 2,
