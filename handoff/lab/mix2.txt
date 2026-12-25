@@ -1,0 +1,6 @@
+messy boy | hair messy color=#8a5a3c
+yuki girl | body heads=6.9 | head width=0.965 chin=1.05 point=0.30 cheeks=0.96 blush=0.15 | eyes regal | iris amethyst | nose size=1.1 | mouth width=0.85 | hair hime color=#2f3558 tips=#5a66a8 | wear blazer | wear skirt color=#8e3a44 pattern=plaid | wear socks height=thigh color=#26262e | brows wistful size=0.9 tilt=-6
+ryu boy pose=stand | eyes blade | iris crimson pupil=slit | hair spiky color=#d9d6e4 tips=#9fb0ee | wear hoodie color=#343a52 trim=#c8423a | wear pants color=#23252f | wear scarf color=#c23546 | wear boots | brows slash
+sora woman pose=hips | head width=0.98 jaw=0.97 chin=1.07 point=0.30 cheeks=0.95 | eyes hooded | iris jade | nose size=1.15 | mouth width=1.2 y=-0.3 | hair wavy color=#a86a4a tips=#cf9a6c | wear shirt color=#dfe8f4 sleeves=0.55 | wear pants color=#4a4640 | wear glasses | brows arched
+rei woman pose=hips | body bust=2.0 glutes=2.0 waist=0.95 height=1.70 | head width=0.98 chin=1.04 point=0.25 | eyes siren | iris wine | mouth width=1.2 | hair long color=#3a2a3a tips=#8a4a6a | wear sweater color=#b8485a trim=#f2e6d8 | wear no_neckwear | wear pants color=#2c2c38 | wear loafers | brows leaf
+messy2 girl | hair messy color=#c0504a seed=5

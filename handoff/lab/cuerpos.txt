@@ -1,0 +1,13 @@
+m_base woman
+m_delgada woman | body slim
+m_atletica woman | body athletic
+m_musculosa woman | body muscular
+m_curvas woman | body curvy
+m_robusta woman | body stout
+m_menuda woman | body petite
+h_base man
+h_delgado man | body slim
+h_atletico man | body athletic
+h_musculoso man | body muscular
+h_corpulento man | body stout
+h_menudo man | body petite

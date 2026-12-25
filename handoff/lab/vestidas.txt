@@ -1,0 +1,4 @@
+v_base woman
+v_curvas woman | body curvy | wear sweater
+v_robusta woman | body stout | wear tshirt
+v_delgada woman | body slim | wear blazer

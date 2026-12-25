@@ -1,0 +1,6 @@
+kai = character("man", [
+  body(height=1.84, muscle=1.5),
+  eyes("hero"), iris("olive"),
+  hair("short", color="#5a3a28", tips="#8a5a3a"), bangs("parted"), brows("slit"),
+  wear("tshirt", color="#2c3444", trim="#c8843a"), wear("pants", color="#6a5a48"), wear("sneakers", color="#e8e4dc"),
+], pose="casual")

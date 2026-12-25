@@ -7,7 +7,7 @@
 - [Cross-engine goal planner](https://github.com/wrong-nebula/sculta/blob/main/examples/goal-planner/README.md): Request named products from one engine or combine compatible producers in any dependency order.
 - [skills/sculta/SKILL.md](skills/sculta/SKILL.md): Ready-to-use Agent Skill (`name: sculta`) with token-efficient workflow, full syntax cheat sheet, verified recipes, and troubleshooting
 - [skills/sculta-anime/SKILL.md](skills/sculta-anime/SKILL.md): Agent Skill (`name: sculta-anime`) for rigged anime characters with `character()`
-- [examples/anime](examples/anime/README.md): Four characters as scripts
+- [examples/anime](examples/anime/README.md): Seven characters as scripts
 - [skills/sculta-organic/SKILL.md](skills/sculta-organic/SKILL.md): Agent Skill (`name: sculta-organic`) for people, animals and other soft shapes: staged workflow, ready-made bodies, and fixes for common problems
 - [examples/organic](examples/organic/README.md): Four figures as scripts (hiker, fox, lion, octopus)
 - [docs/agent-setup.md](docs/agent-setup.md): Step-by-step agent-driven setup runbook (interactive install, MCP wiring, skill install, and verified smoke test)

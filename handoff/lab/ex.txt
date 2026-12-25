@@ -1,0 +1,13 @@
+a1 man face=happy | wear shirt
+a2 man face=angry | wear shirt
+a3 man face=sad | wear shirt
+a4 man face=surprised | wear shirt
+a5 man face=blink | wear shirt
+a6 man face=aa | wear shirt
+b1 girl face=happy | wear shirt
+b2 girl face=angry | wear shirt
+b3 girl face=sad | wear shirt
+b4 girl face=surprised | wear shirt
+b5 girl face=blink | wear shirt
+b6 girl face=aa | wear shirt
+b7 girl face=relaxed | wear shirt

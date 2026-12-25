@@ -30,11 +30,16 @@ fn turn(d: [f64; 3]) -> M3 {
     mul(&z, &mul(&y, &x))
 }
 
+/// How far a turn goes around the X axis, in degrees: what is left of it without its swing.
+fn along(m: &M3) -> f64 {
+    (2.0 * (m[2][1] - m[1][2]).atan2(1.0 + m[0][0] + m[1][1] + m[2][2])).to_degrees()
+}
+
 /// Bone name and its turn. For the left side the arm hangs down with a negative turn about Z;
 /// `both` entries are mirrored to the right.
 pub type Pose = Vec<(String, [f64; 3])>;
 
-pub const POSES: [&str; 7] = ["t", "stand", "relaxed", "wave", "hips", "peace", "walk"];
+pub const POSES: [&str; 10] = ["t", "stand", "relaxed", "wave", "hips", "hip", "peace", "walk", "casual", "strong"];
 
 /// A ready pose by name.
 pub fn named(name: &str) -> Option<Pose> {
@@ -55,25 +60,80 @@ pub fn named(name: &str) -> Option<Pose> {
     };
     match name {
         "t" => {}
+        // Weight on one leg: the hips sink to the free side, the shoulders the other way.
         "stand" => {
-            both(&[("Shoulder", [0.0, 0.0, -4.0]), ("UpperArm", [0.0, 0.0, -66.0]), ("LowerArm", [0.0, -10.0, -4.0])]);
-            curl(&mut both, 12.0);
+            both(&[("Shoulder", [0.0, 0.0, -9.0])]);
+            curl(&mut both, 15.0);
+            for (b, r) in [
+                ("hips", [0.0, 3.0, 3.0]),
+                ("spine", [0.0, -2.0, -4.0]),
+                ("upperChest", [0.0, -3.0, -2.0]),
+                ("neck", [2.0, 2.0, 1.5]),
+                ("head", [-1.0, 5.0, 2.0]),
+                ("leftUpperArm", [8.0, 0.0, -71.0]),
+                ("leftLowerArm", [0.0, -24.0, -5.0]),
+                ("rightUpperArm", [2.0, 0.0, 68.0]),
+                ("rightLowerArm", [0.0, 17.0, 6.0]),
+                ("leftUpperLeg", [0.0, 3.0, -1.0]),
+                ("leftFoot", [0.0, 8.0, -2.0]),
+                ("rightUpperLeg", [-7.0, -5.0, -7.5]),
+                ("rightLowerLeg", [11.0, 0.0, 0.0]),
+                ("rightFoot", [-4.0, -15.0, 4.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        // Loose, elbows bent a little, one foot forward.
+        "casual" => {
+            both(&[("Shoulder", [0.0, 0.0, -5.0]), ("UpperArm", [18.0, 10.0, -60.0]), ("LowerArm", [0.0, -40.0, -22.0]), ("Hand", [0.0, 10.0, 6.0])]);
+            curl(&mut both, 22.0);
+            for (b, r) in [
+                ("hips", [0.0, -3.0, -3.0]),
+                ("spine", [-2.0, 2.0, 4.0]),
+                ("upperChest", [0.0, 3.0, 1.5]),
+                ("head", [2.0, -7.0, -3.0]),
+                ("rightUpperLeg", [0.0, -3.0, 1.0]),
+                ("rightFoot", [0.0, -8.0, 2.0]),
+                ("leftUpperLeg", [-7.0, 5.0, 7.0]),
+                ("leftLowerLeg", [11.0, 0.0, 0.0]),
+                ("leftFoot", [-4.0, 15.0, -5.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
+        // One arm bent up to show it, the other fist at the hip.
+        "strong" => {
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperLeg", [0.0, 3.0, 5.0]), ("Foot", [0.0, 9.0, -5.0])]);
+            for (b, r) in [
+                ("leftShoulder", [0.0, 0.0, 7.0]),
+                ("leftUpperArm", [0.0, -14.0, -5.0]),
+                ("leftLowerArm", [90.0, 0.0, 118.0]),
+                ("leftHand", [0.0, 0.0, 12.0]),
+                ("rightUpperArm", [0.0, -24.0, 42.0]),
+                ("rightLowerArm", [0.0, 24.0, 110.0]),
+                ("rightHand", [0.0, 30.0, -24.0]),
+                ("spine", [-2.0, 0.0, -3.0]),
+                ("head", [0.0, 12.0, 4.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+            grip(&mut out, "left");
         }
         "relaxed" => {
-            both(&[("Shoulder", [0.0, 0.0, -4.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -9.0])]);
             curl(&mut both, 16.0);
             for (b, r) in [
-                ("leftUpperArm", [6.0, 0.0, -67.0]),
+                ("leftUpperArm", [6.0, 0.0, -70.0]),
                 ("leftLowerArm", [0.0, -18.0, -4.0]),
-                ("rightUpperArm", [4.0, 0.0, 65.0]),
+                ("rightUpperArm", [4.0, 0.0, 68.0]),
                 ("rightLowerArm", [0.0, 14.0, 4.0]),
                 ("hips", [0.0, 0.0, -2.0]),
                 ("spine", [0.0, 0.0, 3.0]),
                 ("upperChest", [0.0, 3.0, 1.5]),
                 ("head", [2.0, -4.0, -4.0]),
-                ("leftUpperLeg", [-3.0, 4.0, 5.0]),
+                ("leftUpperLeg", [-4.0, 5.0, 3.5]),
                 ("leftLowerLeg", [7.0, 0.0, 0.0]),
-                ("leftFoot", [-4.0, 6.0, -3.0]),
+                ("leftFoot", [-4.0, 6.0, -1.5]),
                 ("rightUpperLeg", [0.0, -5.0, 0.5]),
                 ("rightFoot", [0.0, -4.0, 1.5]),
             ] {
@@ -81,7 +141,7 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "wave" => {
-            both(&[("Shoulder", [0.0, 0.0, -2.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -5.0])]);
             for (b, r) in [
                 ("leftUpperArm", [4.0, 0.0, -66.0]),
                 ("leftLowerArm", [0.0, -16.0, -4.0]),
@@ -98,43 +158,60 @@ pub fn named(name: &str) -> Option<Pose> {
             }
         }
         "hips" => {
-            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 5.0]), ("Foot", [0.0, 6.0, -5.0])]);
+            both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 24.0, -42.0]), ("LowerArm", [0.0, -24.0, -110.0]), ("Hand", [0.0, -30.0, 24.0]), ("UpperLeg", [0.0, 2.5, 4.0]), ("Foot", [0.0, 8.0, -4.0])]);
             curl(&mut both, 14.0);
             out.push(("head".into(), [0.0, 0.0, -3.0]));
         }
+        "hip" => {
+            // The left hand rests on the hip, the right arm hangs.
+            curl(&mut both, 18.0);
+            for (b, r) in [
+                ("leftShoulder", [0.0, 0.0, 3.0]),
+                ("leftUpperArm", [0.0, 24.0, -42.0]),
+                ("leftLowerArm", [0.0, -24.0, -100.0]),
+                ("leftHand", [0.0, -30.0, 24.0]),
+                ("rightShoulder", [0.0, 0.0, 3.0]),
+                ("rightUpperArm", [4.0, 0.0, 62.0]),
+                ("rightLowerArm", [0.0, 12.0, 5.0]),
+                ("leftUpperLeg", [0.0, 5.0, 7.0]),
+                ("leftFoot", [0.0, 9.0, -7.0]),
+                ("rightUpperLeg", [0.0, -5.0, -5.0]),
+                ("rightFoot", [0.0, -8.0, 5.0]),
+            ] {
+                out.push((b.into(), r));
+            }
+        }
         "peace" => {
-            both(&[("Shoulder", [0.0, 0.0, -3.0])]);
+            both(&[("Shoulder", [0.0, 0.0, -6.0])]);
             for (b, r) in [
                 ("rightUpperArm", [4.0, 0.0, 66.0]),
                 ("rightLowerArm", [0.0, 16.0, 4.0]),
                 ("leftUpperArm", [0.0, -42.0, -52.0]),
                 ("leftLowerArm", [70.0, -20.0, 128.0]),
-                ("leftRingProximal", [0.0, 0.0, -84.0]),
-                ("leftRingIntermediate", [0.0, 0.0, -92.0]),
-                ("leftLittleProximal", [0.0, 0.0, -84.0]),
-                ("leftLittleIntermediate", [0.0, 0.0, -92.0]),
-                ("leftThumbMetacarpal", [0.0, 34.0, -20.0]),
-                ("leftThumbProximal", [0.0, 40.0, 0.0]),
-                ("leftIndexProximal", [0.0, -9.0, 4.0]),
-                ("leftMiddleProximal", [0.0, 7.0, 4.0]),
-                ("spine", [0.0, 0.0, 3.0]),
+                ("spine", [0.0, 0.0, 5.0]),
                 ("head", [0.0, -4.0, -8.0]),
-                ("leftUpperLeg", [-8.0, 4.0, 3.0]),
-                ("leftLowerLeg", [16.0, 0.0, 0.0]),
-                ("rightUpperLeg", [0.0, -5.0, -1.0]),
+                ("hips", [0.0, 0.0, -2.5]),
+                ("rightUpperLeg", [0.0, -4.0, 1.0]),
+                ("rightFoot", [0.0, -5.0, 1.5]),
+                ("leftUpperLeg", [-7.0, 5.0, 5.5]),
+                ("leftLowerLeg", [11.0, 0.0, 0.0]),
+                ("leftFoot", [-4.0, 12.0, -3.0]),
             ] {
                 out.push((b.into(), r));
             }
+            hand(&mut out, "left", "peace");
         }
         "walk" => {
             for (b, r) in [
-                ("leftUpperArm", [34.0, 0.0, -68.0]),
-                ("leftLowerArm", [0.0, -14.0, -6.0]),
-                ("rightUpperArm", [-30.0, 0.0, 68.0]),
-                ("rightLowerArm", [0.0, 34.0, 6.0]),
+                ("leftShoulder", [0.0, 0.0, -7.0]),
+                ("rightShoulder", [0.0, 0.0, 7.0]),
+                ("leftUpperArm", [4.0, 24.0, -70.0]),
+                ("leftLowerArm", [0.0, -16.0, -4.0]),
+                ("rightUpperArm", [2.0, 20.0, 72.0]),
+                ("rightLowerArm", [0.0, 28.0, 6.0]),
                 ("leftUpperLeg", [-18.0, 0.0, 1.0]),
                 ("leftLowerLeg", [8.0, 0.0, 0.0]),
-                ("leftFoot", [6.0, 0.0, 0.0]),
+                ("leftFoot", [9.0, 0.0, 0.0]),
                 ("rightUpperLeg", [15.0, 0.0, -1.0]),
                 ("rightLowerLeg", [26.0, 0.0, 0.0]),
                 ("rightFoot", [16.0, 0.0, 0.0]),
@@ -149,18 +226,60 @@ pub fn named(name: &str) -> Option<Pose> {
     Some(out)
 }
 
-/// Close one hand around something; it replaces what the pose does with those fingers.
-pub fn grip(p: &mut Pose, side: &str) {
+/// How far the eyes turn at most, in degrees: sideways, up and down.
+pub const LOOK: [f64; 2] = [9.0, 5.5];
+
+/// Turn the eyes: to the character's left (1) or right (-1), up (1) or down (-1).
+pub fn look(p: &mut Pose, to: [f64; 2]) {
+    for eye in ["leftEye", "rightEye"] {
+        p.push((eye.into(), [-LOOK[1] * to[1], LOOK[0] * to[0], 0.0]));
+    }
+}
+
+/// Fingers and their joints, as their bones are called after the side.
+const FINGERS: [&str; 4] = ["Index", "Middle", "Ring", "Little"];
+const JOINTS: [&str; 3] = ["Proximal", "Intermediate", "Distal"];
+
+/// How far the three joints of each finger turn when it is closed: until its tip lies on the palm and
+/// not into it, on every body. Measured on the skin.
+pub const CLOSED: [[f64; 3]; 4] = [[70.0, 75.0, 40.0], [70.0, 79.0, 33.0], [75.0, 96.0, 28.0], [85.0, 98.0, 36.0]];
+
+/// What a hand can do: how far each finger is closed, 0 straight to 1 on the palm, how far they are
+/// spread, and how the thumb turns: its root and its middle about Y and Z, its last joint about Y.
+pub const HANDS: [(&str, [f64; 4], f64, [f64; 5]); 9] = [
+    ("relaxed", [0.17, 0.21, 0.25, 0.29], 0.1, [8.0, -8.0, 8.0, 0.0, 8.0]),
+    ("open", [0.0; 4], 1.0, [-16.0, 4.0, 0.0, 0.0, 0.0]),
+    ("fist", [1.0; 4], 0.0, [-1.0, -36.0, 64.0, 8.0, 69.0]),
+    ("point", [0.0, 1.0, 1.0, 1.0], 0.0, [14.0, -30.0, 59.0, 2.0, 60.0]),
+    ("peace", [0.0, 0.0, 1.0, 1.0], 1.3, [27.0, -26.0, 65.0, 6.0, 63.0]),
+    ("thumbs_up", [1.0; 4], 0.0, [4.0, -2.0, -34.0, 2.0, -18.0]),
+    ("ok", [0.58, 0.16, 0.10, 0.06], 0.6, [10.0, -20.0, 41.0, 8.0, 45.0]),
+    ("rock", [0.0, 1.0, 1.0, 0.0], 0.8, [14.0, -30.0, 59.0, 2.0, 60.0]),
+    ("grab", [0.50, 0.50, 0.52, 0.55], 0.5, [14.0, -34.0, 10.0, -8.0, 14.0]),
+];
+
+/// Give one hand, "left" or "right", a shape of [`HANDS`]; it replaces what the pose does with
+/// those fingers. False for an unknown name.
+pub fn hand(p: &mut Pose, side: &str, name: &str) -> bool {
+    let Some((_, closed, spread, thumb)) = HANDS.iter().find(|h| h.0 == name) else { return false };
     let s = if side == "left" { 1.0 } else { -1.0 };
-    let fingers = ["Index", "Middle", "Ring", "Little", "Thumb"];
-    p.retain(|(n, _)| !(n.starts_with(side) && fingers.iter().any(|f| n[side.len()..].starts_with(f))));
-    for f in &fingers[..4] {
-        for (j, a) in [("Proximal", 62.0), ("Intermediate", 84.0), ("Distal", 40.0)] {
-            p.push((format!("{side}{f}{j}"), [0.0, 0.0, -a * s]));
+    p.retain(|(n, _)| !n.strip_prefix(side).is_some_and(|n| n.starts_with("Thumb") || FINGERS.iter().any(|f| n.starts_with(f))));
+    for (((f, k), aside), most) in FINGERS.iter().zip(closed).zip([-7.0, 0.0, 6.0, 12.0]).zip(CLOSED) {
+        for (j, most) in JOINTS.iter().zip(most) {
+            // Closed fingers lie side by side.
+            let aside = if *j == "Proximal" { aside * spread * (1.0 - k) } else { 0.0 };
+            p.push((format!("{side}{f}{j}"), [0.0, aside * s, -most * k * s]));
         }
     }
-    p.push((format!("{side}ThumbMetacarpal"), [0.0, 24.0 * s, -34.0 * s]));
-    p.push((format!("{side}ThumbProximal"), [0.0, 30.0 * s, -10.0 * s]));
+    p.push((format!("{side}ThumbMetacarpal"), [0.0, thumb[0] * s, thumb[1] * s]));
+    p.push((format!("{side}ThumbProximal"), [0.0, thumb[2] * s, thumb[3] * s]));
+    p.push((format!("{side}ThumbDistal"), [0.0, thumb[4] * s, 0.0]));
+    true
+}
+
+/// Close one hand around something; it replaces what the pose does with those fingers.
+pub fn grip(p: &mut Pose, side: &str) {
+    hand(p, side, "fist");
 }
 
 impl Model {
@@ -169,9 +288,15 @@ impl Model {
     pub fn posed(&self, pose: &Pose, shapes: &[(&str, f64)]) -> Self {
         let mut spin: Vec<M3> = Vec::with_capacity(self.bones.len());
         let mut at: Vec<Vec3> = Vec::with_capacity(self.bones.len());
+        let asked = |name: &str| pose.iter().filter(|(n, _)| n == name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
         for b in &self.bones {
-            let own = pose.iter().filter(|(n, _)| *n == b.name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
-            let own = turn(own);
+            if let Some((name, share)) = &b.follows {
+                let p = b.parent.expect("a bone that follows has a parent");
+                spin.push(mul(&spin[p], &turn([along(&turn(asked(name))) * share, 0.0, 0.0])));
+                at.push(at[p] + apply(&spin[p], b.at - self.bones[p].at));
+                continue;
+            }
+            let own = turn(asked(&b.name));
             match b.parent {
                 None => {
                     spin.push(own);

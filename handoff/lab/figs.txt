@@ -1,0 +1,5 @@
+w1 woman | wear tshirt color=#e8e0f0 | wear pants color=#39435c
+w3 woman | body bust=2.2 glutes=2.2 | wear sweater | wear skirt
+w4 woman | body bust=3 glutes=3 | wear shirt | wear pants color=#39435c
+m1 man | wear tshirt
+m2 man | body muscle=2 | wear tshirt

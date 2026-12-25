@@ -1,0 +1,5 @@
+busto woman | body bust=3 glutes=2 height=1.72 | hair long color=#7a4a3a | wear sweater | wear skirt
+fuerte man | body muscle=2 height=1.9 | hair long color=#3b3b45 | wear tshirt | wear pants
+sudadera girl | hair wavy color=#d9a05a | wear hoodie fit=1.3 | wear skirt
+larga girl | hair long color=#8a4a6a | hairback length=3.6 | wear blazer | wear skirt
+extra girl | hair long color=#4a6a8a volume=1.4 | lock angle=20 length=0.5 width=0.03 | lock angle=70 length=1.4 width=0.04 | lock angle=200 length=2.4 width=0.05 | wear shirt

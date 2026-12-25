@@ -1,0 +1,20 @@
+crown girl | hair crown_braid color=#c9964a
+maiden woman | hair maiden color=#d8b06a tips=#e8cc94
+temple woman | hair temple_braids color=#8a5a34
+horns girl | hair ram_horns color=#7a3f28
+longbraids woman | hair long_braids color=#b0622e | wear bow color=#7a2f3a | wear no_neckwear
+crespine woman | hair crespine color=#4a3222
+coazzone woman | hair coazzone color=#a8743c
+valkyrie woman | hair valkyrie color=#e0c890 tips=#f0e2ba
+shield woman | hair shieldmaiden color=#a04a2a tips=#c07848
+bbun girl | hair braided_bun color=#5a3a2a
+loops girl | hair loop_braids color=#3a3040
+princess girl | hair princess color=#e0b85a tips=#f0d890
+florentine woman | hair florentine color=#c98a4a tips=#e0b070
+tonsure man | hair tonsure color=#5a4030
+page boy | hair page color=#6a4028
+bowl boy | hair bowl color=#3a2a22
+norman man | hair norman color=#8a5a34
+viking man | hair viking color=#c89a5a
+suebian man | hair suebian color=#9a5a30
+squire boy | hair squire color=#b07a40 tips=#d0a468

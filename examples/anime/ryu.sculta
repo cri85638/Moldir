@@ -4,7 +4,8 @@ _sword = rot(union([
   cyl(0.012,0.20, z0=-0.10) | mat("grip", color=(0.24,0.16,0.18)),
 ]), 90, 0, 0)
 ryu = character("boy", [
-  eyes("sharp", color="#c8423a"), hair("spiky", color="#d9d6e4", tips="#9fb0ee"),
+  eyes("blade"), iris("crimson", pupil="slit"),
+  hair("spiky", color="#d9d6e4", tips="#9fb0ee"), brows("slash"),
   wear("hoodie", color="#343a52", trim="#c8423a"), wear("pants", color="#23252f"),
   wear("scarf", color="#c23546"), wear("boots"), prop("hand_r", _sword),
 ], pose="stand", face="angry")

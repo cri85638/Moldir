@@ -1,0 +1,8 @@
+g1 girl pose=stand | body stout | wear sailor
+g2 girl pose=stand | body stout | wear blazer
+g3 girl pose=walk | body stout | wear sweater
+g4 woman pose=stand | body stout | wear sailor
+g5 woman pose=stand | body stout | wear shirt hem=0.70
+g6 woman pose=stand | body curvy | wear sailor
+g7 girl pose=stand | body muscular | wear sailor
+g8 girl pose=walk | wear sweater

@@ -1,0 +1,15 @@
+carmen = character("woman", [
+  body("stout", skin="#8d5a3c"),
+  head(width=1.03, chin=1.01, cheeks=1.03, jaw=1.06, point=0.24),
+  nose(size=0.86),
+  mouth(width=1.05),
+  eyes("hooded"),
+  iris("hazel"),
+  hair("buns", color="#c96db4", tips="#ea9cf7", seed=19),
+  brows("gentle", tilt=-0.2),
+  wear("blazer", color="#8ead5c", trim="#4840a1"),
+  wear("skirt", color="#3f3254", pattern="stripes"),
+  wear("bow", color="#4840a1"),
+  wear("socks", height="ankle", color="#3f3254"),
+  wear("boots", color="#a67856"),
+], pose="casual", face="surprised")

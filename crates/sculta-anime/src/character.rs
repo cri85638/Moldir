@@ -1,12 +1,14 @@
 //! A whole character from its description.
 
+use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
-use crate::hair::{ball_normal, paint_hair, Hair, Tails};
-use crate::head::{self, egg_normal, Expression, Face, Head};
-use crate::mesh::{ramp, v, Mesh};
-use crate::model::{Bone, Model, Part, Shape, Toon};
+use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
+use crate::head::{self, Expression, Face, Head};
+use crate::mesh::{mix, ramp, v, Mesh};
+use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
+use crate::skin::{self, Colours};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -49,6 +51,10 @@ impl Default for Character {
                 shoe_color: hex(0x6b3a2a),
                 neck: Neck::Bow,
                 neck_color: hex(0xd8344a),
+                under: hex(0x4a5168),
+                boot_straps: None,
+                coat: None,
+                belt: None,
             },
             glasses: None,
             cat_ears: false,
@@ -58,25 +64,115 @@ impl Default for Character {
 }
 
 impl Character {
+    /// The nearest character that looks good: whatever was asked for, all measures stay within what
+    /// finished ones have.
+    pub fn settled(&self) -> Self {
+        let shape = self.shape.settled();
+        // The face goes with the body: fuller in the cheeks on a stout one, a little hollow on a
+        // slim one, with a stronger jaw on a trained one.
+        let flesh = 0.5 * (shape.arm_width + shape.leg_width) - 1.0 + 0.5 * (shape.waist - 1.04).max(0.0);
+        let (more, less, firm) = ((flesh - 0.04).clamp(0.0, 0.30), (-flesh - 0.04).clamp(0.0, 0.14), (shape.muscle - 1.2).clamp(0.0, 0.8));
+        let mut face = self.face;
+        face.cheeks += 0.16 * more - 0.18 * less;
+        face.jaw += 0.24 * more + 0.05 * firm * shape.male;
+        // Whatever was asked for in whatever order: nobody but a grown-up goes without clothes.
+        let mut outfit = self.outfit.clone();
+        if !Figure::new(shape).whole() {
+            if outfit.top == Top::None {
+                outfit.top = Top::Shirt;
+            }
+            if outfit.bottom == Bottom::None {
+                (outfit.bottom, outfit.hem) = (Bottom::Shorts, 0.50);
+            }
+        }
+        Self { shape, face: face.settled(), outfit, ..self.clone() }
+    }
+
     pub fn build(&self) -> Model {
+        self.settled().built()
+    }
+
+    fn built(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit };
         // Lines keep the same weight on the page whatever the size of the head.
         let line = 0.0042 * fig.head.min(0.30);
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
-        let skin_shade = [0.965, 0.775, 0.755];
+        let skin_shade = [0.965, 0.810, 0.785];
 
-        // Skin of the body, without what the clothes hide.
-        let mut body = fig.skin(&m.bones, |p| tailor.shows_skin(p));
+        let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
+        // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
+        // the clothes leave free.
+        let whole = fig.whole();
+        let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot(), &self.collar(&fig), |p| whole || tailor.shows_skin(p));
         body.smooth_normals();
-        let body_paint = Image::flat(self.face.skin);
+        if whole {
+            // Close pieces take the skin along; a skirt only at the hips, and what hangs down does not.
+            let close = |_: Vec3| 1.0;
+            let hips = |p: Vec3| ramp(fig.y(0.540), fig.y(0.590), p.y);
+            let over: Vec<(&Mesh, &dyn Fn(Vec3) -> f64)> = clothes
+                .iter()
+                .filter_map(|c| match c.name {
+                    "top" | "shirt" | "trousers" | "socks" | "shoe_tops" => Some((&c.mesh, &close as &dyn Fn(Vec3) -> f64)),
+                    "skirt" => Some((&c.mesh, &hips as &dyn Fn(Vec3) -> f64)),
+                    _ => None,
+                })
+                .collect();
+            tailor.into_shoes(&mut body);
+            // More where a joint folds the cloth against the skin.
+            let joints = ["leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm", "leftLowerLeg", "rightLowerLeg"].map(|n| (m.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| b.at), if n.ends_with("UpperArm") { 0.022 } else { 0.006 }));
+            // Skin that shows stays as it is, and where the neck of the head begins nothing moves, or
+            // the two would part.
+            let ring: Vec<Vec3> = self.collar(&fig).iter().flat_map(|c| [c[0], v(-c[0].x, c[0].y, c[0].z)]).collect();
+            let free = |p: Vec3| if tailor.shows_skin(p) { 0.0 } else if p.y < fig.y(0.92) { 1.0 } else { ramp(0.002, 0.030, ring.iter().map(|r| (*r - p).len()).fold(f64::MAX, f64::min)) };
+            crate::fit::under(&mut body, &over, |p| joints.iter().map(|(at, more)| 0.0045 + more * ramp(fig.g(0.085), fig.g(0.040), (p - *at).len())).fold(0.0, f64::max), |p| if p.x.abs() > fig.shoulder().x + 0.2 * fig.arm_length() { 0.010 } else { 0.034 }, free);
+            // Folds close when arms hang: where skin comes near its cloth then, it gives way more.
+            let part = |name, mesh: &Mesh| {
+                let mut mesh = mesh.clone();
+                if mesh.nrm.is_empty() {
+                    mesh.smooth_normals();
+                }
+                Part { name, mesh, toon: 0 }
+            };
+            let flat: Vec<&Mesh> = over.iter().map(|o| o.0).collect();
+            let met = crate::fit::over(&body, &flat, 0.010);
+            let mut still = Model { bones: m.bones.clone(), parts: over.iter().map(|o| part("cloth", o.0)).collect(), ..Default::default() };
+            still.parts.push(part("body", &body));
+            let mut need = vec![0.0_f64; body.pos.len()];
+            for pose in ["relaxed", "walk"] {
+                let bent = still.posed(&crate::pose::named(pose).expect("pose"), &[]);
+                let (skin, cloth) = bent.parts.split_last().expect("body");
+                let cloth: Vec<&Mesh> = cloth.iter().map(|p| &p.mesh).collect();
+                for (i, met) in met.iter().enumerate() {
+                    if let Some(met) = met.filter(|_| free(body.pos[i]) > 0.99) {
+                        need[i] = need[i].max((0.003 - met.above(skin.mesh.pos[i], &cloth)).clamp(0.0, 0.025));
+                    }
+                }
+            }
+            let push: Vec<Vec3> = met.iter().zip(&need).map(|(m, need)| m.map_or(Vec3::ZERO, |m| m.out(&flat) * -need)).collect();
+            crate::fit::dent(&mut body, &push);
+        } else {
+            // Where skin goes on a little way under cloth it lies deeper.
+            for (p, n) in body.pos.iter_mut().zip(&body.nrm) {
+                if !tailor.shows_skin(*p) {
+                    *p = *p - *n * if p.y < fig.y(0.60) { 0.009 } else { 0.005 };
+                }
+            }
+        }
+        for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
+            let near = ramp(-0.40, -0.20, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
+            *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
+        }
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) };
+        let s = &self.shape;
+        let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
-        painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
-        painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
+        self.bust(&mut m, &fig);
+        self.head(&mut m, &fig, line, ink);
+        painted_once(&format!("hair {:?} {:?}", self.hair, self.face.skin), || self.hair(&mut m, &fig, line));
         self.extras(&mut m, &fig, line);
-        let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
         for Piece { name, mesh, image, double_sided } in clothes {
             let ink = times(image.average(), 0.38);
             self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
@@ -86,13 +182,19 @@ impl Character {
 
     /// The body without clothes or hair as a grey mannequin, to judge proportions.
     pub fn mannequin(&self) -> Model {
+        self.settled().bare()
+    }
+
+    fn bare(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
         let line = 0.0042 * fig.head.min(0.30);
-        let mut body = fig.skin(&m.bones, |_| true);
+        let (mut body, patches) = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: Image::flat(hex(0xd5dae6)), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
-        self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
+        let colours = Colours { skin: hex(0xd5dae6), under: (!fig.whole()).then_some(hex(0xaab3c8)), warmth: 0.0, straps: true };
+        self.add(&mut m, "body", body, Toon { name: "body", image: skin::paint(colours, &fig, &patches), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
+        self.bust(&mut m, &fig);
+        self.head(&mut m, &fig, line, hex(0x3a4560));
         m
     }
 
@@ -104,48 +206,135 @@ impl Character {
         m.parts.push(Part { name, mesh, toon: m.toons.len() - 1 });
     }
 
-    pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb, shade: Rgb) {
+    /// Where the skin of the body goes over into the neck of the head, the left half of the ring,
+    /// and the way down along the neck at each place.
+    fn collar(&self, fig: &Figure) -> Vec<[Vec3; 2]> {
+        let h = Head { face: &self.face, neck: fig.neck(), tuck: 0.0 };
+        let at = |a: f64, r: f64| { let p = fig.head_at(h.at(a, r)); v(if a.sin() < 1e-9 { 0.0 } else { p.x }, p.y, p.z) };
+        let around = Head::columns();
+        around[..=around.len() / 2].iter().map(|a| { let p = at(*a, head::COLLAR); [p, p - at(*a, head::COLLAR + 0.2)] }).collect()
+    }
+
+    pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
+        let bones = m.bones.clone();
         let f = &self.face;
-        let h = Head { face: f };
+        let h = Head { face: f, neck: fig.neck(), tuck: self.hair.over_ears() };
+        // Each eye turns on a bone of its own.
+        let eyes = [("leftEye", 1.0), ("rightEye", -1.0)].map(|(name, side)| {
+            m.bones.push(Bone { name: name.into(), parent: Some(bone as usize), at: fig.head_at(h.pivot(side)), human: true, follows: None });
+            (m.bones.len() - 1) as u8
+        });
         let calm = Expression::CALM;
         let build = |e: &Expression| {
-            let p = h.build(e);
-            [("face", p.skin), ("eye_white", p.white), ("iris", p.iris), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
+            let mut p = h.build(e);
+            if e.iris != 1.0 {
+                let small = Face { iris_size: f.iris_size * e.iris, ..*f };
+                let q = Head { face: &small, ..h }.build(e);
+                (p.white, p.iris, p.shine) = (q.white, q.iris, q.shine);
+            }
+            [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("eye_shine", p.shine), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
         let first = m.parts.len();
+        // What its pictures show of a face: most measures leave them as they are.
+        let of = f.in_paint();
+        let kept_mask = |key: &str, paint: &dyn Fn() -> Image| painted_once(key, paint);
         let base = build(&calm);
         let lit = [1.0; 3];
+        // Face and neck share the light where they meet.
+        let mut whole = base[0].1.clone();
+        whole.append(&base[1].1);
+        whole.smooth_normals();
+        let cut = base[0].1.pos.len();
         for (name, mut g) in base.clone() {
-            g.smooth_normals();
-            if name == "face" {
-                g.blend_normals(0.75, egg_normal);
+            match name {
+                "face" => g.nrm = whole.nrm[..cut].to_vec(),
+                "neck" => g.nrm = whole.nrm[cut..].to_vec(),
+                _ => g.smooth_normals(),
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+            if matches!(name, "eye_white" | "iris" | "eye_shine") {
+                // The light on the eye follows only half the way: it belongs to the lamp.
+                let own = if name == "eye_shine" { 0.6 } else { 1.0 };
+                for (s, p) in g.skin.iter_mut().zip(&g.pos) {
+                    *s = [(eyes[usize::from(p.x < 0.0)], own), (bone, 1.0 - own), (0, 0.0), (0, 0.0)];
+                }
+            }
+            if name == "neck" {
+                // The jaw goes with the head, the neck bends with the body it grows out of.
+                for ((s, p), uv) in g.skin.iter_mut().zip(&g.pos).zip(&g.uv) {
+                    let own = ramp(0.40, 0.62, f64::from(uv[1]));
+                    let mut w: Vec<(u8, f64)> = fig.skin_at(&bones, *p).iter().map(|e| (e.0, f64::from(e.1) * (1.0 - own))).collect();
+                    match w.iter_mut().find(|e| e.0 == bone) { Some(e) => e.1 += own, None => w.push((bone, own)) }
+                    *s = crate::body::pack(w);
+                }
+            }
             let flat = |c: Rgb| Image::flat(c);
+            // Each picture is painted again only when something it shows has changed.
+            let kept = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {of:?}"), paint);
+            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
             let (image, shade, line, mask) = match name {
-                "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
-                "eye_white" => (head::paint_white(f), lit, 0.0, None),
-                "iris" => (head::paint_iris(f), lit, 0.0, None),
+                // The light throws no shade on a face and the neck under it: all of it is painted.
+                "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask("face mask", &head::line_mask))),
+                "neck" => (painted_once(&format!("neck {:?} {} {}", f.skin, f.kin, of.sleek), || head::paint_neck(f.skin, f.kin, of.sleek)), lit, line, Some(kept_mask(if f.sleek >= 0.5 { "sleek neck mask" } else { "neck mask" }, &|| head::neck_mask(f.sleek >= 0.5)))),
+                "eye_white" => (kept(&|| crate::eyes::paint_white(f)), lit, 0.0, None),
+                "iris" => (kept_iris(&|| crate::eyes::paint_iris(f)), lit, 0.0, None),
+                "eye_shine" => (flat([1.0; 3]), lit, 0.0, None),
                 "lash" => (flat(f.lash), lit, 0.0, None),
                 "brow" => (flat(f.brow), lit, 0.0, None),
-                "lid_line" => (flat(tint(f.skin, [0.72, 0.50, 0.48])), lit, 0.0, None),
-                _ => (head::paint_mouth(f), lit, 0.0, None),
+                "lid_line" => (flat(mix3(tint(f.skin, [0.86, 0.68, 0.62]), f.lash, 0.95 * (f.fold - 1.0).clamp(0.0, 0.8))), lit, 0.0, None),
+                _ => (painted_once(&format!("mouth {:?}", f.skin), || head::paint_mouth(f)), lit, 0.0, None),
             };
-            self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
+            self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: name == "lash" });
         }
-        let e = |eyes, joy, mouth, smile, brow, brow_slant| Expression { eyes, joy, mouth, smile, brow, brow_slant };
+        // Where the body goes over into the neck both have one light.
+        let [body, neck] = [m.parts.iter().position(|p| p.name == "body"), m.parts.iter().position(|p| p.name == "neck")];
+        if let (Some(b), Some(n)) = (body, neck) {
+            let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 2e5).round() as i64);
+            let ring: std::collections::HashSet<_> = self.collar(fig).into_iter().flat_map(|[p, _]| [key(p), key(v(-p.x, p.y, p.z))]).collect();
+            let mut whole = m.parts[b].mesh.clone();
+            let cut = whole.pos.len();
+            whole.append(&m.parts[n].mesh);
+            whole.smooth_normals();
+            // The line round the neck keeps its thickness on the way to where they meet.
+            let g = &mut m.parts[n].mesh;
+            for (k, uv) in g.nrm.iter_mut().zip(&g.uv) {
+                *k = k.lerp(head::neck_normal(*k).normalized(), ramp(0.45, 0.02, f64::from(uv[1]))).normalized();
+            }
+            for (part, from) in [(b, 0), (n, cut)] {
+                let g = &mut m.parts[part].mesh;
+                for (i, _) in g.pos.iter().enumerate().filter(|(_, p)| ring.contains(&key(**p))) {
+                    // Turned up like those beside them, or the light would cut a dark wedge there.
+                    g.nrm[i] = head::neck_normal(whole.nrm[from + i]).normalized();
+                }
+            }
+            // Throat and nape run through the ring without a step.
+            let up = |p: Vec3| (p.y - fig.chin) / fig.head;
+            let body_free: Vec<f64> = m.parts[b].mesh.pos.iter().map(|p| ramp(-0.36, -0.22, up(*p)) * ramp(0.34, 0.24, p.x.abs() / fig.head)).collect();
+            let neck_free: Vec<f64> = m.parts[n].mesh.uv.iter().map(|uv| { let (u, w) = (f64::from(uv[0]), f64::from(uv[1])); mix(ramp(0.52, 0.34, w), ramp(0.985, 0.80, w), ramp(0.50, 0.62, u)) }).collect();
+            let (low, high) = m.parts.split_at_mut(b.max(n));
+            let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
+            crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
+        }
+        let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant, ..Expression::CALM };
         for (name, x) in [
-            ("happy", e(0.0, 1.0, 0.75, 1.0, 0.5, 0.0)),
-            ("angry", e(0.82, 0.0, 0.0, -0.9, -0.7, 1.0)),
-            ("sad", e(0.70, 0.0, 0.0, -0.7, 0.4, -1.0)),
-            ("relaxed", e(0.62, 0.0, 0.0, 0.9, 0.2, -0.2)),
-            ("surprised", e(1.12, 0.0, 0.55, 0.0, 1.0, 0.0)),
-            ("blink", e(0.0, 0.0, 0.0, 0.35, 0.0, 0.0)),
-            ("aa", e(1.0, 0.0, 1.0, 0.35, 0.0, 0.0)),
-            ("oh", e(1.0, 0.0, 0.70, -0.2, 0.0, 0.0)),
-            ("ih", e(1.0, 0.0, 0.30, 0.8, 0.0, 0.0)),
+            ("happy", e(0.0, 1.0, [0.75, 0.0], 1.0, 0.5, 0.0)),
+            ("angry", e(0.82, 0.0, [0.0; 2], -0.9, -0.7, 1.0)),
+            ("sad", e(0.74, 0.0, [0.0; 2], -1.0, 0.5, -1.35)),
+            ("relaxed", e(0.50, 0.25, [0.0; 2], 1.1, 0.1, 0.0)),
+            ("surprised", e(1.10, 0.0, [0.62, 1.0], 0.0, 1.1, -0.15)),
+            ("blink", e(0.0, 0.0, [0.0; 2], 0.35, 0.0, 0.0)),
+            ("aa", e(1.0, 0.0, [1.0, 0.0], 0.35, 0.0, 0.0)),
+            ("oh", e(1.0, 0.0, [0.75, 0.85], 0.0, 0.0, 0.0)),
+            ("ih", e(1.0, 0.0, [0.30, 0.0], 0.8, 0.0, 0.0)),
+            ("blinkLeft", Expression { eyes: 0.0, wink: 1.0, ..calm }),
+            ("blinkRight", Expression { eyes: 0.0, wink: -1.0, ..calm }),
+            ("shy", Expression { wave: 1.0, ..e(0.80, 0.0, [0.10, 0.0], -0.3, 0.7, -1.25) }),
+            ("wince", Expression { wave: 0.8, ..e(0.0, 0.55, [0.22, 0.0], -0.6, -0.45, -0.9) }),
+            ("shock", Expression { iris: 0.46, wave: 0.45, ..e(1.42, 0.0, [1.25, 0.55], -0.5, 2.1, -0.9) }),
+            ("pout", Expression { puff: 1.0, ..e(0.88, 0.0, [0.10, 1.0], -1.0, -0.25, 0.45) }),
+            ("startled", Expression { iris: 0.74, ..e(1.14, 0.0, [0.42, 1.0], 0.0, 1.25, -0.5) }),
         ] {
             let moves = build(&x)
                 .iter()
@@ -160,10 +349,75 @@ impl Character {
         }
     }
 
+    /// Lets the bust of a grown woman swing a little and come to rest: a small one is firm, a large
+    /// one slower and wider in its moves.
+    fn bust(&self, m: &mut Model, fig: &Figure) {
+        let Some([root, tip]) = fig.breast() else { return };
+        let size = ramp(0.3, 2.6, self.shape.bust);
+        let sway = self.shape.sway;
+        // As many turns to and fro in a second as a body of that size makes, somewhat more than in
+        // life, as on finished avatars; VRM counts the pull for a joint of one metre.
+        let beat = mix(5.0, 3.5, size);
+        let stiffness = (2.0 * std::f64::consts::PI * beat / 60.0).powi(2) * (tip - root).len() * 60.0;
+        for side in ["left", "right"] {
+            let of = |n: &str| m.bones.iter().position(|b| b.name == format!("{side}{n}")).expect("bone of the bust");
+            let bones = vec![of("Bust"), of("BustEnd")];
+            m.springs.push(Spring { name: format!("bust_{side}"), bones, stiffness: stiffness / sway.max(0.2), drag: mix(0.11, 0.08, size), gravity: 0.0, limit: mix(11.0, 16.0, size) * sway, room: vec![0.0; 2], meets: Vec::new() });
+        }
+    }
+
+    /// The body as round pieces that hair slides off: head, neck, chest, shoulders and arms, with
+    /// room for what is worn over them.
+    fn balls(&self, m: &Model, fig: &Figure) -> Vec<Ball> {
+        let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
+        let cloth = 0.018 + match self.outfit.top { _ if self.outfit.coat.is_some() => 0.022, Top::Hoodie => 0.026, Top::Blazer => 0.017, Top::Sweater => 0.014, _ => 0.0 };
+        let (h, hd) = (fig.head, |x: f64, y: f64, z: f64| fig.head_at(v(x, y, z)));
+        let f = &self.face;
+        let mut out = vec![
+            Ball { bone: bone("head"), a: hd(0.0, 0.585, -0.265), b: hd(0.0, 0.585, -0.405), r: 0.366 * h * f.width.min(1.0) },
+            // The face from the brow to the jaw.
+            Ball { bone: bone("head"), a: hd(0.0, 0.44, -0.185), b: hd(0.0, 0.27, -0.175), r: 0.262 * h * f.width.min(1.0) },
+            Ball { bone: bone("neck"), a: v(0.0, fig.y(0.955), fig.g(-0.026)), b: hd(0.0, 0.10, -0.32), r: 0.165 * h },
+        ];
+        // Across the trunk, as deep as it is and as wide.
+        let form = fig.torso(cloth);
+        for (name, share) in [("hips", 0.60), ("hips", 0.65), ("spine", 0.70), ("chest", 0.76), ("chest", 0.82), ("upperChest", 0.875), ("upperChest", 0.920)] {
+            let [_, wide, front, back, _] = crate::mesh::lookup(&form.0, fig.y(share));
+            let r = 0.5 * (front - back);
+            let at = |x: f64| v(x, fig.y(share), 0.5 * (front + back));
+            let half = (wide - r).max(0.001);
+            out.push(Ball { bone: bone(name), a: at(half), b: at(-half), r });
+        }
+        let s = form.1;
+        if s.out > 0.004 {
+            let r = 0.9 * s.wide + cloth;
+            let front = form.at(form.angle(s.x, s.y), s.y).z;
+            for side in [1.0, -1.0] {
+                let at = v(side * s.x, s.y, front + s.at(s.x, s.y) * 0.0 - r);
+                out.push(Ball { bone: bone("upperChest"), a: at, b: at, r });
+            }
+        }
+        let (joint, long) = (fig.shoulder(), fig.arm_length());
+        for (side, x) in [("left", 1.0), ("right", -1.0)] {
+            let n = |b: &str| bone(&format!("{side}{b}"));
+            let at = |along: f64| v((joint.x + along * long) * x, joint.y, joint.z);
+            let width = fig.shape.arm_width.max(1.0) * (1.0 + 0.30 * fig.shape.muscle * fig.male);
+            out.push(Ball { bone: n("Shoulder"), a: v(fig.g(0.030) * x, joint.y + fig.g(0.004), joint.z), b: at(0.0), r: fig.g(0.030) * (1.0 + 0.20 * fig.shape.muscle * fig.male) + cloth });
+            out.push(Ball { bone: n("UpperArm"), a: at(0.0), b: at(0.50), r: fig.g(0.031) * width + cloth });
+            out.push(Ball { bone: n("LowerArm"), a: at(0.50), b: at(1.0), r: fig.g(0.026) * width + cloth });
+            // The palm and the fingers: a hand in the hair pushes the locks aside.
+            let bone_at = |b: &str| m.bones[n(b)].at;
+            let (palm, tip) = (bone_at("MiddleProximal"), bone_at("MiddleDistal"));
+            out.push(Ball { bone: n("Hand"), a: at(1.0).lerp(palm, 0.25), b: palm, r: fig.g(0.0150) * fig.shape.hands });
+            out.push(Ball { bone: n("MiddleProximal"), a: palm, b: tip, r: fig.g(0.0090) * fig.shape.hands });
+        }
+        out
+    }
+
     pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         // Locks lie on the chest or on the back instead of sinking into the shoulders.
-        let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie { 0.016 } else { 0.0 });
+        let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie || self.outfit.coat.is_some() { 0.016 } else { 0.0 });
         let clear = |p: Vec3, in_front: bool| {
             let w = fig.head_at(p);
             let share = fig.share(w.y);
@@ -171,53 +425,111 @@ impl Character {
                 return p;
             }
             let [_, wide, front, back, _] = crate::mesh::lookup(&room.0, fig.y(share.min(0.952)));
+            let front = front + room.1.at(w.x, w.y);
             // Hanging arms make the shoulders wider than the ribs.
             let wide = wide.max(fig.shoulder().x + fig.g(0.040) * ramp(0.70, 0.86, share));
             let mid = 0.5 * (front + back);
             let round = (1.0 - (w.x.abs() / wide).powf(2.6)).max(0.0).powf(1.0 / 2.6);
             let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
-            v(p.x, p.y, (z - fig.g(-0.009)) / fig.head - crate::body::NECK_Z)
+            v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
-        let mut h = self.hair.build(&Head { face: &self.face }, &clear);
+        let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck(), tuck: self.hair.over_ears() }, &clear);
+        // The hair takes the form of the head under it.
+        let bend = Bend::new(&self.face);
+        let all = std::iter::once(&mut h.hair).chain(h.trims.iter_mut().map(|t| &mut t.0));
+        all.flat_map(|m| m.pos.iter_mut()).chain(h.chains.iter_mut().flat_map(|c| c.joints.iter_mut())).for_each(|p| *p = bend.hair(*p));
         h.hair.smooth_normals();
         h.hair.blend_normals(0.50, ball_normal);
-        // Tails hang on their own bones.
+        // Long hair hangs straight down for the light, or all its locks turn dark at one height.
+        for (n, p) in h.hair.nrm.iter_mut().zip(&h.hair.pos) {
+            n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
+            *n = n.normalized();
+        }
+        // Every lock hangs on bones of its own.
+        let mut balls = self.balls(m, fig);
+        let body = balls.len();
         let mut chains: Vec<Vec<u8>> = Vec::new();
         for (c, chain) in h.chains.iter().enumerate() {
             let mut ids = Vec::new();
             let mut parent = bone as usize;
-            for (k, p) in [0usize, 2, 3, 4, 5].iter().map(|i| chain[*i]).enumerate() {
-                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(p), human: false });
+            for (k, p) in chain.joints.iter().enumerate() {
+                m.bones.push(Bone { name: format!("hair{c}_{k}"), parent: Some(parent), at: fig.head_at(*p), human: false, follows: None });
                 parent = m.bones.len() - 1;
                 ids.push(parent);
             }
             chains.push(ids.iter().map(|i| *i as u8).collect());
-            m.springs.push(ids);
+            // How it moves: the fringe a little, long hair a lot, and all of it back to its shape. A
+            // little firmer than on finished avatars, whose hair has no shape of its own to lose.
+            let long = chain.joints.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f64>();
+            let (stiffness, drag, limit) = match chain.zone {
+                Zone::Fringe => (0.66, 0.30, 18.0),
+                Zone::Side => (mix(0.92, 0.70, ramp(0.3, 1.0, long)), 0.33, 20.0),
+                Zone::Back => (mix(1.00, 0.76, ramp(0.3, 1.4, long)), 0.33, mix(18.0, 34.0, ramp(0.5, 1.2, long))),
+                Zone::Tail => (0.64, 0.26, 27.0),
+                Zone::Spike | Zone::Fixed => (0.90, 0.28, 15.0),
+                Zone::Stray => (0.68, 0.21, 26.0),
+            };
+            // It meets what it hangs clear of at rest, and keeps no more room than it has there.
+            let at: Vec<Vec3> = chain.joints.iter().map(|p| fig.head_at(*p)).collect();
+            let mut meets: Vec<usize> = (0..body).filter(|b| at[1..].iter().all(|p| balls[*b].off(*p) >= 0.0)).collect();
+            let thick = chain.thick * fig.head;
+            let mut room: Vec<f64> = at[1..].iter().map(|p| meets.iter().map(|b| balls[*b].off(*p)).fold(thick.max(0.008) + 0.010, f64::min)).collect();
+            // Where it lies closer at rest it gets a smaller ball of its own in the same place, so that it
+            // never sinks deeper into face, neck or shoulders than it is made to lie.
+            for b in (0..body).filter(|b| !meets.contains(b)).collect::<Vec<_>>() {
+                let ball = balls[b];
+                let r = at[1..].iter().zip(&room).map(|(p, room)| ball.off(*p) + ball.r - room).fold(f64::MAX, f64::min) - 0.0010;
+                if r > 0.45 * ball.r {
+                    meets.push(balls.len());
+                    balls.push(Ball { r, ..ball });
+                }
+            }
+            room.push(0.0);
+            m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: 0.0, limit, room, meets });
         }
+        m.balls = balls;
+        // The bones of a point: the head, or two neighbours of its chain.
+        let swung = |chains: &[Vec<u8>], s: &Option<(usize, f64)>| match s {
+            None => [(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)],
+            Some((c, t)) => {
+                let ids = &chains[*c];
+                let k = (t.max(0.0) as usize).min(ids.len() - 2);
+                let f = if *t < 0.0 { ramp(-1.0, 0.0, *t) } else { t - k as f64 } as f32;
+                let (from, to) = if *t < 0.0 { (bone, ids[0]) } else { (ids[k], ids[k + 1]) };
+                [(from, 1.0 - f), (to, f), (0, 0.0), (0, 0.0)]
+            }
+        };
         h.hair.skin = h
             .swing
             .iter()
-            .map(|s| match s {
-                None => [(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)],
-                Some((c, t)) => {
-                    // Bones sit at these shares of the way down the tail.
-                    let at = [0.17, 0.50, 0.67, 0.83, 1.01];
-                    let k = at.windows(2).position(|w| *t < w[1]).unwrap_or(3);
-                    let f = ramp(at[k], at[k + 1], *t) as f32;
-                    [(chains[*c][k], 1.0 - f), (chains[*c][(k + 1).min(3)], f), (0, 0.0), (0, 0.0)]
-                }
-            })
+            .map(|s| swung(&chains, s))
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
-        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), line_mask: None, double_sided: false };
+        // Finer than on skin and cloth: hair has many edges.
+        if let Some(t) = &self.hair.traced {
+            // The skin of the head keeps a thin cap; the rest is as drawn, in flat colours.
+            let flat = [0.97, 0.95, 0.95];
+            self.add(m, "hair", h.hair, Toon { name: "hair", image: Image::flat(t.inside), shade: flat, line: 0.0, ink: t.ink, line_mask: None, double_sided: false });
+            let mut g = t.build(&clear);
+            if !g.pos.is_empty() {
+                g.pos.iter_mut().for_each(|p| *p = fig.head_at(bend.hair(*p)));
+                g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+                self.add(m, "hair_cut", g, Toon { name: "hair_cut", image: t.paint(c), shade: flat, line: t.line * fig.head, ink: t.ink, line_mask: None, double_sided: false });
+            }
+            return;
+        }
+        let toon = Toon { name: "hair", image: paint_hair(&self.hair, self.face.skin), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
-        if !h.ties.pos.is_empty() {
-            let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
-            h.ties.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
-            h.ties.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; h.ties.pos.len()];
-            self.add(m, "hair_ties", h.ties, Toon { name: "hair_ties", image: Image::flat(color), shade: [0.74, 0.67, 0.80], line, ink: times(color, 0.38), line_mask: None, double_sided: false });
+        let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
+        for ((mut g, at), (name, color, shade)) in h.trims.into_iter().zip([("hair_ties", color, [0.74, 0.67, 0.80]), ("hair_gold", self.hair.metal, [0.62, 0.50, 0.46]), ("hair_pearls", hex(0xf4ece0), [0.80, 0.74, 0.80])]) {
+            if g.pos.is_empty() {
+                continue;
+            }
+            g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
+            g.skin = at.iter().map(|s| swung(&chains, s)).collect();
+            self.add(m, name, g, Toon { name, image: Image::flat(color), shade, line: if name == "hair_ties" { line } else { 0.6 * line }, ink: times(color, 0.38), line_mask: None, double_sided: false });
         }
     }
 }
@@ -227,6 +539,7 @@ impl Character {
     fn extras(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let puff = 0.05 * self.hair.volume;
+        let bend = Bend::new(&self.face);
         let mut fix = |name: &'static str, mut g: Mesh, image: Image, both: bool| {
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
@@ -236,10 +549,11 @@ impl Character {
         if let Some(c) = self.glasses {
             let f = &self.face;
             let mut g = Mesh::default();
-            let (ex, ey) = (0.172 * f.eye_gap * f.width, 0.378 + 0.01 * f.eye_y);
-            let (w, h) = (0.112 * f.eye_width.max(0.95), 0.080 * f.eye_height.clamp(0.9, 1.4));
+            let [at, _] = head::eye(f.kin);
+            let (ex, ey) = (0.97 * at[0], at[1] - 0.004);
+            let (w, h) = (0.108 * f.eye_width.max(0.95), 0.079 * f.eye_height.clamp(0.94, 1.4));
             // The lenses follow the curve of the face a little ahead of the lashes.
-            let front = |x: f64| 0.118 - 1.15 * (x.abs() - 0.04).max(0.0).powi(2);
+            let front = |x: f64| 0.126 - 1.15 * (x.abs() - 0.04).max(0.0).powi(2);
             for s in [1.0, -1.0] {
                 let at = |t: f64| {
                     let (sn, cs) = (t * 2.0 * PI).sin_cos();
@@ -248,14 +562,15 @@ impl Character {
                     v(x, ey + h * soft(sn), front(x))
                 };
                 let rim: Vec<Vec3> = (0..=36).map(|i| at(f64::from(i) / 36.0)).collect();
-                g.append(&cord(&rim, |_| 0.0034));
+                g.append(&cord(&rim, |_| 0.0024));
                 let out = s * (ex + w);
                 let arm = [v(out, ey + 0.028, front(out)), v(s * 0.32, ey + 0.032, 0.0), v(s * 0.352, ey + 0.034, -0.12), v(s * 0.366, ey + 0.030, -0.27), v(s * 0.362, ey - 0.030, -0.36)];
-                g.append(&cord(&arm, |_| 0.0032));
+                g.append(&cord(&arm, |_| 0.0024));
             }
             let gap = ex - w;
             let bridge: Vec<Vec3> = (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; v(gap * x, ey + 0.016 + 0.010 * (1.0 - x * x), front(0.0) + 0.004) }).collect();
-            g.append(&cord(&bridge, |_| 0.0034));
+            g.append(&cord(&bridge, |_| 0.0024));
+            g.pos.iter_mut().for_each(|p| *p = bend.worn(*p));
             fix("glasses", g, Image::flat(c), false);
         }
         if self.cat_ears {
@@ -285,6 +600,7 @@ impl Character {
                 let x = (u + 0.5).fract() - 0.5;
                 mix3(c, pink, crate::paint::edge(x.abs() - 0.155 * (1.0 - 0.55 * w), 0.02) * ramp(0.93, 0.86, w))
             });
+            g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("cat_ears", g, image, false);
         }
         if let Some(c) = self.hair_bow {
@@ -292,7 +608,10 @@ impl Character {
             let spots: Vec<(Vec3, Vec3)> = match self.hair.tails {
                 Tails::Twin => vec![(v(0.40, 0.83, -0.32), v(0.45, 0.35, 1.0)), (v(-0.40, 0.83, -0.32), v(-0.45, 0.35, 1.0))],
                 Tails::Pony => vec![(v(0.0, 0.96, -0.78), v(0.0, 0.7, -1.0))],
-                Tails::None | Tails::Buns | Tails::LowTwin => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
+                Tails::Low => vec![(v(0.0, 0.265, -0.755), v(0.0, 0.1, -1.0))],
+                Tails::Bun => vec![(v(0.0, 0.43, -0.83), v(0.0, 0.3, -1.0))],
+                Tails::HalfUp => vec![(v(0.0, 0.84, -0.90), v(0.0, 0.35, -1.0))],
+                _ => vec![(v(0.262 + 0.6 * puff, 0.905 + 0.8 * puff, -0.215), v(0.75, 0.55, 0.75))],
             };
             let mut g = Mesh::default();
             for (at, face) in spots {
@@ -301,6 +620,7 @@ impl Character {
                 let y = z.cross(x);
                 g.append(&bow(Vec3::ZERO, 0.17).mapped(|p| at + x * p.x + y * p.y + z * p.z));
             }
+            g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("hair_bow", g, Image::flat(c), true);
         }
     }

@@ -1,0 +1,18 @@
+bob girl | hair bob color=#a8623f
+short boy | hair short color=#3f4252
+long woman | hair long color=#c98b5a
+hime girl | hair hime color=#2f3558 tips=#5a66a8
+wavy woman | hair wavy color=#a86a4a tips=#cf9a6c
+spiky boy | hair spiky color=#d9d6e4 tips=#9fb0ee
+messy boy | hair messy color=#8a5a3c
+ponytail girl | hair ponytail color=#3d6b5c tips=#78b89c
+twin girl | hair twin_tails color=#eec05a tips=#f29a86
+lowtwin girl | hair low_twin color=#6a4a7a
+buns girl | hair buns color=#d0607a
+braid girl | hair braid color=#8a4a2c tips=#b87048
+twinbraids girl | hair twin_braids color=#c9964a
+halfup woman | hair half_up color=#5a3f6a tips=#9a7ab0 | wear hair_bow color=#c03a50
+wolf woman | hair wolf color=#3a3f55 tips=#7a8ab8
+curly girl | hair curly color=#7a3f28 tips=#a8643c
+undercut man | hair undercut color=#2e2a34
+slick man | hair slick color=#4a3222

@@ -1,0 +1,13 @@
+// node choque.mjs dir "nombre,..." "accion,..."   how far the hair of dir/nombre.vrm goes into the body while it moves
+import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync } from 'node:fs'; const { chromium } = createRequire('/tmp/x.js')('playwright');
+const [,, dir, names, acts = 'girar,cabeza,asentir,caminar,saltar,brazos,agacharse', every = '10'] = process.argv; const S = '__S__';
+const srv = createServer((q, s) => { if (q.url === '/') { s.setHeader('content-type', 'text/html'); return s.end('<script src="/b.js"></script>'); } s.end(readFileSync(q.url === '/b.js' ? S + '/tools/choque.bundle.js' : dir + q.url)); }).listen(0);
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const rows = await Promise.all(names.split(',').map(async (n) => { const p = await b.newPage(); p.on('pageerror', (e) => console.log('ERR', n, e.message)); await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction('window.isReady'); const info = await p.evaluate((n) => window.load(`/${n}.vrm`), n); if (process.env.NOCOL) await p.evaluate(() => window.nocol()); const all = {}, sw = {}; let frames = 0, verts = 1; const by = {};
+  for (const a of acts.split(',')) { const r = await p.evaluate(([a, e]) => window.run(a, e), [a, +every]); frames += r.frames; verts = r.verts; by[a] = Object.entries(r.res).reduce((m, [k, x]) => Math.max(m, x.max), 0); for (const [k, x] of Object.entries(r.res)) { const e = all[k] ??= { max: 0, n5: 0, n10: 0 }; e.max = Math.max(e.max, x.max); e.n5 += x.n5; e.n10 += x.n10; } for (const [z, x] of Object.entries(r.swing)) sw[z] = Math.max(sw[z] ?? 0, x); }
+  await p.close(); return [n, info, all, sw, frames, verts, by]; }));
+for (const [n, i, all, sw, f, v, by] of rows) { const pc = (x) => (100 * x / f / v).toFixed(3) + '%'; const t = Object.values(all).reduce((a, x) => [a[0] + x.n5, a[1] + x.n10], [0, 0]);
+  console.log(`== ${n}: ${i.springs} cadenas, ${i.joints} nodos, ${i.bones} huesos, ${i.meets.toFixed(1)} choques por cadena | quieto ${JSON.stringify(i.quieto)} | dentro >5mm ${pc(t[0])}, >10mm ${pc(t[1])}`);
+  console.log('   ' + Object.entries(all).filter(([, x]) => x.n5).sort((a, b) => b[1].n5 - a[1].n5).slice(0, 7).map(([k, x]) => `${k} max ${(x.max * 1000).toFixed(0)}mm >5: ${pc(x.n5)}`).join(' · '));
+  console.log('   balanceo mm: ' + Object.entries(sw).map(([z, x]) => `${z} ${(x * 1000).toFixed(0)}`).join(', ') + ' | peor por accion: ' + Object.entries(by).map(([a, x]) => `${a} ${(x * 1000).toFixed(0)}`).join(', ')); }
+await b.close(); srv.close();

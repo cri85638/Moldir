@@ -1,0 +1,5 @@
+e1 girl face=happy | hair ponytail | eyes round
+e2 woman face=surprised | hair long
+e3 girl face=sad | hair hime
+e4 woman face=relaxed | hair wavy
+e5 boy face=aa | hair short | eyes sharp

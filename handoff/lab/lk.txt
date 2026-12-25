@@ -1,0 +1,30 @@
+sirenfr girl look=0,0 | eyes siren | iris wine | nose
+sireniz girl look=1,0 | eyes siren | iris wine | nose
+sirende girl look=-1,0 | eyes siren | iris wine | nose
+sirenar girl look=0,1 | eyes siren | iris wine | nose
+sirenab girl look=0,-1 | eyes siren | iris wine | nose
+sirendi girl look=-1,-1 | eyes siren | iris wine | nose
+idolfr girl look=0,0 | eyes idol | iris aqua light=double | nose
+idoliz girl look=1,0 | eyes idol | iris aqua light=double | nose
+idolde girl look=-1,0 | eyes idol | iris aqua light=double | nose
+idolar girl look=0,1 | eyes idol | iris aqua light=double | nose
+idolab girl look=0,-1 | eyes idol | iris aqua light=double | nose
+idoldi girl look=-1,-1 | eyes idol | iris aqua light=double | nose
+roundfr girl look=0,0 | eyes round | nose
+roundiz girl look=1,0 | eyes round | nose
+roundde girl look=-1,0 | eyes round | nose
+roundar girl look=0,1 | eyes round | nose
+roundab girl look=0,-1 | eyes round | nose
+rounddi girl look=-1,-1 | eyes round | nose
+bladefr man look=0,0 | eyes blade | iris ruby | nose
+bladeiz man look=1,0 | eyes blade | iris ruby | nose
+bladede man look=-1,0 | eyes blade | iris ruby | nose
+bladear man look=0,1 | eyes blade | iris ruby | nose
+bladeab man look=0,-1 | eyes blade | iris ruby | nose
+bladedi man look=-1,-1 | eyes blade | iris ruby | nose
+herofr man look=0,0 | eyes hero | iris emerald | nose
+heroiz man look=1,0 | eyes hero | iris emerald | nose
+herode man look=-1,0 | eyes hero | iris emerald | nose
+heroar man look=0,1 | eyes hero | iris emerald | nose
+heroab man look=0,-1 | eyes hero | iris emerald | nose
+herodi man look=-1,-1 | eyes hero | iris emerald | nose

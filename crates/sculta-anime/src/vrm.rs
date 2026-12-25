@@ -70,6 +70,9 @@ pub fn write(m: &Model) -> Vec<u8> {
             if !kids.is_empty() {
                 n["children"] = json!(kids);
             }
+            if let Some(from) = bone.follows.as_ref().and_then(|(name, share)| Some((m.bones.iter().position(|b| b.name == *name)?, share))) {
+                n["extensions"] = json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": { "roll": { "source": from.0, "rollAxis": "X", "weight": from.1 } } } });
+            }
             n
         })
         .collect();
@@ -163,7 +166,7 @@ pub fn write(m: &Model) -> Vec<u8> {
 
     let human: Map<String, Value> =
         m.bones.iter().enumerate().filter(|(_, n)| n.human).map(|(i, n)| (n.name.clone(), json!({ "node": i }))).collect();
-    let preset: Map<String, Value> = m
+    let (custom, preset): (Map<String, Value>, Map<String, Value>) = m
         .shapes
         .iter()
         .map(|s| {
@@ -177,21 +180,33 @@ pub fn write(m: &Model) -> Vec<u8> {
                 .collect();
             (s.name.to_string(), json!({ "isBinary": false, "morphTargetBinds": binds }))
         })
-        .collect();
+        .partition(|(n, _)| crate::parts::OWN_FACES.contains(&n.as_str()));
+    // Hair that swings. Every ball is a group of its own, so that each chain meets only those it
+    // hangs clear of.
+    let from = |b: &crate::model::Ball, p: Vec3| vec3(&(p - m.bones[b.bone].at));
+    let balls: Vec<Value> = m.balls.iter().map(|b| json!({ "node": b.bone, "shape": { "capsule": { "offset": from(b, b.a), "radius": b.r, "tail": from(b, b.b) } } })).collect();
+    let groups: Vec<Value> = (0..balls.len()).map(|i| json!({ "name": format!("body{i}"), "colliders": [i] })).collect();
     let springs: Vec<Value> = m
         .springs
         .iter()
-        .map(|c| {
-            let joints: Vec<Value> = c
+        .map(|s| {
+            let joints: Vec<Value> = s
+                .bones
                 .iter()
-                .map(|n| json!({ "node": n, "hitRadius": 0.02, "stiffness": 1.2, "gravityPower": 0.1, "gravityDir": [0.0, -1.0, 0.0], "dragForce": 0.45 }))
+                .zip(&s.room)
+                .map(|(n, room)| {
+                    json!({ "node": n, "hitRadius": room, "stiffness": s.stiffness, "gravityPower": s.gravity, "gravityDir": [0.0, -1.0, 0.0], "dragForce": s.drag,
+                        "extensions": { "VRMC_springBone_limit": { "specVersion": "1.0-draft", "limit": { "cone": { "angle": s.limit.to_radians() } } } } })
+                })
                 .collect();
-            json!({ "joints": joints })
+            json!({ "name": s.name, "joints": joints, "colliderGroups": s.meets })
         })
         .collect();
 
     let roots: Vec<usize> = (0..nodes.len()).filter(|i| *i >= bones || m.bones[*i].parent.is_none()).collect();
     let mut used = vec!["KHR_materials_unlit", "VRMC_vrm", "VRMC_materials_mtoon"];
+    // Whoever stands 30 degrees aside is looked at as far as the eyes turn.
+    let reach = |k: usize| json!({ "inputMaxValue": 30.0, "outputScale": crate::pose::LOOK[k] });
     let mut ext = json!({
         "VRMC_vrm": {
             "specVersion": "1.0",
@@ -207,12 +222,23 @@ pub fn write(m: &Model) -> Vec<u8> {
                 "modification": "allowModificationRedistribution"
             },
             "humanoid": { "humanBones": human },
-            "expressions": { "preset": preset }
+            "lookAt": {
+                "offsetFromHeadBone": [0.0, 0.06, 0.0],
+                "type": "bone",
+                "rangeMapHorizontalInner": reach(0),
+                "rangeMapHorizontalOuter": reach(0),
+                "rangeMapVerticalDown": reach(1),
+                "rangeMapVerticalUp": reach(1)
+            },
+            "expressions": { "preset": preset, "custom": custom }
         }
     });
+    if m.bones.iter().any(|b| b.follows.is_some()) {
+        used.push("VRMC_node_constraint");
+    }
     if !springs.is_empty() {
-        used.push("VRMC_springBone");
-        ext["VRMC_springBone"] = json!({ "specVersion": "1.0", "springs": springs });
+        used.extend(["VRMC_springBone", "VRMC_springBone_limit"]);
+        ext["VRMC_springBone"] = json!({ "specVersion": "1.0", "colliders": balls, "colliderGroups": groups, "springs": springs });
     }
     while b.bytes.len() % 4 != 0 {
         b.bytes.push(0);

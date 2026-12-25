@@ -1,0 +1,1 @@
+nina woman | body height=1.66 | head width=0.98 chin=1.0 point=0.3 cheeks=1.0 blush=0.35 | eyes idol | iris teal light=double | hair long color=#b9674a | brows ribbon | wear sweater color=#e9e2d6 trim=#7d8fb5 | wear no_neckwear | wear skirt color=#4a5578

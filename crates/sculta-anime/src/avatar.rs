@@ -32,6 +32,10 @@ pub struct Design {
     pub props: Vec<(String, Arc<PolyMesh>)>,
     pub pose: String,
     pub face: String,
+    /// Where the eyes look: to its left and up, -1 to 1.
+    pub look: [f64; 2],
+    /// Shape of the left and the right hand, "" as the pose has them.
+    pub hands: [String; 2],
 }
 
 /// How a character is shown: which parts, and its place in the scene (`turn` in degrees about the
@@ -64,7 +68,7 @@ impl Figure {
                 _ => {}
             }
         }
-        let mut shown = parts::shown(&rest, &design.pose, &design.face, &grips)?;
+        let mut shown = parts::handed(&rest, &design.pose, &design.face, &grips, [&design.hands[0], &design.hands[1]], design.look)?;
         parts::keep(&mut shown, look.show)?;
         let (at, turn) = (look.at, look.turn);
         let (s, c) = turn.to_radians().sin_cos();
@@ -149,7 +153,7 @@ fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
         other => return Err(format!("wear: \"{other}\" is not one of {}", ANCHORS.join("|"))),
     };
     let bone = bone(name) as u8;
-    let (mut g, toon) = inked(mesh, at, m.toons.iter().map(|t| t.line).fold(0.0, f64::max));
+    let (mut g, toon) = inked(mesh, at, m.toons.iter().filter(|t| t.name != "hair_cut").map(|t| t.line).fold(0.0, f64::max));
     g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
     m.toons.push(toon);
     m.parts.push(Part { name: "worn", mesh: g, toon: m.toons.len() - 1 });

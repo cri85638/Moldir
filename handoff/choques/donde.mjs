@@ -1,0 +1,5 @@
+// node donde.mjs figura.vrm movimiento "t A B" ...
+import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync } from 'node:fs'; const { chromium } = createRequire('/tmp/x.js')('playwright'); const [,, vrm, act, ...q] = process.argv;
+const srv = createServer((q, s) => { if (q.url === '/') { s.setHeader('content-type', 'text/html'); return s.end('<script src="/b.js"></script>'); } s.end(readFileSync(q.url === '/b.js' ? './page2.bundle.js' : vrm)); }).listen(0);
+const br = await chromium.launch(); const p = await br.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction('window.isReady'); await p.evaluate((a) => window.load(a, true), act); await p.evaluate(() => { window.calm(); window.begin(0); });
+for (const x of q.sort((a, b) => parseFloat(a) - parseFloat(b))) { const [t, A, B] = x.split(' '); console.log(x, '::', await p.evaluate(([t, A, B]) => { window.go(+t); return window.donde(A, B); }, [t, A, B])); } await br.close(); srv.close();

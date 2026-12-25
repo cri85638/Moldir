@@ -1,0 +1,15 @@
+bruno = character("man", [
+  body("stout", skin="#e8bd98"),
+  head(width=1.0, chin=1.02, cheeks=1.01, jaw=1.03, point=0.35),
+  nose(size=0.8),
+  mouth(width=1.17),
+  eyes("blade"),
+  iris("teal"),
+  hair("messy", color="#9068ba", tips="#9896e8", seed=95),
+  brows("thick", tilt=-0.2),
+  wear("shirt", color="#dbd36b", trim="#6b53bd"),
+  wear("shorts", color="#354025"),
+  wear("no_neckwear"),
+  wear("socks", height="ankle", color="#26262e"),
+  wear("sneakers", color="#363423"),
+], pose="relaxed", face="calm")

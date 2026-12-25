@@ -1,0 +1,3 @@
+b1 woman pose=casual | wear tshirt | wear shorts | wear barefoot
+b2 man pose=walk | wear tshirt | wear pants | wear barefoot
+b3 girl pose=stand | wear sweater | wear skirt | wear barefoot | wear socks height=knee

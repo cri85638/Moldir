@@ -1,0 +1,8 @@
+w1 woman | wear shirt
+w2 woman | wear sweater
+w3 woman | wear hoodie
+w4 woman | wear blazer
+w5 woman | wear sailor
+w6 woman | wear tshirt color=#e8e0f0
+g1 girl | wear sweater
+m1 man | wear sweater
