@@ -5,7 +5,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from './moves.js';
 import { dance, mood } from './dance.js';
-import { Rig, Solid, covered } from './solid.js';
+import { Solid, covered } from './solid.js';
+import { Cloth } from './cloth.js';
 import { Details, facing, shy, shyFace } from './shy.js';
 import { fine } from './fine.js';
 import { FINGER, NAMES, TOE, ZONES, about, ends, label, parts, skeleton } from './bones.js';
@@ -30,7 +31,7 @@ const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre' };
 const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', agacharse: 'Agacharse', viento: 'Viento', bailar: 'Bailar', pena: 'Vergüenza' };
 const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 'Casual', walk: 'Paso', wave: 'Saludo', hips: 'Manos en la cadera', peace: 'Paz', strong: 'Fuerza' };
 const SHAPES = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
-const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa', shy: 'Tímida', startled: 'Susto', wince: 'Apretada' };
+const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa', shy: 'Tímida', startled: 'Susto', wince: 'Apretada', shock: 'Impacto', pout: 'Mofletes' };
 
 // What the user changed: part -> key -> value. Everything else follows the base.
 let base = 'girl', state = {}, bare = false;
@@ -109,7 +110,7 @@ const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitContr
 const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62); s.add(key, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
 const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
 let vrm, face = '', wire = false, follow = false, move = '', since = 0, wind = 0, framed = '', size = { top: 1.6, chin: 1.35 }, arms = 1.2;
-let solid = null, joints = null, details = null, firm = true; // what keeps hands and limbs out of the body
+let solid = null, joints = null, details = null, firm = true, cloth = null, loose = true; // what keeps hands and limbs out of the body
 const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
 new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
 
@@ -125,13 +126,13 @@ async function show(buffer) {
   strands?.dispose(); strands = null;
   const old = vrm; vrm = g.userData.vrm; vrm.scene.updateMatrixWorld(true); arms = hang(vrm); s.add(vrm.scene);
   if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
-  vrm.humanoid.resetNormalizedPose(); solid = new Solid(vrm); joints = facing(vrm, solid.rig, solid); details = null; covered(vrm);
+  vrm.humanoid.resetNormalizedPose(); solid = new Solid(vrm); joints = facing(vrm, solid.rig, solid); details = null; cloth?.drop(); cloth = null; covered(vrm);
   rig.wear(vrm);
   vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
   watch();
   if (!framed) frame('all');
-  pose(0); vrm.springBoneManager?.reset(); comb();
+  cloth = new Cloth(vrm, solid, joints); cloth.on = loose; pose(0); vrm.springBoneManager?.reset(); cloth.reset(); comb();
 }
 /** The eyes follow the viewer round the figure, or look ahead. */
 function watch() { if (!vrm?.lookAt) return; vrm.lookAt.target = follow ? cam : null; if (!follow) vrm.lookAt.reset(); }
@@ -144,7 +145,7 @@ function frame(what) {
 }
 /** Shaking the figure by hand: it follows the pointer and swings back when let go. */
 let shake = false, hold = null; const off = new THREE.Vector3(), goal = new THREE.Vector3(), side = new THREE.Vector3();
-const canvas = r.domElement, eyes = new THREE.Vector3(), OWN = ['startled', 'wince', 'shy', 'blinkLeft', 'blinkRight'];
+const canvas = r.domElement, eyes = new THREE.Vector3(), OWN = ['startled', 'wince', 'shy', 'shock', 'pout', 'blinkLeft', 'blinkRight'];
 canvas.addEventListener('pointerdown', (e) => { if (!shake || !e.isPrimary) return; hold = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => { if (!hold || !e.isPrimary) return; const k = 2 * Math.tan(11 * Math.PI / 180) * cam.position.distanceTo(orbit.target) / canvas.clientHeight; goal.set((e.clientX - hold[0]) * k, (hold[1] - e.clientY) * k, 0); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => { if (e.isPrimary) { hold = null; goal.set(0, 0, 0); } });
@@ -173,10 +174,11 @@ function pose(dt) {
   if (w || wind) blow(vrm, w, t); wind = w;
   const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
   if (dancing && !face) for (const [n, k] of Object.entries(mood(t - since))) e.setValue(n, k);
-  const f = hiding && shyFace(t - since, joints.sits), acts = f && !face; for (const n of OWN) e.setValue(n, acts ? f.set[n] ?? 0 : n === face ? 1 : 0); if (acts) for (const n of ['relaxed', 'happy', 'blink']) e.setValue(n, f.set[n]); else e.setValue('relaxed', 0);
+  const f = hiding && shyFace(t - since, joints), acts = f && !face; for (const n of OWN) e.setValue(n, acts ? f.set[n] ?? 0 : n === face ? 1 : 0); if (acts) for (const n of ['relaxed', 'happy', 'blink', 'aa']) e.setValue(n, f.set[n]); else for (const n of ['relaxed', 'aa']) e.setValue(n, 0);
   if (vrm.lookAt && !follow) { vrm.lookAt.yaw = f ? f.yaw : 0; vrm.lookAt.pitch = f ? f.pitch : 0; }
-  if (!acts) e.setValue('blink', !['happy', 'surprised', 'startled', 'wince'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
-  if (f) (details ??= new Details(vrm, joints)).draw(f, t - since, cam.position.distanceTo(vrm.humanoid.getRawBoneNode('head').getWorldPosition(eyes))); else if (details) details.clear();
+  if (!acts) e.setValue('blink', !['happy', 'surprised', 'startled', 'shock', 'wince'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
+  const far = cam.position.distanceTo(vrm.humanoid.getRawBoneNode('head').getWorldPosition(eyes)); if (f) (details ??= new Details(vrm, joints)).draw(f, t - since, far); else if (details) details.clear();
+  if (cloth) { cloth.wind.set(2.2 * w * (1 + 0.6 * Math.sin(t * 2.3)), 0.4 * w, -0.8 * w * Math.sin(t * 1.7)); cloth.seen(far); cloth.step(dt); }
 }
 let before = performance.now();
 r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) { pose(dt); rig.draw(); } strands?.prepare(cam); r.render(s, cam); });
@@ -259,8 +261,8 @@ function draw() {
 $('#cast').replaceChildren(...Object.keys(CAST).map((n) => el('button', { textContent: n, onclick: () => { ({ base, state } = copy(CAST[n])); bare = false; framed = ''; draw(); rebuild(); } })));
 $('#views').replaceChildren(...[['all', 'Cuerpo'], ['face', 'Cara']].map(([v, t]) => { const b = el('button', { textContent: t, onclick: () => frame(v) }); b.dataset.v = v; return b; }), el('button', { textContent: 'Te mira', onclick: (e) => { follow = !follow; e.target.classList.toggle('on', follow); watch(); } }), el('button', { textContent: 'Malla', onclick: (e) => { wire = !wire; e.target.classList.toggle('on', wire); show(last); } }));
 $('#faces').replaceChildren(...Object.entries(FACES).map(([f, t]) => el('button', { textContent: t, className: f === face ? 'on' : '', onclick: (e) => { face = f; $('#faces').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } })));
-$('#moves').replaceChildren(...Object.entries(MOVES).map(([k, t]) => el('button', { textContent: t, className: k === move ? 'on' : '', onclick: (e) => { move = k; solid?.reset(); since = performance.now() / 1000; $('#moves').querySelectorAll('button:not([id])').forEach((b) => b.classList.toggle('on', b === e.target)); } })), el('button', { id: 'shake', textContent: 'Sacudir', title: 'Arrastra al personaje con el ratón o el dedo', onclick: (e) => { shake = !shake; hold = null; goal.set(0, 0, 0); orbit.enableRotate = !shake; e.target.classList.toggle('on', shake); $('#note').textContent = shake ? 'Arrastra al personaje para sacudirlo' : ''; } }), el('button', { id: 'firm', className: 'on', textContent: 'Colisiones', title: 'Manos, brazos y piernas no atraviesan el cuerpo ni la ropa', onclick: (e) => { firm = !firm; solid?.reset(); e.target.classList.toggle('on', firm); } }));
+$('#moves').replaceChildren(...Object.entries(MOVES).map(([k, t]) => el('button', { textContent: t, className: k === move ? 'on' : '', onclick: (e) => { move = k; solid?.reset(); since = performance.now() / 1000; $('#moves').querySelectorAll('button:not([id])').forEach((b) => b.classList.toggle('on', b === e.target)); } })), el('button', { id: 'shake', textContent: 'Sacudir', title: 'Arrastra al personaje con el ratón o el dedo', onclick: (e) => { shake = !shake; hold = null; goal.set(0, 0, 0); orbit.enableRotate = !shake; e.target.classList.toggle('on', shake); $('#note').textContent = shake ? 'Arrastra al personaje para sacudirlo' : ''; } }), el('button', { id: 'firm', className: 'on', textContent: 'Colisiones', title: 'Manos, brazos y piernas no atraviesan el cuerpo ni la ropa', onclick: (e) => { firm = !firm; solid?.reset(); e.target.classList.toggle('on', firm); } }), el('button', { id: 'loose', className: 'on', textContent: 'Tela', title: 'La ropa se mueve aparte del cuerpo', onclick: (e) => { loose = !loose; if (cloth) { cloth.on = loose; cloth.slow = 0; cloth.reset(); } e.target.classList.toggle('on', loose); } }));
 $('#save').onclick = () => { if (!last) return; const a = el('a', { href: URL.createObjectURL(new Blob([last])), download: 'personaje.vrm' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('#copy').onclick = async (e) => { const t = recipe(); try { await navigator.clipboard.writeText(t); } catch { const a = el('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } e.target.textContent = 'Copiada'; setTimeout(() => { e.target.textContent = 'Copiar receta'; }, 1400); };
-window.editor = { recipe, get state() { return state; }, get base() { return base; }, get vrm() { return vrm; }, get rig() { return rig; } };
+window.editor = { recipe, get state() { return state; }, get base() { return base; }, get vrm() { return vrm; }, get rig() { return rig; }, get cloth() { return cloth; } };
 draw(); rebuild();

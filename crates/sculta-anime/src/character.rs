@@ -332,6 +332,8 @@ impl Character {
             ("blinkRight", Expression { eyes: 0.0, wink: -1.0, ..calm }),
             ("shy", Expression { wave: 1.0, ..e(0.80, 0.0, [0.10, 0.0], -0.3, 0.7, -1.25) }),
             ("wince", Expression { wave: 0.8, ..e(0.0, 0.55, [0.22, 0.0], -0.6, -0.45, -0.9) }),
+            ("shock", Expression { iris: 0.46, wave: 0.45, ..e(1.42, 0.0, [1.25, 0.55], -0.5, 2.1, -0.9) }),
+            ("pout", Expression { puff: 1.0, ..e(0.88, 0.0, [0.10, 1.0], -1.0, -0.25, 0.45) }),
             ("startled", Expression { iris: 0.74, ..e(1.14, 0.0, [0.42, 1.0], 0.0, 1.25, -0.5) }),
         ] {
             let moves = build(&x)

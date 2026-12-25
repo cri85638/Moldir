@@ -11,4 +11,4 @@ vera = character("woman", [
   wear("pants", color="#4f332a"),
   wear("tie", color="#c973a1"),
   wear("loafers", color="#7d655b"),
-], pose="relaxed", face="shy")
+], pose="relaxed", face="pout")

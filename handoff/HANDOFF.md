@@ -71,6 +71,17 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Colisiones:** lo que se pide delante del cuerpo no se empuja hacia atrás; con `rig.rests` la cabeza se apoya en los brazos en vez de empujarlos; la mano de encima cede a la de abajo.
 - **Medido** (Vera, 50 momentos): sin tirones por encima de 26 mm entre cuadros. Quedan unas 10 yemas hasta 17 mm dentro de la manga contraria con los brazos cruzados.
 
+### Ronda 20b: ropa aparte del cuerpo y Vergüenza, tercera versión (misma rama). SIN REVISAR por el dueño
+
+> «Nuevo intento expresiones más exageradas con físicas, arregla que la ropa no solo se vea pegada pero que sea un elemento aparte, que cuando se avergüence no llore solo se esconda por un momento y que sea de cunclillas , animación más fluida y suave»
+
+- **Corte de la ropa** (`cloth.rs`, `hanging()` y `jacket()`): lo que no va metido cuelga con aire bajo el bajo; bajos más gruesos, mangas y pantalón más anchos, sombra de la prenda sobre el pantalón y de la solapa sobre la camisa. El blazer lleva como piezas propias `flaps` (cierre y bolsillos), `buttons` y `cuffs` (puños de la camisa). Va en el `.vrm`.
+- **Tela** (`extras/anime-editor/cloth.js`): simulación por puntos de `top`, `trousers`, `skirt`, `coat_skirt`, `tie`, lazo y bufanda. Solo en el editor; botón «Tela». Se simplifica y al final se apaga sola en un equipo lento. Para medir o grabar, `cloth.steady = true`.
+- **Gestos nuevos:** `shock` (ojos enormes, pupila mínima) y `pout` (mofletes; `Expression::puff`). En el visor rebotan: pasan de largo y vuelven (`more` en `shyFace`), y la cabeza se estira y se aplasta.
+- **Actuación** (17 s, en bucle): tímida, susto, «no, no», se agacha **en cuclillas** y se tapa un momento, espía, mofletes, se levanta y se ríe rascándose la mejilla. **Sin lágrimas ni gotas.** Todo pasa por muelles (`Flow`).
+- **Prueba cambiada:** `clothes_are_not_blown_up` admite más aire en la espalda baja y bajo la cintura (hasta 48 mm), porque el dueño pidió la ropa suelta.
+- **Queda:** muslo y pantorrilla se aprietan uno dentro de otro en cuclillas (la carne no se deforma); al agacharse asoma a ratos un trozo de pantalón por el costado de la chaqueta.
+
 ### Reglas de trabajo que ha dado
 
 - Parte por parte: «no cambiamos de parte del cuerpo hasta que esta quede lista».

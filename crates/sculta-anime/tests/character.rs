@@ -760,13 +760,13 @@ fn legs_stay_under_the_skirt_in_every_pose() {
 #[test]
 fn expressions_move_the_face_and_nothing_else() {
     let m = design("girl", &[]).build();
-    assert_eq!(m.shapes.len(), 14);
+    assert_eq!(m.shapes.len(), 16);
     for s in &m.shapes {
         assert!(!s.moves.is_empty(), "{} does nothing", s.name);
         for (part, d) in &s.moves {
             let p = &m.parts[*part];
             // Only a fright makes the iris smaller.
-            let eye = s.name == "startled" && ["eye_white", "iris", "eye_shine"].contains(&p.name);
+            let eye = matches!(s.name, "startled" | "shock") && ["eye_white", "iris", "eye_shine"].contains(&p.name);
             assert!(eye || ["face", "lash", "brow", "lid_line", "mouth"].contains(&p.name), "{} moves {}", s.name, p.name);
             assert_eq!(d.len(), p.mesh.pos.len());
         }
@@ -1473,7 +1473,8 @@ fn the_sleek_woman_has_the_profile_drawn_for_her() {
 }
 
 /// Clothes rest on the body and fall from it; they do not stand off like a balloon. Measured on the
-/// middle of front and back, where the cloth of every garment is held by chest, shoulder blades and seat.
+/// middle of front and back, where the cloth of every garment is held by chest, shoulder blades and seat;
+/// what is not tucked in hangs free below them, with air under its hem.
 #[test]
 fn clothes_are_not_blown_up() {
     let edge = |gs: &[&Mesh], y: f64, side: f64| {
@@ -1499,7 +1500,7 @@ fn clothes_are_not_blown_up() {
             let body = [piece(&bare, "body")];
             let off = |share: f64, side: f64| 1000.0 * (edge(&cloth, f.y(share), side) - edge(&body, f.y(share), side));
             // Behind: on the shoulder blades, in the small of the back and on the seat.
-            for (share, most) in [(0.87, 20.0), (0.83, 26.0), (0.79, 34.0), (0.75, 34.0), (0.65, 24.0), (0.62, 24.0), (0.60, 30.0)] {
+            for (share, most) in [(0.87, 20.0), (0.83, 26.0), (0.79, 40.0), (0.75, 48.0), (0.65, 32.0), (0.62, 36.0), (0.60, 40.0)] {
                 assert!(off(share, -1.0) < most, "{who}, {build}, {wear:?}: {:.0} mm off the back at {share}", off(share, -1.0));
             }
             // In front: from the collar bones to the fullest place it follows the chest.

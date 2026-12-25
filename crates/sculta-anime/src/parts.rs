@@ -125,9 +125,9 @@ const BUILD_NAMES: [&str; BUILDS.len()] = {
 };
 
 pub const BASES: [&str; 4] = ["girl", "boy", "woman", "man"];
-pub const FACES: [&str; 11] = ["calm", "happy", "angry", "sad", "relaxed", "surprised", "blink", "aa", "shy", "wince", "startled"];
+pub const FACES: [&str; 13] = ["calm", "happy", "angry", "sad", "relaxed", "surprised", "blink", "aa", "shy", "wince", "startled", "shock", "pout"];
 /// Faces the VRM format has no name for: they are in the file under their own.
-pub const OWN_FACES: [&str; 3] = ["shy", "wince", "startled"];
+pub const OWN_FACES: [&str; 5] = ["shy", "wince", "startled", "shock", "pout"];
 /// What `show=` can leave on the page.
 pub const SHOWS: [&str; 5] = ["all", "body", "bald", "head", "clothes"];
 

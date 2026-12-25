@@ -106,6 +106,8 @@ pub struct Expression {
     pub wave: f64,
     /// Size of the iris: it shrinks in a fright.
     pub iris: f64,
+    /// Air in the cheeks, 1 full.
+    pub puff: f64,
 }
 
 impl Expression {
@@ -114,7 +116,7 @@ impl Expression {
         if self.wink * side < 0.0 { Self { eyes: Self::CALM.eyes, joy: 0.0, ..*self } } else { *self }
     }
 
-    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0 };
+    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0, puff: 0.0 };
 }
 
 /// Every feature on its own: sizes are 1 for the usual one, shifts are 0.
@@ -399,6 +401,14 @@ impl Head<'_> {
         let bend = Bend::new(self.face);
         for m in [&mut out.skin, &mut out.neck, &mut out.white, &mut out.iris, &mut out.shine, &mut out.lash, &mut out.brow, &mut out.line, &mut out.mouth] {
             m.pos.iter_mut().for_each(|p| *p = bend.skin(*p));
+        }
+        if e.puff > 0.0 {
+            // Air holds the cheeks out beside the mouth.
+            for p in &mut out.skin.pos {
+                let q = [(p.x.abs() - 0.150) / 0.075, (p.y - 0.150) / 0.062];
+                let k = e.puff * 0.056 * (-(q[0] * q[0] + q[1] * q[1])).exp() * ramp(0.0, 0.10, p.z);
+                *p += Vec3::new(0.80 * p.x.signum(), -0.10, 0.60) * k;
+            }
         }
         if self.face.sleek > 0.0 {
             // Lips and nose keep their form, all round them runs in even curves.

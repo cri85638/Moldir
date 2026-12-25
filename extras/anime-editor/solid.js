@@ -110,8 +110,8 @@ export class Solid {
         if (side === order[1][0]) { const theirs = this.balls(other); for (const [p, r, n] of this.balls(side)) for (const [q, s, m] of theirs) if (n < 0 || m < 0) { o.subVectors(p, q); const d = (r + s) * 0.92 - o.length(); if (d > most) { most = d; sum.copy(o.normalize().multiplyScalar(d)); } } }
         if (Math.max(most, high) < 0.0008) break; keep(sum); keep(up); want.addScaledVector(sum, 1.02); if (high > most * 0.5) { bent.addScaledVector(up, 1.8); want.addScaledVector(up, 0.35); } g.hand(side, from.clone().add(want), this.elbow(side, elbow).clone().add(bent), turn);
       }
-      // It gives way at once and comes back slowly, so nothing jumps.
-      const ease = (v, to, most) => { const d = to.clone().sub(v).multiplyScalar(1 - 0.55 ** (dt * 60)); v.add(d.clampLength(0, most * dt * 60)); }; bent.clampLength(0, 0.16); want.clampLength(0, 0.14); const quick = fast / (dt * 60); ease(e, bent, 0.030 + quick * 0.15); ease(h, want, 0.020 + quick * 0.6); arm.forEach((b, i) => b.quaternion.copy(asked[i])); arm[0].updateWorldMatrix(false, true); const much = Math.min(1, (h.length() + e.length()) / 0.015);
+      // Corrections follow on a spring, the stiffer the faster the hand has been moving.
+      bent.clampLength(0, 0.16); want.clampLength(0, 0.14); const haste = this.held[key + 'F'] = (this.held[key + 'F'] ?? 0) + (fast / (dt * 60) - (this.held[key + 'F'] ?? 0)) * (1 - 0.8 ** (dt * 60)), w = Math.min(0.9 / dt, 24 + 420 * haste), ease = (v, to, n) => { const u = this.held[key + n] ??= new V(); u.addScaledVector(to.clone().sub(v).multiplyScalar(w * w).addScaledVector(u, -2 * w), dt / (1 + w * dt)); v.addScaledVector(u, dt); }; ease(e, bent, 'V'); ease(h, want, 'W'); arm.forEach((b, i) => b.quaternion.copy(asked[i])); arm[0].updateWorldMatrix(false, true); const much = Math.min(1, (h.length() + e.length()) / 0.015);
       if (much > 0.01) { g.hand(side, from.clone().add(h), this.elbow(side, elbow).clone().add(e), turn); if (much < 1) { const k = much * much * (3 - 2 * much); arm.forEach((b, i) => b.quaternion.slerpQuaternions(asked[i], b.quaternion.clone(), k)); arm[0].updateWorldMatrix(false, true); } }
       this.fingers(side, f, own);
     }
@@ -162,7 +162,7 @@ export class Solid {
 /** Skin that clothes cover is not drawn while a figure moves: deep folds of a trouser leg or a sleeve would let it through.
  *  Skin near an edge of the clothes stays. `on` false brings all of it back. */
 export function covered(vrm, on = true) {
-  let body; const worn = []; vrm.scene.traverse((o) => { if (!o.isSkinnedMesh) return; const n = [o.material].flat()[0].name; if (/^body/.test(n)) (body ??= []).push(o); else if (/^(top|trousers|socks|shoes|shoe_tops|undershorts|coat|cuffs)(?!_skirt)/.test(n) && !/Outline/.test(o.name)) worn.push(o); });
+  let body; const worn = []; vrm.scene.traverse((o) => { if (!o.isSkinnedMesh) return; const n = [o.material].flat()[0].name; if (/^body/.test(n)) (body ??= []).push(o); else if (/^(top|trousers|socks|shoes|shoe_tops|undershorts|coat)(?!_skirt)/.test(n) && !/Outline/.test(o.name)) worn.push(o); });
   if (!body) return; const g = body[0].geometry, u = g.userData;
   if (on && !u.under) {
     // At rest, from the points as they were made.
@@ -170,9 +170,9 @@ export function covered(vrm, on = true) {
     for (const o of new Set(worn.map((w) => w.geometry))) { const p = o.attributes.position.array, I = o.index.array; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3]; for (const [x, y, z] of [[1, 0, 0], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.34, 0.33, 0.33]]) put(...[0, 1, 2].map((i) => p[a + i] * x + p[b + i] * y + p[c + i] * z)); } }
     const P = g.attributes.position.array, N = g.attributes.normal.array, n = P.length / 3, hid = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const [x, y, z] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; look: for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const q = grid.get(id(x + a * C, y + b * C, z + c * C)); if (q) for (let j = 0; j < q.length; j += 3) { const d = [q[j] - x, q[j + 1] - y, q[j + 2] - z], l = Math.hypot(...d), out = d[0] * N[i * 3] + d[1] * N[i * 3 + 1] + d[2] * N[i * 3 + 2]; if (out > -0.002 && (l < 0.042 ? out > l * 0.45 - 0.003 : l < 0.075 && out > l * 0.75)) { hid[i] = 1; break look; } } } }
-    // Points in one place count as one; two rounds of neighbours of what shows stay.
+    // Points in one place count as one; two rounds of neighbours of what shows stay, five on the arms, or one could look into an empty sleeve.
     const I = g.index.array, same = new Map(), of = new Int32Array(n); for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 2e4)},${Math.round(P[i * 3 + 1] * 2e4)},${Math.round(P[i * 3 + 2] * 2e4)}`; if (!same.has(k)) same.set(k, i); of[i] = same.get(k); } let h = new Uint8Array(n).fill(1); for (let i = 0; i < n; i++) if (!hid[i]) h[of[i]] = 0;
-    for (let r = 0; r < 2; r++) { const w = h.slice(); for (let t = 0; t < I.length; t += 3) { const q = [of[I[t]], of[I[t + 1]], of[I[t + 2]]]; if (q.some((i) => !h[i])) for (const i of q) w[i] = 0; } h = w; }
+    for (let r = 0; r < 5; r++) { const w = h.slice(); for (let t = 0; t < I.length; t += 3) { const q = [of[I[t]], of[I[t + 1]], of[I[t + 2]]]; if (q.some((i) => !h[i])) for (const i of q) if (r < 2 || Math.abs(P[i * 3]) > 0.3) w[i] = 0; } h = w; }
     // Under trousers everything from ankle to waist is hidden, however deep the folds of a bent hip are.
     const legs = worn.find((w) => /^trousers/.test([w.material].flat()[0].name)); if (legs) { const p = legs.geometry.attributes.position; let lo = 9, hi = -9; for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); } for (let i = 0; i < n; i++) { const y = P[i * 3 + 1]; if (y > lo + 0.05 && y < hi - 0.015) h[of[i]] = 1; } }
     u.all = g.index; const dead = (t) => h[of[I[t]]] && h[of[I[t + 1]]] && h[of[I[t + 2]]], next = I.slice(); for (let t = 0; t < I.length; t += 3) if (dead(t)) next[t + 1] = next[t + 2] = next[t]; u.under = new THREE.BufferAttribute(next, 1);
