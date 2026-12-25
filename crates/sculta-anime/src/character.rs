@@ -214,6 +214,18 @@ impl Character {
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
+        if let Some(t) = &self.hair.traced {
+            // Only the skin of the head keeps a thin cap; the rest is as drawn, in flat colours.
+            let flat = [0.97, 0.95, 0.95];
+            self.add(m, "hair", h.hair, Toon { name: "hair", image: Image::flat(t.inside), shade: flat, line: 0.0, ink: t.ink, line_mask: None, double_sided: false });
+            let mut g = t.build(&clear);
+            if !g.pos.is_empty() {
+                g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
+                g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+                self.add(m, "hair_cut", g, Toon { name: "hair_cut", image: t.paint(c), shade: flat, line: t.line * fig.head, ink: t.ink, line_mask: None, double_sided: false });
+            }
+            return;
+        }
         let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         if !h.ties.pos.is_empty() {

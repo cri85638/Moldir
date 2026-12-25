@@ -25,7 +25,7 @@ pub(crate) enum Piece {
 const NAME: &str = "character";
 const KEYS: &[&str] = &["parts", "pose", "face", "show", "name", "at", "rot"];
 /// Most parts in one character, and most props.
-const MAX_PARTS: usize = 256;
+const MAX_PARTS: usize = 768;
 const MAX_PROPS: usize = 32;
 
 pub(super) fn is_ours(name: &str) -> bool {
@@ -64,6 +64,19 @@ fn argument(v: &Val, key: &str, ctx: &str) -> Result<Arg, String> {
         Val::Num(n) => Arg::Num(*n),
         Val::Bool(b) => Arg::Flag(*b),
         Val::Str(s) | Val::BareAxis(s) => Arg::Text(s.clone()),
+        Val::List(rows) if matches!(rows.first(), Some(Val::List(_))) => {
+            let row = |r: &Val| match r {
+                Val::List(r) if matches!(r.len(), 2 | 3) => {
+                    let mut out = [0.0; 3];
+                    for (o, v) in out.iter_mut().zip(r.iter()) {
+                        *o = v.as_num(ctx)?;
+                    }
+                    Ok(out)
+                }
+                _ => Err(format!("{ctx}: {key}= takes rows of two or three numbers")),
+            };
+            Arg::Points(rows.iter().map(row).collect::<Result<_, String>>()?)
+        }
         Val::List(_) => {
             let c = v.as_rgba(&format!("{ctx}: {key}="))?;
             Arg::Color([c[0], c[1], c[2]].map(f64::from))

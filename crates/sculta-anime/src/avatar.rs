@@ -149,7 +149,7 @@ fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
         other => return Err(format!("wear: \"{other}\" is not one of {}", ANCHORS.join("|"))),
     };
     let bone = bone(name) as u8;
-    let (mut g, toon) = inked(mesh, at, m.toons.iter().map(|t| t.line).fold(0.0, f64::max));
+    let (mut g, toon) = inked(mesh, at, m.toons.iter().filter(|t| t.name != "hair_cut").map(|t| t.line).fold(0.0, f64::max));
     g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
     m.toons.push(toon);
     m.parts.push(Part { name: "worn", mesh: g, toon: m.toons.len() - 1 });

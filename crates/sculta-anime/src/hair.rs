@@ -8,7 +8,7 @@ use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
 /// The rounded volume the hair lies on, a little larger than the skull.
-const MID: Vec3 = Vec3 { x: 0.0, y: 0.60, z: -0.335 };
+pub(crate) const MID: Vec3 = Vec3 { x: 0.0, y: 0.60, z: -0.335 };
 const RADII: [f64; 4] = [0.371, 0.402, 0.447, 0.441];
 /// Head heights per unit of `d` below the widest line of the head.
 const DROP: f64 = 0.5;
@@ -73,6 +73,8 @@ pub struct Hair {
     pub ahoge: bool,
     pub seed: i64,
     pub extra: Vec<Extra>,
+    /// Hair drawn after a picture; it takes the place of every generated lock.
+    pub traced: Option<crate::traced::Traced>,
 }
 
 impl Default for Hair {
@@ -100,6 +102,7 @@ impl Default for Hair {
             ahoge: false,
             seed: 1,
             extra: Vec::new(),
+            traced: None,
         }
     }
 }
@@ -478,7 +481,7 @@ impl Hair {
         // The cap follows the skull down to the hairline: over the forehead, in front of the ear,
         // behind it and across the nape. Degrees from the front, and the loop of the head.
         const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [28.0, 14.0], [44.0, 12.2], [58.0, 10.4], [78.0, 9.2], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
-        let tied = self.tails != Tails::None;
+        let tied = self.tails != Tails::None && self.traced.is_none();
         let lift = if tied { 0.022 + 0.030 * self.volume } else { 0.010 };
         let rows: Vec<Vec<Vec3>> = (0..=12)
             .map(|j| {
@@ -498,6 +501,9 @@ impl Hair {
         let cap = Mesh::grid(&rows, |j, i| [(i as f64 / 8.0) as f32, shine_v(1.35 * (1.0 - j as f64 / 12.0)) as f32]);
         parts.swing.extend(cap.pos.iter().map(|_| None));
         parts.hair.append(&cap);
+        if self.traced.is_some() {
+            return parts;
+        }
         for l in self.locks() {
             self.add(&mut parts, &l, None, clear);
         }

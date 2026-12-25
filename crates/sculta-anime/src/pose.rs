@@ -117,7 +117,6 @@ pub fn named(name: &str) -> Option<Pose> {
                 ("leftFoot", [0.0, 10.0, -8.0]),
                 ("rightUpperLeg", [0.0, -6.0, -5.0]),
                 ("rightFoot", [0.0, -8.0, 5.0]),
-                ("head", [0.0, 0.0, -2.0]),
             ] {
                 out.push((b.into(), r));
             }

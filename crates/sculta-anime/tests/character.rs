@@ -61,7 +61,7 @@ fn every_word_gives_sound_meshes() {
     // Each word of each part once, spread over the bases.
     let longest = KINDS.iter().map(|k| k.1.len()).max().expect("kinds");
     for i in 0..longest {
-        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty()).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
+        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "panel" | "mark")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         let who = BASES[i % BASES.len()];
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
@@ -320,4 +320,20 @@ fn a_coat_goes_over_any_top_and_comes_off_again() {
         let off = design("boy", &[top, "wear coat", "wear no_coat"]).build();
         assert_eq!(off.parts.len(), bare.parts.len(), "{top}");
     }
+}
+
+#[test]
+fn traced_hair_follows_its_outline() {
+    let square = Arg::Points(vec![[-0.3, 0.6, 0.0], [0.3, 0.6, 0.0], [0.3, 0.9, 0.0], [-0.3, 0.9, 0.0]]);
+    let mut c = design("boy", &["hair traced"]);
+    for side in ["front", "back", "free"] {
+        c.apply(&Part::new("panel", Some(side.into()), vec![("points".into(), square.clone())]).expect("panel")).expect("applies");
+    }
+    c.apply(&Part::new("mark", Some("front".into()), vec![("points".into(), square)]).expect("mark")).expect("applies");
+    let m = c.build();
+    check(&m, "traced");
+    assert!(!piece(&m, "hair_cut").quads.is_empty());
+    // Without the traced base there is nothing to lay a panel on, and a preset takes its place.
+    assert!(design("boy", &[]).apply(&part("panel front")).is_err());
+    assert!(design("boy", &["hair traced", "hair short"]).hair.traced.is_none());
 }

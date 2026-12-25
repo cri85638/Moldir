@@ -13,4 +13,5 @@ pub mod paint;
 pub mod parts;
 pub mod pose;
 pub mod toon;
+pub mod traced;
 pub mod vrm;

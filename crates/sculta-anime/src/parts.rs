@@ -7,6 +7,7 @@ use crate::hair::{Bangs, Extra, Tails};
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
 use crate::pose;
+use crate::traced::{Mark, Panel, Side, Traced};
 
 /// A value as the caller wrote it.
 #[derive(Debug, Clone, PartialEq)]
@@ -15,6 +16,8 @@ pub enum Arg {
     Text(String),
     Flag(bool),
     Color(Rgb),
+    /// Rows of two or three numbers: an outline, or the widths of a volume.
+    Points(Vec<[f64; 3]>),
 }
 
 /// One call such as `eyes("cat", gap=1.05)`: its name, the word in front and the keywords.
@@ -26,19 +29,21 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 16] = [
     ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
     ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
     ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "lash_color"]),
     ("brows", &[], &["color", "size", "y", "tilt"]),
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "curl", "wave", "ahoge", "seed"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "traced"], &["color", "tips", "shine", "volume", "spiky", "curl", "wave", "ahoge", "seed", "mass", "inside", "ink", "line"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
     ("tails", &["none", "twin", "low_twin", "pony", "buns"], &["length", "width", "y"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
+    ("panel", &["front", "back", "free"], &["points", "lift", "puff", "depth", "color"]),
+    ("mark", &["front", "back"], &["points", "color"]),
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size"]),
     ("prop", &[], &[]),
 ];
@@ -97,6 +102,21 @@ fn color(key: &str, a: &Arg) -> Result<Rgb, String> {
             u32::from_str_radix(&long, 16).map(hex).map_err(|_| bad())
         }
         _ => Err(bad()),
+    }
+}
+
+fn outline(part: &Part) -> Result<Vec<[f64; 2]>, String> {
+    match part.args.iter().find(|a| a.0 == "points").map(|a| &a.1) {
+        Some(Arg::Points(p)) if (3..=1024).contains(&p.len()) && p.iter().all(|p| p[0].abs() < 4.0 && p[1].abs() < 4.0) => Ok(p.iter().map(|p| [p[0], p[1]]).collect()),
+        _ => Err("points= takes 3 to 1024 (x, y) points in head heights, y up from the chin".into()),
+    }
+}
+
+fn side(name: Option<&str>) -> Side {
+    match name {
+        Some("back") => Side::Back,
+        Some("free") => Side::Free,
+        _ => Side::Front,
     }
 }
 
@@ -238,6 +258,7 @@ impl Character {
                         "twin_tails" => (Bangs::Swept, 0.66, 0.72),
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
+                    h.traced = (w == "traced").then(|| Traced::new(h));
                     match w {
                         "short" => (h.spiky, h.volume) = (0.45, 0.5),
                         "wavy" => (h.wave, h.volume) = (1.0, 0.6),
@@ -272,6 +293,42 @@ impl Character {
                     Some(Arg::Flag(b)) => h.ahoge = *b,
                     Some(_) => return Err("ahoge= takes true or false".into()),
                 }
+                let own = ["mass", "inside", "ink", "line"].into_iter().find(|k| get(k).is_some());
+                let Some(t) = &mut h.traced else {
+                    return own.map_or(Ok(()), |k| Err(format!("{k}= belongs to hair(\"traced\")")));
+                };
+                if name.is_some() && get("color").is_some() {
+                    let fresh = Traced { mass: Vec::new(), panels: Vec::new(), marks: Vec::new(), ..Traced::new(&crate::hair::Hair { color: h.color, ..Default::default() }) };
+                    *t = fresh;
+                }
+                match get("mass") {
+                    None => {}
+                    Some(Arg::Points(p)) if (2..=256).contains(&p.len()) && p.iter().all(|r| r[1] < r[2]) && p.windows(2).all(|w| w[0][0] < w[1][0]) => t.mass.clone_from(p),
+                    Some(_) => return Err("mass= takes rows (y, left, right) from the lowest to the highest, left below right".into()),
+                }
+                numbers(part, &mut [("line", &mut t.line, 0.0, 0.05)])?;
+                paint("inside", &mut t.inside)?;
+                paint("ink", &mut t.ink)
+            }
+            "panel" | "mark" => {
+                let points = outline(part)?;
+                let side = side(name);
+                let Some(t) = &mut h.traced else { return Err("goes on hair(\"traced\"), which must come first".into()) };
+                if t.panels.len() + t.marks.len() >= 512 {
+                    return Err("at most 512 panels and marks".into());
+                }
+                if part.kind == "mark" {
+                    let mut c = t.ink;
+                    paint("color", &mut c)?;
+                    t.marks.push(Mark { side, outline: points, color: c });
+                    return Ok(());
+                }
+                let mut p = Panel { side, outline: points, lift: 0.0, puff: 0.015, depth: 0.0, color: None };
+                numbers(part, &mut [("lift", &mut p.lift, 0.0, 0.3), ("puff", &mut p.puff, 0.0, 0.2), ("depth", &mut p.depth, -1.0, 1.0)])?;
+                if let Some(a) = get("color") {
+                    p.color = Some(color("color", a)?);
+                }
+                t.panels.push(p);
                 Ok(())
             }
             "bangs" => {
@@ -499,7 +556,7 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
 /// Leave out what a look at one part does not need.
 pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
     let head = ["face", "eye_white", "iris", "lash", "brow", "lid_line", "mouth"];
-    let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
+    let hair = ["hair", "hair_cut", "hair_ties", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,
         "body" | "bald" => n == "body" || head.contains(&n),
