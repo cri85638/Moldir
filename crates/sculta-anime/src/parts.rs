@@ -2,7 +2,7 @@
 //! what it names, and each can be looked at on its own.
 
 use crate::character::Character;
-use crate::cloth::{Bottom, Neck, Pattern, Shoes, Top};
+use crate::cloth::{Bottom, Coat, Neck, Pattern, Shoes, Top};
 use crate::hair::{Bangs, Extra, Tails};
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
@@ -43,8 +43,8 @@ pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
     ("prop", &[], &[]),
 ];
 
-const GARMENTS: [&str; 20] = [
-    "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "bow", "tie", "scarf",
+const GARMENTS: [&str; 24] = [
+    "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "tunic", "coat", "no_coat", "belt", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow",
 ];
 
@@ -304,7 +304,7 @@ impl Character {
                 let mut x = Extra { angle: 0.0, length: 0.3, width: 0.05, sweep: 0.0, lift: 0.0, curl: 1.0 };
                 numbers(part, &mut [
                     ("angle", &mut x.angle, -360.0, 360.0),
-                    ("length", &mut x.length, 0.05, 4.5),
+                    ("length", &mut x.length, -0.4, 4.5),
                     ("width", &mut x.width, 0.005, 0.25),
                     ("sweep", &mut x.sweep, -90.0, 90.0),
                     ("lift", &mut x.lift, -0.02, 0.3),
@@ -336,7 +336,7 @@ impl Character {
         };
         let o = &mut self.outfit;
         match name {
-            "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" => {
+            "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "tunic" => {
                 only(&["color", "trim", "sleeves", "fit", "hem"])?;
                 let top = match name {
                     "sailor" => Top::Sailor,
@@ -344,6 +344,7 @@ impl Character {
                     "tshirt" => Top::TShirt,
                     "sweater" => Top::Sweater,
                     "hoodie" => Top::Hoodie,
+                    "tunic" => Top::Tunic,
                     _ => Top::Blazer,
                 };
                 // A new garment brings its own colours and neck; the same one is only adjusted.
@@ -355,6 +356,7 @@ impl Character {
                         Top::TShirt => (hex(0xf2f2f4), hex(0x5a78b8), Neck::None),
                         Top::Sweater => (hex(0xf2dfc0), hex(0x7a3b4a), Neck::Bow),
                         Top::Hoodie => (hex(0xe8a05a), hex(0xfff3e0), Neck::None),
+                        Top::Tunic => (hex(0x3d3733), hex(0xeee6da), Neck::None),
                         Top::Blazer => (hex(0x2f3a5f), hex(0xb03040), Neck::Tie),
                     };
                     if top == Top::TShirt {
@@ -371,6 +373,25 @@ impl Character {
                 numbers(part, &mut [("fit", &mut o.fit, 0.4, 2.5), ("hem", &mut o.top_hem, 0.58, 0.74)])?;
                 paint("trim", &mut o.trim)?;
                 paint("color", &mut o.top_color)
+            }
+            "coat" => {
+                only(&["color", "trim", "fit", "hem", "flare", "pattern"])?;
+                let c = o.coat.get_or_insert(Coat { color: hex(0x6f7486), trim: hex(0x2b2927), fit: 1.0, hem: 0.20, flare: 1.0, flap: false });
+                if let Some(a) = get("pattern") {
+                    c.flap = word("pattern", a, &[("plain", false), ("flap", true)])?;
+                }
+                numbers(part, &mut [("fit", &mut c.fit, 0.7, 1.6), ("hem", &mut c.hem, 0.12, 0.50), ("flare", &mut c.flare, 0.3, 2.0)])?;
+                paint("trim", &mut c.trim)?;
+                paint("color", &mut c.color)
+            }
+            "no_coat" => {
+                only(&[])?;
+                o.coat = None;
+                Ok(())
+            }
+            "belt" => {
+                only(&["color"])?;
+                paint("color", o.belt.get_or_insert(hex(0x5f4430)))
             }
             "skirt" | "pants" | "shorts" => {
                 only(&["color", "pattern", "hem", "flare"])?;
@@ -398,7 +419,7 @@ impl Character {
                 paint("color", &mut o.sock_color)
             }
             "loafers" | "sneakers" | "boots" => {
-                only(&["color"])?;
+                only(if name == "boots" { &["color", "trim", "height"] } else { &["color"] })?;
                 let (shoes, c) = match name {
                     "loafers" => (Shoes::Loafers, hex(0x6b3a2a)),
                     "sneakers" => (Shoes::Sneakers, hex(0xb8443c)),
@@ -406,6 +427,14 @@ impl Character {
                 };
                 if shoes != o.shoes {
                     (o.shoes, o.shoe_color) = (shoes, c);
+                }
+                if let Some(a) = get("height") {
+                    o.boot_straps = word("height", a, &[("usual", None), ("knee", Some(hex(0xcfa978)))])?;
+                }
+                match (&mut o.boot_straps, get("trim")) {
+                    (Some(c), _) => paint("trim", c)?,
+                    (None, Some(_)) => return Err("trim= colours the straps of boots with height=\"knee\"".into()),
+                    _ => {}
                 }
                 paint("color", &mut o.shoe_color)
             }

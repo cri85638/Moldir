@@ -16,6 +16,8 @@ pub enum Top {
     Sweater,
     Hoodie,
     Blazer,
+    /// Band collar and a skirt that ends in a point in front.
+    Tunic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +78,27 @@ pub struct Outfit {
     pub neck: Neck,
     pub neck_color: Rgb,
     pub neck_size: f64,
+    /// Straps wound round knee-high boots; none for the usual laced ones.
+    pub boot_straps: Option<Rgb>,
+    pub coat: Option<Coat>,
+    pub belt: Option<Rgb>,
 }
+
+/// A long hooded coat worn open over everything else.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Coat {
+    pub color: Rgb,
+    /// Front edges, cuffs and hood lining.
+    pub trim: Rgb,
+    pub fit: f64,
+    pub hem: f64,
+    pub flare: f64,
+    /// A buttoned flap across the chest.
+    pub flap: bool,
+}
+
+/// Where the skirts of coat and tunic leave the body and start to fall.
+const FALL: f64 = 0.665;
 
 /// Skirt outline by height share: half width, front, back.
 const SKIRT: [[f64; 4]; 8] = [
@@ -174,6 +196,8 @@ struct Cut {
     loose: f64,
     sleeve: f64,
     sleeve_ease: f64,
+    /// Wide open sleeves without a cuff of their own.
+    bell: bool,
     /// Extra fullness just above the cuff.
     puff: f64,
 }
@@ -189,7 +213,7 @@ impl Tailor<'_> {
     fn cut(&self) -> Cut {
         let s = self.outfit.sleeve;
         let o = self.outfit;
-        let c = |hem, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }, neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
+        let c = |hem, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }, neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, bell: false, puff };
         match self.outfit.top {
             Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
             Top::Shirt => c(0.700, 0.974, 0.0055, 0.45, 0.0070, 0.005),
@@ -197,6 +221,7 @@ impl Tailor<'_> {
             Top::Sweater => c(0.660, 0.962, 0.0110, 0.75, 0.0110, 0.006),
             Top::Hoodie => c(0.632, 0.966, 0.0170, 0.95, 0.0160, 0.008),
             Top::Blazer => c(0.622, 0.964, 0.0130, 0.62, 0.0120, 0.0),
+            Top::Tunic => c(0.640, 0.966, 0.0060, 0.35, 0.0070, 0.0),
         }
     }
 
@@ -270,10 +295,12 @@ impl Tailor<'_> {
         m.stitch(last, &high, false);
 
         // Sleeve.
-        let mut ring = rim;
+        // The body of a wide coat reaches past the first rings of the arm, so its sleeve starts
+        // further out, on a rim of its own in the picture.
+        let mut ring: Vec<u32> = if c.bell { rim.iter().enumerate().map(|(k, i)| m.vert(m.pos[*i as usize], sleeve_uv(0.02, k as f64 / LIMB as f64))).collect() } else { rim };
         let end = c.sleeve;
-        let long = end > 0.75;
-        let mut ts: Vec<f64> = [0.03, 0.09, 0.17, 0.26, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03).collect();
+        let long = end > 0.75 && !c.bell;
+        let mut ts: Vec<f64> = [0.03, 0.09, 0.17, 0.26, 0.35, 0.42, 0.47, 0.51, 0.56, 0.63, 0.72, 0.81].into_iter().filter(|t| *t < end - 0.03 && (!c.bell || *t > 0.10)).collect();
         if long {
             ts.extend([end - 0.085, end - 0.045, end - 0.040]);
         }
@@ -345,10 +372,23 @@ impl Tailor<'_> {
     /// Everything worn, in drawing order.
     pub fn build(&self) -> Vec<Piece> {
         let mut out = Vec::new();
+        let coated = self.outfit.coat.is_some();
         self.legs(&mut out);
         self.lower(&mut out);
+        let first = out.len();
         self.upper(&mut out);
+        if coated {
+            // Under a coat only the front and the neck of a top show; the rest would push through.
+            let f = self.fig;
+            let seen = |p: Vec3| p.x.abs() < f.g(0.062) && (p.z > 0.0 || p.y > f.y(0.955));
+            for p in out[first..].iter_mut().filter(|p| p.name == "top") {
+                let g = &mut p.mesh;
+                g.quads.retain(|q| q.iter().all(|i| seen(g.pos[*i as usize])));
+            }
+        }
         self.feet(&mut out);
+        self.coat(&mut out);
+        self.belt(&mut out);
         out
     }
 
@@ -359,7 +399,7 @@ impl Tailor<'_> {
         let share = f.share(p.y);
         if share > 0.80 && p.x.abs() > f.g(0.09) {
             let t = (p.x.abs() - f.shoulder().x) / f.arm_length();
-            return t > o.sleeve - 0.06;
+            return t > if o.coat.is_some() { 0.90 } else { o.sleeve - 0.06 };
         }
         if share > 0.6 {
             // Only the neck, and the throat in a sailor's V.
@@ -371,7 +411,8 @@ impl Tailor<'_> {
             Bottom::Pants => 0.0,
             Bottom::Shorts => o.hem + 0.02,
         };
-        share < covered && share > o.socks - 0.02 && share > 0.02
+        let boot = if o.shoes == Shoes::Boots && o.boot_straps.is_some() { 0.24 } else { 0.0 };
+        share < covered && share > boot && share > o.socks - 0.02 && share > 0.02
     }
 
     fn upper(&self, out: &mut Vec<Piece>) {
@@ -489,6 +530,7 @@ impl Tailor<'_> {
                 self.hoodie(out, &c, &form, &common);
                 self.neckwear(out, &form, 0.940, 0.185);
             }
+            Top::Tunic => self.tunic(out, &c, &form, &common),
             Top::Blazer => {
                 self.under_shirt(out);
                 let neck = |y: f64| if y < 0.660 { 0.55 * ((0.660 - y) / 0.04).max(0.0).powi(2) * 0.6 } else { Self::v_open(y, 0.790, 0.962, 34.0) };
@@ -558,7 +600,7 @@ impl Tailor<'_> {
 
     /// A white shirt whose collar and front show under a sweater or blazer.
     fn under_shirt(&self, out: &mut Vec<Piece>) {
-        let c = Cut { hem: 0.74, neck: 0.974, ease: 0.0045, loose: 0.2, sleeve: 0.25, sleeve_ease: 0.003, puff: 0.0 };
+        let c = Cut { hem: 0.74, neck: 0.974, ease: 0.0045, loose: 0.2, sleeve: 0.25, sleeve_ease: 0.003, bell: false, puff: 0.0 };
         let form = self.form(&c);
         let white = hex(0xfafafc);
         let (dark, ink) = (shade_of(white), hex(0x8c90a8));
@@ -625,44 +667,8 @@ impl Tailor<'_> {
             image: Image::paint(128, 64, |u, w| mix3(base, dark, 0.9 * edge((w - 0.93).abs().min(((u - 0.5).abs() - 0.47).abs()) - 0.008, 0.02))),
             double_sided: true,
         });
-        // The hood lying on the back: a soft roll, thin at the throat, full and hanging behind.
+        self.hood(out, base, o.trim, 1.0);
         let f = self.fig;
-        let n = 36;
-        let rings: Vec<Vec<Vec3>> = (0..=n)
-            .map(|i| {
-                let t = i as f64 / n as f64;
-                let a = mix(-172.0, 172.0, t).to_radians();
-                // `a` runs round the back: 0 is the nape.
-                let around = PI + a;
-                let back = 0.5 + 0.5 * a.cos();
-                let (sn, cs) = around.sin_cos();
-                let grow = mix(1.0, 1.16, f.male);
-                let c0 = v(f.g(0.047 * grow) * sn, f.y(mix(0.946, 0.965, ramp(0.0, 0.5, back))), f.g(-0.012) + f.g(if cs > 0.0 { 0.040 } else { 0.044 }) * cs);
-                let out_dir = v(sn, 0.0, cs);
-                let (wide, tall) = (f.g(mix(0.011, 0.032, back.powf(1.3))), f.g(mix(0.013, 0.032, back)));
-                let mid = c0 + out_dir * (wide * mix(0.30, 0.80, back));
-                (0..12)
-                    .map(|k| {
-                        let (s, q) = (f64::from(k) / 12.0 * 2.0 * PI).sin_cos();
-                        // The bottom of the hood sags into a soft point behind.
-                        let sag = f.g(0.045) * back.powi(5) * (-s).max(0.0);
-                        mid + out_dir * (q * wide) + Vec3::Y * (s * tall - sag)
-                    })
-                    .collect()
-            })
-            .collect();
-        let mut hood = crate::mesh::tube(&rings, |u, j| [u as f32, j as f32 / n as f32], true, true);
-        hood.quads.iter_mut().for_each(|q| if q[2] == q[3] { q.swap(0, 1) } else { q.reverse() });
-        self.weigh(&mut hood);
-        out.push(Piece {
-            name: "hood",
-            mesh: hood,
-            image: Image::paint(128, 64, |u, _| {
-                let inside = ramp(0.26, 0.30, u) * (1.0 - ramp(0.55, 0.60, u));
-                mix3(base, o.trim, inside)
-            }),
-            double_sided: true,
-        });
         // Drawstrings, unless a scarf hangs over them.
         if o.neck == Neck::Scarf {
             return;
@@ -681,6 +687,50 @@ impl Tailor<'_> {
         }
         self.weigh(&mut cords);
         out.push(Piece { name: "cords", mesh: cords, image: Image::flat(mix3([1.0; 3], o.trim, 0.12)), double_sided: false });
+    }
+
+    /// The hood lying on the back: a soft roll, thin at the throat, full and hanging behind.
+    fn hood(&self, out: &mut Vec<Piece>, base: Rgb, lining: Rgb, size: f64) {
+        let f = self.fig;
+        let n = 36;
+        let rings: Vec<Vec<Vec3>> = (0..=n)
+            .map(|i| {
+                let t = i as f64 / n as f64;
+                let a = mix(-172.0, 172.0, t).to_radians();
+                // `a` runs round the back: 0 is the nape.
+                let around = PI + a;
+                let back = 0.5 + 0.5 * a.cos();
+                let (sn, cs) = around.sin_cos();
+                let grow = mix(1.0, 1.16, f.male);
+                // A larger hood is also fuller at the throat, where its halves meet in a V.
+                let front = 0.028 * (size - 1.0) * (1.0 - back);
+                let c0 = v(f.g((0.047 + 0.036 * (size - 1.0)) * grow) * sn, f.y(mix(0.946 - 0.030 * (size - 1.0), 0.965, ramp(0.0, 0.5, back))), f.g(-0.012) + f.g(if cs > 0.0 { 0.040 } else { 0.044 }) * cs);
+                let out_dir = v(sn, 0.0, cs);
+                let (wide, tall) = (size * f.g(mix(0.011, 0.032, back.powf(1.3)) + front), size * f.g(mix(0.013, 0.032, back) + front));
+                let mid = c0 + out_dir * (wide * mix(0.30, 0.80, back));
+                (0..12)
+                    .map(|k| {
+                        let (s, q) = (f64::from(k) / 12.0 * 2.0 * PI).sin_cos();
+                        // The bottom of the hood sags into a soft point behind.
+                        let sag = f.g(0.045) * back.powi(5) * (-s).max(0.0);
+                        mid + out_dir * (q * wide) + Vec3::Y * (s * tall - sag)
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut hood = crate::mesh::tube(&rings, |u, j| [u as f32, j as f32 / n as f32], true, true);
+        hood.quads.iter_mut().for_each(|q| if q[2] == q[3] { q.swap(0, 1) } else { q.reverse() });
+        // Stiff across the shoulders, whatever the arms do.
+        hood.paint_skin(|p| self.fig.skin_at(self.bones, v(p.x * 0.35, p.y, p.z)));
+        out.push(Piece {
+            name: "hood",
+            mesh: hood,
+            image: Image::paint(128, 64, |u, _| {
+                let inside = ramp(0.26, 0.30, u) * (1.0 - ramp(0.55, 0.60, u));
+                mix3(base, lining, inside)
+            }),
+            double_sided: true,
+        });
     }
 
     fn neckwear(&self, out: &mut Vec<Piece>, form: &Form, y: f64, drop: f64) {
@@ -854,6 +904,9 @@ impl Tailor<'_> {
             }
             p = mix3(p, dark, 0.7 * edge((k - 0.40).abs() * 0.3 - 0.0007, 0.0014));
             p = mix3(p, dark, 0.9 * edge((s - hem - 0.016).abs() - 0.0007, 0.0012));
+            if shorts && o.pattern == Pattern::Hem {
+                p = mix3(p, hex(0x2b2927), edge(s - hem - 0.040, 0.0015));
+            }
             if s > 0.738 {
                 p = mix3(times(c, 0.92), ink, edge((s - 0.739).abs() - 0.0008, 0.0012));
             }
@@ -917,17 +970,7 @@ impl Tailor<'_> {
             }
             n.iter().map(|d| d.normalized()).collect()
         };
-        let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
-        let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));
-        m.paint_skin(|p| -> Skin {
-            let s = f.share(p.y);
-            // The cloth over a thigh goes with it, the folds between the legs hang back.
-            let over = ramp(0.0, 0.045, p.x.abs() / f.girth);
-            let leg = mix(0.78, 0.86, over) * (1.0 - ramp(0.535, 0.655, s));
-            let l = ramp(-0.075, 0.075, p.x / f.girth);
-            let up = 0.5 * ramp(0.70, 0.77, s);
-            crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
-        });
+        self.weigh_skirt(&mut m);
         let c = o.bottom_color;
         let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.75));
         let tall = 0.768 - o.hem;
@@ -956,6 +999,275 @@ impl Tailor<'_> {
             if w > 0.93 { mix3(times(c, 0.86), times(c, 0.45), edge((w - 0.932).abs() - 0.002, 0.002)) } else { p }
         });
         (m, image)
+    }
+
+    /// Cloth that hangs from the hips and goes along with the thighs.
+    fn weigh_skirt(&self, m: &mut Mesh) {
+        let f = self.fig;
+        let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
+        let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));
+        m.paint_skin(|p| -> Skin {
+            let s = f.share(p.y);
+            // The cloth over a thigh goes with it, the folds between the legs hang back.
+            let over = ramp(0.0, 0.045, p.x.abs() / f.girth);
+            let leg = mix(0.78, 0.86, over) * (1.0 - ramp(0.535, 0.655, s));
+            let l = ramp(-0.075, 0.075, p.x / f.girth);
+            let up = 0.5 * ramp(0.70, 0.77, s);
+            crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
+        });
+    }
+
+    /// A point of cloth that lies on `form` down to the hips and then falls to `hem`, `wide` times
+    /// (sideways, front, back) further out there.
+    fn hang(&self, form: &Form, a: f64, s: f64, hem: f64, wide: [f64; 3], off: f64) -> Vec3 {
+        let f = self.fig;
+        let [_, w, zf, zb, n] = lookup(&form.0, f.y(s.max(FALL)));
+        let t = ((FALL - s) / (FALL - hem)).max(0.0);
+        // Soft folds open towards the hem.
+        let fold = 1.0 + 0.040 * wide[0] / 0.05 * t * (a * 9.0).cos();
+        let (w, zf, zb) = (w + f.g(wide[0]) * t, zf + f.g(wide[1]) * t, zb - f.g(wide[2]) * t);
+        let (sn, cs) = a.sin_cos();
+        let mid = 0.5 * (zf + zb);
+        let k = (sn.abs().powf(n) + cs.abs().powf(n)).powf(-1.0 / n) * fold;
+        let out = v(sn, 0.0, cs) * off;
+        v(w * sn * k, f.y(s), mid + (if cs > 0.0 { zf - mid } else { mid - zb }) * cs * k) + out
+    }
+
+    fn tunic(&self, out: &mut Vec<Piece>, c: &Cut, form: &Form, common: &dyn Fn(Spot, Rgb) -> Rgb) {
+        let (f, o) = (self.fig, self.outfit);
+        let (base, line) = (o.top_color, o.trim);
+        out.push(Piece { name: "top", mesh: self.shell(c, form, |_| 0.0), image: Image::paint(1024, 1024, |u, w| common(spot(u, w), base)), double_sided: true });
+        // The skirt: short at the sides, a point in front.
+        let hem = |a: f64| 0.370 + 0.120 * ((a.abs() / 0.85).min(1.0)) - 0.03 * ramp(1.6, PI, a.abs());
+        let (nj, ni) = (14, 72);
+        let rows: Vec<Vec<Vec3>> = (0..=nj)
+            .map(|j| {
+                (0..=ni)
+                    .map(|i| {
+                        let a = mix(-PI, PI, f64::from(i) / f64::from(ni));
+                        self.hang(form, a, mix(hem(a), FALL + 0.012, f64::from(j) / f64::from(nj)), 0.38, [0.010, 0.012, 0.010], 0.0012)
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, (j as f64 / f64::from(nj)) as f32]);
+        m.thicken(0.003);
+        self.weigh_skirt(&mut m);
+        out.push(Piece {
+            name: "tunic",
+            mesh: m,
+            image: Image::paint(1024, 512, |u, w| {
+                let a = (u - 0.5) * 2.0 * PI;
+                let up = w * (FALL + 0.012 - hem(a));
+                let gap = edge(0.075 - a.abs(), 0.01);
+                let p = mix3(base, line, edge((up - 0.034).abs() - 0.0062, 0.0015) * gap);
+                // A diamond where the two lines would meet.
+                mix3(p, line, edge(a.abs() / 0.050 + (up - 0.036).abs() / 0.021 - 1.0, 0.06))
+            }),
+            double_sided: true,
+        });
+        // A white band collar with a brown edge and tab.
+        let neck = f.torso(0.0050);
+        let rows: Vec<Vec<[f64; 2]>> = (0..=5).map(|j| (0..=40).map(|i| [mix(-PI, PI, f64::from(i) / 40.0), mix(0.956, 0.991, f64::from(j) / 5.0)]).collect()).collect();
+        let collar = self.drape(&neck, &rows, |_, j| 0.002 + 0.004 * j);
+        let brown = hex(0x8a6238);
+        out.push(Piece {
+            name: "collar",
+            mesh: collar,
+            image: Image::paint(512, 64, |u, w| {
+                let tab = edge((u - 0.5).abs() - 0.030, 0.004);
+                mix3(mix3(hex(0xf1ece4), brown, edge(0.72 - w, 0.05).max(tab)), times(brown, 0.45), edge(((u - 0.5).abs() - 0.031).abs() - 0.003, 0.004))
+            }),
+            double_sided: true,
+        });
+    }
+
+    fn coat_form(&self, k: &Coat) -> (Cut, Form) {
+        let c = Cut { hem: 0.655, neck: 0.962, ease: 0.0210 * k.fit, loose: 0.55, sleeve: 0.80, sleeve_ease: 0.0210 * k.fit, bell: true, puff: 0.012 };
+        let form = self.form(&c);
+        (c, form)
+    }
+
+    fn coat_wide(k: &Coat) -> [f64; 3] {
+        [0.062 * k.flare, 0.042 * k.flare, 0.060 * k.flare]
+    }
+
+    fn coat(&self, out: &mut Vec<Piece>) {
+        let Some(k) = &self.outfit.coat else { return };
+        let f = self.fig;
+        let (c, form) = self.coat_form(k);
+        let wide = Self::coat_wide(k);
+        let (base, trim) = (k.color, k.trim);
+        let (dark, ink, white) = (shade_of(base), times(base, 0.42), hex(0xeee6da));
+        // Closed on the chest, open from there to the hem.
+        let hem = k.hem;
+        let open = move |s: f64| if s > 0.90 { 0.50 * ramp(0.922, 0.962, s) } else if s > FALL { 0.36 * ((0.815 - s) / (0.815 - FALL)).max(0.0) } else { mix(0.36, 0.60, (FALL - s) / (FALL - hem)) };
+        let seams = move |mut p: Rgb, a: f64| {
+            for at in [0.78, 1.22, 2.35] {
+                p = mix3(p, ink, 0.75 * edge((a.abs() - at).abs() * 0.15 - 0.0009, 0.0014));
+            }
+            p
+        };
+        out.push(Piece {
+            name: "coat",
+            mesh: self.shell(&c, &form, open),
+            image: Image::paint(1024, 1024, |u, w| {
+                let s = spot(u, w);
+                let p = mix3(base, dark, 0.9 * folds(s));
+                match s {
+                    Spot::Torso(a, y) => {
+                        let p = if y < 0.93 { seams(p, a) } else { p };
+                        if y < 0.815 { mix3(p, trim, edge((a.abs() - open(y)) * 0.14 - 0.021, 0.0015)) } else { p }
+                    }
+                    Spot::Sleeve(t, _) => mix3(p, ink, 0.8 * edge((t - 0.035).abs() * 0.3 - 0.0008, 0.0014)),
+                }
+            }),
+            double_sided: true,
+        });
+        let (nj, ni) = (18, 80);
+        let rows: Vec<Vec<Vec3>> = (0..=nj)
+            .map(|j| {
+                let s = mix(hem, FALL + 0.008, f64::from(j) / f64::from(nj));
+                (0..=ni).map(|i| self.hang(&form, mix(open(s) - 2.0 * PI, -open(s), f64::from(i) / f64::from(ni)), s, hem, wide, 0.0008)).collect()
+            })
+            .collect();
+        let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, (0.5 + 0.5 * j as f64 / f64::from(nj)) as f32]);
+        let n = m.uv.len();
+        m.thicken(0.005);
+        // The inside has its own colour in the lower half of the picture.
+        m.uv[n..].iter_mut().for_each(|u| u[1] = 0.25);
+        self.weigh_skirt(&mut m);
+        let lining = mix3(times(base, 0.52), trim, 0.10);
+        out.push(Piece {
+            name: "coat_skirt",
+            mesh: m,
+            image: Image::paint(2048, 512, |u, w| {
+                if w < 0.49 {
+                    return lining;
+                }
+                let s = mix(hem, FALL + 0.008, (w - 0.5) * 2.0);
+                let a = mix(open(s), PI, 1.0 - (2.0 * u - 1.0).abs());
+                let r = mix(0.145, 0.235, ((FALL - s) / (FALL - hem)).max(0.0));
+                mix3(seams(base, a), trim, edge((a - open(s)) * r - 0.023, 0.0015))
+            }),
+            double_sided: true,
+        });
+        // Wide turned-back cuffs with a light edge.
+        let mut m = Mesh::default();
+        let mut low: Option<Vec<u32>> = None;
+        for (i, (t, grow)) in [(0.70, 0.030), (0.705, 0.0455), (0.727, 0.0470), (0.732, 0.0450), (0.82, 0.0470), (0.950, 0.0490), (0.953, 0.0440), (0.81, 0.0400)].into_iter().enumerate() {
+            let row: Vec<u32> = (0..LIMB)
+                .map(|q| {
+                    let mut p = f.arm(t, q as f64, grow * k.fit);
+                    p.y -= 0.010;
+                    m.vert(p, [0.5, ((i as f64 + 0.5) / 8.0) as f32])
+                })
+                .collect();
+            if let Some(l) = low {
+                m.stitch(&l, &row, true);
+            }
+            low = Some(row);
+        }
+        let mut m = m.both_sides();
+        self.weigh(&mut m);
+        out.push(Piece { name: "cuffs", mesh: m, image: Image::paint(8, 256, |_, w| if w < 0.375 { white } else { trim }), double_sided: true });
+        self.hood(out, base, trim, 1.25);
+        if k.flap {
+            self.flap(out, &form, base, trim);
+        }
+    }
+
+    /// A framed flap over the chest with a button on each side and two tabs below it.
+    fn flap(&self, out: &mut Vec<Piece>, form: &Form, base: Rgb, trim: Rgb) {
+        let f = self.fig;
+        let patch = |x: [f64; 2], y: [f64; 2], off: f64| {
+            let rows: Vec<Vec<[f64; 2]>> = (0..=6)
+                .map(|j| {
+                    let s = mix(y[0], y[1], f64::from(j) / 6.0);
+                    (0..=20).map(|i| [form.angle(f.g(mix(x[0], x[1], f64::from(i) / 20.0)), f.y(s)), s]).collect()
+                })
+                .collect();
+            let mut m = self.drape(form, &rows, |_, _| off);
+            // Stiff: it stays flat between the shoulders.
+            self.weigh(&mut m);
+            m
+        };
+        let frame = |wide: f64, tall: f64, edge_w: f64| {
+            Image::paint(512, 256, move |u, w| {
+                let d = ((0.5 - (u - 0.5).abs()) * wide).min((0.5 - (w - 0.5).abs()) * tall);
+                mix3(base, trim, edge(d - edge_w, 0.0015))
+            })
+        };
+        for s in [1.0, -1.0] {
+            let x = if s > 0.0 { [0.016, 0.070] } else { [-0.070, -0.016] };
+            out.push(Piece { name: "flap_tab", mesh: patch(x, [0.778, 0.830], 0.0060), image: frame(0.082, 0.050, 0.011), double_sided: true });
+            let x = if s > 0.0 { [0.056, 0.066] } else { [-0.066, -0.056] };
+            out.push(Piece { name: "flap_strap", mesh: patch(x, [0.890, 0.945], 0.0050), image: Image::flat(trim), double_sided: true });
+        }
+        out.push(Piece { name: "flap", mesh: patch([-0.076, 0.076], [0.806, 0.898], 0.0120), image: frame(0.222, 0.108, 0.0135), double_sided: true });
+        let mut m = Mesh::default();
+        for x in [-0.040, 0.040] {
+            let y = f.y(0.856);
+            let at = form.off(form.angle(f.g(x), y), y, 0.012);
+            let face = (at - form.at(form.angle(f.g(x), y), y)).normalized();
+            let side = Vec3::Y.cross(face).normalized();
+            let up = face.cross(side);
+            let rings: Vec<Vec<Vec3>> = [(0.0165, 0.0), (0.0175, 0.004), (0.0150, 0.0085), (0.0080, 0.0105)]
+                .iter()
+                .map(|(r, h)| (0..20).map(|q| { let (s, c) = (f64::from(q) / 20.0 * 2.0 * PI).sin_cos(); at + side * (c * r) + up * (s * r) + face * *h }).collect())
+                .collect();
+            m.append(&crate::mesh::tube(&rings, |_, _| [0.5, 0.5], true, true));
+        }
+        self.weigh(&mut m);
+        out.push(Piece { name: "buttons", mesh: m, image: Image::flat(times(trim, 0.8)), double_sided: false });
+    }
+
+    /// A belt lying on the hips, over the coat if there is one, with its long end hanging down.
+    fn belt(&self, out: &mut Vec<Piece>) {
+        let o = self.outfit;
+        let Some(c) = o.belt else { return };
+        let f = self.fig;
+        let (form, hem, wide) = match &o.coat {
+            Some(k) => (self.coat_form(k).1, k.hem, Self::coat_wide(k)),
+            None => (self.form(&self.cut()), 0.38, [0.010, 0.012, 0.010]),
+        };
+        let ink = times(c, 0.5);
+        // Lower in front, a little higher on the left hip.
+        let mid = |a: f64| 0.674 - 0.026 * (0.5 + 0.5 * a.cos()).powi(3) + 0.007 * a.sin();
+        let rows: Vec<Vec<Vec3>> = (0..=4)
+            .map(|j| (0..=80).map(|i| { let a = mix(-PI, PI, f64::from(i) / 80.0); self.hang(&form, a, mid(a) + mix(-0.0130, 0.0130, f64::from(j) / 4.0), hem, wide, 0.0090) }).collect())
+            .collect();
+        let mut belt = Mesh::grid(&rows, |j, i| [i as f32 / 80.0, j as f32 / 4.0]);
+        belt.thicken(0.006);
+        self.weigh_skirt(&mut belt);
+        let edges = move |w: f64| mix3(c, ink, 0.8 * edge(((w - 0.5).abs() - 0.42).abs() - 0.012, 0.02));
+        out.push(Piece { name: "belt", mesh: belt, image: Image::paint(16, 128, |_, w| edges(w)), double_sided: true });
+        // The end comes out of a knot; `t` runs down it.
+        let strip = |x: [f64; 2], s: [f64; 2], half: [f64; 2], off: f64, n: i32| {
+            let rows: Vec<Vec<Vec3>> = (0..=n)
+                .map(|j| {
+                    let t = 1.0 - f64::from(j) / f64::from(n);
+                    let (x, s, half) = (mix(x[0], x[1], t), mix(s[0], s[1], t), mix(half[0], half[1], t));
+                    (0..=4).map(|i| self.hang(&form, form.angle(f.g(x) + half * mix(-1.0, 1.0, f64::from(i) / 4.0), f.y(FALL)), s, hem, wide, off)).collect()
+                })
+                .collect();
+            let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 4.0, 1.0 - j as f32 / n as f32]);
+            m.thicken(0.005);
+            self.weigh_skirt(&mut m);
+            m
+        };
+        out.push(Piece {
+            name: "belt_end",
+            mesh: strip([-0.004, -0.016], [0.645, 0.405], [0.014, 0.012], 0.013, 16),
+            image: Image::paint(64, 512, |u, w| if w > 0.945 { hex(0xb9bcc2) } else { edges(u) }),
+            double_sided: true,
+        });
+        out.push(Piece { name: "belt_knot", mesh: strip([0.010, -0.004], [0.666, 0.628], [0.016, 0.022], 0.0185, 6), image: Image::paint(64, 64, |u, _| edges(u)), double_sided: true });
+        let at = self.hang(&form, form.angle(f.g(-0.004), f.y(FALL)), 0.644, hem, wide, 0.019);
+        let rings: Vec<Vec<Vec3>> = [(0.0085, 0.0), (0.0080, 0.004), (0.0045, 0.006)].iter().map(|(r, h)| (0..14).map(|q| { let (s, c) = (f64::from(q) / 14.0 * 2.0 * PI).sin_cos(); at + v(c * r, s * r, *h) }).collect()).collect();
+        let mut stud = crate::mesh::tube(&rings, |_, _| [0.5, 0.5], true, true);
+        self.weigh_skirt(&mut stud);
+        out.push(Piece { name: "belt_stud", mesh: stud, image: Image::flat(hex(0xb9bcc2)), double_sided: false });
     }
 
     fn legs(&self, out: &mut Vec<Piece>) {
@@ -1058,7 +1370,8 @@ impl Tailor<'_> {
         };
         let loafers = o.shoes == Shoes::Loafers;
         // The foot itself, in sock or skin, fills the opening.
-        let foot = if o.socks > 0.02 { o.sock_color } else { self.skin };
+        let tall_boots = boots && o.boot_straps.is_some();
+        let foot = if tall_boots { c } else if o.socks > 0.02 { o.sock_color } else { self.skin };
         out.push(Piece { name: "feet", mesh: build(-f.g(0.0012), None, false), image: Image::flat(foot), double_sided: false });
         let upper = build(0.0, None, loafers);
         let (dark, ink, white) = (shade_of(c), times(c, 0.45), [0.97; 3]);
@@ -1092,6 +1405,7 @@ impl Tailor<'_> {
                         if top < 0.50 { p = mix3(p, white, edge(d, 0.008)); }
                     }
                 }
+                Shoes::Boots if tall_boots => {}
                 Shoes::Boots => {
                     p = mix3(p, ink, 0.8 * edge((u - 0.74 - 0.05 * top).abs() - 0.004, 0.006));
                     if (0.42..0.72).contains(&u) && top > 0.60 {
@@ -1103,13 +1417,16 @@ impl Tailor<'_> {
         });
         out.push(Piece { name: "shoes", mesh: upper, image, double_sided: false });
         let slab = build(f.g(0.0022), Some([0.0, sole]), false);
-        let sole_color = if sneakers { white } else { times(c, 0.42) };
+        let sole_color = if sneakers { white } else if boots && o.boot_straps.is_some() { hex(0x7d5538) } else { times(c, 0.42) };
         out.push(Piece { name: "soles", mesh: slab, image: Image::flat(sole_color), double_sided: false });
         if loafers {
             return;
         }
         // The opening: a collar round the ankle, or the shaft of a boot.
-        let high = if boots { 0.255 } else { 0.0 };
+        let tall = if boots { o.boot_straps } else { None };
+        let high = if tall.is_some() { 0.280 } else if boots { 0.255 } else { 0.0 };
+        // Knee-high boots rise to a point in front.
+        let peak = |k: f64| if tall.is_some() { 0.030 * (1.0 - ((k * 18.0 - 54.0 + 180.0).rem_euclid(360.0) - 180.0).abs() / 62.0).max(0.0) } else { 0.0 };
         let mut m = Mesh::default();
         let shares: Vec<(f64, f64)> = if boots {
             vec![(0.030, 0.006), (0.055, 0.0050), (0.080, 0.0045), (0.120, 0.0050), (0.170, 0.0052), (0.215, 0.0056), (high - 0.018, 0.0060), (high - 0.016, 0.0090), (high, 0.0095), (high - 0.001, 0.0050), (high - 0.03, 0.0035)]
@@ -1118,11 +1435,14 @@ impl Tailor<'_> {
         };
         let mut low: Option<Vec<u32>> = None;
         for (s, grow) in &shares {
+            // Tall boots are loose at the ankle.
+            let slack = if tall.is_some() { 0.0040 * (-((*s - 0.066) / 0.016).powi(2)).exp() } else { 0.0 };
             let row: Vec<u32> = (0..LIMB)
                 .map(|k| {
-                    let p = f.leg(f.y(*s), k as f64, *grow + fat * 0.4);
+                    let s = s + peak(k as f64) * ramp(high - 0.08, high - 0.02, *s);
+                    let p = f.leg(f.y(s), k as f64, *grow + fat * 0.4 + slack);
                     // Each boot has its own half of the picture.
-                    m.vert(p, [(0.5 * k as f64 / LIMB as f64) as f32, (s / 0.3) as f32])
+                    m.vert(p, [(0.5 * k as f64 / LIMB as f64) as f32, (s / 0.33) as f32])
                 })
                 .collect();
             if let Some(l) = low {
@@ -1132,10 +1452,15 @@ impl Tailor<'_> {
         }
         let mut m = m.both_sides();
         self.weigh(&mut m);
-        let shaft = Image::paint(128, 256, |u, w| {
-            let s = w * 0.3;
+        let shaft = Image::paint(if tall_boots { 1024 } else { 128 }, if tall_boots { 1024 } else { 256 }, |u, w| {
+            let s = w * 0.33;
             let front = (u.min(1.0 - u) * 2.0 - 0.15).abs();
             let mut p = c;
+            if tall.is_some() {
+                let k = u * 2.0 * LIMB as f64;
+                let k = if u > 0.5 { 2.0 * LIMB as f64 - k } else { k };
+                return mix3(p, hex(0xeee6da), edge((s - high + 0.030 - peak(k)).abs() - 0.0022, 0.0015) * edge(0.0004 - peak(k), 0.002));
+            }
             if boots {
                 if s > high - 0.017 { return times(c, 0.84); }
                 if front < 0.05 {
@@ -1145,6 +1470,30 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "shoe_tops", mesh: m, image: shaft, double_sided: true });
+        if let Some(c) = tall {
+            // Two loops that cross in front and behind.
+            let mut m = Mesh::default();
+            for (way, off) in [(1.0, 0.0100), (-1.0, 0.0125)] {
+                let rows: Vec<Vec<Vec3>> = (0..=3)
+                    .map(|j| {
+                        (0..=48)
+                            .map(|i| {
+                                let k = f64::from(i) / 48.0 * LIMB as f64;
+                                let turn = (k * 18.0 - 54.0).to_radians();
+                                let s = 0.184 + way * 0.080 * turn.sin() + mix(-0.019, 0.019, f64::from(j) / 3.0);
+                                f.leg(f.y(s), k, off)
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let mut one = Mesh::grid(&rows, |_, _| [0.5, 0.5]);
+                one.thicken(0.004);
+                m.append(&one);
+            }
+            let mut m = m.both_sides();
+            self.weigh(&mut m);
+            out.push(Piece { name: "straps", mesh: m, image: Image::flat(c), double_sided: true });
+        }
     }
 
     fn weigh_foot(&self, m: &mut Mesh) {

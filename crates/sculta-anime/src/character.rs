@@ -49,6 +49,9 @@ impl Default for Character {
                 shoe_color: hex(0x6b3a2a),
                 neck: Neck::Bow,
                 neck_color: hex(0xd8344a),
+                boot_straps: None,
+                coat: None,
+                belt: None,
             },
             glasses: None,
             cat_ears: false,
@@ -163,7 +166,7 @@ impl Character {
     pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         // Locks lie on the chest or on the back instead of sinking into the shoulders.
-        let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie { 0.016 } else { 0.0 });
+        let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie || self.outfit.coat.is_some() { 0.016 } else { 0.0 });
         let clear = |p: Vec3, in_front: bool| {
             let w = fig.head_at(p);
             let share = fig.share(w.y);

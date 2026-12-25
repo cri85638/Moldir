@@ -62,6 +62,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Flat or thin hair | `hair(volume=0.6)`, `hairback(width=1.15)` |
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
 | Looser clothes | `wear("hoodie", fit=1.3)` |
+| Long coat, traveller, mage | `wear("tunic")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")` |
 | Same style, another person | `hair(seed=)`, `head(...)`, `eyes(gap=, tilt=)` |
 
 ## Props

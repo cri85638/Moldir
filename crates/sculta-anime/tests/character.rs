@@ -305,3 +305,19 @@ fn mistakes_are_answered_with_the_choices() {
         }
     }
 }
+
+#[test]
+fn a_coat_goes_over_any_top_and_comes_off_again() {
+    for top in ["wear tunic", "wear hoodie", "wear shirt"] {
+        let bare = design("boy", &[top]).build();
+        let worn = design("boy", &[top, "wear coat", "wear belt"]).build();
+        check(&worn, top);
+        for n in ["coat", "coat_skirt", "cuffs", "belt"] {
+            assert!(!piece(&worn, n).quads.is_empty(), "{n} over {top}");
+        }
+        // The sleeves of the top are hidden, or they would push through those of the coat.
+        assert!(piece(&worn, "top").quads.len() < piece(&bare, "top").quads.len(), "{top}");
+        let off = design("boy", &[top, "wear coat", "wear no_coat"]).build();
+        assert_eq!(off.parts.len(), bare.parts.len(), "{top}");
+    }
+}

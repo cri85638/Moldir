@@ -1,0 +1,25 @@
+# Fan art made from a reference picture: hooded coat with a chest flap, tunic, belt and strapped boots.
+_tan = (0.80, 0.66, 0.46)
+_pouch = union([
+  box(0.050, 0.11, 0.13) | bevel("all", 0.012, segs=2) | mat("tan", color=_tan),
+  box(0.058, 0.118, 0.055, at=(0, 0, 0.042)) | bevel("all", 0.012, segs=2) | mat("lid", color=(0.70, 0.55, 0.36)),
+])
+_mole = icosphere(0.0022, 1) | mat("mole", color=(0.30, 0.18, 0.15))
+# Fringe: side, angle, sweep, fall, width, lift, curl. A short M at the parting, then locks to the brows.
+_one = [(5,3,-0.13,0.040,0.012,0.4), (8,24,0.09,0.058,0.004,0.6), (15,28,0.16,0.062,0.014,0.6), (25,22,0.23,0.060,0.004,0.5), (36,16,0.29,0.056,0.016,0.4),
+  (47,9,0.36,0.052,0.006,0.2), (74,4,0.21,0.088,0.012,-3.2), (92,5,0.36,0.090,0.006,-2.6), (108,6,0.46,0.080,0.006,-1.8)]
+_fringe = [(s, a, w, l, b, h, c) for s in [1, -1] for (a, w, l, b, h, c) in _one]
+
+rudeus = character("boy", [
+  body(height=1.70, heads=6.9, arms=1.08, shoulders=1.04, skin="#fbdcc3"),
+  eyes("gentle", color="#86a82f", height=0.74, width=0.98, tilt=1, lid=0.06),
+  head(chin=1.08, blush=0, point=0.6), mouth(width=1.4),
+  hair("short", color="#cb914f", tips="#c08243", ahoge=true, spiky=0.35, volume=0.5, shine=0.3), bangs("none"),
+  brows(size=1.8, y=-0.8, tilt=6, color="#7d4f2c"),
+  sidelocks(length=0.50), hairback(length=0.52),
+] + [lock(angle=s*a, sweep=s*w, length=l, width=b, lift=h, curl=c) for (s, a, w, l, b, h, c) in _fringe] + [
+  wear("tunic"), wear("shorts", color="#8a2826", pattern="hem", hem=0.385), wear("socks", height="none"),
+  wear("boots", color="#3d3733", height="knee"),
+  wear("coat", color="#b4aaa1", trim="#2b2927", pattern="flap", hem=0.175, flare=0.88), wear("belt"),
+  prop("hips", move(_pouch, 0.190, 0.075, -0.01)), prop("face", move(_mole, 0.040, 0.012, -0.016)),
+], pose="hip")

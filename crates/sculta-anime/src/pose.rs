@@ -34,7 +34,7 @@ fn turn(d: [f64; 3]) -> M3 {
 /// `both` entries are mirrored to the right.
 pub type Pose = Vec<(String, [f64; 3])>;
 
-pub const POSES: [&str; 7] = ["t", "stand", "relaxed", "wave", "hips", "peace", "walk"];
+pub const POSES: [&str; 8] = ["t", "stand", "relaxed", "wave", "hips", "hip", "peace", "walk"];
 
 /// A ready pose by name.
 pub fn named(name: &str) -> Option<Pose> {
@@ -101,6 +101,26 @@ pub fn named(name: &str) -> Option<Pose> {
             both(&[("Shoulder", [0.0, 0.0, 3.0]), ("UpperArm", [0.0, 28.0, -48.0]), ("LowerArm", [0.0, -30.0, -88.0]), ("Hand", [0.0, 0.0, 28.0]), ("UpperLeg", [0.0, 5.0, 5.0]), ("Foot", [0.0, 6.0, -5.0])]);
             curl(&mut both, 14.0);
             out.push(("head".into(), [0.0, 0.0, -3.0]));
+        }
+        "hip" => {
+            // The left hand rests on the hip, the right arm hangs.
+            curl(&mut both, 22.0);
+            for (b, r) in [
+                ("leftShoulder", [0.0, 0.0, 2.0]),
+                ("leftUpperArm", [0.0, 30.0, -44.0]),
+                ("leftLowerArm", [0.0, -34.0, -84.0]),
+                ("leftHand", [0.0, 0.0, 26.0]),
+                ("rightShoulder", [0.0, 0.0, 4.0]),
+                ("rightUpperArm", [4.0, 0.0, 62.0]),
+                ("rightLowerArm", [0.0, 12.0, 5.0]),
+                ("leftUpperLeg", [0.0, 8.0, 8.0]),
+                ("leftFoot", [0.0, 10.0, -8.0]),
+                ("rightUpperLeg", [0.0, -6.0, -5.0]),
+                ("rightFoot", [0.0, -8.0, 5.0]),
+                ("head", [0.0, 0.0, -2.0]),
+            ] {
+                out.push((b.into(), r));
+            }
         }
         "peace" => {
             both(&[("Shoulder", [0.0, 0.0, -3.0])]);
