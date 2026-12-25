@@ -9,6 +9,7 @@ pub mod character;
 pub mod cloth;
 pub mod drape;
 pub mod eyes;
+pub mod fair;
 pub mod fit;
 pub mod hair;
 pub mod garment;

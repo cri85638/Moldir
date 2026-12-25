@@ -33,7 +33,7 @@ pub struct Part {
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 19] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
-    ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
+    ("head", &["soft", "sleek"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush", "sleek", "forward", "maxilla"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
     ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
@@ -301,7 +301,23 @@ impl Character {
                 paint("skin", &mut f.skin)?;
                 paint("under", &mut self.outfit.under)
             }
-            "head" => numbers(part, &mut [
+            "head" => {
+                if let Some(w) = name {
+                    f.sleek = f64::from(u8::from(w == "sleek"));
+                    // Eyes to go with it, unless some were chosen.
+                    if w == "sleek" && f.ink.is_none() && f.cut == eyes::Cut::default() && f.eye_width == 1.0 {
+                        let (man, adult) = (f.kin > 0.5, s.adult);
+                        self.apply(&Part { kind: "eyes", word: Some(if man { "stern" } else { "phoenix" }.into()), args: Vec::new() })?;
+                        if man && self.face.brow_cut == BrowCut::default() {
+                            self.apply(&Part { kind: "brows", word: Some("stern".into()), args: Vec::new() })?;
+                        }
+                        if !adult {
+                            self.face.shadow = None;
+                        }
+                    }
+                }
+                let f = &mut self.face;
+                numbers(part, &mut [
                 ("width", &mut f.width, 0.8, 1.2),
                 ("depth", &mut f.depth, 0.8, 1.2),
                 ("crown", &mut f.crown, 0.8, 1.25),
@@ -311,7 +327,11 @@ impl Character {
                 ("point", &mut f.point, 0.0, 1.0),
                 ("ears", &mut f.ears, 0.5, 1.6),
                 ("blush", &mut f.blush, 0.0, 1.0),
-            ]),
+                ("sleek", &mut f.sleek, 0.0, 1.0),
+                ("forward", &mut f.forward, 0.0, 1.0),
+                ("maxilla", &mut f.maxilla, 0.0, 1.0),
+            ])
+            }
             "eyes" => {
                 if let Some(s) = name.and_then(|w| eyes::SHAPES.iter().find(|s| s.name == w)) {
                     (f.eye_width, f.eye_height, f.eye_tilt, f.lid) = (s.width, s.height, s.tilt, s.lid);

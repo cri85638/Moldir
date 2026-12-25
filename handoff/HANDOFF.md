@@ -26,7 +26,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 > «Bien ya apruebo por completo el cuerpo, ahora quiero que le pongas un esqueleto completo incluso dedo por dedo, esqueleto de animación, no realista»
 
-**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). **Ahora toca la ropa:** «Si vamos con la ropa, pero quiero que esta sea ropa estilo medieval». La primera entrega (ronda 16, abajo) está **aprobada** («Si lo apruebo»). No empezar lo siguiente hasta que él elija. Lo que decía al empezar este chat, ya superado:
+**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). **Ahora toca la ropa:** «Si vamos con la ropa, pero quiero que esta sea ropa estilo medieval». La primera entrega (ronda 16, abajo) está **aprobada** («Si lo apruebo»). Después pasó a la cara: ronda 17. Lo que decía al empezar este chat, ya superado:
 
 > «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
 
@@ -59,7 +59,33 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
-### Ronda 16 (lo último): ropa medieval, primera parte. APROBADA
+### Para el chat «Personaje con cuerpo base» (rama `claude/serene-lamport-epbfnw`)
+
+El dueño pidió mandarle a ese chat lo hecho aquí y la prueba del baile. En orden:
+
+1. **Traer esta rama:** `git fetch origin claude/quirky-mccarthy-d877xv && git merge --no-edit FETCH_HEAD`. Comprobado el 25 de diciembre contra `6c3a157`: se une sin conflictos y la unión pasa 64/64 y 9/9. Después, recompilar el WASM (`npm run build:wasm`) y el editor, que en esa rama no se habían rehecho.
+2. **Usar la cara nueva en los personajes completos:** basta `head("sleek")`: ya trae la maxila completa, que es la que eligió para mujer y hombre.
+3. **El baile:** `handoff/baile/README.md`. Es la prueba del modelo completo.
+
+Visto al probar cuerpos completos: con `twin_tails` y `pose="walk"`, en imagen fija sin física, unas puntas de coleta atraviesan el costado de la camisa. En el editor las colas chocan con el cuerpo; comprobarlo en el baile.
+
+Reglas de siempre: cuerpo aprobado, nunca desde cero; personajes vestidos; ninguna imagen del cuerpo sin ropa; no pasar a otra parte sin su visto bueno.
+
+### Ronda 17 (lo último): cara estilizada. Forma ELEGIDA: maxila completa
+
+- **Pidió** aprender de un video de YouTube («Method Revealed! How to Make 3D Anime Faces Like a Pro», canal 2AM) y mandó 16 capturas. YouTube está permitido en la red, pero la página pide demostrar que no es un robot: **no saltarlo**; se trabaja con sus capturas.
+- **Qué hay:** `head("sleek")` y `head(sleek=0..1)`; en el editor, Cabeza → Tipo: Suave / Estilizada, y «Qué tan estilizada». Con 0 la cara aprobada no cambia. Trae ojos (`phoenix` con pestañas `swoop` en mujer; `stern` y cejas `stern` en hombre) si no se habían elegido otros.
+- **Dónde:** `bend.rs` (`SLEEK_WOMAN`, `SLEEK_MAN`, `sleek()`), generadas por `S/tools/tablas.py` desde el perfil deseado; `fair.rs` (empareja mentón y mandíbula, duplica la malla de la mitad baja con curvas y pone el mentón de `CHIN`); `head.rs` (más filas en labios y nariz, labios pintados, `neck_mask`: contorno donde la franja del borde mira a otro lado, trazo pintado donde se ve).
+- **Sus correcciones, ya hechas:** labios con volumen («en los dos los labios son planos»); línea de la mandíbula continua; barbillas sin facetas («geometrías demasiado cuadradas»); hombre más masculino («parece un femboy»): mentón ancho, mandíbula marcada, labios sin color, ojos angostos, cejas rectas y bajas. **Dibujó en rojo el perfil de la mujer** (`IMG_3760`): puente en una sola curva hasta la punta, barbilla corta y redonda. `S/tools/calca.py` pone su trazo encima del render; la prueba `the_sleek_woman_has_the_profile_drawn_for_her` lo guarda en números. «Muy bien en la mandíbula.»
+- **«Refina labios y dame opciones de mandíbula»:** labios con arco, línea fina en el pliegue (`mouth_line`, `seam` en `head.rs`), brillo abajo. `head(forward=0..1)`: 0 la actual (A), 0.5 menos retraída (B), 1 proyección natural (C); en el editor «Mandíbula hacia adelante». Usa `jutting`/`advance` en `bend.rs` y `CHIN` en `fair.rs`; prueba `a_sleek_jaw_comes_forward`; hoja con `S/tools/hoja.py`. Dijo «Se ve bien en la tercera opción» (C); después eligió la maxila completa, que la sustituye.
+- **Boca de la mujer** («un poco más grande, preferiblemente a lo ancho, escálalo acorde; la textura se ve rara de lado»): `mouth_half` pasa de 0,046 a 0,059 alturas de cabeza en la cara estilizada, labios más altos en proporción, y las comisuras acaban en punta (`taper` en `paint_skin`), que era lo que se veía como una mancha de perfil.
+- **Maxila: ELEGIDA** («Maxila completa para la mujer y el hombre con maxila»). Empezó como experimento y ahora es la de siempre: `head("sleek")` lleva `maxilla=1`; con 0 vuelve la de antes, y solo entonces `forward` mueve el mentón. En el editor, «Maxila». Mandó 11 referencias: para la mujer, el modelo de pelo verde (`IMG_3769`, frente y lado); para los hombres, `IMG_3764`, `3763`, `3762`, `3761`, y pidió separarlos más de las mujeres. Tablas `FULL_WOMAN` y `FULL_MAN` en `bend.rs` (las escribe `S/tools/tablas.py`), `FULL` y la esquina de la mandíbula del hombre en `fair.rs`, base de la nariz en `paint_skin`. Prueba `the_upper_jaw_comes_forward`. Hojas: `hoja2.py`, y `compara.py` contra las referencias.
+- Corregido de paso: el ajuste del mentón (`CHIN`) movía también la nuca; ahora solo la parte de delante.
+- **Cuello** («se ve algo rara la integración»), para las dos caras: `fair::across` empareja garganta y nuca a través del aro que une cabeza y cuerpo; se quitó el corte de tono bajo la oreja y el triángulo rosa de la garganta; la nuca ya lleva línea.
+- **Pruebas nuevas:** `the_sleek_face_has_its_own_profile`, `a_sleek_jaw_has_one_line`, la del dibujo y `the_neck_grows_out_of_the_body`. El tope de triángulos subió a 88 000. Al entregar: 60/60 y 9/9.
+- **Menores que quedan:** la garganta del cuerpo tiene pocos puntos y se ve algo recta de muy cerca; en el hombre, desde atrás, un trazo rosa muy pequeño en el tendón.
+
+### Ronda 16: ropa medieval, primera parte. APROBADA
 
 - **Base nueva para toda la ropa de arriba** (`garment.rs`, `Tailor::lifted` y `shell` en `cloth.rs`): la tela se corta de la malla del cuerpo aprobado (`Figure::net`), se refina en hombros y mangas, se separa de la piel y se corta limpia en cuello, mangas y borde. Antes la manga salía de un agujero cuadrado. Desapareció el hueco de la axila; hombre musculoso con playera y brazo arriba, de 61 puntos de piel asomando a 10; al caminar, ninguno. Las siete prendas modernas la usan.
 - **Medieval** (`cloth/medieval.rs`): `tunic` (túnica con ranura bordada), `gown` (vestido con cordones y mangas de campana forradas), `hose`, `turnshoes`, `riding_boots`. Traen camisa de lino, cinturón con hebilla y punta, bordado trenzado (`braid`), falda con pliegues irregulares (`Fall`, `hangs`). Claves `color trim sleeves fit hem`. Al elegirlas cambian también calzas y zapatos si eran modernos.
@@ -300,6 +326,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
 | 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
 | 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
+| 17 | Cara estilizada, boca, mandíbula y maxila | **Eligió la maxila completa** para mujer y hombre |
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
@@ -432,4 +459,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo, el esqueleto y la primera parte de la ropa medieval están aprobados. Primero pregúntame con qué quiero seguir. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo, el esqueleto y la primera parte de la ropa medieval están aprobados, y la forma de la cara estilizada está elegida. Primero pregúntame qué vi en el editor y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

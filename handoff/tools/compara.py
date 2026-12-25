@@ -1,14 +1,13 @@
-# compara.py salida.png titulo  fila "etiqueta|ruta1|ruta2.."  ; primera fila: "|columna1|columna2.."   sin rutas: "=Seccion"
-import sys; from PIL import Image, ImageDraw, ImageFont
-out,title,cw,*rows=sys.argv[1:]; cw=int(cw); F=lambda s,b=True: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf'%('-Bold' if b else ''),s)
-rows=[r.split('|') for r in rows]; n=max(map(len,rows))-1; W=n*(cw+10)+10; ims=[]; y=64
-for r in rows: ims.append(y); y+= 40 if len(r)<3 and r[0].startswith('=') else (30 if r[0]=='' else cw+40)
-g=Image.new('RGB',(W,y+6),'white'); d=ImageDraw.Draw(g); d.text((12,14),title,font=F(28),fill=(30,30,50))
-for r,y in zip(rows,ims):
-    if r[0].startswith('='): d.text((12,y+6),r[0][1:],font=F(24),fill=(180,40,40)); continue
-    if r[0]=='':
-        for i,t in enumerate(r[1:]): d.text((10+i*(cw+10)+cw/2,y+4),t,font=F(19,False),fill=(70,70,90),anchor='ma')
-        continue
-    d.text((12,y+4),r[0],font=F(22),fill=(30,30,50))
-    for i,p in enumerate(r[1:]): im=Image.open(p).convert('RGB'); g.paste(im.resize((cw,cw),Image.LANCZOS),(10+i*(cw+10),y+34))
-g.save(out)
+from PIL import Image
+D='/root/.claude/uploads/c63c69a8-6c1e-5a98-9f92-60e7765238a1/'; S='__S__/ex/ex.png'
+a=Image.open(S); T=a.size[1]//3
+def ref(n,b,w,flip=False):
+    i=Image.open(D+n).convert('RGB'); f=i.size[0]/w; c=i.crop([int(v*f) for v in b]); return c.transpose(Image.FLIP_LEFT_RIGHT) if flip else c
+def our(c,r,b): return a.crop([int(c*T+b[0]*T),int(r*T+b[1]*T),int(c*T+b[2]*T),int(r*T+b[3]*T)])
+H=640; rows=[[ref('e71adee0-image.jpg',(250,320,470,610),1168,True),our(2,2,(.04,.42,.54,1.0)),ref('e71adee0-image.jpg',(660,300,1010,580),1168),our(2,0,(.05,.36,.98,1.0))],
+ [ref('0d58fbd6-image.png',(180,600,640,1090),924),ref('1473e39c-image.png',(30,400,270,620),924),our(4,2,(.0,.42,.62,1.0)),our(4,0,(.05,.36,.98,1.0))]]
+g=Image.new('RGB',(2700,2*H),'white')
+for j,r in enumerate(rows):
+    x=0
+    for c in r: c=c.resize((int(c.size[0]*H/c.size[1]),H),3); g.paste(c,(x,j*H)); x+=c.size[0]+8
+g.save('__S__/ex/zz.png')

@@ -42,7 +42,7 @@ fn bone(m: &Model, name: &str) -> [f64; 3] {
 }
 
 fn check(m: &Model, what: &str) {
-    assert!((15_000..82_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
+    assert!((15_000..88_000).contains(&m.triangles()), "{what}: {} triangles", m.triangles());
     sound(m, what);
 }
 
@@ -1244,6 +1244,218 @@ fn medieval_clothes_hang_together() {
         // They come off and change places with others.
         let m = design(who, &["wear gown", "wear shirt", "wear pants", "wear sneakers"]).build();
         assert!(!m.parts.iter().any(|p| matches!(p.name, "skirt" | "belt" | "border")), "{who}: something of the gown is left");
+    }
+}
+
+/// The sleek face: seen from the side the chin lies far behind the brow and the nose is short and
+/// high; from the front the jaw runs straight to a small chin. The skull stays, or hair would not fit.
+#[test]
+fn the_sleek_face_has_its_own_profile() {
+    // In heads over the chin: how far the middle of the face reaches forward, and half its width.
+    let look = |c: &Character| {
+        let m = c.build();
+        let (face, f) = (piece(&m, "face").clone(), Figure::new(c.settled().shape));
+        let (chin, tall) = (f.chin, f.head);
+        move |h: f64, side: bool| {
+            let y = chin + h * tall;
+            let mut far = f64::MIN;
+            for t in face.triangles() {
+                let p = t.map(|i| face.pos[i as usize]);
+                for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                    if (a.y - y) * (b.y - y) < 0.0 {
+                        let q = a.lerp(b, (y - a.y) / (b.y - a.y));
+                        if side { far = far.max(q.x.abs()); } else if q.x.abs() < 0.012 * tall { far = far.max(q.z); }
+                    }
+                }
+            }
+            far / tall
+        }
+    };
+    for who in BASES {
+        let man = matches!(who, "man" | "boy");
+        let (soft, sleek) = (design(who, &["head soft"]), design(who, &["head sleek maxilla=0"]));
+        assert_eq!(design(who, &["head sleek=0"]).build().parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.clone()), design(who, &[]).build().parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.clone()), "{who}: at 0 nothing changes");
+        let (a, b) = (look(&soft), look(&sleek));
+        let back = |l: &dyn Fn(f64, bool) -> f64| l(0.60, false) - l(0.04, false);
+        assert!(back(&b) > back(&a) + if man { 0.0 } else { 0.055 }, "{who}: the chin lies {:.3} behind the brow, {:.3} on the soft face", back(&b), back(&a));
+        let nose = |l: &dyn Fn(f64, bool) -> f64| (15..36).map(|i| f64::from(i) * 0.01).max_by(|p, q| l(*p, false).total_cmp(&l(*q, false))).expect("rows");
+        assert!(nose(&b) >= nose(&a) + if man { 0.0 } else { 0.025 }, "{who}: the nose is at {:.2}, {:.2} on the soft face", nose(&b), nose(&a));
+        let broad = b(0.05, true) / a(0.05, true);
+        assert!(if man { (1.0..1.35).contains(&broad) } else { (0.60..0.95).contains(&broad) }, "{who}: the chin is {:.3} wide, {:.3} on the soft face", b(0.05, true), a(0.05, true));
+        // Lips with a form: over the hollow of the chin the lower one stands out, and the upper one
+        // over that; on the soft face there is hardly a step.
+        let at = |low: f64, high: f64, most: bool| (0..=20).map(|i| b(low + (high - low) * f64::from(i) / 20.0, false)).fold(if most { f64::MIN } else { f64::MAX }, |k, z| if most { k.max(z) } else { k.min(z) });
+        let (hollow, lower, upper) = (at(0.095, 0.115, false), at(0.130, 0.152, true), at(0.168, 0.186, true));
+        let (low, high) = if man { (0.012, 0.010) } else { (0.022, 0.015) };
+        assert!(lower > hollow + low && upper > lower + high, "{who}: hollow {hollow:.3}, lower lip {lower:.3}, upper lip {upper:.3}");
+        // A man has the firmer chin.
+        assert!(!man || back(&b) < 0.125, "{who}: the chin lies {:.3} behind the brow", back(&b));
+        for h in [0.62, 0.70, 0.80] {
+            assert!((a(h, true) - b(h, true)).abs() < 1e-4 && (a(h, false) - b(h, false)).abs() < 1e-4, "{who}: the skull moves at {h}");
+        }
+        // It brings eyes along, but keeps those that were chosen.
+        assert_ne!(sleek.face.eye_width, soft.face.eye_width, "{who}");
+        let own = design(who, &["eyes doll", "head sleek"]);
+        assert_eq!(own.face.eye_width, design(who, &["eyes doll"]).face.eye_width, "{who}: chosen eyes are gone");
+    }
+}
+
+/// Throat and nape run from the head into the body in one curve, through the ring where the two
+/// meshes meet, for either face.
+#[test]
+fn the_neck_grows_out_of_the_body() {
+    for who in BASES {
+        for face in ["head soft", "head sleek", "head sleek maxilla=0"] {
+            let c = design(who, &[face]);
+            let (m, f) = (c.build(), Figure::new(c.settled().shape));
+            // How far the outline reaches back and forward at a height over the chin, in heads.
+            let edge = |h: f64, side: f64| {
+                let y = f.chin + h * f.head;
+                let mut far = f64::MIN;
+                for name in ["neck", "body"] {
+                    let g = piece(&m, name);
+                    for t in g.triangles() {
+                        let p = t.map(|i| g.pos[i as usize]);
+                        for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                            if (a.y - y) * (b.y - y) < 0.0 {
+                                let q = a.lerp(b, (y - a.y) / (b.y - a.y));
+                                if q.x.abs() < 0.02 * f.head { far = far.max(q.z * side); }
+                            }
+                        }
+                    }
+                }
+                far / f.head
+            };
+            for (side, high) in [(-1.0, 0.05), (1.0, -0.07)] {
+                // Over any stretch of a tenth of a head it strays little from a straight line's bow.
+                for k in 0..14 {
+                    let h = high - 0.012 * f64::from(k);
+                    let [a, b, c] = [h + 0.030, h, h - 0.030].map(|h| edge(h, side));
+                    assert!((b - 0.5 * (a + c)).abs() < 0.0065, "{who}, {face}: a step of {:.1} thousandths at {h:.3}, side {side}", 1000.0 * (b - 0.5 * (a + c)));
+                }
+            }
+        }
+    }
+}
+
+/// The jaw of a sleek face can come forward: chin and lower lip go along, nose, upper lip, eyes and
+/// the ear end of the jaw stay, and even all the way the chin does not pass the lower lip.
+#[test]
+fn a_sleek_jaw_comes_forward() {
+    use sculta_anime::head::{Expression, Head, NECK};
+    for who in ["woman", "man"] {
+        // The furthest place of the middle line between two heights over the chin.
+        let looks = [0.0, 0.5, 1.0].map(|k| {
+            let c = design(who, &[&format!("head sleek maxilla=0 forward={k}")]).settled();
+            let g = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).skin;
+            let out = move |low: f64, high: f64| g.pos.iter().filter(|p| p.x.abs() < 1e-9 && (low..high).contains(&p.y)).map(|p| p.z).fold(f64::MIN, f64::max);
+            [out(0.005, 0.045), out(0.128, 0.152), out(0.172, 0.200), out(0.26, 0.32), out(0.55, 0.70)]
+        });
+        let step = if who == "man" { 0.009 } else { 0.025 };
+        for w in looks.windows(2) {
+            assert!(w[1][0] > w[0][0] + step, "{who}: the chin goes from {:.3} to {:.3}", w[0][0], w[1][0]);
+            for i in 2..5 {
+                assert!((w[1][i] - w[0][i]).abs() < 0.002, "{who}: place {i} moves too, {:.4}", w[1][i] - w[0][i]);
+            }
+        }
+        assert!(looks[2][0] < looks[2][1] + 0.002, "{who}: the chin at {:.3} passes the lower lip at {:.3}", looks[2][0], looks[2][1]);
+    }
+}
+
+/// With the upper jaw forward a woman's lips and chin lie in one line, a man has a long nose with a
+/// level underside and a longer chin; the nape and the skull stay as they are.
+#[test]
+fn the_upper_jaw_comes_forward() {
+    use sculta_anime::head::{Expression, Head, NECK};
+    assert_eq!(design("woman", &["head sleek"]).face.maxilla, 1.0, "it is the usual one");
+    let line = |who: &str, k: f64| {
+        let c = design(who, &[&format!("head sleek maxilla={k}")]).settled();
+        let h = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM);
+        let mut all: Vec<[f64; 2]> = [&h.skin, &h.neck].iter().flat_map(|m| m.pos.iter()).filter(|p| p.x.abs() < 1e-9).map(|p| [p.y, p.z]).collect();
+        all.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        all
+    };
+    let out = |l: &[[f64; 2]], low: f64, high: f64| l.iter().filter(|p| (low..high).contains(&p[0])).map(|p| p[1]).fold(f64::MIN, f64::max);
+    for who in ["woman", "man"] {
+        let (a, b) = (line(who, 0.0), line(who, 1.0));
+        assert!(out(&b, 0.150, 0.195) > out(&a, 0.150, 0.195) + 0.035, "{who}: the upper lip stays back");
+        assert!(out(&b, 0.010, 0.050) > out(&a, 0.010, 0.050) + 0.035, "{who}: the chin stays back");
+        assert!((out(&b, 0.55, 0.75) - out(&a, 0.55, 0.75)).abs() < 0.002, "{who}: the forehead moves");
+        let nape = |l: &[[f64; 2]], h: f64| l.iter().filter(|p| p[1] < -0.40 && (p[0] - h).abs() < 0.03).map(|p| p[1]).fold(f64::MAX, f64::min);
+        for h in [0.0, 0.10, 0.20] {
+            assert!((nape(&a, h) - nape(&b, h)).abs() < 0.002, "{who}: the nape moves at {h}");
+        }
+    }
+    let (woman, man) = (line("woman", 1.0), line("man", 1.0));
+    // From the upper lip straight to the chin.
+    let (lip, chin) = (out(&woman, 0.145, 0.170), out(&woman, 0.018, 0.026));
+    let mid = out(&woman, 0.080, 0.092);
+    assert!((mid - 0.5 * (lip + chin)).abs() < 0.012, "the line from {lip:.3} to {chin:.3} bends to {mid:.3}");
+    let tip = |l: &[[f64; 2]]| l.iter().filter(|p| (0.19..0.33).contains(&p[0])).max_by(|a, b| a[1].total_cmp(&b[1])).expect("nose")[0];
+    let low = |l: &[[f64; 2]]| l.iter().filter(|p| p[1] > -0.12).map(|p| p[0]).fold(f64::MAX, f64::min);
+    assert!(tip(&man) < tip(&woman) - 0.010 && low(&man) < low(&woman) - 0.010, "nose at {:.3} and {:.3}, chin at {:.3} and {:.3}", tip(&man), tip(&woman), low(&man), low(&woman));
+}
+
+/// The edge of a sleek jaw is its lowest line from the chin to below the mouth: the underside climbs
+/// away from it at once, or its outline and the drawn line would lie beside each other.
+#[test]
+fn a_sleek_jaw_has_one_line() {
+    use sculta_anime::head::{Expression, Face, Head, NECK};
+    for (kin, maxilla) in [(0.0, 0.0), (0.82, 0.0), (1.0, 0.0), (0.0, 1.0), (0.82, 1.0), (1.0, 1.0)] {
+        let f = Face { kin, maxilla, sleek: 1.0, ..Face::default() };
+        let neck = Head { face: &f, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).neck;
+        let n = Head::columns().len();
+        // The rows it is built from come first, the finer ones after them.
+        let rows = 11;
+        // Right under the chin, which is round, the lowest place lies a little behind the edge.
+        for i in 4..10 {
+            let edge = neck.pos[(rows - 1) * n + i];
+            for r in rows - 5..rows - 1 {
+                let p = neck.pos[r * n + i];
+                assert!(p.y > edge.y - 5e-4, "kin {kin}: column {i}, row {r} hangs {:.1} thousandths below the edge", 1000.0 * (edge.y - p.y));
+            }
+            // The edge itself runs up evenly to the side.
+            assert!(edge.y > neck.pos[(rows - 1) * n + i - 1].y - 1.5e-3, "kin {kin}: the edge dips at column {i}");
+        }
+    }
+}
+
+/// The profile of the sleek woman as it was drawn over a picture of her: a bridge in one hollow curve
+/// to the tip of the nose, straight down to the lip, and a round chin, set back and short.
+#[test]
+fn the_sleek_woman_has_the_profile_drawn_for_her() {
+    use sculta_anime::head::{Expression, Face, Head, NECK};
+    // Height over the chin and depth, in heads.
+    const DRAWN: [[f64; 2]; 24] = [
+        [0.4006, 0.0257], [0.3796, 0.0274], [0.3454, 0.0400], [0.3314, 0.0484], [0.3174, 0.0616], [0.3034, 0.0918], [0.2930, 0.1207], [0.2820, 0.1140],
+        [0.2690, 0.1014], [0.2550, 0.0883], [0.2410, 0.0743], [0.2270, 0.0585], [0.2130, 0.0454], [0.1177, -0.0334], [0.1046, -0.0426], [0.0906, -0.0479],
+        [0.0766, -0.0540], [0.0626, -0.0571], [0.0494, -0.0593], [0.0354, -0.0610], [0.0144, -0.0632], [0.0074, -0.0693], [-0.0013, -0.0830], [-0.0018, -0.1000],
+    ];
+    // Drawn before the upper jaw came forward.
+    let c = design("woman", &["head sleek maxilla=0"]);
+    let h = Head { face: &Face { ..c.settled().face }, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM);
+    // The middle line as it is now.
+    let mut line = Vec::new();
+    for m in [&h.skin, &h.neck] {
+        for q in &m.quads {
+            for k in 0..4 {
+                let (a, b) = (m.pos[q[k] as usize], m.pos[q[(k + 1) % 4] as usize]);
+                if a.x.abs() < 1e-9 && b.x.abs() < 1e-9 && a.z > -0.25 && a.y < 0.5 {
+                    line.push((a, b));
+                }
+            }
+        }
+    }
+    for [y, z] in DRAWN {
+        let p = sculta_core::math::Vec3::new(0.0, y, z);
+        let off = line.iter().map(|(a, b)| { let d = *b - *a; let t = ((p - *a).dot(d) / d.dot(d).max(1e-18)).clamp(0.0, 1.0); (*a + d * t - p).len() }).fold(f64::MAX, f64::min);
+        assert!(off < 0.0045, "at {y:.3} the profile lies {:.1} thousandths of a head off the drawing", 1000.0 * off);
+    }
+    // No corners: from one short stretch of chin and jaw to the next it turns by little.
+    let edge: Vec<_> = (0..14).map(|i| h.skin.pos[i]).collect();
+    for w in edge.windows(3) {
+        let (a, b) = ((w[1] - w[0]).normalized(), (w[2] - w[1]).normalized());
+        assert!(a.dot(b) > 0.90, "the edge of the jaw has a corner at {:?}", w[1]);
     }
 }
 
