@@ -127,6 +127,8 @@ pub struct Face {
     /// 0 the soft face, 1 the sleek one: a straight jaw that runs to a small chin far behind the
     /// brow, and a short nose high up.
     pub sleek: f64,
+    /// How far the chin of a sleek face comes forward, 0 set back to 1 as far as in life.
+    pub forward: f64,
     // The eyes: how the lids are cut, and apart from that everything about their colour.
     pub cut: crate::eyes::Cut,
     pub gaze: crate::eyes::Gaze,
@@ -184,6 +186,7 @@ impl Default for Face {
             point: 0.5,
             ears: 1.0,
             sleek: 0.0,
+            forward: 0.0,
             cut: Default::default(),
             gaze: Default::default(),
             eye_width: 1.0,
@@ -394,7 +397,7 @@ impl Head<'_> {
                 let nose = ramp(0.185, 0.205, p.y) * ramp(0.080, 0.050, x);
                 (1.0 - lips) * (1.0 - nose) * ramp(0.292, 0.255, p.y)
             };
-            crate::fair::lower_face(&mut out.skin, &mut out.neck, Self::columns().len(), self.under_eyes(), chin, free);
+            crate::fair::lower_face(&mut out.skin, &mut out.neck, Self::columns().len(), self.under_eyes(), chin, bend.advance(), free);
         }
         out
     }
@@ -434,17 +437,19 @@ impl Head<'_> {
 
         let mut rows: Vec<f64> = vec![JAW, 4.25, 4.5];
         // Lips that stand out need more rows than a flat mouth.
-        let lips: &[f64] = if self.face.sleek > 0.0 { &[0.102, 0.112, 0.122, 0.130, 0.1365, 0.143, 0.151, 0.160, 0.170] } else { &[0.110, 0.126, 0.140, 0.158] };
+        let lips: &[f64] = if self.face.sleek > 0.0 { &[0.102, 0.112, 0.120, 0.1262, 0.1318, 0.1375, 0.146, 0.154, 0.163, 0.172] } else { &[0.110, 0.126, 0.140, 0.158] };
         let lift = if self.face.sleek > 0.0 { 0.022 * self.face.kin } else { 0.0 };
         // The tip of the nose and its bridge are drawn in curves too.
         let nose: &[f64] = if self.face.sleek > 0.0 { &[0.234, 0.246, 0.252, 0.258, 0.267, 0.276, 0.284] } else { &[0.238, 0.258, 0.276] };
+        // One row lies in the crease, right under the line of the mouth.
+        let crease = if self.face.sleek > 0.0 { 0.0020 * self.face.kin } else { 0.0 };
         let upper_y = [0.182 + 0.75 * lift, 0.203, 0.222];
         let high_y = [
             0.292, 0.342, 0.392,
             0.442, 0.495, 0.545, 0.600, 0.655, 0.710, 0.765, 0.815, 0.860, 0.900, 0.935, 0.962, 0.982, 0.995,
         ];
         let eye_row = self.under_eyes();
-        rows.extend([0.060, 0.086 + 0.5 * lift].iter().chain(&lips.iter().map(|y| y + lift).collect::<Vec<_>>()).chain(&upper_y).chain(nose).chain(&high_y).map(|y| {
+        rows.extend([0.060, 0.086 + 0.5 * lift].iter().chain(&lips.iter().map(|y| y + lift + crease * (-((y - 0.1318) / 0.010).powi(2)).exp()).collect::<Vec<_>>()).chain(&upper_y).chain(nose).chain(&high_y).map(|y| {
             let (mut lo, mut hi) = (3.8, 19.0);
             for _ in 0..40 {
                 let r = 0.5 * (lo + hi);
@@ -497,7 +502,7 @@ impl Head<'_> {
 
     /// Row of the skull in which the opening for the eyes begins.
     fn under_eyes(&self) -> usize {
-        if self.face.sleek > 0.0 { 24 } else { 15 }
+        if self.face.sleek > 0.0 { 25 } else { 15 }
     }
 
     /// Rings of quads from the edge of the hole to the lids, and the thickness of the lids.
@@ -647,9 +652,9 @@ impl Head<'_> {
         let mut rows: Vec<Vec<[f64; 2]>> = Vec::new();
         let lip = |x: f64| {
             let bow = (1.0 - x * x).max(0.0);
-            let line = 0.0038 * bow.powf(0.5) + 0.0004;
+            let line = mix(0.0038, 0.0012, f.sleek) * bow.powf(mix(0.5, 0.8, f.sleek)) + 0.0004;
             // At rest a man smiles less.
-            let corner = 0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40);
+            let corner = if f.sleek > 0.0 { mix(0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40), mouth_line(x, e.smile, f.kin), f.sleek) } else { 0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40) };
             let top = y0 + corner + line * 0.5 + (0.007 * bow.powf(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
             [y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55), top]
         };
@@ -666,7 +671,8 @@ impl Head<'_> {
                     .collect(),
             );
         }
-        let mut m = self.patch(&rows, |_, _| 0.0056, 1.0);
+        let lift = mix(0.0056, 0.0040, f.sleek);
+        let mut m = self.patch(&rows, |_, _| lift, 1.0);
         // The upper teeth show when it is open, a band that follows the lip.
         // Over lips with a form it takes more rows to follow them.
         let down: &[f64] = if f.sleek > 0.0 { &[0.30, 0.25, 0.20, 0.15, 0.10] } else { &[0.30, 0.10] };
@@ -678,6 +684,16 @@ impl Head<'_> {
         let mut band = self.patch(&teeth, |_, _| mix(-0.004, if f.sleek > 0.0 { 0.0086 } else { 0.0066 }, ramp(0.10, 0.30, e.mouth)), 1.0);
         band.uv.iter_mut().for_each(|u| *u = [0.004, 0.004]);
         m.append(&band);
+        if f.sleek > 0.0 {
+            // The line between the lips lies over the shut mouth and stays with the upper one.
+            let seam: Vec<Vec<[f64; 2]>> = [1.0, 0.5, 0.0]
+                .iter()
+                .map(|g| (0..=2 * N).map(|i| { let x = mix(-1.0, 1.0, i as f64 / (2 * N) as f64); let bow = (1.0 - x * x).max(0.0); [x * wide, lip(x)[1] + 0.0002 - g * (0.0011 * bow.powf(0.8) + 0.0009)] }).collect())
+                .collect();
+            let mut seam = self.patch(&seam, |_, _| 0.0050, 1.0);
+            seam.uv.iter_mut().for_each(|u| *u = [0.996, 0.996]);
+            m.append(&seam);
+        }
         m
     }
 }
@@ -780,19 +796,36 @@ pub fn paint_skin(f: &Face) -> Image {
         let bridge = stroke(q, &[[0.0, 0.246, 0.0006], [0.0, 0.264, 0.0017], [0.0, 0.305, 0.0002]]);
         c = mix3(c, ink, mix(0.50, 0.78, f.kin) * f.nose.min(1.2) * edge(bridge, 0.0036));
         if f.sleek > 0.0 {
-            // Lips with a form: the upper one turned down into the shade, the lower one up to the
-            // light, and the hollow over the chin.
-            let (s, wide) = (f.sleek, mix(0.040, 0.062, f.kin));
-            let rose = tint(f.skin, mix3([0.93, 0.62, 0.60], [0.93, 0.76, 0.70], f.kin));
-            let bow = 0.0035 * (1.0 - (x.abs() / 0.010).min(1.0));
-            let (up, low) = (oval(q, [0.0, lip + 0.011 - bow], [wide, 0.0115], 0.0), oval(q, [0.0, lip - 0.0085], [0.78 * wide, 0.0085], 0.0));
-            // Those of a man have hardly a colour.
-            let red = s * mix(1.0, 0.22, f.kin);
-            c = mix3(c, rose, 0.42 * red * edge(up, 0.007));
-            c = mix3(c, ink, 0.10 * s * edge(up + 0.002, 0.008));
-            c = mix3(c, rose, 0.30 * red * edge(low, 0.007));
-            c = mix3(c, ink, 0.22 * s * edge(oval(q, [0.0, lip - 0.0245], [0.62 * wide, 0.0040], 0.0), 0.011));
-            return mix3(c, [1.0; 3], 0.75 * mix(1.0, 0.25, f.kin) * edge(oval(q, [0.0, lip - 0.0085], [0.012, 0.0026], 0.0), 0.0050));
+            // Lips with a form. Both follow the line of the mouth from corner to corner; `up` and
+            // `low` are the heights over and under it, in shares of what the lip is high there.
+            let (s, man) = (f.sleek, f.kin);
+            let half = mix(0.046, 0.076, man);
+            let t = (x.abs() / half).min(1.2);
+            let line = lip + mouth_line(x / half, crate::head::Expression::CALM.smile, man);
+            // Behind the corners of a man's mouth the skin of the plain head has a strong tone.
+            let clear = tint(f.skin, crate::kin::skin(man, 0.125, 0.120));
+            c = mix3(c, clear, 0.80 * s * man * edge(oval([x.abs(), y], [0.078, lip - 0.002], [0.018, 0.016], 0.0), 0.022));
+            let taper = (1.0 - t.min(1.0).powi(2)).max(0.0);
+            // Two crests beside the dip under the nose, then a long fall to the corner.
+            let bump = |at: f64, wide: f64| (-((t - at) / wide).powi(2)).exp() + (-((t + at) / wide).powi(2)).exp();
+            let crest = 0.0118 + 0.0030 * bump(0.25, 0.17);
+            let (over, under) = (crest * taper.powf(0.62) * mix(1.0, 0.72, man), 0.0168 * taper.powf(0.80) * mix(1.0, 0.86, man));
+            let (up, low) = ((y - line) / over.max(1e-5), (line - y) / under.max(1e-5));
+            let within = |k: f64, high: f64| if k < 0.0 { 0.0 } else { ramp(1.0 + 0.0022 / high.max(1e-4), 1.0 - 0.0022 / high.max(1e-4), k) } * ramp(1.02, 0.90, t);
+            let rose = tint(f.skin, mix3([0.90, 0.56, 0.55], [0.90, 0.70, 0.63], man));
+            let deep = tint(f.skin, mix3([0.78, 0.40, 0.40], [0.78, 0.55, 0.48], man));
+            // The upper lip turns down, away from the light; the lower one catches it.
+            let (a, b) = (within(up, over), within(low, under));
+            let body = s * mix(1.0, 0.42, man);
+            c = mix3(c, mix3(deep, rose, ramp(0.0, 0.95, up)), 0.62 * body * a);
+            c = mix3(c, mix3(deep, rose, ramp(-0.10, 0.45, low)), 0.52 * body * b);
+            // The hollow over the chin, and a little shade in the corners.
+            c = mix3(c, ink, 0.20 * s * edge(oval(q, [0.0, line - 0.0232], [0.52 * half, 0.0032], 0.0), 0.0095));
+            c = mix3(c, ink, 0.16 * s * edge(oval([x.abs(), y], [0.98 * half, lip + mouth_line(1.0, crate::head::Expression::CALM.smile, man) - 0.0004], [0.0018, 0.0016], 0.0), 0.0060));
+            // A broad soft light on the lower lip and a small bright one in it.
+            let shine = mix(1.0, 0.16, man) * s;
+            c = mix3(c, [1.0; 3], 0.34 * shine * edge(oval(q, [0.0, lip - 0.0120], [0.46 * half, 0.0030], 0.0), 0.0060));
+            return mix3(c, [1.0; 3], 0.80 * shine * edge(oval(q, [-0.10 * half, lip - 0.0112], [0.20 * half, 0.0014], 0.0), 0.0024));
         }
         // Light on the lower lip and a breath of shade below it.
         c = mix3(c, ink, 0.12 * edge(oval([x, y], [0.0, lip - 0.034], [0.022, 0.0035], 0.0), 0.010));
@@ -808,10 +841,23 @@ pub fn line_mask() -> Image {
     })
 }
 
+/// How the line of a mouth with formed lips runs, by the share of the way to the corner: over the
+/// middle of the lower lip it dips, beside that it rises a little, and the corners follow the smile.
+fn mouth_line(x: f64, smile: f64, kin: f64) -> f64 {
+    let t = x.abs().min(1.0);
+    let own = if smile == Expression::CALM.smile { mix(0.62, 0.20, kin) } else { 1.0 };
+    let bump = |at: f64, wide: f64| (-((t - at) / wide).powi(2)).exp() + (-((t + at) / wide).powi(2)).exp();
+    let wave = 0.0009 * bump(0.42, 0.24) - 0.0003 * bump(0.0, 0.22);
+    0.013 * smile * own * (t * t - 0.40) + wave * mix(1.0, 0.55, kin)
+}
+
 /// Mouth: a soft line at rest, and when open dark red with the tongue low down.
 pub fn paint_mouth(f: &Face) -> Image {
     let (ink, ends) = (tint(f.skin, [0.74, 0.46, 0.36]), tint(f.skin, [0.62, 0.30, 0.18]));
     Image::paint(96, 96, |u, w| {
+        if u > 0.98 && w > 0.98 {
+            return tint(f.skin, mix3([0.56, 0.24, 0.24], [0.52, 0.29, 0.25], f.kin));
+        }
         if u < 0.02 && w < 0.02 {
             return [0.985, 0.975, 0.970];
         }

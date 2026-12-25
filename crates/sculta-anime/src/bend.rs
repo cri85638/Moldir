@@ -28,16 +28,17 @@ const SLEEK_WOMAN: Sleek = &[
     [0.0400, 0.0000, -0.0747, 0.0027, 0.0550, 0.7100],
     [0.0600, 0.0000, -0.0750, -0.0015, 0.0550, 0.7800],
     [0.0860, 0.0020, -0.0750, -0.0078, 0.0550, 0.8320],
-    [0.1020, 0.0050, -0.0747, -0.0076, 0.0495, 0.8686],
-    [0.1120, 0.0060, -0.0732, -0.0034, 0.0460, 0.8868],
-    [0.1220, 0.0105, -0.0717, 0.0176, 0.0427, 0.9050],
-    [0.1300, 0.0130, -0.0705, 0.0235, 0.0400, 0.9204],
-    [0.1365, 0.0140, -0.0695, 0.0196, 0.0400, 0.9315],
-    [0.1430, 0.0150, -0.0681, 0.0332, 0.0400, 0.9380],
-    [0.1510, 0.0165, -0.0657, 0.0323, 0.0400, 0.9460],
-    [0.1600, 0.0170, -0.0630, 0.0220, 0.0400, 0.9550],
-    [0.1700, 0.0190, -0.0600, 0.0100, 0.0400, 0.9593],
-    [0.1820, 0.0210, -0.0536, 0.0037, 0.0346, 0.9645],
+    [0.1020, 0.0060, -0.0747, -0.0076, 0.0495, 0.8686],
+    [0.1120, 0.0060, -0.0732, -0.0039, 0.0460, 0.8868],
+    [0.1200, 0.0062, -0.0720, 0.0100, 0.0433, 0.9014],
+    [0.1262, 0.0073, -0.0711, 0.0251, 0.0413, 0.9131],
+    [0.1318, 0.0094, -0.0702, 0.0207, 0.0400, 0.9238],
+    [0.1375, 0.0125, -0.0694, 0.0281, 0.0400, 0.9325],
+    [0.1460, 0.0150, -0.0672, 0.0329, 0.0400, 0.9410],
+    [0.1540, 0.0155, -0.0648, 0.0302, 0.0400, 0.9490],
+    [0.1630, 0.0145, -0.0621, 0.0204, 0.0400, 0.9563],
+    [0.1720, 0.0150, -0.0589, 0.0097, 0.0391, 0.9602],
+    [0.1820, 0.0170, -0.0536, 0.0012, 0.0346, 0.9645],
     [0.2030, 0.0185, -0.0426, 0.0032, 0.0284, 0.9701],
     [0.2220, 0.0240, -0.0341, 0.0027, 0.0270, 0.9731],
     [0.2340, 0.0360, -0.0287, 0.0152, 0.0270, 0.9750],
@@ -66,7 +67,7 @@ const SLEEK_MAN: Sleek = &[
     [0.1250, 0.0000, -0.0285, -0.0135, 0.0564, 1.0086],
     [0.1370, 0.0030, -0.0297, -0.0016, 0.0520, 0.9996],
     [0.1470, 0.0030, -0.0291, -0.0015, 0.0514, 0.9976],
-    [0.1565, 0.0035, -0.0278, -0.0134, 0.0508, 0.9957],
+    [0.1558, 0.0034, -0.0279, -0.0127, 0.0509, 0.9958],
     [0.1650, 0.0040, -0.0267, -0.0088, 0.0503, 0.9950],
     [0.1740, 0.0050, -0.0251, -0.0085, 0.0481, 0.9950],
     [0.1840, 0.0060, -0.0227, -0.0137, 0.0433, 0.9950],
@@ -114,7 +115,7 @@ fn beyond(t: f64) -> f64 {
 impl Bend {
     pub fn new(f: &Face) -> Self {
         let plain = Face::default();
-        let forms = |f: &Face| [f.width, f.depth, f.crown, f.cheeks, f.jaw, f.chin, f.nose, f.nose_y, f.mouth, f.mouth_y, f.eye_gap, f.eye_y, f.point, f.sleek];
+        let forms = |f: &Face| [f.width, f.depth, f.crown, f.cheeks, f.jaw, f.chin, f.nose, f.nose_y, f.mouth, f.mouth_y, f.eye_gap, f.eye_y, f.point, f.sleek, f.forward];
         Self { f: *f, eye: eye(f.kin)[0], lip: mix(0.1345, 0.1565, f.kin), still: forms(f) == forms(&plain) }
     }
 
@@ -201,7 +202,26 @@ impl Bend {
         let behind = mix(edge[1], edge[2], f.kin) - p.z;
         let b = behind.max(0.0);
         d.y += 0.020 * b / (b + 0.010) * ramp(-0.245, -0.200, p.z) * ramp(0.150, 0.105, p.y) * ramp(0.200, 0.155, x);
+        d.z += if f.sleek > 0.0 { self.jutting(p) / f.sleek } else { 0.0 };
         d * f.sleek
+    }
+
+    /// How far the chin of a sleek face comes forward, in head heights.
+    pub(crate) fn advance(&self) -> f64 {
+        mix(0.070, 0.020, self.f.kin) * self.f.forward * self.f.sleek
+    }
+
+    /// The jaw coming forward under the upper lip: the chin all of it, the hollow over it less, the
+    /// lower lip a third, the jaw less and less towards the ear.
+    fn jutting(&self, p: Vec3) -> f64 {
+        const LIPS: [[f64; 2]; 13] = [[-0.050, 1.0], [0.0, 1.0], [0.060, 0.98], [0.086, 0.78], [0.102, 0.69], [0.112, 0.64], [0.120, 0.50], [0.1262, 0.36], [0.1318, 0.20], [0.1375, 0.08], [0.146, 0.02], [0.154, 0.0], [1.0, 0.0]];
+        let far = self.advance();
+        if far == 0.0 {
+            return 0.0;
+        }
+        let y = p.y - 0.022 * self.f.kin * ramp(0.060, 0.120, p.y);
+        let middle = (-(p.x / 0.055).powi(2)).exp();
+        far * mix(ramp(0.200, 0.030, y), lookup(&LIPS, y)[1], middle) * ramp(-0.300, -0.060, p.z)
     }
 
     /// Where a place of the skin goes, and with it all that lies on it.
@@ -316,6 +336,7 @@ impl Face {
             ears: p.ears,
             // Only the shade of the nose: a few steps of it do.
             sleek: (4.0 * self.sleek).round() / 4.0,
+            forward: p.forward,
             nose_y: p.nose_y,
             mouth: p.mouth,
             mouth_y: p.mouth_y,
@@ -338,7 +359,7 @@ impl Face {
 
     /// Every measure with its limits. Those of the head lie around the finished heads; eyes and
     /// brows may go a way from the shape that was chosen.
-    pub fn limits(&self) -> [Limit; 43] {
+    pub fn limits(&self) -> [Limit; 44] {
         let h = &self.home;
         let at = |part, key, home: f64, low: f64, high: f64| Limit { part, key, home: home.clamp(low, high), low, high };
         // A share of the chosen shape, or a way from it, but never past what suits any eye.
@@ -389,11 +410,12 @@ impl Face {
             off("brows", "outer", b.outer, [-0.45, 0.45], [0.0, 1.4]),
             at("brows", "corner", b.corner, 0.0, 1.0),
             at("head", "sleek", 0.0, 0.0, 1.0),
+            at("head", "forward", 0.0, 0.0, 1.0),
         ]
     }
 
     /// The same measures, to be set.
-    fn slots(&mut self) -> [&mut f64; 43] {
+    fn slots(&mut self) -> [&mut f64; 44] {
         let [band, wing, long, lower] = &mut self.lash_cut;
         let (c, b) = (&mut self.cut, &mut self.brow_cut);
         [
@@ -402,7 +424,7 @@ impl Face {
             &mut self.eye_width, &mut self.eye_height, &mut self.eye_tilt, &mut self.lid, &mut c.peak, &mut c.top, &mut c.bottom, &mut c.inner, &mut c.outer,
             &mut self.iris_size, &mut self.pupil, &mut self.shine, &mut self.fold, &mut self.lash_size, &mut self.flick, band, wing, long, lower,
             &mut self.brow_size, &mut self.brow_y, &mut self.brow_tilt, &mut b.arch, &mut b.peak, &mut b.length, &mut b.inner, &mut b.outer, &mut b.corner,
-            &mut self.sleek,
+            &mut self.sleek, &mut self.forward,
         ]
     }
 

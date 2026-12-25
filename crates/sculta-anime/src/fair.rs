@@ -113,8 +113,9 @@ const BROAD: [f64; 2] = [0.052, 0.080];
 
 /// The lower half of a face with the underside of its jaw. `n` points go round the head, `top` is
 /// the row of the skin below the eyes; the jaw is the first row of the skin and the last of the
-/// neck. `chin` is how much of a woman's and of a man's chin it gets. `free` says how far a place of the skin may be evened out: 0 where a feature is.
-pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], free: impl Fn(Vec3) -> f64) {
+/// neck. `chin` is how much of a woman's and of a man's chin it gets, `forward` how far that lies
+/// before its usual place. `free` says how far a place of the skin may be evened out: 0 where a feature is.
+pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], forward: f64, free: impl Fn(Vec3) -> f64) {
     let rows = |m: &Mesh, a: usize, b: usize| -> Vec<Vec<Vec3>> { (a..=b).map(|j| m.pos[j * n..(j + 1) * n].to_vec()).collect() };
     let last = neck.pos.len() / n - 1;
     // The skin of the plain face tells what a place is, wherever it went.
@@ -142,7 +143,9 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     even(&mut under, 10, 1..edge, true, |j, _| if j == 1 { 0.5 } else { 1.0 });
     // The chin itself: the middle goes where it is drawn, its neighbours along with it.
     let first = edge - 6;
-    let drawn = |k: usize| [0, 1].map(|c| chin[0] * CHIN[0][k][c] + chin[1] * CHIN[1][k][c]);
+    // Brought forward, the underside grows longer from the neck on.
+    let ahead = |z: f64, k: usize| z + forward * ramp(-0.215, -0.085, z) * [1.0, 0.98, 0.78][k.saturating_sub(8)];
+    let drawn = |k: usize| { let of = |c: usize, by: &dyn Fn(f64) -> f64| chin[0] * by(CHIN[0][k][c]) + chin[1] * by(CHIN[1][k][c]); [of(0, &|y| y), of(1, &|z| ahead(z, k))] };
     let part = chin[0] + chin[1];
     if part > 0.0 {
         let wide = (chin[0] * BROAD[0] + chin[1] * BROAD[1]) / part;

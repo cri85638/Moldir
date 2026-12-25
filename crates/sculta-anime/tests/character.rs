@@ -1334,6 +1334,30 @@ fn the_neck_grows_out_of_the_body() {
     }
 }
 
+/// The jaw of a sleek face can come forward: chin and lower lip go along, nose, upper lip, eyes and
+/// the ear end of the jaw stay, and even all the way the chin does not pass the lower lip.
+#[test]
+fn a_sleek_jaw_comes_forward() {
+    use sculta_anime::head::{Expression, Head, NECK};
+    for who in ["woman", "man"] {
+        // The furthest place of the middle line between two heights over the chin.
+        let looks = [0.0, 0.5, 1.0].map(|k| {
+            let c = design(who, &[&format!("head sleek forward={k}")]).settled();
+            let g = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).skin;
+            let out = move |low: f64, high: f64| g.pos.iter().filter(|p| p.x.abs() < 1e-9 && (low..high).contains(&p.y)).map(|p| p.z).fold(f64::MIN, f64::max);
+            [out(0.005, 0.045), out(0.128, 0.152), out(0.172, 0.200), out(0.26, 0.32), out(0.55, 0.70)]
+        });
+        let step = if who == "man" { 0.009 } else { 0.025 };
+        for w in looks.windows(2) {
+            assert!(w[1][0] > w[0][0] + step, "{who}: the chin goes from {:.3} to {:.3}", w[0][0], w[1][0]);
+            for i in 2..5 {
+                assert!((w[1][i] - w[0][i]).abs() < 0.002, "{who}: place {i} moves too, {:.4}", w[1][i] - w[0][i]);
+            }
+        }
+        assert!(looks[2][0] < looks[2][1] + 0.002, "{who}: the chin at {:.3} passes the lower lip at {:.3}", looks[2][0], looks[2][1]);
+    }
+}
+
 /// The edge of a sleek jaw is its lowest line from the chin to below the mouth: the underside climbs
 /// away from it at once, or its outline and the drawn line would lie beside each other.
 #[test]
