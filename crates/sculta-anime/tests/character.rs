@@ -760,13 +760,23 @@ fn legs_stay_under_the_skirt_in_every_pose() {
 #[test]
 fn expressions_move_the_face_and_nothing_else() {
     let m = design("girl", &[]).build();
-    assert_eq!(m.shapes.len(), 9);
+    assert_eq!(m.shapes.len(), 14);
     for s in &m.shapes {
         assert!(!s.moves.is_empty(), "{} does nothing", s.name);
         for (part, d) in &s.moves {
             let p = &m.parts[*part];
-            assert!(["face", "lash", "brow", "lid_line", "mouth"].contains(&p.name), "{} moves {}", s.name, p.name);
+            // Only a fright makes the iris smaller.
+            let eye = s.name == "startled" && ["eye_white", "iris", "eye_shine"].contains(&p.name);
+            assert!(eye || ["face", "lash", "brow", "lid_line", "mouth"].contains(&p.name), "{} moves {}", s.name, p.name);
             assert_eq!(d.len(), p.mesh.pos.len());
+        }
+    }
+    // A wink leaves the other eye as it is.
+    for (name, side) in [("blinkLeft", 1.0), ("blinkRight", -1.0)] {
+        let s = m.shapes.iter().find(|s| s.name == name).expect(name);
+        for (part, d) in &s.moves {
+            let p = &m.parts[*part].mesh;
+            assert!(d.iter().zip(&p.pos).all(|(d, p)| d.len() < 1e-6 || p.x * side > 0.0), "{name} moves the other eye");
         }
     }
     // Shut eyes: the lashes come down over the iris.

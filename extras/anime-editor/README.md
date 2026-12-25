@@ -10,4 +10,4 @@ EDITOR_DEPS=/tmp/editor-deps node extras/anime-editor/build.mjs editor.html
 
 `cast.json` holds the examples. The starting values and the ends of every slider come from the engine itself (`cargo run -p sculta-anime --example measures`).
 
-`solid.js` keeps hands, fingers, arms, legs and trunk out of each other in every pose and move. It measures the figure as it is dressed when it is loaded and works on the page only: a `.vrm` does not carry it. `shy.js` is the move «Vergüenza», `dance.js` the recorded dance.
+`solid.js` keeps hands, fingers, arms, legs and trunk out of each other in every pose and move. It measures the figure as it is dressed when it is loaded and works on the page only: a `.vrm` does not carry it. `shy.js` is the move «Vergüenza» with what is drawn on the face while it lasts (blood in the cheeks, tears, sweat, steam, brows over the fringe), `dance.js` the recorded dance.

@@ -1,0 +1,14 @@
+vera = character("woman", [
+  body("muscular", skin="#f8ddc6"),
+  head(width=0.98, chin=0.97, cheeks=1.02, jaw=1.01, point=0.21),
+  nose(size=0.86),
+  mouth(width=1.18),
+  eyes("doll"),
+  iris("amethyst"),
+  hair("bob", color="#6b4936", tips="#99655c", seed=31),
+  brows("straight", tilt=0.4),
+  wear("blazer", color="#82bfb1", trim="#c973a1"),
+  wear("pants", color="#4f332a"),
+  wear("tie", color="#c973a1"),
+  wear("loafers", color="#7d655b"),
+], pose="relaxed", face="shy")

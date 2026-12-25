@@ -6,7 +6,7 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from './moves.js';
 import { dance, mood } from './dance.js';
 import { Rig, Solid, covered } from './solid.js';
-import { Blush, facing, shy, shyFace } from './shy.js';
+import { Details, facing, shy, shyFace } from './shy.js';
 import { fine } from './fine.js';
 import { FINGER, NAMES, TOE, ZONES, about, ends, label, parts, skeleton } from './bones.js';
 
@@ -30,7 +30,7 @@ const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre' };
 const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', agacharse: 'Agacharse', viento: 'Viento', bailar: 'Bailar', pena: 'Vergüenza' };
 const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 'Casual', walk: 'Paso', wave: 'Saludo', hips: 'Manos en la cadera', peace: 'Paz', strong: 'Fuerza' };
 const SHAPES = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
-const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa' };
+const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa', shy: 'Tímida', startled: 'Susto', wince: 'Apretada' };
 
 // What the user changed: part -> key -> value. Everything else follows the base.
 let base = 'girl', state = {}, bare = false;
@@ -109,7 +109,7 @@ const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitContr
 const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62); s.add(key, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
 const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
 let vrm, face = '', wire = false, follow = false, move = '', since = 0, wind = 0, framed = '', size = { top: 1.6, chin: 1.35 }, arms = 1.2;
-let solid = null, joints = null, blush = null, firm = true; // what keeps hands and limbs out of the body
+let solid = null, joints = null, details = null, firm = true; // what keeps hands and limbs out of the body
 const fit = () => { const b = $('#stage').getBoundingClientRect(); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(b.width, b.height, false); cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
 new ResizeObserver(() => { fit(); frame(framed || 'all'); }).observe($('#stage')); fit();
 
@@ -125,7 +125,7 @@ async function show(buffer) {
   strands?.dispose(); strands = null;
   const old = vrm; vrm = g.userData.vrm; vrm.scene.updateMatrixWorld(true); arms = hang(vrm); s.add(vrm.scene);
   if (old) { s.remove(old.scene); VRMUtils.deepDispose(old.scene); }
-  vrm.humanoid.resetNormalizedPose(); solid = new Solid(vrm); joints = facing(vrm, solid.rig, solid); blush = null; covered(vrm);
+  vrm.humanoid.resetNormalizedPose(); solid = new Solid(vrm); joints = facing(vrm, solid.rig, solid); details = null; covered(vrm);
   rig.wear(vrm);
   vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; for (const m of [o.material].flat()) if (m.isOutline) m.visible = !wire; else m.wireframe = wire; } });
   const v = values(), h = v.body.height; size = { top: h, chin: h - h / v.body.heads };
@@ -144,7 +144,7 @@ function frame(what) {
 }
 /** Shaking the figure by hand: it follows the pointer and swings back when let go. */
 let shake = false, hold = null; const off = new THREE.Vector3(), goal = new THREE.Vector3(), side = new THREE.Vector3();
-const canvas = r.domElement;
+const canvas = r.domElement, eyes = new THREE.Vector3(), OWN = ['startled', 'wince', 'shy', 'blinkLeft', 'blinkRight'];
 canvas.addEventListener('pointerdown', (e) => { if (!shake || !e.isPrimary) return; hold = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => { if (!hold || !e.isPrimary) return; const k = 2 * Math.tan(11 * Math.PI / 180) * cam.position.distanceTo(orbit.target) / canvas.clientHeight; goal.set((e.clientX - hold[0]) * k, (hold[1] - e.clientY) * k, 0); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => { if (e.isPrimary) { hold = null; goal.set(0, 0, 0); } });
@@ -173,10 +173,10 @@ function pose(dt) {
   if (w || wind) blow(vrm, w, t); wind = w;
   const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
   if (dancing && !face) for (const [n, k] of Object.entries(mood(t - since))) e.setValue(n, k);
-  const f = hiding && shyFace(t - since, joints.sits); if (f && !face) for (const n of ['surprised', 'sad']) e.setValue(n, f[n]);
-  if (f || blush) (blush ??= new Blush(vrm, joints)).set(f ? f.red : 0);
+  const f = hiding && shyFace(t - since, joints.sits), acts = f && !face; for (const n of OWN) e.setValue(n, acts ? f.set[n] ?? 0 : n === face ? 1 : 0); if (acts) for (const n of ['relaxed', 'happy', 'blink']) e.setValue(n, f.set[n]); else e.setValue('relaxed', 0);
   if (vrm.lookAt && !follow) { vrm.lookAt.yaw = f ? f.yaw : 0; vrm.lookAt.pitch = f ? f.pitch : 0; }
-  e.setValue('blink', f && f.blink > 0 ? f.blink : !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
+  if (!acts) e.setValue('blink', !['happy', 'surprised', 'startled', 'wince'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
+  if (f) (details ??= new Details(vrm, joints)).draw(f, t - since, cam.position.distanceTo(vrm.humanoid.getRawBoneNode('head').getWorldPosition(eyes))); else if (details) details.clear();
 }
 let before = performance.now();
 r.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; orbit.update(); key.position.copy(cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); if (vrm) { pose(dt); rig.draw(); } strands?.prepare(cam); r.render(s, cam); });

@@ -227,7 +227,12 @@ impl Character {
         });
         let calm = Expression::CALM;
         let build = |e: &Expression| {
-            let p = h.build(e);
+            let mut p = h.build(e);
+            if e.iris != 1.0 {
+                let small = Face { iris_size: f.iris_size * e.iris, ..*f };
+                let q = Head { face: &small, ..h }.build(e);
+                (p.white, p.iris, p.shine) = (q.white, q.iris, q.shine);
+            }
             [("face", p.skin), ("neck", p.neck), ("eye_white", p.white), ("iris", p.iris), ("eye_shine", p.shine), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
         let first = m.parts.len();
@@ -312,7 +317,7 @@ impl Character {
             let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
             crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
         }
-        let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant };
+        let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant, ..Expression::CALM };
         for (name, x) in [
             ("happy", e(0.0, 1.0, [0.75, 0.0], 1.0, 0.5, 0.0)),
             ("angry", e(0.82, 0.0, [0.0; 2], -0.9, -0.7, 1.0)),
@@ -323,6 +328,11 @@ impl Character {
             ("aa", e(1.0, 0.0, [1.0, 0.0], 0.35, 0.0, 0.0)),
             ("oh", e(1.0, 0.0, [0.75, 0.85], 0.0, 0.0, 0.0)),
             ("ih", e(1.0, 0.0, [0.30, 0.0], 0.8, 0.0, 0.0)),
+            ("blinkLeft", Expression { eyes: 0.0, wink: 1.0, ..calm }),
+            ("blinkRight", Expression { eyes: 0.0, wink: -1.0, ..calm }),
+            ("shy", Expression { wave: 1.0, ..e(0.80, 0.0, [0.10, 0.0], -0.3, 0.7, -1.25) }),
+            ("wince", Expression { wave: 0.8, ..e(0.0, 0.55, [0.22, 0.0], -0.6, -0.45, -0.9) }),
+            ("startled", Expression { iris: 0.74, ..e(1.14, 0.0, [0.42, 1.0], 0.0, 1.25, -0.5) }),
         ] {
             let moves = build(&x)
                 .iter()

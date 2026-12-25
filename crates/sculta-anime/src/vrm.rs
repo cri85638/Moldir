@@ -166,7 +166,7 @@ pub fn write(m: &Model) -> Vec<u8> {
 
     let human: Map<String, Value> =
         m.bones.iter().enumerate().filter(|(_, n)| n.human).map(|(i, n)| (n.name.clone(), json!({ "node": i }))).collect();
-    let preset: Map<String, Value> = m
+    let (custom, preset): (Map<String, Value>, Map<String, Value>) = m
         .shapes
         .iter()
         .map(|s| {
@@ -180,7 +180,7 @@ pub fn write(m: &Model) -> Vec<u8> {
                 .collect();
             (s.name.to_string(), json!({ "isBinary": false, "morphTargetBinds": binds }))
         })
-        .collect();
+        .partition(|(n, _)| crate::parts::OWN_FACES.contains(&n.as_str()));
     // Hair that swings. Every ball is a group of its own, so that each chain meets only those it
     // hangs clear of.
     let from = |b: &crate::model::Ball, p: Vec3| vec3(&(p - m.bones[b.bone].at));
@@ -230,7 +230,7 @@ pub fn write(m: &Model) -> Vec<u8> {
                 "rangeMapVerticalDown": reach(1),
                 "rangeMapVerticalUp": reach(1)
             },
-            "expressions": { "preset": preset }
+            "expressions": { "preset": preset, "custom": custom }
         }
     });
     if m.bones.iter().any(|b| b.follows.is_some()) {

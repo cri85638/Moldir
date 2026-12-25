@@ -100,10 +100,21 @@ pub struct Expression {
     /// Brows, -1 lowered to 1 raised, and their slant, -1 worried to 1 angry.
     pub brow: f64,
     pub brow_slant: f64,
+    /// 0 both eyes do it, 1 only the left one, -1 only the right one.
+    pub wink: f64,
+    /// A mouth that trembles: 1 bends its line into waves.
+    pub wave: f64,
+    /// Size of the iris: it shrinks in a fright.
+    pub iris: f64,
 }
 
 impl Expression {
-    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0 };
+    /// What the eye of one side does.
+    fn of_eye(&self, side: f64) -> Self {
+        if self.wink * side < 0.0 { Self { eyes: Self::CALM.eyes, joy: 0.0, ..*self } } else { *self }
+    }
+
+    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0 };
 }
 
 /// Every feature on its own: sizes are 1 for the usual one, shifts are 0.
@@ -378,6 +389,7 @@ impl Head<'_> {
             white.append(&self.white(side));
             iris.append(&self.iris(side));
             shine.append(&self.shine(side));
+            let e = &e.of_eye(side);
             lash.append(&self.lashes(side, e));
             line.append(&self.fold(side, e));
             brow.append(&self.brow(side, e));
@@ -495,7 +507,7 @@ impl Head<'_> {
             rim.extend((r0..r1).map(|r| id(r, col(c1))));
             rim.extend((c0 + 1..=c1).rev().map(|c| id(r1, col(c))));
             rim.extend((r0 + 1..=r1).rev().map(|r| id(r, col(c0))));
-            self.eye_rings(&mut m, &rim, side, e);
+            self.eye_rings(&mut m, &rim, side, &e.of_eye(side));
         }
         for side in [1.0, -1.0] {
             let ear = self.ear();
@@ -659,6 +671,7 @@ impl Head<'_> {
             let line = mix(0.0038, 0.0012, f.sleek) * bow.powf(mix(0.5, 0.8, f.sleek)) + 0.0004;
             // At rest a man smiles less.
             let corner = if f.sleek > 0.0 { mix(0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40), mouth_line(x, e.smile, f.kin), f.sleek) } else { 0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40) };
+            let corner = corner + 0.0052 * e.wave * (2.0 * PI * x).cos();
             let top = y0 + corner + line * 0.5 + (0.007 * bow.powf(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
             [y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55), top]
         };

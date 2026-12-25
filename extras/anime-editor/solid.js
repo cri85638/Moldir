@@ -95,22 +95,27 @@ export class Solid {
   /** Moves what lies inside something else; call it when the pose of a moment is set, before vrm.update. */
   solve(dt = 1 / 60) {
     if (!this.on) return; const g = this.rig; g.refresh(); this.legs(dt); this.lean(dt); const o = new V();
-    for (const [side, f] of SIDES) {
-      const other = side === 'left' ? 'right' : 'left', key = side + 'Arm', turn = g.turn(`${side}Hand`), own = `${side}UpperArm ${side}LowerArm`, want = new V(), from = g.at(`${side}Hand`), elbow = g.at(`${side}LowerArm`), bent = new V(), arm = [`${side}UpperArm`, `${side}LowerArm`, `${side}Hand`].map((b) => g.n(b)), asked = arm.map((b) => b.quaternion.clone()), rel = g.n('hips').worldToLocal(from.clone()), was = this.held[key + 'P'] ?? rel, fast = Math.min(0.12, rel.distanceTo(was)); this.held[key + 'P'] = rel;
+    // The hand that lies on top gives way to the other.
+    const order = g.rests ? [...SIDES].reverse() : SIDES;
+    for (const [side, f] of order) {
+      const other = side === 'left' ? 'right' : 'left', key = side + 'Arm', turn = g.turn(`${side}Hand`), own = `${side}UpperArm ${side}LowerArm${g.rests ? ' head' : ''}`, want = new V(), from = g.at(`${side}Hand`), elbow = g.at(`${side}LowerArm`), bent = new V(), arm = [`${side}UpperArm`, `${side}LowerArm`, `${side}Hand`].map((b) => g.n(b)), asked = arm.map((b) => b.quaternion.clone()), rel = g.n('hips').worldToLocal(from.clone()), was = this.held[key + 'P'] ?? rel, fast = Math.min(0.12, rel.distanceTo(was)); this.held[key + 'P'] = rel;
+      // What is asked for before the body stays before it: nothing is pushed out through the back.
+      const chest = g.turn('upperChest'), ahead = new V(0, 0, 1).applyQuaternion(chest), before = from.clone().sub(g.at('upperChest')).dot(ahead) > 0.06, keep = (v) => { if (!before) return v; const l = v.length(), z = v.dot(ahead); if (z < 0) { v.addScaledVector(ahead, -z + 0.35 * l); if (v.lengthSq() > 1e-10) v.setLength(l); } return v; };
       // From where it was held a moment ago, a little closer to what is asked for: so it stays on one side of things.
       const h = this.held[key] ??= new V(), e = this.held[key + 'E'] ??= new V(), back = 0.94 ** (dt * 60); want.copy(h).multiplyScalar(back); bent.copy(e).multiplyScalar(back); if (want.lengthSq() + bent.lengthSq() > 1e-7) g.hand(side, from.clone().add(want), this.elbow(side, elbow).clone().add(bent), turn);
       for (let k = 0; k < 12; k++) {
         const sum = new V(), up = new V(); let most = 0, high = 0; const shift = (d, v) => { if (d > most) { most = d; sum.copy(v); } }, lift = (d, v) => { if (d > high) { high = d; up.copy(v); } };
         for (const [p, r, n] of this.balls(side)) if (n < 0 || n === 1 || n === 4) shift(...this.push(p, r, own));
         const lo = g.at(`${side}LowerArm`), hi = g.at(`${side}Hand`); for (const t of [0.12, 0.3, 0.45, 0.6]) lift(...this.push(lo.clone().lerp(hi, t), this.limbs[`${side}LowerArm`].r[Math.round(t * 4)] * 0.92, own)); for (const t of [0.6, 0.78, 0.97]) shift(...this.push(lo.clone().lerp(hi, t), this.limbs[`${side}LowerArm`].r[Math.round(t * 4)] * 0.92, own));
-        if (side === 'right') { const theirs = this.balls(other); for (const [p, r, n] of this.balls(side)) for (const [q, s, m] of theirs) if (n < 0 || m < 0) { o.subVectors(p, q); const d = (r + s) * 0.92 - o.length(); if (d > most) { most = d; sum.copy(o.normalize().multiplyScalar(d)); } } }
-        if (Math.max(most, high) < 0.0008) break; want.addScaledVector(sum, 1.02); if (high > most * 0.5) { bent.addScaledVector(up, 1.8); want.addScaledVector(up, 0.35); } g.hand(side, from.clone().add(want), this.elbow(side, elbow).clone().add(bent), turn);
+        if (side === order[1][0]) { const theirs = this.balls(other); for (const [p, r, n] of this.balls(side)) for (const [q, s, m] of theirs) if (n < 0 || m < 0) { o.subVectors(p, q); const d = (r + s) * 0.92 - o.length(); if (d > most) { most = d; sum.copy(o.normalize().multiplyScalar(d)); } } }
+        if (Math.max(most, high) < 0.0008) break; keep(sum); keep(up); want.addScaledVector(sum, 1.02); if (high > most * 0.5) { bent.addScaledVector(up, 1.8); want.addScaledVector(up, 0.35); } g.hand(side, from.clone().add(want), this.elbow(side, elbow).clone().add(bent), turn);
       }
       // It gives way at once and comes back slowly, so nothing jumps.
-      const ease = (v, to, most) => { const d = to.clone().sub(v).multiplyScalar(1 - 0.55 ** (dt * 60)); v.add(d.clampLength(0, most * dt * 60)); }; const quick = fast / (dt * 60); ease(e, bent, 0.030 + quick * 0.15); ease(h, want, 0.020 + quick * 0.6); arm.forEach((b, i) => b.quaternion.copy(asked[i])); arm[0].updateWorldMatrix(false, true); const much = Math.min(1, (h.length() + e.length()) / 0.015);
+      const ease = (v, to, most) => { const d = to.clone().sub(v).multiplyScalar(1 - 0.55 ** (dt * 60)); v.add(d.clampLength(0, most * dt * 60)); }; bent.clampLength(0, 0.16); want.clampLength(0, 0.14); const quick = fast / (dt * 60); ease(e, bent, 0.030 + quick * 0.15); ease(h, want, 0.020 + quick * 0.6); arm.forEach((b, i) => b.quaternion.copy(asked[i])); arm[0].updateWorldMatrix(false, true); const much = Math.min(1, (h.length() + e.length()) / 0.015);
       if (much > 0.01) { g.hand(side, from.clone().add(h), this.elbow(side, elbow).clone().add(e), turn); if (much < 1) { const k = much * much * (3 - 2 * much); arm.forEach((b, i) => b.quaternion.slerpQuaternions(asked[i], b.quaternion.clone(), k)); arm[0].updateWorldMatrix(false, true); } }
       this.fingers(side, f, own);
     }
+    this.bow(dt);
   }
   /** An elbow inside the trunk goes round outside. */
   elbow(side, at) { const o = new V(), d = this.fromTrunk(at, this.limbs[`${side}UpperArm`].r[3] * 0.9, o); return d > 0 ? at.clone().add(o.multiplyScalar(1.6)) : at; }
@@ -133,7 +138,16 @@ export class Solid {
   lean(dt) {
     const g = this.rig, n = g.n('spine'), had = this.held.lean ?? 0, q = n.quaternion.clone(), put = (a) => { n.quaternion.copy(q).multiply(new Q().setFromAxisAngle(new V(1, 0, 0), -a)); n.updateWorldMatrix(false, true); };
     let a = had * 0.96 ** (dt * 60); for (let i = 0; i < 4; i++) { put(a); const [d, h] = this.belly(); if (d < 0.020) break; a = Math.min(0.45, a + (d - 0.018) / h * 0.8); }
-    this.held.lean = had + (a - had) * (1 - 0.7 ** (dt * 60)); put(this.held.lean);
+    const step = (a - had) * (1 - 0.8 ** (dt * 60)), v = this.held.leanV ?? 0; this.held.leanV = v + Math.max(-0.0022, Math.min(0.0022, step - v)) * dt * 60; this.held.lean = Math.max(0, had + this.held.leanV); put(this.held.lean);
+  }
+  /** A head bowed onto folded arms (`rig.rests`) lies on them: it comes up until it does not go into them or the knees. */
+  bow(dt) {
+    const g = this.rig, had = this.held.bow ?? 0; if (!g.rests && had < 0.002) { this.held.bow = 0; return; }
+    const n = g.n('neck'), q = n.quaternion.clone(), o = new V(), put = (a) => { n.quaternion.copy(q).multiply(new Q().setFromAxisAngle(new V(1, 0, 0), -a)); n.updateWorldMatrix(false, true); }, on = [];
+    if (g.rests) for (const [s] of SIDES) { const m = this.limbs[`${s}LowerArm`], a = g.at(`${s}LowerArm`), b = g.at(`${s}Hand`), l = this.limbs[`${s}UpperLeg`]; for (let i = 0; i <= 8; i++) on.push([a.clone().lerp(b, i / 8), m.r[Math.round(i / 2)] * 0.85]); for (const [p, r] of this.balls(s)) on.push([p, r * 0.8]); on.push([g.at(`${s}LowerLeg`), l.r[4]]); }
+    const deep = () => { let m = 0; for (const [p, r] of on) m = Math.max(m, this.fromHead(p, r, o)); return m; };
+    let a = had * 0.93 ** (dt * 60); for (let i = 0; i < 6; i++) { put(a); const d = deep(); if (d < 0.004) break; a = Math.min(1.0, a + d / 0.16); }
+    this.held.bow = had + (a - had) * (1 - 0.6 ** (dt * 60)); put(this.held.bow);
   }
   /** Shins and ankles that cross go past each other. */
   legs(dt) {

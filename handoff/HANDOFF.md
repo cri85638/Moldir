@@ -61,6 +61,16 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Medido** con las mallas (`handoff/choques/`, puntos dentro de otra parte más de 3 mm): Vergüenza, momentos con más de 10 mm, 50 de 60 sin colisiones y 2 de 60 con ellas (peor caso, 18 mm entre las dos manos).
 - **Queda:** en el baile, durante el giro de 11,7 s el brazo aún roza el tronco un instante, y las espinillas se cruzan; el pecho aprieta los muslos unos 3 cm en la bolita (cálculo aproximado, sin deformar la carne). El pelo tiene sus propios choques y no entra en estos.
 
+### Ronda 19b: Vergüenza, segunda versión (misma rama). SIN REVISAR por el dueño
+
+> «Hazlo con otro personaje agrega más detalle y expresividad»
+
+- **Personaje:** Vera, `azar.py 7124` (`examples/anime/vera.sculta`). Se descartó Noa (7121) porque el flequillo tapaba las cejas.
+- **Gestos nuevos en el motor** (`Expression`: `wink`, `wave`, `iris`): `blinkLeft`, `blinkRight`, y propios `shy`, `wince`, `startled`. Van en el `.vrm` (los tres últimos en `expressions.custom`) y valen como `face=`.
+- **Actuación** (`shy.js`, 20 s): dibuja círculos con el pie, se sobresalta, dice «no, no» con las manos, se tapa, espía con un ojo, la pillan, se hace bolita, asoma, se agacha y vuelve a salir con una sonrisa. `Details` pinta rubor, lágrimas, sudor, vapor y las cejas sobre el flequillo. Solo en el visor.
+- **Colisiones:** lo que se pide delante del cuerpo no se empuja hacia atrás; con `rig.rests` la cabeza se apoya en los brazos en vez de empujarlos; la mano de encima cede a la de abajo.
+- **Medido** (Vera, 50 momentos): sin tirones por encima de 26 mm entre cuadros. Quedan unas 10 yemas hasta 17 mm dentro de la manga contraria con los brazos cruzados.
+
 ### Reglas de trabajo que ha dado
 
 - Parte por parte: «no cambiamos de parte del cuerpo hasta que esta quede lista».
