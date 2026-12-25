@@ -107,6 +107,13 @@ Open `assembly.glb` in a glTF viewer. The scene tree should contain two independ
 
 ### Anime characters
 
+**Fixed rules of the owner, for every character:**
+
+1. **Never make a body from scratch.** Take the base body nearest to the character in sex, age and build (`"girl"`, `"boy"`, `"woman"`, `"man"`) and adapt it with `body(...)`: height, heads, shoulders, build. Do not model, trace or rebuild body geometry. In the owner's words: «agarras uno de los cuerpos base y lo adaptas al personaje que te pida».
+2. **Use the approved bodies.** They are the ones read from `crates/sculta-anime/data/bodies.bin`. If that file is missing, the branch still has the old bodies: the approved ones are on `claude/quirky-mccarthy-d877xv`. Bring them in, or ask, before making a character. Look at the other branches and at `handoff/HANDOFF.md` there first.
+3. **Hair is the opposite.** When no style is exactly the hair of the reference, make it from scratch after the picture instead of settling for a similar style.
+4. **No pictures of a body without clothes in the chat**, the mesh and the grey mannequin included, unless the owner asks for one. Check bodies with numbers and dressed characters.
+
 `character(base, [parts])` builds a rigged, toon-shaded person and exports `.vrm`. Read `inspect({ topic: "anime" })` and work part by part: body (`show="body"`), face (`show="bald"`), hair (`show="head"`), then clothes, pose and props, with a picture at `size=700` after each. [`skills/sculta-anime/SKILL.md`](skills/sculta-anime/SKILL.md) has the method.
 
 ```sculta

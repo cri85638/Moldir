@@ -22,6 +22,19 @@ Parts apply in order and a later one changes only the keys it names. A finished 
 mio = character(mio, [eyes(gap=1.03), bangs(length=0.8)])
 ```
 
+## Body: always a base, never from scratch
+
+Pick the base nearest to the character in sex, age and build, then adapt it with `body(...)`. Never model, trace or rebuild a body. The approved bases come from `crates/sculta-anime/data/bodies.bin`; without that file the branch has the old ones, so get the approved ones first (see the fixed rules in [`AGENTS.md`](../../AGENTS.md)).
+
+| In the reference | Do |
+| --- | --- |
+| Sex and age | choose the base; do not turn one into another with many keys |
+| Head against the whole figure | count the heads, `body(heads=)` |
+| Shoulders, arms, legs | compare with the base, change only what clearly differs, by 0.03 to 0.08 |
+| Everything else | leave as the base has it |
+
+Hair works the other way round: when no style is exactly the hair of the reference, it is made from scratch after the picture.
+
 ## Work in this order, one picture each
 
 Never build everything and then look. Each step has its own view (`show=`) and its own questions; go on only when it is right, and leave what works alone.
