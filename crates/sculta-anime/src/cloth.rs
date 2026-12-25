@@ -324,16 +324,21 @@ impl Tailor<'_> {
         // Women's tops are cut to the waist, and so are those of a man who has something to show.
         let cut = mix(0.28, 0.62 - 0.25 * f.shape.muscle.min(1.5), f.male);
         let across = 0.55 + 0.45 * c.loose;
+        // Over the bust of a grown woman cloth follows both sides and dips between them, and it comes
+        // back in below: one straight board from side to side hides what is under it.
+        let bust = f.front();
+        let full = ramp(0.0235, 0.0400, bust.out / f.g(1.0)) * (1.0 - f.male);
+        let near = move |y: f64| (-((y - bust.y) / (1.25 * if y > bust.y { bust.up } else { bust.down })).powi(2)).exp();
         let mut m = s
             .skin
             .clone()
             .each(|a, y, r| {
                 let ease = if tucked { mix(0.0025, c.ease, ramp(f.y(band + 0.002), f.y(band + 0.050), y)) } else { c.ease };
-                mix(r, s.band.far(a, y), across) + ease
+                mix(r, s.band.far(a, y), across * (1.0 - 0.75 * full * near(y) * ramp(0.15, 0.75, a.cos()))) + ease
             })
             .taut([f.y(low), f.y(0.925)], |a| {
                 let front = ramp(-0.10, 0.55, a.cos());
-                [c.loose * mix(cut, 0.90, front), mix(0.010, 0.026, c.loose)]
+                [c.loose * mix(cut, 0.90 - 0.30 * full, front), mix(0.010, 0.026, c.loose)]
             })
             .even(12, [f.y(low - 0.02), f.y(0.925)]);
         // What is worn round the hips lies under it, or over it when it is tucked in.
@@ -661,10 +666,12 @@ impl Tailor<'_> {
                 let fold = |q: [f64; 2], pts: &[[f64; 3]]| edge(stroke(q, pts), 0.0022);
                 if full > 0.05 {
                     let q = [(a.abs() - turn) * 0.09 / large, (y - apex) / large];
-                    let under = oval(q, [0.0, -0.020], [0.030, 0.0085], 0.0).max(-oval(q, [0.0, -0.006], [0.034, 0.0165], 0.0));
-                    p = mix3(p, dark, 0.75 * full.min(1.0) * edge(under, 0.004));
+                    // A soft crescent where the cloth turns under, the same on both sides, deeper with size.
+                    let deep = 0.0030 + 0.0075 * ramp(0.8, 2.0, size);
+                    let under = oval(q, [0.001, -0.0165], [0.0345, 0.0150], 0.0).max(-oval(q, [-0.001, -0.0165 + deep], [0.0400, 0.0165], 0.0));
+                    p = mix3(p, dark, (0.72 + 0.14 * ramp(1.0, 2.0, size)) * full.min(1.0) * edge(under, 0.0028));
                     let sides = fold(q, &[[0.050, 0.026, 0.0003], [0.034, 0.012, 0.0018], [0.022, -0.002, 0.0003]]).max(fold(q, &[[0.052, -0.012, 0.0003], [0.036, -0.020, 0.0018], [0.020, -0.022, 0.0003]]));
-                    p = mix3(p, dark, 0.85 * full.min(1.0) * sides);
+                    p = mix3(p, dark, mix(0.85, 0.45, ramp(1.0, 1.8, size)) * full.min(1.0) * sides);
                 }
                 if muscle > 0.2 {
                     let q = [a.abs() * 0.09, y - 0.826];
@@ -797,7 +804,7 @@ impl Tailor<'_> {
                                 let d = (q[0] - 0.066).abs().max(0.0) - 0.024;
                                 p = mix3(p, dark, edge(d.max((q[1] - 0.690).abs() - 0.0135), 0.0012));
                             }
-                            let q = [a * 0.09 - 0.062, y - 0.858];
+                            let q = [a * 0.09 - 0.071, y - 0.869];
                             let shield = q[0].abs().max(-q[1] * 0.9 + q[0].abs() * 0.6).max(q[1]) - 0.0115;
                             p = mix3(p, hex(0xf0c75e), edge(shield, 0.001));
                             p = mix3(p, o.trim, edge(shield + 0.0025, 0.001));
@@ -1209,8 +1216,12 @@ impl Tailor<'_> {
             m.stitch(&low, &high, true);
             high = low;
         }
+        // Wide legs end side by side, not one in the other.
+        let crotch = f.y(0.50);
+        m.pos.iter_mut().filter(|p| p.y < crotch).for_each(|p| p.x = p.x.max(0.0015));
         let mut m = m.both_sides();
         self.weigh(&mut m);
+        self.leg_by_leg(&mut m, crotch);
         f.round_seat(&mut m);
         let ink = times(c, 0.5);
         let over = if self.tucked() || matches!(o.top, Top::None | Top::Tunic | Top::Gown | Top::Tabard) { 0.0 } else { self.cut().hem };
@@ -1640,6 +1651,26 @@ impl Tailor<'_> {
             *w = crate::body::pack(one);
         }
         body.smooth_normals();
+    }
+
+    /// The hem goes with the shin: a foot that turns does not wring it. And each leg of the trousers,
+    /// the first half of the points and the second, goes with its own leg only, however near the other is.
+    fn leg_by_leg(&self, m: &mut Mesh, crotch: f64) {
+        let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
+        let ids = ["left", "right"].map(|s| ["UpperLeg", "LowerLeg", "Foot", "Toes"].map(|b| id(&format!("{s}{b}"))));
+        let half = m.pos.len() / 2;
+        for (i, (w, p)) in m.skin.iter_mut().zip(&m.pos).enumerate() {
+            let mut one: Vec<(u8, f64)> = Vec::new();
+            for e in w.iter() {
+                let b = ids.iter().enumerate().find_map(|(s, set)| set.iter().position(|b| *b == e.0).map(|k| (s, k)));
+                let b = b.map_or(e.0, |(s, k)| ids[if p.y < crotch { usize::from(i >= half) } else { s }][k.min(1)]);
+                match one.iter_mut().find(|o| o.0 == b) {
+                    Some(o) => o.1 += f64::from(e.1),
+                    None => one.push((b, f64::from(e.1))),
+                }
+            }
+            *w = crate::body::pack(one);
+        }
     }
 
     fn weigh_foot(&self, m: &mut Mesh) {

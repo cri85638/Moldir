@@ -38,10 +38,10 @@ export function shy(vrm, rig, time) {
   const down = sits * to('down', key(t, [[4.2, 0], [5.0, 1], [10.9, 1], [12.1, 0]]), 2.0, 0.62), hidden = span(t, 4.4, 5.2, 7.7, 8.1), fluster = to('fluster', span(t, 3.0, 3.35, 3.85, 4.25), 3, 0.9), laugh = to('laugh', span(t, 13.1, 13.4, 14.6, 15.0), 3, 0.9), low = Math.max(0, Math.min(1, down));
   const giggle = wave(time, 3.1) * laugh, wiggle = wave(time, 0.8) * to('wiggle', span(t, 5.3, 5.8, 7.4, 7.9), 1.5, 1), slow = wave(time, 0.36), breath = wave(time, 0.33 + 0), no = wave(time, 1.7) * fluster;
   // The weight wanders from one leg to the other; down is over the balls of the feet.
-  const side = to('side', (0.020 * slow * (1 - fluster) - 0.018 * span(t, 12.3, 13.2, 15.6, 16.6)) * (1 - low) + 0.024 * wiggle + 0.012 * no, 1.6, 0.8) * k, stand = R.hips.y - 0.016 * k, squat = R.hips.y - R.leftUpperLeg.y + 0.258 * k;
+  const side = to('side', (0.020 * slow * (1 - fluster) - 0.018 * span(t, 12.3, 13.2, 15.6, 16.6)) * (1 - low) + 0.024 * wiggle + 0.012 * no, 1.6, 0.8) * k, stand = R.hips.y - 0.016 * k, squat = R.hips.y - R.leftUpperLeg.y + 0.325 * k;
   const y = stand + (squat - stand) * down + (0.060 * jump - 0.050 * to('dip', dip, 4, 0.8) - 0.045 * to('land', land, 3, 0.5) + 0.018 * to('stretch', stretch, 3, 0.8) + 0.004 * breath + 0.008 * giggle) * k;
-  n('hips').position.set(R.hips.x + side, y, R.hips.z + (-0.150 * low - 0.030 * Math.sin(Math.PI * low)) * k);
-  const lean = to('lean', key(t, [[0, 4], [1.7, 5], [2.05, -11], [2.9, -7], [3.4, 4], [4.2, 2], [5.0, 34], [7.7, 32], [8.2, 24], [10.6, 23], [11.2, 38], [12.2, 4], [13.2, -3], [14.8, 2], [17, 4]]), 1.9, 0.72) * (sits ? 1 : 0.5), turn = to('turn', key(t, [[0, 9], [1.7, 9], [2.0, 0], [8.9, 0], [9.5, -9], [10.5, -9], [11.2, 0], [12.6, 7], [15, 7], [16.6, 9]]), 1.5, 0.75) + 6 * no;
+  n('hips').position.set(R.hips.x + side, y, R.hips.z + (-0.030 * low - 0.095 * Math.sin(Math.PI * low)) * k);
+  const lean = to('lean', key(t, [[0, 4], [1.7, 5], [2.05, -11], [2.9, -7], [3.4, 4], [4.2, 2], [5.0, 19], [7.7, 18], [8.2, 11], [10.6, 11], [11.2, 27], [12.2, 4], [13.2, -3], [14.8, 2], [17, 4]]), 1.9, 0.72) * (sits ? 1 : 0.5), turn = to('turn', key(t, [[0, 9], [1.7, 9], [2.0, 0], [8.9, 0], [9.5, -9], [10.5, -9], [11.2, 0], [12.6, 7], [15, 7], [16.6, 9]]), 1.5, 0.75) + 6 * no;
   const roll = to('roll', -2.5 * slow * (1 - low) + 4 * wiggle, 1.4, 0.8);
   n('hips').quaternion.copy(E(lean * 0.30, turn * 0.45, roll));
   // The bend runs up the back: every joint follows the one below a little later.

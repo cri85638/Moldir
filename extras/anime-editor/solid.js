@@ -39,7 +39,7 @@ export class Rig {
 
 const TRUNK = ['hips', 'spine', 'chest', 'upperChest'], ROUND = 40, UP = 9;
 export class Solid {
-  constructor(vrm, rig = new Rig(vrm)) { this.rig = rig; this.vrm = vrm; this.held = {}; this.on = true; this.measure(); }
+  constructor(vrm, rig = new Rig(vrm)) { this.rig = rig; this.vrm = vrm; this.held = {}; this.on = true; this.measure(); this.combed(); }
   /** The outline of trunk and head as distances from inside, and the thickness of the limbs. */
   measure() {
     const { vrm, rig } = this, inv = vrm.scene.matrixWorld.clone().invert(), raw = new Map(); vrm.update(0); vrm.scene.updateMatrixWorld(true);
@@ -59,7 +59,10 @@ export class Solid {
     const face = pts.head ?? [], c = new V(0, 0, 0); { const lo = new V(9, 9, 9), hi = new V(-9, -9, -9); for (const p of face) { lo.min(p); hi.max(p); } c.addVectors(lo, hi).multiplyScalar(0.5); }
     const HU = 14, HR = 28, hm = Array.from({ length: HU + 1 }, () => new Float32Array(HR)); for (const p of face) { const d = p.clone().sub(c), r = d.length(), u = Math.round(Math.acos(d.y / r) / Math.PI * HU), a = Math.round((Math.atan2(d.x, d.z) / (2 * Math.PI) + 1) * HR) % HR; hm[u][a] = Math.max(hm[u][a], r); }
     for (let k = 0; k < 6; k++) for (let u = 0; u <= HU; u++) for (let a = 0; a < HR; a++) if (!hm[u][a]) { const near = [hm[u][(a + 1) % HR], hm[u][(a + HR - 1) % HR], hm[Math.max(0, u - 1)][a], hm[Math.min(HU, u + 1)][a]].filter(Boolean); if (near.length) hm[u][a] = near.reduce((x, y) => x + y) / near.length; }
-    this.head = { c: c.sub(R.head), map: hm, HU, HR };
+    // Over the brow lies a fringe: hands stay before it, as far as it is one lock thick.
+    const hair = hm.map((r) => r.slice()); vrm.scene.traverse((o) => { if (!o.isSkinnedMesh || [o.material].flat()[0].name !== 'hair') return; const g = o.geometry.attributes.position; for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i).sub(c); if (v.z < 0.03 || v.y < -0.04) continue; const r = v.length(), u = Math.round(Math.acos(v.y / r) / Math.PI * HU), a = Math.round((Math.atan2(v.x, v.z) / (2 * Math.PI) + 1) * HR) % HR; hair[u][a] = Math.max(hair[u][a], Math.min(r, hm[u][a] + 0.024)); } });
+    this.head = { c: c.sub(R.head), map: hm, hair, HU, HR };
+    { const u = R.head.clone().sub(R.neck), L = u.length(); u.divideScalar(L); const l = (pts.neck ?? []).map((p) => { v.copy(p).sub(R.neck); const t = v.dot(u); return t < 0.35 * L || t > 0.9 * L ? 0 : v.addScaledVector(u, -t).length(); }).filter(Boolean).sort((a, b) => a - b); this.neck = l[Math.floor(l.length * 0.6)] ?? 0.045; }
     // Limbs: thickness at five places from joint to joint.
     const limb = (b, to) => { const a = R[b], d = R[to].clone().sub(a), L = d.length(); d.divideScalar(L); const bins = [[], [], [], [], []]; for (const p of pts[b] ?? []) { const q = p.clone().sub(a), t = q.dot(d); if (t < -0.02 || t > L + 0.02) continue; bins[Math.min(4, Math.max(0, Math.round(t / L * 4)))].push(q.addScaledVector(d, -t).length()); } const r = bins.map((x) => x.length ? x.sort((m, n) => m - n)[Math.floor(x.length * 0.8)] : 0), any = Math.max(...r, 0.02); return { b, to, r: r.map((x) => x || any) }; };
     this.limbs = {}; for (const [s] of SIDES) for (const [b, to] of [['UpperArm', 'LowerArm'], ['LowerArm', 'Hand'], ['UpperLeg', 'LowerLeg'], ['LowerLeg', 'Foot']]) this.limbs[s + b] = limb(s + b, s + to);
@@ -73,8 +76,8 @@ export class Solid {
       if (deep > most) { most = deep; out.set(q.x, 0, q.z); if (l < 0.02) out.set(0, 0, 1); out.normalize().transformDirection(n.matrixWorld).multiplyScalar(deep); }
     } return most;
   }
-  fromHead(p, r, out) {
-    const { c, map, HU, HR } = this.head, n = this.rig.n('head'), q = p.clone().applyMatrix4(n.matrixWorld.clone().invert()).sub(c), l = q.length(); if (l > 0.3) return 0;
+  fromHead(p, r, out, map = this.head.map) {
+    const { c, HU, HR } = this.head, n = this.rig.n('head'), q = p.clone().applyMatrix4(n.matrixWorld.clone().invert()).sub(c), l = q.length(); if (l > 0.3) return 0;
     const u = Math.acos(q.y / Math.max(l, 1e-6)) / Math.PI * HU, a = (Math.atan2(q.x, q.z) / (2 * Math.PI) + 1) * HR, u0 = Math.min(HU - 1, Math.floor(u)), a0 = Math.floor(a), k = a - a0, w = u - u0, m = (u) => map[u][a0 % HR] * (1 - k) + map[u][(a0 + 1) % HR] * k, deep = m(u0) * (1 - w) + m(u0 + 1) * w + r - l;
     if (deep > 0) out.copy(q).normalize().transformDirection(n.matrixWorld).multiplyScalar(deep); return Math.max(0, deep);
   }
@@ -85,7 +88,26 @@ export class Solid {
   /** The largest push out of everything that `skip` does not name. */
   push(p, r, skip = '') {
     const best = new V(), o = new V(); let most = 0; const take = (d) => { if (d > most) { most = d; best.copy(o); } };
-    take(this.fromTrunk(p, r, o)); if (!/head/.test(skip)) take(this.fromHead(p, r, o)); for (const n of Object.keys(this.limbs)) if (!skip.includes(n)) take(this.fromLimb(p, r, n, o)); return [most, best];
+    take(this.fromTrunk(p, r, o)); if (!/head/.test(skip)) take(this.fromHead(p, r, o, this.head.hair)); for (const n of Object.keys(this.limbs)) if (!skip.includes(n)) take(this.fromLimb(p, r, n, o)); return [most, best];
+  }
+  /** Hair keeps off face, neck and trunk as they were measured, dressed: no joint of a lock comes nearer than it
+   *  lies at rest. The round pieces a VRM carries are only near the true form, and other viewers go by those. */
+  combed() {
+    const { vrm, rig } = this, man = vrm.springBoneManager; if (!man || man.joints.size === 0) return; const head = vrm.humanoid.getRawBoneNode('head'), inside = (o) => { for (; o; o = o.parent) if (o === head) return true; return false; }, tail = new V(), o = new V();
+    // Each part by the bone it goes with, seen from the place it has at rest.
+    const part = (b, far) => { const raw = vrm.humanoid.getRawBoneNode(b), n = rig.n(b); raw.updateWorldMatrix(true, false); n.updateWorldMatrix(true, false); return { raw, near: raw.matrixWorld.clone().invert().multiply(n.matrixWorld).invert(), far }; };
+    const { c, map, HU, HR } = this.head, skull = part('head', (q, out) => { out.copy(q).sub(c); const l = out.length(); if (l > 0.3 || l < 1e-5) return 9; const u = Math.acos(out.y / l) / Math.PI * HU, a = (Math.atan2(out.x, out.z) / (2 * Math.PI) + 1) * HR, u0 = Math.min(HU - 1, Math.floor(u)), a0 = Math.floor(a), k = a - a0, w = u - u0, m = (u) => map[u][a0 % HR] * (1 - k) + map[u][(a0 + 1) % HR] * k; out.divideScalar(l); return l - m(u0) * (1 - w) - m(u0 + 1) * w; });
+    const up = rig.rest.head.clone().sub(rig.rest.neck), L = up.length(); up.divideScalar(L); const throat = part('neck', (q, out) => { const t = q.dot(up); if (t < -0.02 || t > L + 0.03) return 9; out.copy(q).addScaledVector(up, -t); const l = out.length(); if (l < 1e-5) return 9; out.divideScalar(l); return l - this.neck; });
+    const trunk = this.trunk.filter((t) => /hest/.test(t.b)).map((t) => part(t.b, (q, out) => { const y = (q.y - t.lo) / t.step; if (y < -0.3 || y > UP + 0.3) return 9; const l = Math.hypot(q.x, q.z); if (l < 1e-4 || l > 0.35) return 9; const a = (Math.atan2(q.x, q.z) / (2 * Math.PI) + 1) * ROUND, a0 = Math.floor(a), k = a - a0, yy = Math.min(UP - 1e-6, Math.max(0, y)), j = Math.floor(yy), w = yy - j, m = (j) => t.map[j][a0 % ROUND] * (1 - k) + t.map[j][(a0 + 1) % ROUND] * k; out.set(q.x / l, 0, q.z / l); return l - m(j) * (1 - w) - m(j + 1) * w; }));
+    const off = (p, at, out) => p.far(out.copy(at).applyMatrix4(p.inv), out), parts = [...trunk, throat, skull]; for (const p of parts) p.inv = p.near.clone().multiply(p.raw.matrixWorld.clone().invert());
+    for (const j of man.joints) {
+      if (!j.child || !inside(j.bone)) continue; j.child.updateWorldMatrix(true, false); tail.setFromMatrixPosition(j.child.matrixWorld); const colliders = [];
+      for (const p of parts) {
+        const rest = off(p, tail, o), room = Math.min(rest - 0.0015, 0.014); if (rest < -0.020) continue; const me = new THREE.Object3D(), inv = new THREE.Matrix4(); me.colliderMatrix = new THREE.Matrix4();
+        me.shape = { type: 'measured', calculateCollision: (_, at, r, out) => { inv.copy(p.raw.matrixWorld).invert().premultiply(p.near); const d = p.far(out.copy(at).applyMatrix4(inv), out) - room; if (d < 0) out.transformDirection(inv.invert()); return d; } }; p.raw.add(me); colliders.push(me);
+      }
+      if (colliders.length) j.colliderGroups = [...j.colliderGroups, { name: 'measured', colliders }];
+    }
   }
   /** Balls along the palm and the fingers of a hand: [place, radius, finger or -1]. */
   balls(side) {
@@ -113,6 +135,8 @@ export class Solid {
       // Corrections follow on a spring, the stiffer the faster the hand has been moving.
       bent.clampLength(0, 0.16); want.clampLength(0, 0.14); const haste = this.held[key + 'F'] = (this.held[key + 'F'] ?? 0) + (fast / (dt * 60) - (this.held[key + 'F'] ?? 0)) * (1 - 0.8 ** (dt * 60)), w = Math.min(0.9 / dt, 24 + 420 * haste), ease = (v, to, n) => { const u = this.held[key + n] ??= new V(); u.addScaledVector(to.clone().sub(v).multiplyScalar(w * w).addScaledVector(u, -2 * w), dt / (1 + w * dt)); v.addScaledVector(u, dt); }; ease(e, bent, 'V'); ease(h, want, 'W'); arm.forEach((b, i) => b.quaternion.copy(asked[i])); arm[0].updateWorldMatrix(false, true); const much = Math.min(1, (h.length() + e.length()) / 0.015);
       if (much > 0.01) { g.hand(side, from.clone().add(h), this.elbow(side, elbow).clone().add(e), turn); if (much < 1) { const k = much * much * (3 - 2 * much); arm.forEach((b, i) => b.quaternion.slerpQuaternions(asked[i], b.quaternion.clone(), k)); arm[0].updateWorldMatrix(false, true); } }
+      // What is still deep inside comes out at once, however fast the hand is.
+      for (let k = 0; k < 6; k++) { const out = new V(); let most = 0; for (const [p, r, n] of this.balls(side)) if (n < 0 || n === 1) { const [d, v] = this.push(p, r, own); if (d > most) { most = d; out.copy(v); } } const lo = g.at(`${side}LowerArm`), hi = g.at(`${side}Hand`); for (const t of [0.7, 0.95]) { const [d, v] = this.push(lo.clone().lerp(hi, t), this.limbs[`${side}LowerArm`].r[Math.round(t * 4)] * 0.92, own); if (d > most) { most = d; out.copy(v); } } if (most < 0.010) break; keep(out); h.addScaledVector(out, 1 - 0.006 / most).clampLength(0, 0.24); g.hand(side, from.clone().add(h), this.elbow(side, elbow).clone().add(e), turn); }
       this.fingers(side, f, own);
     }
     this.bow(dt);
@@ -151,10 +175,12 @@ export class Solid {
   }
   /** Shins and ankles that cross go past each other. */
   legs(dt) {
-    const g = this.rig, seg = (s) => [g.at(`${s}LowerLeg`), g.at(`${s}Foot`)], [a, b] = seg('left'), [c, d] = seg('right'); let most = 0; const way = new V(), p = new V(), q = new V();
-    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) { p.lerpVectors(a, b, i / 6); q.lerpVectors(c, d, j / 6); const R = (this.limbs.leftLowerLeg.r[Math.round(i / 6 * 4)] + this.limbs.rightLowerLeg.r[Math.round(j / 6 * 4)]) * 0.92, l = p.distanceTo(q); if (R - l > most) { most = R - l; way.subVectors(p, q); if (way.lengthSq() < 1e-6) way.set(1, 0, 0); } }
-    const h = this.held.legs ??= new V(); way.y = 0; if (most) { if (way.dot(h) < 0) way.negate(); way.normalize().multiplyScalar(Math.min(0.035, most * 0.5)); } h.lerp(way, 1 - 0.86 ** (dt * 60)); if (h.lengthSq() < 1e-7) return;
-    for (const [s, f] of SIDES) { const at = g.at(`${s}Foot`).addScaledVector(h, f), knee = g.at(`${s}LowerLeg`).addScaledVector(h, f), t = g.turn(`${s}Foot`); g.foot(s, at, knee, t); }
+    const g = this.rig, P = {}; for (const [s] of SIDES) P[s] = ['UpperLeg', 'LowerLeg', 'Foot'].map((b) => g.at(s + b)); let most = 0; const way = new V(), p = new V(), q = new V();
+    // From the middle of the thigh down; high up the thighs always touch.
+    const spot = (s, i, out) => { const k = i < 5 ? 0 : 1, t = k ? (i - 5) / 6 : 0.45 + i * 0.11; out.lerpVectors(P[s][k], P[s][k + 1], t); const r = this.limbs[s + (k ? 'LowerLeg' : 'UpperLeg')].r, x = t * 4, j = Math.min(3, Math.floor(x)); return (r[j] + (r[j + 1] - r[j]) * (x - j)) * (k ? 0.96 : 0.90); };
+    for (let i = 0; i <= 11; i++) for (let j = 0; j <= 11; j++) { const a = spot('left', i, p), b = spot('right', j, q), l = p.distanceTo(q); if (a + b - l > most) { most = a + b - l; way.subVectors(p, q); if (way.lengthSq() < 1e-6) way.set(1, 0, 0); } }
+    const h = this.held.legs ??= new V(); way.y = 0; if (most) { if (way.dot(h) < 0) way.negate(); way.normalize().multiplyScalar(Math.min(0.070, most * 0.56)); } h.lerp(way, 1 - 0.84 ** (dt * 60)); if (h.lengthSq() < 1e-7) return;
+    for (const [s, f] of SIDES) { const at = g.at(`${s}Foot`).addScaledVector(h, f), knee = g.at(`${s}LowerLeg`).addScaledVector(h, f * 1.3), t = g.turn(`${s}Foot`); g.foot(s, at, knee, t); }
   }
   reset() { this.held = {}; }
 }
@@ -176,6 +202,11 @@ export function covered(vrm, on = true) {
     // Under trousers everything from ankle to waist is hidden, however deep the folds of a bent hip are.
     const legs = worn.find((w) => /^trousers/.test([w.material].flat()[0].name)); if (legs) { const p = legs.geometry.attributes.position; let lo = 9, hi = -9; for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); } for (let i = 0; i < n; i++) { const y = P[i * 3 + 1]; if (y > lo + 0.05 && y < hi - 0.015) h[of[i]] = 1; } }
     u.all = g.index; const dead = (t) => h[of[I[t]]] && h[of[I[t + 1]]] && h[of[I[t + 2]]], next = I.slice(); for (let t = 0; t < I.length; t += 3) if (dead(t)) next[t + 1] = next[t + 2] = next[t]; u.under = new THREE.BufferAttribute(next, 1);
+  }
+  // Socks end just inside the hem: nobody sees the rest, and a leg that folds would let it through.
+  const cut = worn.find((w) => /^trousers/.test([w.material].flat()[0].name)); if (cut) for (const w of worn) {
+    if (!/^socks/.test([w.material].flat()[0].name)) continue; const q = w.geometry, d = q.userData; if (on && !d.under) { const p = cut.geometry.attributes.position; let lo = 9; for (let i = 0; i < p.count; i++) lo = Math.min(lo, p.getY(i)); const I = q.index.array, y = q.attributes.position, next = I.slice(); for (let t = 0; t < I.length; t += 3) if (Math.min(y.getY(I[t]), y.getY(I[t + 1]), y.getY(I[t + 2])) > lo + 0.045) next[t + 1] = next[t + 2] = next[t]; d.all = q.index; d.under = new THREE.BufferAttribute(next, 1); }
+    if (d.under) q.setIndex(on ? d.under : d.all);
   }
   if (u.under) for (const b of body) b.geometry.setIndex(on ? u.under : u.all);
 }

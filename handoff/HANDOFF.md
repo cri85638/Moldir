@@ -71,6 +71,25 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Colisiones:** lo que se pide delante del cuerpo no se empuja hacia atrás; con `rig.rests` la cabeza se apoya en los brazos en vez de empujarlos; la mano de encima cede a la de abajo.
 - **Medido** (Vera, 50 momentos): sin tirones por encima de 26 mm entre cuadros. Quedan unas 10 yemas hasta 17 mm dentro de la manga contraria con los brazos cruzados.
 
+### Ronda 21b: busto parejo y choques en todo (misma rama). SIN REVISAR por el dueño
+
+Pidió: «Primero quiero que le agregues colisiones a la ropa […] los pechos de las mujeres […] parece que tuvieron cáncer y le quitaron uno […] que sean más grandes y que se pueda notar atrás de la playera y del saco […] Agrégale colisiones a todo. Para que no haya clips».
+
+**Busto (motor).** La tela cruzaba el pecho en línea recta y un pliegue pintado de un solo lado lo dejaba disparejo. Ahora `cover()` en `cloth.rs` sigue los dos lados por igual y la sombra de abajo es la misma en ambos. La base «woman» pasa de 1.0 a 1.8 y los tipos de cuerpo se ajustaron en `parts.rs`. Las adolescentes no cambian (tope 0.70).
+
+**Choques (editor, `cloth.js` y `solid.js`).**
+- Tela contra manos y antebrazos (`arms`), manga contra tronco (`side`), muslo con pantorrilla, brazo con antebrazo y pierna con pierna (`planes`, `press`).
+- El delantero de saco y playera sube con el muslo; el borde se alisa (`trim`). La falda reparte lo que la empujan las piernas (`settle`) y sigue cubriendo.
+- Pelo contra cara, cuello y tronco **medidos** (`combed` en `solid.js`), y contra palma y dedos (`balls` en `character.rs`, esto sí va en el `.vrm`).
+- `covered` esconde también el calcetín dentro del pantalón.
+- La cuclilla de Vergüenza es algo más alta y con la cadera sobre los pies, para que quepan muslos y barriga.
+
+**Fallos encontrados de paso y corregidos.** (1) El dobladillo giraba con el pie y se torcía. (2) En pantalones anchos unos puntos seguían a la otra pierna: picos de 50 cm al correr, en cualquier visor (`leg_by_leg` en `cloth.rs`). (3) La tela usaba huesos sin actualizar si el pelo no los tocaba: Iris salía rota en cuclillas. (4) En `dance.json` los brazos cruzaban el pecho al dar la espalda: `handoff/baile/tramos.py`.
+
+**Medida** (`handoff/choques/capas.mjs`, puntos a más de 3 mm dentro de otra capa, cada 0.8 s): Vera en Vergüenza de 10 598 a 868, en el baile de 2 042 a unos 1 140. `picos.mjs` da el hilo más estirado de cada prenda: úsalo siempre, así salieron los picos.
+
+**Lo que queda.** Mechones contra la mano que los toca, 2 a 3 cm; las piernas del pantalón se rozan al cruzarse en el baile; solapas de bolsillo con el muslo en cuclillas; un pliegue oscuro pequeño en la falda al correr. En un `.vrm` descargado solo van los choques del pelo: los de la ropa viven en el editor.
+
 ### Ronda 20b: ropa aparte del cuerpo y Vergüenza, tercera versión (misma rama). SIN REVISAR por el dueño
 
 > «Nuevo intento expresiones más exageradas con físicas, arregla que la ropa no solo se vea pegada pero que sea un elemento aparte, que cuando se avergüence no llore solo se esconda por un momento y que sea de cunclillas , animación más fluida y suave»

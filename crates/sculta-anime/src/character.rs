@@ -370,7 +370,7 @@ impl Character {
     /// room for what is worn over them.
     fn balls(&self, m: &Model, fig: &Figure) -> Vec<Ball> {
         let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
-        let cloth = 0.016 + match self.outfit.top { _ if self.outfit.coat.is_some() => 0.022, Top::Hoodie => 0.022, Top::Sweater | Top::Blazer => 0.010, _ => 0.0 };
+        let cloth = 0.018 + match self.outfit.top { _ if self.outfit.coat.is_some() => 0.022, Top::Hoodie => 0.026, Top::Blazer => 0.017, Top::Sweater => 0.014, _ => 0.0 };
         let (h, hd) = (fig.head, |x: f64, y: f64, z: f64| fig.head_at(v(x, y, z)));
         let f = &self.face;
         let mut out = vec![
@@ -405,6 +405,11 @@ impl Character {
             out.push(Ball { bone: n("Shoulder"), a: v(fig.g(0.030) * x, joint.y + fig.g(0.004), joint.z), b: at(0.0), r: fig.g(0.030) * (1.0 + 0.20 * fig.shape.muscle * fig.male) + cloth });
             out.push(Ball { bone: n("UpperArm"), a: at(0.0), b: at(0.50), r: fig.g(0.031) * width + cloth });
             out.push(Ball { bone: n("LowerArm"), a: at(0.50), b: at(1.0), r: fig.g(0.026) * width + cloth });
+            // The palm and the fingers: a hand in the hair pushes the locks aside.
+            let bone_at = |b: &str| m.bones[n(b)].at;
+            let (palm, tip) = (bone_at("MiddleProximal"), bone_at("MiddleDistal"));
+            out.push(Ball { bone: n("Hand"), a: at(1.0).lerp(palm, 0.25), b: palm, r: fig.g(0.0150) * fig.shape.hands });
+            out.push(Ball { bone: n("MiddleProximal"), a: palm, b: tip, r: fig.g(0.0090) * fig.shape.hands });
         }
         out
     }
@@ -442,7 +447,8 @@ impl Character {
             *n = n.normalized();
         }
         // Every lock hangs on bones of its own.
-        let balls = self.balls(m, fig);
+        let mut balls = self.balls(m, fig);
+        let body = balls.len();
         let mut chains: Vec<Vec<u8>> = Vec::new();
         for (c, chain) in h.chains.iter().enumerate() {
             let mut ids = Vec::new();
@@ -466,9 +472,19 @@ impl Character {
             };
             // It meets what it hangs clear of at rest, and keeps no more room than it has there.
             let at: Vec<Vec3> = chain.joints.iter().map(|p| fig.head_at(*p)).collect();
-            let meets: Vec<usize> = (0..balls.len()).filter(|b| at[1..].iter().all(|p| balls[*b].off(*p) >= 0.0)).collect();
+            let mut meets: Vec<usize> = (0..body).filter(|b| at[1..].iter().all(|p| balls[*b].off(*p) >= 0.0)).collect();
             let thick = chain.thick * fig.head;
-            let mut room: Vec<f64> = at[1..].iter().map(|p| meets.iter().map(|b| balls[*b].off(*p)).fold(thick.max(0.008), f64::min)).collect();
+            let mut room: Vec<f64> = at[1..].iter().map(|p| meets.iter().map(|b| balls[*b].off(*p)).fold(thick.max(0.008) + 0.010, f64::min)).collect();
+            // Where it lies closer at rest it gets a smaller ball of its own in the same place, so that it
+            // never sinks deeper into face, neck or shoulders than it is made to lie.
+            for b in (0..body).filter(|b| !meets.contains(b)).collect::<Vec<_>>() {
+                let ball = balls[b];
+                let r = at[1..].iter().zip(&room).map(|(p, room)| ball.off(*p) + ball.r - room).fold(f64::MAX, f64::min) - 0.0010;
+                if r > 0.45 * ball.r {
+                    meets.push(balls.len());
+                    balls.push(Ball { r, ..ball });
+                }
+            }
             room.push(0.0);
             m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: 0.0, limit, room, meets });
         }
