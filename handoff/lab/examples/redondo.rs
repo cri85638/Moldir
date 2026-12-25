@@ -1,0 +1,23 @@
+// Busto por tallas: separacion de las puntas, curva de arriba (0 recta, 0.28 cuarto de elipse), hueco en medio y malla junto a la axila (aristas mas encogidas y dobladas frente a la talla 1). Solo numeros, mm.
+use sculta_anime::{mesh::Mesh, parts::{base, Arg, Part}};
+use sculta_core::math::Vec3; use std::collections::HashMap;
+fn main() {
+    let make = |b: f64| -> Mesh { let mut c = base("woman").unwrap(); c.apply(&Part::new("body", None, vec![("bust".into(), Arg::Num(b))]).unwrap()).unwrap(); c.mannequin().parts.into_iter().find(|p| p.name == "body").unwrap().mesh };
+    let front = |m: &Mesh, x: f64, y: f64| m.triangles().filter_map(|t| { let [a, b, c] = t.map(|i| m.pos[i as usize] * 1000.0); let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y); let w = |p: &Vec3, q: &Vec3| ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area; let k = [w(&b, &c), w(&c, &a), w(&a, &b)]; (area.abs() > 1e-9 && k.iter().all(|k| *k >= -1e-6)).then(|| k[0] * a.z + k[1] * b.z + k[2] * c.z) }).fold(-60.0, f64::max);
+    let (flat, rest) = (make(0.0), make(1.0));
+    let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 1e5).round() as i64); let mut ids = HashMap::new(); let id: Vec<u32> = rest.pos.iter().map(|p| { let n = ids.len() as u32; *ids.entry(key(*p)).or_insert(n) }).collect();
+    let edges = |m: &Mesh| { let mut e: HashMap<[u32; 2], (Vec<Vec3>, f64)> = HashMap::new(); for t in m.triangles() { let p = t.map(|i| m.pos[i as usize]); let n = (p[1] - p[0]).cross(p[2] - p[0]).normalized(); let q = rest.pos[t[0] as usize]; if !(q.x > 0.075 && q.x < 0.16 && q.y > 1.24 && q.y < 1.36) { continue; } for (a, b) in [(0, 1), (1, 2), (2, 0)] { let (i, j) = (id[t[a] as usize], id[t[b] as usize]); let x = e.entry([i.min(j), i.max(j)]).or_insert((vec![], 0.0)); x.0.push(n); x.1 = (p[a] - p[b]).len(); } } e };
+    let was = edges(&rest);
+    // El centro de los anillos de la malla: el punto con mas aristas.
+    let pole = { let mut n: HashMap<u32, std::collections::HashSet<u32>> = HashMap::new(); for t in rest.triangles() { for (a, b) in [(0, 1), (1, 2), (2, 0)] { n.entry(id[t[a] as usize]).or_default().insert(id[t[b] as usize]); } } let ok = |i: usize| { let p = rest.pos[i]; p.x > 0.03 && p.x < 0.12 && p.y > 1.18 && p.y < 1.29 && p.z > 0.05 }; (0..rest.pos.len()).filter(|i| ok(*i)).max_by_key(|i| n.get(&id[*i]).map_or(0, |s| s.len())).unwrap() };
+    let side = |m: &Mesh, y: f64| m.triangles().flat_map(|t| { let p = t.map(|i| m.pos[i as usize] * 1000.0); [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])].into_iter().filter(|(a, b)| (a.y - y) * (b.y - y) < 0.0 && a.x > 0.0 && a.x < 160.0).map(|(a, b)| a.lerp(b, (y - a.y) / (b.y - a.y)).z).collect::<Vec<_>>() }).fold(-60.0, f64::max);
+    for size in [0.5, 0.8, 1.0, 1.3, 1.6, 2.0, 2.3, 2.6, 3.0] {
+        let m = make(size); let tip = m.pos.iter().map(|p| *p * 1000.0).filter(|p| p.x > 25.0 && p.x < 150.0 && p.y > 1150.0 && p.y < 1300.0).fold(Vec3::new(0.0, 0.0, -1e9), |a, p| if p.z > a.z { p } else { a });
+        let up: Vec<f64> = (0..45).map(|i| tip.y + 3.0 * f64::from(i)).map(|y| front(&m, tip.x, y) - front(&flat, tip.x, y)).collect(); let h = up[0]; let n = up.iter().position(|d| *d < 0.08 * h).unwrap_or(45); let bow = (0..n).map(|i| up[i] / h - (1.0 - 0.92 * i as f64 / n as f64)).sum::<f64>() / n as f64; let low = (0..n).map(|i| up[i] / h - (1.0 - 0.92 * i as f64 / n as f64)).fold(1.0, f64::min);
+        let gap = (0..20).map(|i| 1200.0 + 4.0 * f64::from(i)).map(|y| front(&m, 1.0, y) - front(&flat, 1.0, y)).fold(0.0, f64::max);
+        let now = edges(&m); let mut r: Vec<f64> = now.iter().map(|(k, x)| x.1 / was[k].1).collect(); r.sort_by(f64::total_cmp); let ang = |v: &(Vec<Vec3>, f64)| if v.0.len() == 2 { v.0[0].dot(v.0[1]).clamp(-1.0, 1.0).acos().to_degrees() } else { 0.0 }; let mut a: Vec<f64> = now.iter().map(|(k, x)| ang(x) - ang(&was[k])).collect(); a.sort_by(f64::total_cmp); let q = a.len();
+        let c = m.pos[pole] * 1000.0; let (z0, z1) = (side(&m, c.y), side(&m, 1330.0)); let sil: Vec<f64> = (1..10).map(|i| f64::from(i) / 10.0).map(|t| side(&m, c.y + (1330.0 - c.y) * t) - (z0 + (z1 - z0) * t)).collect();
+        println!("talla {size:.1} centro x {:.0} y {:.0} z {:.0} | perfil sobre la recta {} de {:.0}", c.x, c.y, c.z, sil.iter().map(|d| format!("{d:.0}")).collect::<Vec<_>>().join(" "), z0 - z1);
+        println!("          punta x {:.0} y {:.0} z {:.0} sale {h:.0} | arriba curva {bow:+.3} minima {low:+.3} largo {} | medio {gap:.0} | axila: aristas 1% {:.2} 5% {:.2}, dobla 95% {:.1} 99% {:.1} max {:.1}", tip.x, tip.y, tip.z, 3 * n, r[q / 100], r[q / 20], a[q * 95 / 100], a[q * 99 / 100], a[q - 1]);
+    }
+}

@@ -1,0 +1,7 @@
+wabajo woman pose=relaxed
+wmedio woman pose=casual
+wcruz woman pose=t
+walto woman pose=wave
+mabajo man pose=relaxed
+mcruz man pose=t
+malto man pose=strong

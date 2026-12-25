@@ -1,0 +1,15 @@
+hana = character("woman", [
+  body("curvy", skin="#fdeadb"),
+  head(width=1.03, chin=1.05, cheeks=0.96, jaw=1.05, point=0.49),
+  nose(size=1.06),
+  mouth(width=0.99),
+  eyes("smoky"),
+  iris("olive"),
+  hair("braided_bun", color="#ab533f", tips="#d96c87", seed=96),
+  brows("ribbon", tilt=3.5),
+  wear("hoodie", color="#c295de", trim="#73c76b"),
+  wear("shorts", color="#40323e"),
+  wear("scarf", color="#73c76b"),
+  wear("socks", height="knee", color="#f6f6f6"),
+  wear("loafers", color="#663723"),
+], pose="walk", face="angry")

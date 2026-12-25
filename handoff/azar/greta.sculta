@@ -1,0 +1,15 @@
+greta = character("woman", [
+  body(skin="#b87d56"),
+  head(width=0.97, chin=0.94, cheeks=0.99, jaw=1.05, point=0.24),
+  nose(size=0.89),
+  mouth(width=1.1),
+  eyes("almond"),
+  iris("honey"),
+  hair("maiden", color="#694f37", tips="#96685e", seed=37),
+  brows("straight", tilt=2.9),
+  wear("sweater", color="#c1d9bd", trim="#975dc7"),
+  wear("shorts", color="#253329"),
+  wear("tie", color="#975dc7"),
+  wear("socks", height="knee", color="#26262e"),
+  wear("loafers", color="#334c2e"),
+], pose="wave", face="calm")

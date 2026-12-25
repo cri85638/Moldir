@@ -181,6 +181,51 @@ impl Traced {
         (k, ((y - MID.y) / (top - MID.y)).clamp(0.0, 1.0))
     }
 
+    /// The volume at a height: its middle sideways and half its width.
+    fn wide(&self, y: f64) -> (f64, f64) {
+        let (mut lo, mut hi) = (0.0, 1.5);
+        for _ in 0..30 {
+            let m = 0.5 * (lo + hi);
+            if self.place(m, y).0 < 1.0 { lo = m } else { hi = m }
+        }
+        let right = lo;
+        (lo, hi) = (-1.5, 0.0);
+        for _ in 0..30 {
+            let m = 0.5 * (lo + hi);
+            if self.place(m, y).0 < 1.0 { hi = m } else { lo = m }
+        }
+        (0.5 * (right + hi), 0.5 * (right - hi))
+    }
+
+    /// A band over each side of the head, where the front and the back meet.
+    fn side_bands(&self) -> Mesh {
+        let mut m = Mesh::default();
+        let (rows, across) = (22, 12);
+        for side in [1.0, -1.0] {
+            let pts: Vec<Vec<Vec3>> = (0..=rows)
+                .map(|j| {
+                    let t = f64::from(j) / f64::from(rows);
+                    let y = 0.31 + 0.53 * t;
+                    let (mid, half) = self.wide(y);
+                    let up = self.place(mid, y).1;
+                    let deep = DEPTH[0] * (1.0 - up * up).sqrt();
+                    (0..=across)
+                        .map(|i| {
+                            let u = f64::from(i) / f64::from(across) * 2.0 - 1.0;
+                            let (s, c) = (-u * side * 0.34).sin_cos();
+                            // Its edges sink into the hair on both sides of it.
+                            let off = 0.0110 - 0.022 * u.powi(4) - 0.022 * (2.0 * t - 1.0).powi(8);
+                            v(mid + side * (half + off) * c, y, MID.z + (deep + off) * s)
+                        })
+                        .collect()
+                })
+                .collect();
+            m.append(&Mesh::grid(&pts, |_, _| [0.002, 0.950]));
+        }
+        m.nrm = m.pos.iter().map(|p| ball_normal(*p).normalized()).collect();
+        m
+    }
+
     fn panel(&self, p: &Panel, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Mesh {
         let mut o = p.outline.clone();
         if area(&o) < 0.0 {
@@ -194,17 +239,29 @@ impl Traced {
             let u = ((q[0] - LOW[0]) / SPAN).clamp(0.0, 1.0);
             [(0.5 * u + if back { 0.5 } else { 0.0 }) as f32, ((q[1] - LOW[1]) / SPAN).clamp(0.0, 1.0) as f32]
         };
+        // A free lock is as thick as it is wide: it ends in a point from every side.
+        let slim = |y: f64| {
+            let (mut l, mut r) = (f64::MAX, f64::MIN);
+            for i in 0..o.len() {
+                let (a, b) = (o[i], o[(i + 1) % o.len()]);
+                if (a[1] - y) * (b[1] - y) <= 0.0 {
+                    let x = if (a[1] - b[1]).abs() < 1e-9 { a[0] } else { a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) };
+                    (l, r) = (l.min(x), r.max(x));
+                }
+            }
+            ((r - l).max(0.0) / 0.045).clamp(0.08, 1.0)
+        };
         let mut m = Mesh::default();
         let mut normals = Vec::new();
         for outer in [true, false] {
             for q in &pts {
                 let (d, _) = near(&o, *q);
                 let rim = d < 1e-7;
-                let bulge = p.puff * if p.side == Side::Free { 0.75 + 0.25 * (d / 0.05).min(1.0).sqrt() } else { (d / 0.05).min(1.0).sqrt() };
+                let bulge = p.puff * if p.side == Side::Free { slim(q[1]) } else { 1.0 } * if p.side == Side::Free { 0.75 + 0.25 * (d / 0.05).min(1.0).sqrt() } else { (d / 0.05).min(1.0).sqrt() };
                 let face = if outer { way } else { -way };
                 // Front and back meet at the sides of the head: no line there, the surface goes on.
                 let (k, up) = self.place(q[0], q[1]);
-                let seam = p.side != Side::Free && ((0.90..1.035).contains(&k) || up > 0.93);
+                let seam = p.side != Side::Free && ((0.90..1.02).contains(&k) || up > 0.93);
                 let z = if p.side == Side::Free {
                     MID.z + p.depth + face * bulge
                 } else if rim && seam && q[1] > 0.30 {
@@ -213,7 +270,9 @@ impl Traced {
                     let f = self.round(q[0], q[1]);
                     // The lower back follows the neck.
                     let deep = if back { DEPTH[1] * (0.62 + 0.38 * ramp(0.0, 0.42, q[1])) } else { DEPTH[0] };
-                    MID.z + way * (deep * f + p.lift * f + if outer { bulge * f.max(0.25) } else { 0.0 })
+                    // Beyond the volume lie the stray tips: front and back stand a little apart there.
+                    let stray = 0.012 * ((k - 1.0) / 0.05).clamp(0.0, 1.0);
+                    MID.z + way * (stray + deep * f + p.lift * f + if outer { bulge * f.max(0.25) } else { -0.004 * f * (d / 0.02).min(1.0) })
                 };
                 let at = v(q[0], q[1], z);
                 let at = if q[1] < -0.05 { clear(at, !back) } else { at };
@@ -231,7 +290,7 @@ impl Traced {
                             flat += v(b[1] - a[1], a[0] - b[0], 0.0).normalized();
                         }
                     }
-                    n = (flat.normalized() + if p.side == Side::Free { Vec3::ZERO } else { plain * 0.25 }).normalized();
+                    n = (flat.normalized() + if p.side == Side::Free { Vec3::ZERO } else { v(0.0, 0.0, -0.22 * way) }).normalized();
                 }
                 normals.push(n);
                 m.vert(at, if outer || p.side == Side::Free { uv(*q) } else { [0.002, 0.998] });
@@ -264,6 +323,9 @@ impl Traced {
         let mut m = Mesh::default();
         for p in &self.panels {
             m.append(&self.panel(p, clear));
+        }
+        if [Side::Front, Side::Back].iter().all(|s| self.panels.iter().any(|p| p.side == *s)) {
+            m.append(&self.side_bands());
         }
         m
     }
@@ -309,6 +371,9 @@ impl Traced {
         Image::paint(2 * N, N, |u, w| {
             if u < 0.01 && w > 0.98 {
                 return self.inside;
+            }
+            if u < 0.01 && (0.93..0.97).contains(&w) {
+                return base;
             }
             let (x, y) = ((u * 2.0 * N as f64) as usize, (w * N as f64) as usize);
             px.get_or_init(draw)[y.min(N - 1) * 2 * N + x.min(2 * N - 1)]

@@ -1,0 +1,10 @@
+r1 woman pose=stand | body stout | wear tshirt | wear pants
+r2 woman pose=stand | body stout | wear sweater | wear skirt
+r3 man pose=stand | body stout | wear shirt | wear pants
+r4 man pose=stand | body stout | wear blazer | wear pants
+r5 man pose=stand | body stout | wear hoodie | wear shorts
+m1 man pose=stand | body muscular | wear tshirt | wear pants
+m2 woman pose=stand | body muscular | wear tshirt | wear shorts
+c1 woman pose=stand | body curvy | wear shirt | wear pants
+g1 girl pose=stand | body stout | wear sailor
+g2 boy pose=stand | body stout | wear hoodie | wear pants

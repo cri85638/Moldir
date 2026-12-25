@@ -1,0 +1,14 @@
+[package]
+name = "lab"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+sculta-anime = { path = "__REPO__/crates/sculta-anime" }
+sculta-core = { path = "__REPO__/crates/sculta-core" }
+[profile.release]
+opt-level = 2
+debug = false
+incremental = true
+codegen-units = 16
+lto = false
+[workspace]

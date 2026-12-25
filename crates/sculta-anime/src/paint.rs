@@ -77,7 +77,7 @@ struct Tape {
 /// painting them again. The key must hold everything the pictures depend on. Painting takes most
 /// of the time a character needs, and most changes leave most pictures as they were.
 pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
-    const MOST: usize = 24;
+    const MOST: usize = 48;
     let known = KEPT.with(|k| k.borrow().get(key).cloned());
     let next = known.as_ref().map(|_| 0);
     TAPE.with(|t| *t.borrow_mut() = Some(Tape { images: known.unwrap_or_default(), next }));
@@ -101,6 +101,61 @@ impl Image {
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
     pub fn paint(w: usize, h: usize, f: impl Fn(f64, f64) -> Rgb) -> Self {
+        let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
+        Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
+    }
+
+    /// Paint surfaces that lie in the picture: `f` gets the number of a triangle, where in it the
+    /// pixel lies, as shares of its corners, and the place in the picture as for [`Image::paint`].
+    /// What no triangle covers takes the colour of its neighbours, so no edge shows a gap.
+    pub fn cover(w: usize, h: usize, ground: Rgb, tris: &[[[f32; 2]; 3]], f: impl Fn(usize, [f64; 3], [f64; 2]) -> Rgb) -> Self {
+        Self::kept(|| {
+            // In which round a pixel got its colour: 1 from a triangle, later ones from beside it.
+            let (mut px, mut round) = (vec![bytes(ground); w * h], vec![0_u8; w * h]);
+            for (n, t) in tris.iter().enumerate() {
+                let p = t.map(|c| [f64::from(c[0]) * w as f64 - 0.5, (1.0 - f64::from(c[1])) * h as f64 - 0.5]);
+                let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+                if area.abs() < 1e-9 {
+                    continue;
+                }
+                let end = |k: usize, f: fn(f64, f64) -> f64| p.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
+                let (x0, x1) = ((end(0, f64::min) - 1.0).ceil().max(0.0) as usize, (end(0, f64::max) + 1.0).floor().min(w as f64 - 1.0) as usize);
+                let (y0, y1) = ((end(1, f64::min) - 1.0).ceil().max(0.0) as usize, (end(1, f64::max) + 1.0).floor().min(h as f64 - 1.0) as usize);
+                // How far a pixel may lie beside an edge, three quarters of its width.
+                let slack = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); -0.75 * (a[0] - b[0]).hypot(a[1] - b[1]) / area.abs() });
+                for y in y0..=y1 {
+                    for x in x0..=x1 {
+                        let q = [x as f64, y as f64];
+                        let k = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); ((a[0] - q[0]) * (b[1] - q[1]) - (a[1] - q[1]) * (b[0] - q[0])) / area });
+                        let inside = k.iter().all(|k| *k >= 0.0);
+                        if inside || (k.iter().zip(slack).all(|(k, s)| *k >= s) && round[y * w + x] == 0) {
+                            let k = k.map(|k| k.max(0.0));
+                            let all: f64 = k.iter().sum();
+                            px[y * w + x] = bytes(f(n, k.map(|k| k / all), [(q[0] + 0.5) / w as f64, 1.0 - (q[1] + 0.5) / h as f64]));
+                            round[y * w + x] = 1;
+                        }
+                    }
+                }
+            }
+            for now in 1..=4 {
+                for y in 0..h {
+                    for x in 0..w {
+                        if round[y * w + x] == 0 {
+                            let around = [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)];
+                            if let Some((a, b)) = around.into_iter().find(|(a, b)| *a < w && *b < h && (1..=now).contains(&round[b * w + a])) {
+                                px[y * w + x] = px[b * w + a];
+                                round[y * w + x] = now + 1;
+                            }
+                        }
+                    }
+                }
+            }
+            Self::new(w, h, px)
+        })
+    }
+
+    /// The picture painted before in its place, or the one that `f` paints now.
+    fn kept(f: impl FnOnce() -> Self) -> Self {
         let again = TAPE.with(|t| {
             let mut t = t.borrow_mut();
             let t = t.as_mut()?;
@@ -111,8 +166,7 @@ impl Image {
         if let Some(i) = again {
             return i;
         }
-        let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
-        let image = Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect());
+        let image = f();
         TAPE.with(|t| {
             if let Some(t) = t.borrow_mut().as_mut() {
                 t.images.push(image.clone());
@@ -176,4 +230,45 @@ pub fn oval(p: [f64; 2], c: [f64; 2], r: [f64; 2], deg: f64) -> f64 {
     let (x, y) = (p[0] - c[0], p[1] - c[1]);
     let (x, y) = (x * k + y * s, y * k - x * s);
     ((x / r[0]).hypot(y / r[1]) - 1.0) * r[0].min(r[1])
+}
+
+/// A stroke drawn as one smooth curve through its points, ready to be asked for every pixel.
+pub struct Curve {
+    pts: Vec<[f64; 3]>,
+    low: [f64; 2],
+    high: [f64; 2],
+}
+
+impl Curve {
+    pub fn new(pts: &[[f64; 3]]) -> Self {
+        let n = 4 * (pts.len() - 1);
+        let pts: Vec<[f64; 3]> = (0..=n).map(|i| { let p = crate::mesh::spline(pts, i as f64 / 4.0); [p[0], p[1], p[2].max(0.0)] }).collect();
+        let end = |k: usize, f: fn(f64, f64) -> f64, s: f64| pts.iter().map(|p| p[k] + s * (p[2] + 0.004)).reduce(f).unwrap_or(0.0);
+        let (low, high) = ([end(0, f64::min, -1.0), end(1, f64::min, -1.0)], [end(0, f64::max, 1.0), end(1, f64::max, 1.0)]);
+        Self { pts, low, high }
+    }
+
+    /// A shade without an edge along the stroke: strongest in the middle where the stroke is widest,
+    /// gone at `wide` from it and at its thin ends.
+    pub fn haze(&self, p: [f64; 2], wide: f64) -> f64 {
+        if (0..2).any(|k| p[k] < self.low[k] - wide || p[k] > self.high[k] + wide) {
+            return 0.0;
+        }
+        let most = self.pts.iter().map(|q| q[2]).fold(1e-9, f64::max);
+        self.pts
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
+                let far = ((p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t) / wide).min(1.0);
+                (crate::mesh::mix(a[2], b[2], t) / most).sqrt() * (1.0 - far * far).powi(2)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// 1 on the stroke, 0 beside it.
+    pub fn at(&self, p: [f64; 2], soft: f64) -> f64 {
+        if p[0] < self.low[0] || p[0] > self.high[0] || p[1] < self.low[1] || p[1] > self.high[1] { 0.0 } else { edge(stroke(p, &self.pts), soft) }
+    }
 }

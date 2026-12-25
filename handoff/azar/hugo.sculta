@@ -1,0 +1,15 @@
+hugo = character("man", [
+  body("athletic", skin="#f8ddc6"),
+  head(width=1.03, chin=1.03, cheeks=0.98, jaw=0.98, point=0.29),
+  nose(size=0.98),
+  mouth(width=0.91),
+  eyes("narrow"),
+  iris("lime"),
+  hair("curly", color="#8c5a2b", tips="#ba6853", seed=40),
+  brows("sharp", tilt=-2.3),
+  wear("tshirt", color="#8c6f7c", trim="#d47472"),
+  wear("pants", color="#543838"),
+  wear("scarf", color="#d47472"),
+  wear("loafers", color="#6b4d37"),
+  wear("glasses"),
+], pose="casual", face="sad")

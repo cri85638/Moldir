@@ -33,6 +33,9 @@ pub struct Bone {
     pub parent: Option<usize>,
     pub at: Vec3,
     pub human: bool,
+    /// It turns along the arm by itself, by a share of what another bone does: that bone's name and
+    /// the share.
+    pub follows: Option<(String, f64)>,
 }
 
 /// Offsets of the vertices of some parts when an expression is fully on.
@@ -49,8 +52,46 @@ pub struct Model {
     pub parts: Vec<Part>,
     pub bones: Vec<Bone>,
     pub shapes: Vec<Shape>,
-    /// Bone chains that swing: indices into `bones`, root first.
-    pub springs: Vec<Vec<usize>>,
+    /// Bone chains that swing.
+    pub springs: Vec<Spring>,
+    /// What they must not swing into.
+    pub balls: Vec<Ball>,
+}
+
+/// A chain of bones that swings back into its shape.
+#[derive(Debug, Clone)]
+pub struct Spring {
+    pub name: String,
+    /// Indices into `bones`, root first.
+    pub bones: Vec<usize>,
+    /// Pull back to its shape, share of its speed it loses, and pull down, as VRM counts them.
+    pub stiffness: f64,
+    pub drag: f64,
+    pub gravity: f64,
+    /// Furthest it turns from its shape at each joint, in degrees.
+    pub limit: f64,
+    /// Room each joint keeps to the balls, in metres.
+    pub room: Vec<f64>,
+    /// The ones of `balls` it meets.
+    pub meets: Vec<usize>,
+}
+
+/// A round piece of the body: all places within `r` of a line, fixed to a bone.
+#[derive(Debug, Clone, Copy)]
+pub struct Ball {
+    pub bone: usize,
+    pub a: Vec3,
+    pub b: Vec3,
+    pub r: f64,
+}
+
+impl Ball {
+    /// How far a place is outside of it, negative inside.
+    pub fn off(&self, p: Vec3) -> f64 {
+        let d = self.b - self.a;
+        let t = ((p - self.a).dot(d) / d.dot(d).max(1e-12)).clamp(0.0, 1.0);
+        (p - self.a - d * t).len() - self.r
+    }
 }
 
 impl Model {

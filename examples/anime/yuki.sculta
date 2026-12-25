@@ -1,5 +1,6 @@
 yuki = character("girl", [
-  body(heads=6.9), eyes("gentle", color="#7a58c8"),
-  hair("hime", color="#2f3558", tips="#5a66a8"),
+  body("slim"), head(width=0.965, chin=1.05, point=0.3, cheeks=0.96, blush=0.15), nose(size=1.1), mouth(width=0.85),
+  eyes("regal"), iris("amethyst"),
+  hair("hime", color="#2f3558", tips="#5a66a8"), brows("wistful", size=0.9, tilt=-6),
   wear("blazer"), wear("skirt", color="#8e3a44", pattern="plaid"), wear("socks", height="thigh", color="#26262e"),
 ])

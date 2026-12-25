@@ -2,16 +2,25 @@
 //! eyes in separate painted layers, hair from tapered locks, clothes as their own pieces.
 
 pub mod avatar;
+pub mod bend;
+pub mod bodies;
 pub mod body;
 pub mod character;
 pub mod cloth;
+pub mod drape;
+pub mod eyes;
+pub mod fit;
 pub mod hair;
+pub mod garment;
 pub mod head;
+pub mod kin;
+pub mod lashes;
 pub mod mesh;
 pub mod model;
 pub mod paint;
 pub mod parts;
 pub mod pose;
+pub mod skin;
 pub mod toon;
 pub mod traced;
 pub mod vrm;

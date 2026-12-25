@@ -1,0 +1,3 @@
+use sculta_anime::{body::Figure, parts::{base, Part}};
+fn main() { let mut c = base("woman").unwrap(); c.apply(&Part::new("wear", Some("pants".into()), vec![]).unwrap()).unwrap(); let c = c.settled(); let f = Figure::new(c.shape); let m = c.build(); let g = &m.parts.iter().find(|p| p.name == "trousers").unwrap().mesh; let mut v: Vec<_> = g.pos.iter().filter(|p| p.x > 0.0 && (0.45..0.62).contains(&f.share(p.y))).collect(); v.sort_by(|a, b| b.x.total_cmp(&a.x)); let mut seen: Vec<f64> = vec![]; let k = f.girth / 1000.0;
+    for p in v { let s = f.share(p.y); if seen.iter().any(|q| (q - s).abs() < 0.004) { continue; } seen.push(s); println!("share {s:.4} x {:.1} z {:.1}  forma torso+8 {:.1}", p.x / k, p.z / k, f.torso(0.0062).at(1.5708, p.y).x / k + 1.4); } }

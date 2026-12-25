@@ -1,0 +1,6 @@
+o1 girl | eyes round | wear shirt
+o2 girl | eyes doe | iris sunset light=double | brows arched | wear shirt
+o3 girl | eyes fox | iris amber pupil=slit | brows sharp | wear shirt
+o4 girl | eyes droopy | iris galaxy light=sparkle | brows worried | wear shirt
+o5 man | eyes stern | iris ice | brows fierce | wear shirt
+o6 man | eyes hero | iris emerald left=ruby | brows thick | wear shirt

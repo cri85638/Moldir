@@ -1,0 +1,14 @@
+iker = character("man", [
+  body("muscular", skin="#d9a57c"),
+  head(width=0.98, chin=1.02, cheeks=1.0, jaw=1.04, point=0.4),
+  nose(size=1.09),
+  mouth(width=1.2),
+  eyes("fox"),
+  iris("emerald"),
+  hair("squire", color="#ab9067", tips="#d9c893", seed=6),
+  brows("straight", tilt=2.6),
+  wear("blazer", color="#675ba8", trim="#a34ed4"),
+  wear("pants", color="#5f663b"),
+  wear("tie", color="#a34ed4"),
+  wear("boots", color="#c47d5e"),
+], pose="walk", face="surprised")

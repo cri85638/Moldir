@@ -1,0 +1,14 @@
+a1 woman pose=stand | wear tshirt | wear shorts
+a2 man pose=stand | wear tshirt | wear shorts
+b1 woman pose=wave | wear tshirt | wear shorts
+b2 man pose=wave | wear shirt
+c1 woman pose=hips | wear hoodie | wear shorts
+c2 man pose=hips | wear blazer
+d1 woman pose=peace | wear sailor
+d2 man pose=peace | wear sweater
+e1 woman pose=walk | wear tshirt | wear shorts
+e2 man pose=walk | wear tshirt | wear shorts
+f1 woman pose=casual | wear blazer
+f2 man pose=casual | wear hoodie
+h1 woman pose=strong | wear tshirt
+h2 man pose=strong | body muscle=2 | wear tshirt | wear shorts

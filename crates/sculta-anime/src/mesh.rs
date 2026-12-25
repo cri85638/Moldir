@@ -167,6 +167,29 @@ impl Mesh {
         self.nrm.clear();
     }
 
+    /// Leaves out the vertices no face uses.
+    pub fn compact(&mut self) {
+        let mut to = vec![u32::MAX; self.pos.len()];
+        let mut from = Vec::new();
+        for i in self.quads.iter_mut().flatten() {
+            let old = *i as usize;
+            if to[old] == u32::MAX {
+                to[old] = from.len() as u32;
+                from.push(old);
+            }
+            *i = to[old];
+        }
+        fn pick<T: Copy>(of: &mut Vec<T>, from: &[usize]) {
+            if !of.is_empty() {
+                *of = from.iter().map(|i| of[*i]).collect();
+            }
+        }
+        pick(&mut self.pos, &from);
+        pick(&mut self.nrm, &from);
+        pick(&mut self.uv, &from);
+        pick(&mut self.skin, &from);
+    }
+
     pub fn append(&mut self, o: &Self) {
         let base = self.pos.len() as u32;
         self.pos.extend(&o.pos);
@@ -182,7 +205,8 @@ impl Mesh {
         self
     }
 
-    /// The other half of a left/right pair: mirrored across `x = 0` with faces kept outward.
+    /// The other half of a left/right pair: mirrored across `x = 0` with faces kept outward and
+    /// split along the same diagonal.
     #[must_use]
     pub fn mirrored(&self) -> Self {
         let flip = |p: &Vec3| v(-p.x, p.y, p.z);
@@ -191,7 +215,7 @@ impl Mesh {
             nrm: self.nrm.iter().map(flip).collect(),
             uv: self.uv.clone(),
             skin: self.skin.clone(),
-            quads: self.quads.iter().map(|q| if q[2] == q[3] { [q[1], q[0], q[2], q[2]] } else { [q[3], q[2], q[1], q[0]] }).collect(),
+            quads: self.quads.iter().map(|q| if q[2] == q[3] { [q[1], q[0], q[2], q[2]] } else { [q[0], q[3], q[2], q[1]] }).collect(),
         }
     }
 
@@ -208,6 +232,59 @@ impl Mesh {
             }
         }
         self.nrm = self.pos.iter().map(|p| sum.get(&key(*p)).map_or(Vec3::Y, |n| n.normalized())).collect();
+    }
+
+    /// Move every vertex `rounds` times towards the middle of its neighbours, as far as `soft` says
+    /// for its place (0 stays, 1 goes half way), and its bone weights with it.
+    pub fn relax(&mut self, rounds: usize, soft: impl Fn(Vec3) -> f64) {
+        let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 2e5).round() as i64);
+        // Vertices in the same place move as one.
+        let mut ids: HashMap<[i64; 3], usize> = HashMap::new();
+        let mut first = Vec::new();
+        let of: Vec<usize> = self.pos.iter().enumerate().map(|(i, p)| *ids.entry(key(*p)).or_insert_with(|| { first.push(i); first.len() - 1 })).collect();
+        let k: Vec<f64> = first.iter().map(|i| soft(self.pos[*i])).collect();
+        let mut near: Vec<Vec<usize>> = vec![Vec::new(); first.len()];
+        for q in &self.quads {
+            for e in 0..4 {
+                let (a, b) = (of[q[e] as usize], of[q[(e + 1) % 4] as usize]);
+                if a != b && k[a] > 0.0 && !near[a].contains(&b) {
+                    near[a].push(b);
+                }
+                if a != b && k[b] > 0.0 && !near[b].contains(&a) {
+                    near[b].push(a);
+                }
+            }
+        }
+        let mut pos: Vec<Vec3> = first.iter().map(|i| self.pos[*i]).collect();
+        let mut skin: Vec<Vec<(u8, f64)>> = first.iter().map(|i| self.skin.get(*i).map_or(Vec::new(), |s| s.iter().map(|e| (e.0, f64::from(e.1))).collect())).collect();
+        for _ in 0..rounds {
+            let (old, was) = (pos.clone(), skin.clone());
+            for i in (0..pos.len()).filter(|i| k[*i] > 0.0 && !near[*i].is_empty()) {
+                let (n, f) = (near[i].len() as f64, 0.5 * k[i]);
+                pos[i] = old[i].lerp(near[i].iter().fold(Vec3::ZERO, |a, j| a + old[*j]) / n, f);
+                // The middle line of a half stays in the middle.
+                if old[i].x == 0.0 {
+                    pos[i].x = 0.0;
+                }
+                if was[i].is_empty() {
+                    continue;
+                }
+                let mut w: Vec<(u8, f64)> = was[i].iter().map(|e| (e.0, e.1 * (1.0 - f))).collect();
+                for e in near[i].iter().flat_map(|j| &was[*j]) {
+                    match w.iter_mut().find(|x| x.0 == e.0) {
+                        Some(x) => x.1 += e.1 * f / n,
+                        None => w.push((e.0, e.1 * f / n)),
+                    }
+                }
+                skin[i] = w;
+            }
+        }
+        for (i, o) in of.iter().enumerate().filter(|(_, o)| k[**o] > 0.0) {
+            self.pos[i] = pos[*o];
+            if !self.skin.is_empty() {
+                self.skin[i] = crate::body::pack(skin[*o].clone());
+            }
+        }
     }
 
     /// Bend normals towards those of a simpler shape, so toon shading falls in clean areas.

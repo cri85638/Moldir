@@ -1,0 +1,3 @@
+s1 girl pose=stand | hair short
+s2 girl pose=t | hair short
+s3 woman pose=stand | body glutes=2 | wear skirt

@@ -1,0 +1,435 @@
+# Handoff: personajes anime de Sculta
+
+Para retomar el proyecto en un chat nuevo. Léelo entero antes de tocar nada.
+
+## 0. Regla fija: relevo a los 800k de contexto
+
+Vale para este chat y para todos los siguientes.
+
+1. Cuando la conversación llegue a unos **800 000 tokens de contexto**, para. No empieces ninguna mejora nueva.
+2. Deja el código compilando, pasa las pruebas y haz commit y push en la rama de trabajo.
+3. Reescribe este archivo (`handoff/HANDOFF.md`) con el estado real: qué se hizo, qué se comprobó, qué falta y qué pidió el usuario con sus palabras. Copia esta regla tal cual.
+4. Guarda en `handoff/tools` y `handoff/lab` las herramientas nuevas que solo existan en la carpeta temporal.
+5. Envía el archivo al usuario con el mensaje para pegar en el chat nuevo, y dile que cambie de chat.
+
+Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca después. Si el contexto se resume solo antes de llegar, actualiza este archivo en cuanto ocurra.
+
+## 1. Proyecto
+
+- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama `claude/quirky-mccarthy-d877xv`. Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
+- El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
+
+## 2. Estado y qué toca ahora
+
+**El cuerpo está APROBADO por completo** (rondas 12, 13 y 14; el commit aprobado es `5a3a07b`):
+
+> «Bien ya apruebo por completo el cuerpo, ahora quiero que le pongas un esqueleto completo incluso dedo por dedo, esqueleto de animación, no realista»
+
+**El esqueleto (ronda 15) también está APROBADO:** «Lo apruebo, con que me recomiendas seguir?» (commit `7bb44c4`). **Ahora toca la ropa:** «Si vamos con la ropa, pero quiero que esta sea ropa estilo medieval». La primera entrega (ronda 16, abajo) está **aprobada** («Si lo apruebo»). No empezar lo siguiente hasta que él elija. Lo que decía al empezar este chat, ya superado:
+
+> «Guarda y has el hand off para cambiar de chat, aún no apruebo nada de lo nuevo, aun así guarda»
+
+**Lo primero en el chat nuevo:** pregúntale con qué quiere seguir, si todavía no lo ha dicho. No empieces nada nuevo por tu cuenta.
+
+| Parte | Estado |
+|---|---|
+| Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
+| Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
+| Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
+| Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 17: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). SIN APROBAR
+
+Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un personaje de una imagen como prueba, y dio dos reglas, copiadas en `AGENTS.md`:
+
+> «Lo que debes hacer es, agarras uno de los cuerpos base y lo adaptas al personaje que te pida.»
+
+> «El pelo no es exacto, hazlo exacto, igualito [...] siempre que no es del mismo pelo exactamente se crea desde cero.»
+
+- **Ropa** (`cloth/coat.rs`): `tabard`, `coat` (capucha, solapa con `pattern="flap"`), `belt`, `boots` con `height="knee"`, y `pose="hip"`.
+- **Pelo calcado** (`traced.rs`, `scripts/trace_hair.py`): `hair("traced")`, `panel()`, `mark()`. Ejemplo: `examples/anime/rudeus.sculta` y su plan `rudeus.hair.json`.
+- **Queda:** el pelo calcado es rígido, sin huesos; de perfil puro se nota la unión de los mechones laterales; la espalda es inventada, porque la imagen solo enseña el frente. El WASM no se ha recompilado con esto.
+
+### Reglas de trabajo que ha dado
+
+- Parte por parte: «no cambiamos de parte del cuerpo hasta que esta quede lista».
+- **Ninguna imagen del cuerpo sin ropa en el chat, ni abierta ni enviada:** «no quiero que muestres absolutamente nada de eso en el chat. […] No quiero que abras ninguna imagen en la que se vea el personaje sin ropa dentro del chat. Todo debe quedar en el archivo que voy a abrir para el editor.» Vale también para malla, barro, maniquí y la imagen suelta de la piel: no usar `show="body"`, `MAN=1`, `cp.sh`, `cerca.sh`, `barro.sh`, `mallas.sh` ni `malla*.mjs` para mirar. El cuerpo se comprueba con números y pruebas; para mirar, solo personajes vestidos (`S/tools/vestidos.sh`). Sustituye a la regla anterior de enseñarlo «solo en malla».
+- «de momento hay que ignorar completamente la ropa». Se apuntan los defectos y no se corrigen, salvo lo mínimo para que siga cubriendo.
+- «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
+- Quiere un guardado de seguridad antes de los cambios grandes.
+
+### Ronda 16 (lo último): ropa medieval, primera parte. APROBADA
+
+- **Base nueva para toda la ropa de arriba** (`garment.rs`, `Tailor::lifted` y `shell` en `cloth.rs`): la tela se corta de la malla del cuerpo aprobado (`Figure::net`), se refina en hombros y mangas, se separa de la piel y se corta limpia en cuello, mangas y borde. Antes la manga salía de un agujero cuadrado. Desapareció el hueco de la axila; hombre musculoso con playera y brazo arriba, de 61 puntos de piel asomando a 10; al caminar, ninguno. Las siete prendas modernas la usan.
+- **Medieval** (`cloth/medieval.rs`): `tunic` (túnica con ranura bordada), `gown` (vestido con cordones y mangas de campana forradas), `hose`, `turnshoes`, `riding_boots`. Traen camisa de lino, cinturón con hebilla y punta, bordado trenzado (`braid`), falda con pliegues irregulares (`Fall`, `hangs`). Claves `color trim sleeves fit hem`. Al elegirlas cambian también calzas y zapatos si eran modernos.
+- **«Corrije la ropa en general, porque muchas partes parecen un globo»** (vio la primera versión, con foto: espalda de las faldas y pecho). Causa: la ropa seguía un molde viejo (`Figure::torso`), más gordo que el cuerpo aprobado, y encima se le sumaban busto y glúteos. Ahora manda `drape.rs`: `Figure::skinned()` mide el contorno real de la piel y su envolvente; `Cover::taut` tensa la tela entre apoyos; `Cover::fallen` y `Figure::skirt_cover` la dejan caer desde lo más saliente. `Form::covered` pone eso en lugar del molde y todo lo demás (cuellos, bolsillos, corbatas) lo sigue. Vale para medieval, prendas modernas y falda escolar. No volver a sumar bultos al molde. Se mide con `lab/examples/globo.rs` (mm entre tela y piel) y lo vigila la prueba `clothes_are_not_blown_up`. Pruebas al entregar: 56/56 y 9/9.
+- **Editor:** Ropa → filas «Medieval» y «Moderna» en Arriba, Abajo y Zapatos; «Borde de la falda». Se prueba con `S/tools/editor_ropa.mjs`; hojas con `S/tools/ax.sh salida reparto.txt vista "angulos" tam`.
+- **Pruebas:** `medieval_clothes_hang_together`, `sleeves_grow_out_of_the_torso`. El tope de triángulos de las pruebas subió de 78 000 a 82 000. WASM de 3,74 MB.
+- **Queda:** el vestido largo no tiene física: al caminar se reparte entre las dos piernas y por detrás se abre. Las campanas de las mangas tampoco cuelgan solas.
+- **Siguiente, según lo que elija:** capa y capucha, jubón, corpiño y falda de aldeana, armadura (cota, tabardo, placas), y la física de faldas, mangas y capa.
+
+### Ronda 15: esqueleto de animación. APROBADA
+
+- **Ya existía:** el esqueleto VRM con tres huesos por dedo de la mano; se midió (`dedos`) y caen a 1–3 mm del centro de cada articulación.
+- **Nuevo en el motor:** un hueso por dedo del pie (`leftBigToe`, `Second`, `Middle`, `Fourth`, `Little`; `TOES`, `toe_by_toe` en `body.rs`), la punta del pie en su altura (`BALL`), y `leftLowerArmTwist`, que gira con la mano al 55 % (`Bone::follows`, en el `.vrm` una `VRMC_node_constraint` de tipo roll). Sin mandíbula: la boca va con expresiones. 66 huesos, 70 en la mujer con busto; con el pelo, tope 255.
+- **Manos:** `pose::HANDS`, nueve formas; `character(..., hands="fist")` o `(izquierda, derecha)`. El pulgar del puño y de OK se calculó con `pulgar`. Se miran con `S/tools/manos.sh`.
+- **Editor, pestaña «Huesos»** (`extras/anime-editor/bones.js`): huesos dibujados encima, se tocan, se giran con aros o controles con tope humano, espejo, posturas, formas de mano, un control por dedo, dedos de los pies, «Acercar». La postura se guarda en el navegador; el `.vrm` sale en T. Al caminar, el pie de atrás empuja con la punta.
+- **Pulgar arriba, corregido con tres fotos de su mano:** «Arregla porque se ve raro el pulgar arriba, te doy referencias de cómo se debe ver». La base del pulgar va en diagonal junto a la mano, el pulgar sale recto a la altura del índice con la punta algo hacia atrás. La punta queda como en sus fotos.
+- **«Los dedos atraviesan la mano corrije eso»:** las yemas entraban hasta 18 mm en la palma. `pose::CLOSED` da a cada dedo sus topes, medidos sobre la piel en los cuatro cuerpos (`cierra`, `barrido`); el pulgar de cada forma sale de `pulgar2`. Ahora 0,5 mm como mucho. En el editor los controles de cada dedo acaban en esos mismos topes (`ends` en `bones.js`) y ninguna mezcla de dobleces entra en la palma. Mide `atraviesa`; vigila `fingers_do_not_go_into_the_hand`. Si se mueve el pulgar a mano con el dedo ya cerrado sí pueden cruzarse: no hay choque en vivo.
+- **Pruebas:** `the_skeleton_is_complete`, `fingers_and_toes_move_one_by_one`, `a_forearm_twists_with_its_hand`, `hands_take_their_shapes`, y `S/tools/editor_huesos.mjs` en el navegador.
+- **Límite:** en la malla los dedos del pie solo se separan en la punta, así que se mueven poco cada uno. Con zapatos no se ven.
+
+### Ronda 14: respuesta al editor de la ronda 13. APROBADA
+
+> «La ropa interior pintada está fatal, solo déjalo como un color piel plano, no mandes foto del cuerpo sin ropa para nada en el chat, eso yo lo checo en el editor, al crecer el busto en la mujer créese como triángulo o pirámide hacia enfrente eso no es realista en lo absoluto, investiga cómo se hace en otro tipo de editores de personaje como hacen para crecer el busto sin que quede antinatural, las marcas en los brazos de los hombres se ven raras, difuminalas mucho o elimínalas. También cuando se le pone más musculoso salen como triángulos del abdomen, suaviza eso para que no pase, agrega a la mayoría de las ediciones de cuerpo proporcional editing, para que no quede raro, checa donde si y donde no, pon que el niño si pueda estar sin camisa»
+
+- **Color piel plano:** la capa base ya no se pinta en los adultos. De hombros a muslos su piel es de un solo color, lisa como un muñeco (`plain` en `skin.rs`, `Colours::under` es `None`). El control «Capa base» se quitó del editor. En la piel de los adolescentes la capa sigue pintada.
+- **Busto:** crecía solo hacia delante sobre una base fija; relleno 0,53 en corte vertical, y un cono tiene 0,50. Ahora crece en todas direcciones (`Growth`, `Placing::spread` en `body.rs`): la piel de las costillas se abre alrededor, la base se ensancha y la forma se redondea (`fuller`). Relleno 0,72; media esfera, 0,79. Lo mide `cono`. La tela lo sigue (`form` en `cloth.rs`).
+- **Edición proporcional en todo el cuerpo:** lo que cada punto se mueve respecto al mismo cuerpo sin ajustes se reparte entre sus vecinos (`even_out`, `EVEN` rondas). Manos y pies se mueven enteros; estatura, cabezas y largos de brazos y piernas no la necesitan. Lo mide `suave`; pliegues con músculo a tope: de 28° a 5°.
+- **Marcas (cambió en la tercera vuelta):** fuera todas las de los brazos y los trazos de músculo del torso; el tono de la textura en los brazos del hombre, al 20 %. Quedan clavículas, ombligo, columna y rodillas.
+- **«Pies»** no hacía nada descalzo; arreglado.
+- **Lo que NO se hizo, y no se hace: quitarle la camisa al Chico.** Es menor. Se le dijo y se le ofreció la base Hombre.
+- Sin mirar: el cuerpo sin ropa, comprobado solo con números. Pregúntale qué ve.
+
+### Ronda 14, segunda vuelta: tres retoques del busto. APROBADOS
+
+Pidió ver la malla (solo líneas, sin piel) de la mujer con varias tallas, se le enseñó una vez, y al ofrecerle tres correcciones dijo:
+
+> «Sí, corrige esos tres puntos, no me muestres imagen alguna de estas ediciones que hagas»
+
+Vuelve a valer la regla de no enseñar ni abrir ninguna imagen del cuerpo sin ropa, malla incluida, salvo que la pida él.
+
+- **Perfil de arriba curvo:** antes, en las tallas 1 y 1.6, bajaba recto y hasta se hundía. `ROUNDER` y `UPPER` en `body.rs`. Cambia un poco también la talla normal.
+- **Axila:** la piel ya no se amontona (`CORNER` en `Placing::spread`): las aristas más encogidas pasan de 0,60 a 0,85 de su largo.
+- **Puntas:** a la talla 3 estaban a 115 mm del centro; ahora a 88 (83 en la normal). `Growth::x`.
+- Lo mide `redondo` (en `S/lab/examples`) y lo vigila `a_bust_is_round_from_the_side`. 47/47 pruebas; WASM de 3 461 170 bytes.
+
+### Ronda 14, tercera vuelta: rampa y contornos. APROBADOS
+
+Mandó una captura marcada en rojo, de lado, con el busto grande:
+
+> «Ahora tiene el fallo de que tiene un tope así, y no es como antes una transición tipo rampa suave»
+
+> «También al hombre y mujer musculosos les faltan los contornos del abdomen y al hombre del pecho, sobre las marcas de los brazos si ponlas pero no marcadas, que estén difuminada pero clara»
+
+- **Rampa:** el escalón lo hizo el relleno de la segunda vuelta (`UPPER`, ya quitado). Sobre la punta hay ahora una sola pendiente desde las clavículas (`Placing::slope`, `SLOPE`), y la piel de alrededor se reparte dos veces más. A la talla 3, quiebro de lado: 37° con el escalón, 24° antes de él, 21° ahora. **No volver a rellenar la parte de arriba hasta el borde.** La talla 1 vuelve a tener su perfil de siempre. Mide `rampa`; vigila `a_bust_is_round_from_the_side`.
+- **Contornos:** sombras anchas sin línea (`Curve::haze`, `Marks::belly`, `chest`, `arm` en `skin.rs`): abdomen y brazos en los dos, pecho en el hombre. Crecen con `muscle`, de 0,45 a 1,7, solo en adultos. Fuerza: `muscle(skin)`; anchura: `HAZE`. Los brazos se miraron con playera; abdomen y pecho no se han visto. Vigila `muscles_lie_in_soft_shades`.
+- 48/48 pruebas; WASM de 3 466 034 bytes.
+
+### Ronda 13: lo que pidió
+
+> «Claudio. Mira, descargué en mi computadora el editor de personajes y me puse a jugar un poco con él. Veo muchísimas fallas. Para empezar, cuando se hacen, por ejemplo, los ajustes de nariz, boca, cráneo, todo eso, la mayoría de los ajustes están muy mal. Tiene muchos problemas de que hace atrocidades muy feas. Entonces no sé si hay forma de corregir eso, porque salen caras de repente muy feas, muy antiestéticas. Me gustaría que absolutamente todo lo que salga sea generalmente estético, bonito a la vista. También, por ejemplo, el busto de la mujer, cuando se agranda, no lo hace muy bien respecto a lo humanamente normal. Queda muy caído y muy hacia abajo. Queda extraño. También me gustaría que corrijas todo eso. No me gusta. Intenta probar algo como en Blender, la opción que da de que cuando mueves un polígono, los de alrededor también como que se mueven para que sea más natural el movimiento. No sé si eso puede ayudar. Luego las físicas, les falta un poco las físicas, y de momento hay que ignorar completamente la ropa. De momento quiero que al cuerpo le des textura completamente, a los dos, hombre y mujer, en todas sus variaciones, porque se les va a poder quitar y poner la ropa, y queda raro que en tus modelos abajo de la ropa está vacío, no hay cuerpo. Entonces, que el modelo del cuerpo siempre esté ahí, incluso con la ropa. Le vas a dar textura, pero no quiero que muestres absolutamente nada de eso en el chat. Lo vas a dejar únicamente para el archivo. No quiero que abras ninguna imagen en la que se vea el personaje sin ropa dentro del chat. Todo debe quedar en el archivo que voy a abrir para el editor. Investiga con más modelos profesionales cómo funciona los tipos de cuerpo, como el atlético, el delgado, qué cambia y cómo puedes adaptarlo mejor al nuestro. También investiga cómo hacer eso de los ajustes y que no queden raros. No sé si poner una limitante o algo, pero ajusta todo eso.»
+
+> «Aquí no me gusta el cambio de cómo se afinó el mentón, redondeado queda mejor, corrije y continúa en lo que estés» (al ver una lámina de antes y ahora; ya corregido)
+
+> «Antes de que hagas la parte de la textura del cuerpo haz un guardado se seguridad»
+
+### Ronda 13: lo que se hizo
+
+Commits, por orden: `43f8668` cabeza · `1f232c2` **guardado de seguridad que pidió** (mentón, busto y tipos, antes de la piel) · `9b60d0c` · `8fec1b2` piel y cuerpo completo · `f55fcc9` físicas, editor y medidas que se acompañan. Comparten archivos: para quitar una parte hay que editarla, no basta con revertir su commit.
+
+- **Cabeza (`bend.rs`):** se construye siempre como la CC0 terminada y cada medida es un campo suave que arrastra piel, orejas, ojos, cejas, boca, pelo y gafas (como la edición proporcional de Blender). `Face::limits()` da el margen de cada medida, sacado de 10 cabezas VRoid y de los controles de MakeHuman; `Face::settled()` modera varias medidas extremas a la vez, evita contornos huecos y separa labios, nariz, cejas y pestañas. El mentón redondo reproduce el contorno aprobado (`S/tools/menton.py`); una barbilla larga o bajo mandíbula fina también queda redonda.
+- **Busto:** rehecho en la ronda 14.
+- **Tipos de cuerpo:** `BUILDS` (`parts.rs`), por sexo, con lo medido en MakeHuman (`mh_tipos.py`, `mh_mezcla.py`): los huesos casi no cambian; brazos y piernas engordan en la carne y casi nada en codo, muñeca, rodilla y tobillo (`arm_flesh`, `leg_flesh`). Mejillas y mandíbula acompañan al cuerpo (`Character::settled`).
+- **Medidas que se acompañan:** `Shape::LIMITS` y `Shape::settled()` limitan cada medida y no dejan que ninguna parte se aleje mucho del resto; cadera y muslo se arrastran entre sí (`torso`, `leg_round`).
+- **Piel (`skin.rs`):** imagen de 2048 × 1024 con sitio propio para torso, piernas, brazos, manos, pulgares y pies (`ENDS` y `spot` en `body.rs`). El color de cada punto sale de las texturas CC0 de los mismos dos cuerpos (`S/tools/tonos.py`; 3 bytes por punto en `bodies.bin`; las uñas son piezas `Nail` y `Toenail`). Ombligo, clavículas, rodillas y músculos se dibujan encima (`Marks`).
+- **Capa base (en adultos se quitó en la ronda 14):** top y short en la mujer, short en el hombre, pintados en la propia piel (`skin::under`), como la llevan los modelos de VRoid. No se quita. Color: `body(under="#4a5168")`. Con blusa marinera va sin tirantes.
+- **Cuerpo completo bajo la ropa (`fit.rs`):** solo adultos (`Figure::whole`). La piel cede donde la tela queda cerca y copia sus pesos (`under`), también con los brazos abajo (`dent`); los pies se meten en el zapato (`Tailor::into_shoes`).
+- **Quitar ropa:** `wear("no_top")`, `wear("no_bottom")`, solo mujer y hombre con medidas de adulto.
+- **Físicas:** busto con un freno parecido al de VRoid (0,08 a 0,11; antes 0,22 a 0,28): 4 a 6 mm al andar, 12 a 25 mm al correr o saltar. Pelo un 25 % menos rígido: se mueve entre un 4 y un 46 % más según la zona y choca igual o menos.
+- **Editor:** el margen de cada control sale del motor (`limits` en `examples/measures.rs`; lo que no hace nada en ese personaje no se ofrece); «Con ropa / Sin ropa» y «Sin prenda»; color de la capa base; movimientos Correr y Agacharse; «Sacudir» (arrastrar al personaje). La piel y la cara no se repintan al mover medidas que no las cambian.
+- **Ropa, lo mínimo:** el pantalón cae de la cadera al muslo sin escalón (`fall`), la camisa bajo el saco llega más a los lados, la playera ajustada ya no deja ver la pretina, y los brazos colgando se abren si la cadera o la falda es ancha (`into_hips` en `parts.rs`, `hang` en `moves.js`).
+
+### Ronda 13: lo que NO se sabe o queda mal
+
+- **Nadie ha mirado el cuerpo sin ropa.** Capa base, ombligo, tonos y marcas se comprobaron solo con números. Pregúntale por eso.
+- El editor solo se ha probado en Chromium sin tarjeta gráfica; ni en su computadora ni en un teléfono ni en otros visores.
+- Diferencias con lo que ya había aprobado: contorno de la cara igual a 1 o 2 mm, salvo Mio, con la mandíbula hasta 6 mm más ancha por lado; piel de brazos y piernas con tonos cálidos donde antes era lisa; pelo más suelto.
+- Bajo la ropa el cuerpo queda algo hundido (hasta 2 o 3 cm en la axila). En el editor no se nota, porque se rehace al quitar la prenda; en un `.vrm` descargado con ropa, sí, si en otro programa se oculta la ropa.
+- Velocidad en el motor del navegador, medida aquí: un ajuste de cuerpo, cara o cejas, 1 s; ojos, pestañas o cambiar de prenda, 2 a 3,5 s, porque repinta; tono de piel, 8 s, porque lo repinta todo; la primera vez, 7 s.
+- Agujerito de la tela en la axila al andar: en cuerpos musculosos se ve un punto de piel. Es la unión vieja de las mangas (`torso_half`), pendiente para la ropa. También: con `pose="hips"` las manos entran en el saco del cuerpo robusto.
+
+### Si dice que… dónde tocar
+
+| Queja | Sitio |
+|---|---|
+| Una cara sale fea con cierto ajuste | `Face::limits()` y `settled()` en `bend.rs`; hoja: `extremos.py` |
+| El mentón | `features()` en `bend.rs` (`round`, `thin`) |
+| El busto (forma, altura, tamaño) | `Growth::of` (cuánto sale, se ensancha, sube y se redondea) y `Placing::spread` |
+| Un ajuste deja pliegues o picos | `EVEN` y `even_out` en `body.rs`; medir con `suave` |
+| Los tipos se parecen mucho, o exageran | `BUILDS` en `parts.rs` y los topes de `Shape::settled()` |
+| Un control se queda corto | `Shape::LIMITS`, `Face::limits()`, y altura y cabezas en `examples/measures.rs` |
+| La piel, muy naranja o muy lisa | `plain` y `Marks` en `skin.rs`; `warmth: 0.8` en `Character::built` |
+| Más o menos movimiento | `Character::bust` (`beat`, `drag`, `limit`) y la tabla por zonas de `Character::hair` |
+
+### El cuerpo antes de la ronda 13 (ronda 12)
+
+Al ver el primer torso modelado a mano dijo:
+
+> «Todavía le falta bastante detalle, tanto los glúteos de los dos, hombre y mujer, en los cuales no hay la separación entre ambos, como la forma del Busto en la mujer, que no es ni siquiera muy parecida a la del profesional. En el profesional son más como globos de agua y lo tuyo son más como triángulos suavizados. […] En cuanto al hombre, su pecho está demasiado marcado Y en las dos, la parte entre el pubis y el abdomen es inexistente.»
+
+> «Veo que una parte del problema es que usas muchas subdivisiones en la malla, tu densidad de malla es mucha, intenta copiar las mallas de los modelos profesionales»
+
+- La piel es la malla de dos cuerpos CC0 de VRoid, `HairSample_Female` y `HairSample_Male` (los `fem_vroid` y `masc_vroid` que se le enseñaron son «Other» y no se copian): 8 400 y 8 000 triángulos. Con ella llegaron axila, codos, manos con uñas, rodillas y pies con arco.
+- `data/bodies.bin` (142 kB) y `src/bodies.rs`: media malla en cuadros, pesos, aro del cuello, saliente del busto y tono de la piel. Se rehace, por orden, con `horneacuerpo.py`, `tonos.py` y `bodiesbin.py crates/sculta-anime/data/bodies.bin`.
+- `Figure::skin` (`body.rs`): cada punto conserva su sitio en torso, pierna o brazo y se mueve lo que ese sitio de la figura difiere del cuerpo original (`Figure::model`). Las tablas `MARKS`, `TORSO`, `LEG` y `ARM` se midieron en esos cuerpos (`tablascuerpo.py`) y la ropa las sigue.
+- Adolescentes: torso liso como un maniquí (`grown` falso).
+- El cuello de la cabeza y el cuerpo se unen en `root_of_neck`, en el aro `head::COLLAR`.
+- Cuerpos anchos con barriga (`belly`), músculos de abdomen y espalda desde `muscle` 1,2 (`relief`), y huesos `leftBust` y `rightBust` con un muelle cada uno, **solo en mujeres adultas** (`Figure::breast`); `body(sway=0..1.5)`, 0 los quita. Salieron de:
+
+> «Bien, haz todo lo que dices que puedes mejorar y agrega huesos a los senos y busto de las mujeres, para que puedan tener algo de físicas»
+
+- «Genérame un personaje por cada cuerpo con todo lo demás aleatorio»: `bash S/tools/azar.sh 7` sortea 13 adultos vestidos; las recetas enviadas están en `handoff/azar`.
+
+**Después de que lo apruebe:** la ropa, si él lo dice, empezando por la unión de las mangas.
+
+### Ojos y cejas: aprobados
+
+> «Bien me gustó y apruebo por completo los ojos y cejas»
+
+> «Vamos a perfeccionar la cabeza, quiero que hagas que los ojos tengan profundidad, que no se vean planos, además de muchas variaciones en cuanto a forma y color, que una capa sea la variación de la forma y otra la variación del color, que también tenga una variedad de cejas amplia»
+
+> «Los ojos que llevas si me gustan, pero también me gustaría que pusieras de este estilo» (con tres láminas de ojos anime: cuñas y alas gruesas, picos, nube, pestañas sueltas, trazo fino, rasgados, delineado ahumado, párpado con sombra, iris planos o con círculos, pupila de punto)
+
+Se le enseñaron diez hojas con todo. Lo que hay:
+
+- **Forma:** `eyes("palabra")`, 40. Las 19 primeras llevan las pestañas pintadas de la cabeza CC0 (las que ya le gustaban); las 21 siguientes tienen contorno propio (`Lids`) y pestañas dibujadas. Claves `peak top bottom inner outer fold shadow`.
+- **Pestañas:** `lashes("palabra")`, 18 (`src/lashes.rs`, tabla `INKS`): banda, ala, picos y pestañas inferiores hechos con números. Cada forma trae las suyas y se pueden cambiar aparte.
+- **Color:** `iris("palabra")`, 40 paletas, 12 dibujos, 8 pupilas, 6 brillos, `left=` para un ojo de otro color.
+- **Cejas:** `brows("palabra")`, 29: 19 con pelos y 10 de borde limpio (desde `CLEAN`), `slit=` para el corte.
+- **Profundidad:** globo hundido (`sink`), iris en cuenco (`BOWL`), brillo flotante (`shine`), pared oscura arriba y piel abajo (`RIM`), delineado pintado en la piel junto al párpado (`Spot::rim`) y un borde que no se estira al cerrar (`hem` en `eye_rings`). El rubor de los ojos sigue su tamaño y su sitio (`Spot::unmoved`).
+- Los siete personajes de ejemplo y el editor web ya los usan (pestañas «Ojos», «Color» y «Cejas»).
+
+### Mirada móvil y barbilla: aprobadas («Lo apruebo y hay que pasar al pelo»)
+
+> «Si, añade la la mirada móvil, pero también quiero ver algo de un ajuste en la cabeza porque noté que la barbilla está muy puntiaguda en algunos personajes femeninos como yuki, sora y reí»
+
+- **Mirada:** huesos `leftEye` y `rightEye` (`Head::pivot`), `lookAt` de tipo hueso en el `.vrm`, `look="ahead|left|right|up|down"` o `(izquierda, arriba)` en `character()`, y botón «Te mira» en el editor. Límites en `pose::LOOK`. El borde del globo se hunde bajo los párpados (`sink`) para no atravesar la piel; lo vigila `eyes_look_around_under_the_lids`.
+- **Barbilla:** `Head::round_chin` ensancha la punta (`point` por debajo de 0,5 es más redonda) y una barbilla larga también se ensancha. Base `woman`: `chin=1.03 point=0.35`. Yuki, Sora y Rei tienen valores nuevos. Lo vigila `chins_of_women_are_round`.
+
+### Pelo: aprobado
+
+Aprobó el pelo, los 27 peinados nuevos y el pelo fino. Lo que hay, por si pide cambios:
+
+> «Si mejora como tú dices e intenta hacer una prueba en la que a los mechones de pelo modelado les pongas una textura súper realista de pelo fino, con transparencia para ver que tal queda, esto solo va a ser una prueba»
+
+**Ronda 8:**
+
+1. **Coronilla:** la tapa sigue la misma superficie que los mechones (`on_shell` + `shell`), sin escalón ni rendijas.
+2. **Raya de atrás:** el pelo recogido es una sola superficie peinada con surcos (`combed` → `ridged`), con raya limpia.
+3. **Coletas:** 15 mechones finos alrededor de su línea (`TAIL`), con la goma a la vista.
+4. **Largo por detrás:** los tonos de las capas se igualan hacia abajo (`tone` en `paint_hair`), ya no hay corte seco.
+5. **Perfil de Sora y Rei:** mechones de debajo hasta el cuello del vestido; se mueven con la melena.
+6. **Brillo:** un aro de luz continuo con dientes finos arriba y abajo.
+7. **`messy`:** mechones sueltos también en los lados (`FLICKS`). **`short`:** cortado alrededor de la oreja, pegado en la nuca (`crop` en `shell`).
+8. **Siete peinados nuevos** (18 en total): `braid`, `twin_braids`, `half_up`, `wolf`, `curly`, `undercut`, `slick`. Además `curls=0..1` en cualquier peinado y `tails(braided=true)`; tipos de coleta nuevos `low` y `half_up`. `Cut` guarda el rapado y el peinado hacia atrás. Todos están en el editor web.
+
+Choques con el cuerpo, medidos: 0 a 0,028 % en los siete personajes; en los nuevos, 0 a 0,019 %; `hime`, 0,047 %.
+
+Después contestó:
+
+> «Agrega otros 20 peinados, pero más estilo medievales e investiga cómo funciona lo que te digo del pelo fino como textura, y cómo hacer que se vea bien, porque no me termina de convencer pero se que se puede mejorar»
+
+**Ronda 9:**
+
+- **20 peinados medievales** (38 en total): `crown_braid maiden temple_braids ram_horns long_braids crespine coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine tonsure page bowl norman viking suebian squire`. Las piezas están en `src/hair/plaits.rs`: trenzas por cualquier línea (`plait`), coronas, caracoles, redes de oro, nudo, cinta cruzada, diadema de metal y perlas. Se combinan con cualquier peinado: `braids("band|thin|rows|crown")`, `tails(..., wrapped=, knotted=)`, `hair(fillet=, pearls=, metal=)`. Cortes nuevos: `Cut::Bowl`, `Norman`, `Tonsure`. Los mechones de una misma línea van más finos donde se juntan (`now` en `ridged`), o la línea de tinta llena los surcos.
+- Fuentes: la búsqueda web da resúmenes, pero la red no deja abrir las páginas. Escudera, princesa y vikingo son más de fantasía que históricos; se le dijo.
+- La segunda prueba de pelo fino, hecha con cintas, le gustó, y pidió más:
+
+> «Me gustó bastante la última prueba de pelo fino, pero creo que se puede mejorar aún más, investiga a profundidad e implementa mejoras»
+
+**Pelo fino, tercera prueba (ronda 10): APROBADA.** Dijo:
+
+> «Si lo apruebo, de los peinados medievales solo falta que por ejemplo las dos coletas/trenzas que tienen algo rojo a lo largo de ellas se ponga un poco más grande o algo porque atraviesan el pelo y se ve pelo de por medio»
+
+- **Ya está en el editor** como acabado opcional (pestaña Pelo → «Acabado»: Anime o Pelo fino, con tres controles): `extras/anime-editor/groom.js` (peinado) y `fine.js` (luz). El `.vrm` se descarga siempre con el pelo anime. Se prueba con `S/tools/editor_fino.mjs` (móvil) y `editor_fino.mjs pc`; solo, porque sin tarjeta gráfica tarda unos 3 minutos.
+- **Cintas de las trenzas, corregidas:** eran aros redondos sobre una trenza más ancha que gruesa. Ahora son una cinta plana con la forma de la trenza (`ribbon`), que además la aprieta (`drawn` en `Plaited`). Igual con las ligas de la punta y del arranque (`gathered` rellena el hueco). Se le enseñó antes y ahora, y aprobó la cabeza.
+
+El banco de la prueba sigue en `handoff/fino3`. Las dos anteriores están en el historial (commits `dd40130` y `615e99d`).
+
+- **Peinado** (`peinar.js`): cada mechón del modelo es una guía suavizada (`guides`). De ella salen haces de cintas en 4 niveles (`cards`) con un atlas de 16 mechoncitos (`atlas`, 4096 × 2048, haces y dentro hacecillos de un tercio). Encima van hebras sueltas de geometría real, de 0,1 mm, que miran a la cámara (`wisps`), también en el nacimiento del pelo. Los huesos se mezclan entre filas.
+- **Sombra de volumen** (`light`): cuenta el pelo en celdas de 5 mm y mira en 18 direcciones. Sustituye al tono distinto por capa, que hacía parches.
+- **Luz** (`fino.js`): reflejo, paso y rebote interior de la hebra (R, TT y TRT, aproximación de Karis sobre Marschner, escrita de memoria porque la red no deja abrir el artículo), luz que rebota entre hebras y tiñe la sombra del color del pelo, contraluz y sombra del pelo sobre cara, cuello y ropa.
+- **Sin parches:** el relieve de la textura desplaza la profundidad (`relief`), así las cintas que se cruzan se entretejen.
+- **Sin grano al moverse** (`live=1`): primero lo opaco y luego los bordes mezclados. Es una sola pasada y es lo que usan la página, el vídeo y las imágenes finales. `live=0` es la transparencia exacta por acumulación.
+- Coste: unos 107 000 triángulos de cintas y 44 000 de hebras en Sora. Solo se ha probado en Chromium sin tarjeta gráfica, nunca en un teléfono.
+- `fino3/foto.sh` (imágenes), `fino3/video.mjs` (vídeo), `fino3/pagina.mjs` (`prueba-pelo-fino-3.html`, con tono, movimiento y ajustes). Antes hay que crear los `.vrm`: `CAST=cast.txt S/tools/vrms.sh sora,kai,rei` y `CAST=medio.txt S/tools/vrms.sh princess,longbraids,shield`.
+- Posible siguiente paso, si lo pide: llevar las cintas a Rust para el `.vrm`, donde cada visor pone su luz y se vería más sencillo.
+
+Detalles menores que se le contaron y no pidió cambiar: el nacimiento del pelo fino algo dentado en peinados tirantes, el paso del lateral a la nuca en `slick`, el flequillo liso de `curly`, las trenzas de sien rozan la oreja con unos trazos oscuros, y las trenzas de los peinados `ram_horns`, `loop_braids`, `temple_braids` y `crespine` van fijas a la cabeza (no se balancean). Se le preguntó en su día si quería más o menos movimiento en flequillo, lados o melena y no contestó.
+
+Se le enseñaron cuatro técnicas y luego una mezcla (prototipo en `handoff/pelo`, ya no hace falta). Eligió:
+
+> «Hay forma de combinar el a y b?, me gustó del B que tiene ya como una forma y aún se mueve pero manteniendo esa forma sin verse completamente estirado el pelo y del A me gustó el acomodado del pelo y la textura que tiene y en capas, no se ve plano»
+
+> «Si me gustó el a+b, pero hay que checar las colisiones con el cuerpo y hacer que el flequillo también tenga ese movimiento»
+
+- **Forma** (`hair.rs`): cada mechón nace con su curva (`Fall`: `bell`, `tuck`, `flick`, `back`, `bend`, `arch`), lleva acompañantes finos (`clump`) y la melena va en tres capas con tonos distintos (`Lock::layer`, franjas de `paint_hair`). El pelo recogido se peina con mechones finos (`combed`).
+- **Movimiento:** todo el pelo suelto cuelga de cadenas `VRMC_springBone`, flequillo incluido (`Hair::chains`, máximo `MOST_JOINTS`; el archivo admite 255 huesos). Rigidez, freno y tope por zona en `Character::hair`. VRM endereza cada tramo respecto al anterior, así que la curva se conserva sola. El tope usa la extensión `VRMC_springBone_limit`, que otros visores pueden ignorar.
+- **Colisiones:** `Character::balls` (cabeza, cara, cuello, tronco, cadera, pecho, hombros, brazos). Cada cadena choca solo con lo que en reposo tiene fuera, y no exige más holgura que la que tiene en reposo.
+- **Medido** en `three-vrm`, malla contra malla, con `S/tools/medir.sh` y `choque.mjs`: puntos del pelo a más de 5 mm dentro del cuerpo, 0 a 0,04 % en los siete personajes y hasta 0,13 % en casos raros; sin choques, el largo pasaba de 0,6 %. Flequillo: las puntas se mueven de 2 a 5 cm.
+- **Pruebas:** `all_hair_hangs_on_chains`, `the_balls_follow_the_body`, `hair_swings_and_stays_out_of_the_body` (repite el paso de los visores).
+- El editor tiene movimientos (`moves.js`): girar, cabeza, caminar, saltar y viento.
+
+**Corregido en la ronda 7, a petición suya:**
+
+> «Noto que de lado se ve muy grueso el pelo largo y queda raro, corrige eso, además el peso despeinado messy se ve con mucha textura en l parte baja y muy plano arriba tipo bowl corrije eso»
+
+- De perfil, la melena larga cae pegada a la espalda (`rear` en `Hair::locks`); de frente y por detrás conserva el ancho. Los mechones junto a la cara despejan la mejilla y solo van hacia delante bajo la barbilla (`Fall::back` negativo): si caen rectos, se meten en el hombro.
+- `messy`: mechones revueltos arriba que rompen el contorno (`TUFTS`, según `wild`) y abajo menos mechones, más anchos y gruesos. Ojo: levantarlos mucho en la coronilla forma asas por las que se ve el cielo.
+- Vuelto a medir: 0 a 0,023 % en los siete, `hime` 0,055 %, `messy` 0 %. Figuras de prueba en `handoff/lab/mix2.txt`.
+
+Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física; con los brazos en cruz (T) y girando la cabeza, algún mechón largo queda atrapado un instante en el brazo.
+
+## 3. Historia resumida
+
+| Ronda | Petición | Resultado |
+|---|---|---|
+| 1 | Quitar la chibi de pelo rosa, mandíbula hundida a 45°, cuerpos de mujer propios, ojos más pequeños, pelo con personalidad | Hecha |
+| 2 | Sombra del cuello suave, caras sin picos, pecho y glúteos mucho más grandes en mujeres, hombres con pectorales y brazos marcados y menos tiesos, cuello natural de lado | Hecha |
+| 3 | «Ten especial atención a que los cuerpo tengan congruencia y sean anatómicamente correctos al cuerpo humano en todo» | Hecha: proporciones medidas sobre un cuerpo adulto de MakeHuman, pies con dedos, posturas corregidas. Queda la axila |
+| 4 | Parte por parte, empezando por la cabeza; «dupe ajustable» de dos modelos | Cabeza hecha. El usuario la dio por casi lista («Ya casi lo logras») y marcó la mandíbula, ya corregida |
+| 5 | Ojos con profundidad, capas de forma y color, muchas cejas, y estilos de sus láminas | Hecha y aprobada |
+| 6 | Mirada móvil y barbillas menos puntiagudas en mujeres | Hecha y aprobada |
+| 7 | Pelo A+B con forma propia, capas, flequillo que se mueve y colisiones | Hecha y aprobada |
+| 8 | Los 8 defectos del pelo, 7 peinados nuevos y una prueba de pelo fino realista con transparencia | Hecha; la prueba no le convenció del todo |
+| 9 | 20 peinados medievales e investigar cómo hacer bien el pelo fino | Hecha y aprobada |
+| 10 | Investigar a fondo y mejorar más el pelo fino | Aprobada |
+| 11 | Cintas de las trenzas que dejaban ver pelo; pelo fino en el editor | Hecha; con ella aprobó la cabeza entera |
+| 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
+| 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
+| 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
+| 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
+| 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
+
+### Cabeza nueva (ronda 4)
+
+- Sigue a dos modelos de muestra de VRoid **CC0**: **Sakurada Fumiriya** (hombre) y **Sendagaya Shino** (mujer). Con los cuerpos `HairSample_Female` y `HairSample_Male`, también CC0, son la única excepción a la regla de no usar mallas ajenas.
+- `crates/sculta-anime/data/heads.bin` guarda forma, párpados, pestañas, cejas, orejas y degradado de piel; lo lee `src/kin.rs`. `Face::kin` va de 0 (mujer) a 1 (hombre). Con todos los controles a 1 sale la cabeza original.
+- La cara y el cuello **no reciben sombra de la luz**: está pintada (`paint_skin`, `paint_neck`), como en los originales. El cuello se dobla con el cuerpo. Con el pelo largo suelto las orejas se pegan (`Head::tuck`).
+- Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
+- itch.io pide verificación anti-robots: no se puede descargar desde aquí ni abrirle un navegador al usuario. Si quiere modelos de allí, tiene que subirlos él.
+
+**Comprobado en la ronda 14:** 46/46 pruebas de `sculta-anime`, 9/9 de personajes en `sculta-lang`, `npm test` correcto, el editor en Chromium con todos los controles a tope en las cuatro bases, sin errores. WASM de 3 460 825 bytes.
+
+**Comprobado en la ronda 13:**
+
+- 44/44 pruebas de `sculta-anime` (3 minutos), 2/2 internas, 9/9 de personajes en `sculta-lang` y `npm test` correcto. `clippy` solo da avisos que ya estaban.
+- 1 079 ajustes del editor, cada control a sus dos topes en las cuatro bases, sin errores. Se hizo un rato antes del último cambio; después solo se tocó el margen del largo de piernas, qué imágenes se guardan al cambiar de cejas y un bucle.
+- El editor en Chromium sin tarjeta gráfica: controles, quitar y poner ropa, cambio de base y sacudir, sin errores.
+- WASM de 3 460 324 bytes, **260 KB por encima del límite** de `check_budgets.py` (3 200 000). No se cambió el límite porque el usuario pidió ignorar el tamaño de momento; hay que decidirlo antes de fusionar.
+- `handoff/setup.sh` probado en una carpeta limpia: instala, compila y dibuja.
+
+**No comprobado:** otros visores además de `three-vrm`, ni la suite completa del repositorio desde `a44adf0` (antes de la mirada y la barbilla): entonces, 971 pruebas pasaban y fallaban 7, todas ajenas (abajo).
+
+**Fallan 7 pruebas que no son de este trabajo.** Cinco ya fallaban en el commit original `a589048`: `test_documented_limits_and_actionable_limit_errors`, `test_topic_usage_hints_on_error_and_spec_discovery`, `statement_level_for_gives_actionable_comprehension_error`, `pipe_camera_and_light_names_point_to_the_render_step` y `ledger_cli_splits_real_mcp_journal_into_five_buckets`. Las otras dos se comprobaron en una copia limpia de `6c1298a`, sin los ojos nuevos, y fallan igual: `mcp_jsonrpc_lists_tools_and_executes_cad_calls` (`sculta-cad`) y `text3d_names_unsupported_characters` (`sculta-core`). También falla `check_budgets.py --native` (7,5 MB frente a 4,5), que ya fallaba antes.
+
+## 4. Decisiones que se mantienen
+
+Van juntas y ninguna se quita, ni sus pruebas:
+
+- **Tallas grandes de pecho y glúteos, solo en figuras adultas.** `Figure::fullest()` permite hasta 3 (glúteos 2,3) si la base es `woman` o `man` con proporciones adultas (al menos 6,8 cabezas y 1,50 m). En `girl` y `boy` el tope es 0,70 aunque se pida más. Prueba: `full_figures_are_for_grown_women`.
+- **Quitar ropa, solo a esas mismas figuras adultas** (`Figure::whole`). A Chica y Chico el motor les niega `no_top` y `no_bottom`, el editor no lo ofrece y su piel tapada no va en el archivo. Si un adulto se encoge a medidas de adolescente, vuelve a estar vestido (`Character::settled`). Prueba: `only_grown_ups_take_clothes_off`.
+- **Los adultos sin ropa son lisos como un muñeco, de un solo color y sin ningún detalle.** Lo pidió el usuario en la ronda 14. Pruebas: `a_grown_up_is_of_one_plain_colour` y, para los adolescentes, que conservan la capa pintada, `teenagers_have_a_plain_layer_in_their_skin`.
+- **Chico y Chica nunca se quitan ropa, tampoco la camisa,** aunque lo pida (lo pidió en la ronda 14).
+- **Huesos del busto, solo en mujeres adultas.** Prueba: `only_a_grown_womans_bust_hangs_on_bones`.
+
+Aoi, Yuki, Mio y Ryu son adolescentes; Sora, Rei y Kai son adultos. Nada tiene tono sexual. 
+
+## 5. Detalles pequeños pendientes
+
+- Empalme apenas visible a mitad de la mandíbula, donde la línea de la barbilla se une con la pintada.
+- Rayas del cuello marinero algo revueltas en lo alto del hombro, de frente.
+- Boca de la manga corta poligonal con el brazo levantado (`strong`).
+- Los siete personajes tienen la misma expresión seria en reposo.
+- Las pestañas de Sora asoman un poco por fuera de la montura de las gafas.
+- En `happy` queda un rubor vertical suave bajo los ojos muy altos (`magical`).
+- `assets/readme_anime.png` es de la ronda 3. La cabeza y el pelo ya están aprobados, así que toca rehacerlo; conviene hacerlo después de la axila, que cambia el hombro. Se hace con `handoff/lineup.sculta` (`sculta eval --strict --scene --view front --size 1500 --render`, y recortar a 1840 de ancho).
+
+Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:wasm`, con `wasm-opt` en el PATH: `S/deps/node_modules/.bin`; antes, `rustup target add wasm32-unknown-unknown`).
+
+## 6. Mapa del código (`crates/sculta-anime/src`)
+
+| Archivo | Qué tiene |
+|---|---|
+| `eyes.rs` | Formas (`SHAPES`), colores (`PALETTES`), cejas (`BROWS`), párpados (`lids`), globo, iris, brillo y sus pinturas; `Spot` coloca los colores alrededor del ojo |
+| `lashes.rs` | Pestañas dibujadas con números (`INKS`) |
+| `head.rs` | `LOOPS` y superficie base, `fit` (desplazamiento a las cabezas CC0), `under` (cuello y mandíbula), `ear`, `eye_rings`, `mouth`, `paint_skin`, `paint_neck`. Solo hace la cabeza en reposo; las medidas las pone `bend.rs` |
+| `bend.rs` | Las medidas de la cabeza como campos suaves (`Bend`: `skin`, `hair`, `worn`), sus márgenes (`limits`), `settled`, `at_home`, y qué cambia las imágenes (`in_paint`) |
+| `kin.rs`, `data/heads.bin` | Datos de Sakurada y Shino |
+| `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes; `Growth` y `Placing` ponen la piel y el busto grande), `Shape::LIMITS` y `settled`, `fullest()`, `whole()`, `skin()` (malla y `Patch` para pintar), `root_of_neck()`, `bones()`, `skin_at()` (pesos de la ropa), sitios de la imagen de la piel (`spot`, `ENDS`) |
+| `skin.rs` | Pinta la piel: tonos, marcas (`Marks`) y capa base (`under`) |
+| `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
+| `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
+| `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
+| `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, pelo peinado (`combed`, `ridged`), coletas, cortes, cadenas (`chains`) y su pintura |
+| `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
+| `bodies.rs`, `data/bodies.bin` | Los dos cuerpos CC0 de los que sale la piel |
+| `pose.rs`, `parts.rs` | Posturas; palabras y claves del lenguaje, tipos de cuerpo (`BUILDS`), brazos que esquivan la cadera (`into_hips`) |
+| `examples/measures.rs` | Valores iniciales y márgenes que usa el editor |
+| `extras/anime-editor/` | El editor: `app.js` (controles, receta, vestuario, sacudir), `moves.js`, `fine.js` y `groom.js` (pelo fino), `build.mjs` |
+
+- Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
+- En las posturas, el giro X de `UpperArm` solo tuerce el brazo; para adelantarlo o atrasarlo se usa Y.
+
+## 7. Herramientas de render y medida
+
+La carpeta temporal del chat anterior no se conserva. Se reinstala así (S = carpeta temporal del chat nuevo):
+
+```bash
+bash handoff/setup.sh S
+SIZE=640 S/tools/go.sh prueba 300 "kai rei" full "0,45,90" face "45"    # imagen: S/prueba/g.png
+```
+
+- Vistas: `face`, `bald` (sin pelo), `eye`, `full`, `bust`, `body` (maniquí), `arm`, `hand`, `foot`, `knee`, `hip`. `body` y todas las que se piden con `MAN=1` salen sin ropa: **no abrirlas** (sección 2). Ángulo `45^-20` = 45° visto desde abajo. Vista y ángulos van siempre en pares.
+- Vistas sin pelo de los ojos: `ojo` (los dos) y `lado` (primer plano de uno). Si solo se piden `ojo`, `lado` o `bald`, se monta solo la cabeza y va mucho más rápido.
+- Hojas con todas las palabras de una parte: `SIZE=720 S/tools/hoja.sh formas girl eyes 5 440 0.24 0.70 "Título"` deja `S/formas.png` (partes `eyes`, `iris`, `brows`, `lashes`; los nombres en español están en `S/lab/*.lab`). `st`, `cb`, `dp` y `exn` son los repartos de dibujos del iris, combinaciones, profundidad y expresiones.
+- **Pelo.** `S/tools/pelos.sh p1 "bob long messy" "0,45,90,180"` deja la hoja `S/p1.png` (nombres de `S/lab/hairs.txt`). `CAST=mix2.txt SIZE=640 S/tools/go.sh lado 480 "sora rei messy" face "0,45,90,180"` es la vista de cerca más útil: mira siempre el perfil a 90° y la silueta por detrás.
+- **Choques y movimiento del pelo.** `CAST=cast.txt S/tools/vrms.sh rei,sora` escribe los `.vrm` en `S/ha` y empaqueta el medidor; `node S/tools/choque.mjs S/ha rei,sora` mide cuánto pelo entra en el cuerpo (`NOCOL=1` mide sin choques, como control); `raros.txt` tiene cuerpos y pelos extremos. `peli.mjs` graba fotogramas para vídeo (se unen con `ffmpeg`) y `tira.mjs` hace tiras. `node S/tools/editor_pelo.mjs` prueba los movimientos del editor (necesita `S/editor.html`).
+- Editor web: `EDITOR_DEPS=S/deps node extras/anime-editor/build.mjs S/editor.html` y luego `node S/tools/editor_ojos.mjs`, que lo usa como una persona, en PC y en móvil.
+- `CAST=archivo.txt` cambia de reparto, en `S/lab`: `cast` (los siete), `heads` (cabeza base de hombre `k` y mujer `w`), `ojos`, `ex` (expresiones), `poses`, `bodies`, `figs`, `seat`, `mix`, `men`, `hairs`, `tops`, `bare`.
+- Comparar con los originales: clonar desde `/` con `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/madjin/vrm-samples S/vrm-samples`, luego `node S/tools/sheet.mjs S/vrm-samples/vroid/beta/Sakurada_Fumiriya.vrm S/pro/K head` y `.../Sendagaya_Shino.vrm S/pro/W1 head`, y `CAST=heads.txt SIZE=900 S/tools/go.sh hd 640 "k w" bald "0,45,60,90"`. Después `cmp.py` (cabezas) o `jawsheet.py` (mandíbula).
+- Rehacer `heads.bin` (solo si se cambia la forma): venv con `numpy pillow opencv-python-headless mapbox_earcut` y, por orden, `fithead.py` y `bakehead.py crates/sculta-anime/data/heads.bin`. Usan `S/grid0.txt` y `S/fit_chin.npy`, que `setup.sh` ya copia.
+- Anatomía (deja medidas; no abrir las imágenes que crea): `OBJ=1 CAST=bodies.txt S/tools/go.sh body 330 "woman man" body 0` y luego `python3 S/tools/anat.py S/body mhF woman mhM man`, con `makehumancommunity/mpfb2` clonado en `/home/user/makehumancommunity/mpfb2`.
+- `S/tools/pruebas.sh` pasa las pruebas de personajes y resume lo que falla; `S/tools/editor_peinados.mjs` y `editor_medievales.mjs` tocan los peinados nuevos en el editor. `CAST=medio.txt` son los 20 medievales.
+- `handoff/guia-anatomia.md`: medidas de modelos profesionales.
+
+**Las de la ronda 13.** Las de la segunda mitad son ejemplos de Rust: en `S/lab`, `cargo run --release --example nombre`.
+
+| Herramienta | Para qué |
+|---|---|
+| `S/tools/vestidos.sh ex/a "woman \| hair bob \| wear tshirt \| wear pants;man \| …" "0,45" full 300` | Hoja de personajes **vestidos**, una columna por figura; `POSE=walk` cambia la postura. Poner siempre prenda de arriba y de abajo |
+| `S/tools/extremos.py girl ex/a "0,45" "head.jaw=0.86,1.15;nose.size=0.4,1.5" 250` | Un control por fila a varios valores |
+| `S/tools/carasazar.py woman ex/a 36 21 extremos`, `S/tools/cuerposazar.py woman ex/b 27 5 extremos` | Caras y cuerpos (vestidos) con todas las medidas al azar o a tope |
+| `S/tools/menton.py dirA dirB "yuki sora"` | Contorno de la cara de dos carpetas de `.vrm` |
+| `S/tools/ajustes_wasm.mjs`, `editor_ajustes.mjs`, `editor_foto.mjs` | El editor: cada control a sus topes en el motor (10 minutos), la interfaz (5 minutos; `sacudir`, 1 minuto) y fotos vestidas |
+| `S/tools/muelle.mjs`, `choque.mjs`, `muelles_vroid.py` | Físicas del busto y del pelo, y las de los modelos VRoid |
+| `S/tools/mh_*.py`, `cabezas_vroid.py`, `pielvroid.py` | Medidas de MakeHuman y VRoid de donde salen márgenes, tipos y tonos |
+| `S/tools/guardar.sh` | Copia a `handoff/` las herramientas cambiadas. Correrlo antes de cada commit |
+| `asoma "woman\|body stout"` | Píxeles de piel que asoman por la ropa, sin guardar imágenes |
+| `fuera "woman\|wear tshirt\|wear pants"` | Puntos de la piel que cruzan la tela en cada postura |
+| `busto`, `liso`, `cadera`, `hueco` | Busto por tallas, suavidad, silueta de cadera a muslo, contornos huecos |
+| `cono`, `suave [control]`, `mh_cono.py` | Si el busto es redondo o cono, por tallas; pliegues que deja cada control del cuerpo a sus topes; lo mismo en MakeHuman |
+| `pisa`, `volteados`, `uv`, `uvcara`, `tiempo` | Imagen de la piel (que nada se pise ni cambie sin motivo) y tiempos |
+
+Pruebas:
+
+```bash
+cargo test -p sculta-anime -p sculta-lang --test character --config 'profile.test.opt-level=1' --config 'profile.dev.opt-level=1'
+cargo clippy -p sculta-anime --all-targets
+npm test
+```
+
+**Otros modelos de referencia, solo para medir:** no se copian sus mallas ni texturas al repositorio ni se publican renders suyos. Al usuario sí se le pueden enseñar en el chat.
+
+## 8. Normas
+
+- Cuidado con compilar el WASM con límite de tiempo: si se corta a la mitad queda un motor sin optimizar (3,9 MB en vez de 3,46) y el editor sale con él. Esperar a que termine y mirar el tamaño.
+- Los agentes anteriores no se pueden reanudar desde otro chat. Si hace falta comparar, lanza uno nuevo con las peticiones, las rutas y la orden de no editar el repositorio.
+- No envíes datos personales del usuario a servicios externos.
+- La carpeta `handoff/` es solo para el relevo. Bórrala antes de fusionar la rama.
+
+## 9. Mensaje para pegar en el chat nuevo
+
+> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo, el esqueleto y la primera parte de la ropa medieval están aprobados. Primero pregúntame con qué quiero seguir. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

@@ -1,0 +1,8 @@
+p1 woman pose=wave | body curvy | wear shorts | wear boots
+p2 man pose=wave | body muscular | wear shorts | wear socks height=knee
+p3 woman pose=stand | wear shorts | wear boots
+p4 woman pose=stand | body stout | wear skirt | wear socks height=knee
+p5 man pose=stand | body stout | wear shorts | wear boots
+p6 woman pose=stand | body slim | wear shorts | wear socks height=knee
+p7 woman pose=walk | body muscular | wear shorts | wear boots
+p8 girl pose=walk | wear skirt

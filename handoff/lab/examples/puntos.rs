@@ -1,0 +1,8 @@
+// Como estan repartidos los puntos del busto en el cuerpo base: solo numeros
+fn main() { let b = &sculta_anime::bodies::bodies().two[0]; let mut v: Vec<_> = b.points.iter().filter(|p| p.at.z > 0.0 && p.at.y > 0.80 && p.at.y < 0.98 && p.at.x < 0.13).collect(); v.sort_by(|a, b| a.on_bust.total_cmp(&b.on_bust));
+    let mut h = [0; 11]; for p in &v { h[(p.on_bust * 10.0).round() as usize] += 1; } println!("puntos delanteros {} reparto on_bust {:?}", v.len(), h);
+    let on: Vec<_> = b.points.iter().filter(|p| p.on_bust > 0.02).collect(); let f = |k: fn(&sculta_core::math::Vec3) -> f64| (on.iter().map(|p| k(&p.at)).fold(9.0, f64::min), on.iter().map(|p| k(&p.at)).fold(-9.0, f64::max)); println!("x {:?} y {:?} z {:?}", f(|p| p.x), f(|p| p.y), f(|p| p.z));
+    let tip = on.iter().max_by(|a, b| a.at.z.total_cmp(&b.at.z)).unwrap(); println!("apice {:?} saliente {:?}", tip.at, tip.bust);
+    for (lo, hi) in [(0.84, 0.855), (0.855, 0.87), (0.87, 0.885), (0.885, 0.90), (0.90, 0.915), (0.915, 0.93), (0.93, 0.945), (0.945, 0.96)] { let r: Vec<_> = on.iter().filter(|p| p.at.y >= lo && p.at.y < hi).collect(); if r.is_empty() { continue; } println!("y {lo:.3}: n {} x {:.3}..{:.3} z max {:.4} bust.z max {:.4} on max {:.2}", r.len(), r.iter().map(|p| p.at.x).fold(9.0, f64::min), r.iter().map(|p| p.at.x).fold(0.0, f64::max), r.iter().map(|p| p.at.z).fold(-9.0, f64::max), r.iter().map(|p| p.bust.z).fold(-9.0, f64::max), r.iter().map(|p| p.on_bust).fold(0.0, f64::max)); }
+    let f = sculta_anime::body::Figure::new(sculta_anime::parts::base("woman").unwrap().shape); println!("girth {:.4} m, sh {:?}", f.girth, f.shoulder());
+}

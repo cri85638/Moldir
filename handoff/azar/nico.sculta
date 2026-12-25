@@ -1,0 +1,14 @@
+nico = character("man", [
+  body("slim", skin="#e8bd98"),
+  head(width=0.99, chin=0.93, cheeks=0.98, jaw=0.95, point=0.42),
+  nose(size=1.02),
+  mouth(width=0.93),
+  eyes("flat"),
+  iris("gold"),
+  hair("suebian", color="#94d1c8", tips="#c4fff2", seed=64),
+  brows("flat", tilt=0.4),
+  wear("sweater", color="#6b93ed", trim="#db9f79"),
+  wear("pants", color="#736444"),
+  wear("tie", color="#db9f79"),
+  wear("boots", color="#c9793e"),
+], pose="stand", face="calm")

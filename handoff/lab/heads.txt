@@ -1,0 +1,2 @@
+k man | wear shirt
+w girl | eyes round height=1 width=1 color=#f08a30 | wear shirt

@@ -13,7 +13,7 @@ points read off an enlarged crop):
   marks     lines the picture does not show, such as on the back: {"side", "points": [[x, y, half width], ...]}
   line      width of the ink line round the masses, in pixels
 
-Needs numpy, pillow and scikit-image. Compare the result with the picture (see skills/sculta-anime).
+Needs numpy, pillow and scikit-image (pip install). Compare the result with the picture (see skills/sculta-anime).
 """
 import json, sys
 import numpy as np
@@ -58,7 +58,7 @@ def main(picture, plan):
     im = Image.open(picture).convert("RGBA")
     im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im).convert("RGB").crop((x0, y0, x1, y1))
     px = np.asarray(im.resize((im.width * FINE, im.height * FINE), Image.LANCZOS), float)
-    lum = filters.gaussian(px @ [.3, .59, .11], 1.2, preserve_range=True)
+    lum = filters.gaussian(px @ [.3, .59, .11], 1.6, preserve_range=True)
     level = {k: float(c @ [.3, .59, .11]) for k, c in rgb.items()}
     inside = np.zeros(lum.shape, bool)
     for p, pts in outlines:
@@ -72,8 +72,11 @@ def main(picture, plan):
     left, right = np.interp(hy, m[:, 0], m[:, 1])[:, None], np.interp(hy, m[:, 0], m[:, 2])[:, None]
     hx = (x0 + xs / FINE - cx) / unit
     near_side = np.minimum(np.abs(hx - left), np.abs(hx - right)) < 0.075
+    edge_on = np.minimum(np.abs(hx - left), np.abs(hx - right)) < 0.030
     rim = morphology.disk(int(plan.get("rim", 3) * FINE))
     side = near_side & ~morphology.erosion(inside, rim)
+    # The outline runs down the middle of its ink line, which the engine draws.
+    side |= edge_on | ~morphology.erosion(inside, morphology.disk(int(plan.get("border", 1.6) * FINE)))
 
     out = [f'hair("traced", color="{plan["colors"]["base"]}", inside="{plan["colors"]["inside"]}", ink="{plan["colors"]["ink"]}", line={plan.get("line", 1.8) / unit:.4f},',
            "  mass=[" + ",".join(f"({y:.3f},{l:.3f},{r:.3f})" for y, l, r in mass) + "]),"]
@@ -103,13 +106,13 @@ def main(picture, plan):
 
     keep = inside & ~side
     # The soft edge of an ink line looks like shadow: shadows are what is left away from the ink.
-    edge = 0.5 * (level["base"] + level["ink"])
+    edge = level["ink"] + plan.get("ink_cut", 0.38) * (level["base"] - level["ink"])
     ink = keep & (lum < edge)
     shade = keep & (lum < level["base"] - 0.40 * (level["base"] - level["inside"]))
     core = morphology.remove_small_objects(shade & ~morphology.dilation(ink, morphology.disk(int(1.1 * FINE))), max_size=int(1.2 * FINE * FINE))
     shade &= morphology.dilation(core, morphology.disk(int(1.2 * FINE)))
-    shapes(np.where(shade, 1.0, 0.0), 0.5, plan["colors"]["inside"], 0.8)
-    shapes(np.where(keep, edge - lum, -99), 0, plan["colors"]["ink"], 0.5)
+    shapes(filters.gaussian(shade.astype(float), 1.8), 0.5, plan["colors"]["inside"], 2.0)
+    shapes(filters.gaussian(ink.astype(float), 1.3), 0.5, plan["colors"]["ink"], 2.5)
     # Lights: nearer to the light colour than to the hair, and lying on hair rather than on skin.
     near = np.linalg.norm(px - rgb["base"], axis=2) - np.linalg.norm(px - rgb["light"], axis=2)
     lit = np.where(inside & (np.linalg.norm(px - rgb["light"], axis=2) < 45) & ((cy - y0 - ys / FINE) / unit > plan.get("light_from", 0.7)), near, -99)
