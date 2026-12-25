@@ -47,6 +47,16 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - «redondeado queda mejor»: le gusta el mentón redondo, no afinado.
 - Quiere un guardado de seguridad antes de los cambios grandes.
 
+### Para el chat «Personaje con cuerpo base» (rama `claude/serene-lamport-epbfnw`)
+
+El dueño pidió mandarle a ese chat lo hecho aquí y la prueba del baile. En orden:
+
+1. **Traer esta rama:** `git fetch origin claude/quirky-mccarthy-d877xv && git merge --no-edit FETCH_HEAD`. Comprobado el 25 de diciembre contra `6c3a157`: se une sin conflictos. Después, recompilar el WASM (`npm run build:wasm`) y el editor, que en esa rama no se habían rehecho.
+2. **Usar la cara nueva en los personajes completos:** `head("sleek", forward=1)` es la que le gustó de momento («Se ve bien en la tercera opción»). `maxilla=` es un experimento: enseñárselo, no darlo por hecho.
+3. **El baile:** `handoff/baile/README.md`. Es la prueba del modelo completo.
+
+Reglas de siempre: cuerpo aprobado, nunca desde cero; personajes vestidos; ninguna imagen del cuerpo sin ropa; no pasar a otra parte sin su visto bueno.
+
 ### Ronda 17 (lo último): cara estilizada. Entregada, SIN APROBAR la versión final
 
 - **Pidió** aprender de un video de YouTube («Method Revealed! How to Make 3D Anime Faces Like a Pro», canal 2AM) y mandó 16 capturas. YouTube está permitido en la red, pero la página pide demostrar que no es un robot: **no saltarlo**; se trabaja con sus capturas.
@@ -54,6 +64,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Dónde:** `bend.rs` (`SLEEK_WOMAN`, `SLEEK_MAN`, `sleek()`), generadas por `S/tools/tablas.py` desde el perfil deseado; `fair.rs` (empareja mentón y mandíbula, duplica la malla de la mitad baja con curvas y pone el mentón de `CHIN`); `head.rs` (más filas en labios y nariz, labios pintados, `neck_mask`: contorno donde la franja del borde mira a otro lado, trazo pintado donde se ve).
 - **Sus correcciones, ya hechas:** labios con volumen («en los dos los labios son planos»); línea de la mandíbula continua; barbillas sin facetas («geometrías demasiado cuadradas»); hombre más masculino («parece un femboy»): mentón ancho, mandíbula marcada, labios sin color, ojos angostos, cejas rectas y bajas. **Dibujó en rojo el perfil de la mujer** (`IMG_3760`): puente en una sola curva hasta la punta, barbilla corta y redonda. `S/tools/calca.py` pone su trazo encima del render; la prueba `the_sleek_woman_has_the_profile_drawn_for_her` lo guarda en números. «Muy bien en la mandíbula.»
 - **«Refina labios y dame opciones de mandíbula»:** labios con arco, línea fina en el pliegue (`mouth_line`, `seam` en `head.rs`), brillo abajo. `head(forward=0..1)`: 0 la actual (A), 0.5 menos retraída (B), 1 proyección natural (C); en el editor «Mandíbula hacia adelante». Usa `jutting`/`advance` en `bend.rs` y `CHIN` en `fair.rs`; prueba `a_sleek_jaw_comes_forward`; hoja con `S/tools/hoja.py`. Dijo «Se ve bien en la tercera opción» (C); **por defecto sigue A** hasta que confirme.
+- **Boca de la mujer** («un poco más grande, preferiblemente a lo ancho, escálalo acorde; la textura se ve rara de lado»): `mouth_half` pasa de 0,046 a 0,059 alturas de cabeza en la cara estilizada, labios más altos en proporción, y las comisuras acaban en punta (`taper` en `paint_skin`), que era lo que se veía como una mancha de perfil.
 - **EXPERIMENTO, no definitivo** («no lo tomes como definitivo, intenta extender la maxila»): `head(maxilla=0..1)`, 0 por defecto; en el editor «Maxila (prueba)». Mandó 11 referencias: para la mujer, el modelo de pelo verde (`IMG_3769`, frente y lado); para los hombres, `IMG_3764`, `3763`, `3762`, `3761`, y pidió separarlos más de las mujeres. Tablas `FULL_WOMAN` y `FULL_MAN` en `bend.rs` (las escribe `S/tools/tablas.py`), `FULL` y la esquina de la mandíbula del hombre en `fair.rs`, base de la nariz en `paint_skin`. Prueba `the_upper_jaw_comes_forward`. Hojas: `hoja2.py`, y `compara.py` contra las referencias. Si no le gusta, se puede quitar entero sin tocar lo demás.
 - Corregido de paso: el ajuste del mentón (`CHIN`) movía también la nuca; ahora solo la parte de delante.
 - **Cuello** («se ve algo rara la integración»), para las dos caras: `fair::across` empareja garganta y nuca a través del aro que une cabeza y cuerpo; se quitó el corte de tono bajo la oreja y el triángulo rosa de la garganta; la nuca ya lleva línea.
@@ -301,7 +312,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
 | 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
 | 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
-| 17 | Cara estilizada a partir de sus capturas y su dibujo | Entregada; **falta su visto bueno final** |
+| 17 | Cara estilizada, boca, mandíbula (A, B, C) y prueba de maxila | Entregada; le gusta la C, **falta su visto bueno final** |
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 

@@ -650,8 +650,8 @@ impl Head<'_> {
     fn mouth(&self, e: &Expression) -> Mesh {
         const N: usize = 16;
         let f = self.face;
-        let wide = mix(0.046, 0.076, f.kin) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * (1.0 - 0.52 * e.round * e.mouth.min(1.0));
-        let (y0, open) = (mix(0.1345, 0.1565, f.kin), 0.062 * e.mouth * f.mouth.powf(0.5));
+        let wide = mouth_half(f) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * (1.0 - 0.52 * e.round * e.mouth.min(1.0));
+        let (y0, open) = (mix(0.1345, 0.1565, f.kin), 0.062 * e.mouth * f.mouth.powf(0.5) * mix(1.0, mix(1.10, 1.0, f.kin), f.sleek));
         let mut rows: Vec<Vec<[f64; 2]>> = Vec::new();
         let lip = |x: f64| {
             let bow = (1.0 - x * x).max(0.0);
@@ -806,17 +806,18 @@ pub fn paint_skin(f: &Face) -> Image {
             // Lips with a form. Both follow the line of the mouth from corner to corner; `up` and
             // `low` are the heights over and under it, in shares of what the lip is high there.
             let (s, man) = (f.sleek, f.kin);
-            let half = mix(0.046, 0.076, man);
+            let half = mouth_half(f);
             let t = (x.abs() / half).min(1.2);
             let line = lip + mouth_line(x / half, crate::head::Expression::CALM.smile, man);
             // Behind the corners of a man's mouth the skin of the plain head has a strong tone.
             let clear = tint(f.skin, crate::kin::skin(man, 0.125, 0.120));
             c = mix3(c, clear, 0.80 * s * man * edge(oval([x.abs(), y], [0.078, lip - 0.002], [0.018, 0.016], 0.0), 0.022));
-            let taper = (1.0 - t.min(1.0).powi(2)).max(0.0);
+            // Both run out in a point, or from the side the colour would end in a blunt patch.
+            let taper = |round: f64| (1.0 - t.min(1.0).powf(round)).max(0.0);
             // Two crests beside the dip under the nose, then a long fall to the corner.
             let bump = |at: f64, wide: f64| (-((t - at) / wide).powi(2)).exp() + (-((t + at) / wide).powi(2)).exp();
-            let crest = 0.0118 + 0.0030 * bump(0.25, 0.17);
-            let (over, under) = (crest * taper.powf(0.62) * mix(1.0, 0.72, man), 0.0168 * taper.powf(0.80) * mix(1.0, 0.86, man));
+            let crest = mix(0.0138, 0.0118, man) + 0.0030 * bump(0.23, 0.16);
+            let (over, under) = (crest * taper(1.7) * mix(1.0, 0.76, man), mix(0.0192, 0.0148, man) * taper(1.9).powf(1.05));
             let (up, low) = ((y - line) / over.max(1e-5), (line - y) / under.max(1e-5));
             let within = |k: f64, high: f64| if k < 0.0 { 0.0 } else { ramp(1.0 + 0.0022 / high.max(1e-4), 1.0 - 0.0022 / high.max(1e-4), k) } * ramp(1.02, 0.90, t);
             let rose = tint(f.skin, mix3([0.90, 0.56, 0.55], [0.90, 0.70, 0.63], man));
@@ -827,12 +828,12 @@ pub fn paint_skin(f: &Face) -> Image {
             c = mix3(c, mix3(deep, rose, ramp(0.0, 0.95, up)), 0.62 * body * a);
             c = mix3(c, mix3(deep, rose, ramp(-0.10, 0.45, low)), 0.52 * body * b);
             // The hollow over the chin, and a little shade in the corners.
-            c = mix3(c, ink, 0.20 * s * edge(oval(q, [0.0, line - 0.0232], [0.52 * half, 0.0032], 0.0), 0.0095));
+            c = mix3(c, ink, 0.20 * s * edge(oval(q, [0.0, line - mix(0.0258, 0.0232, man)], [0.52 * half, 0.0032], 0.0), 0.0095));
             c = mix3(c, ink, 0.16 * s * edge(oval([x.abs(), y], [0.98 * half, lip + mouth_line(1.0, crate::head::Expression::CALM.smile, man) - 0.0004], [0.0018, 0.0016], 0.0), 0.0060));
             // A broad soft light on the lower lip and a small bright one in it.
             let shine = mix(1.0, 0.16, man) * s;
-            c = mix3(c, [1.0; 3], 0.34 * shine * edge(oval(q, [0.0, lip - 0.0120], [0.46 * half, 0.0030], 0.0), 0.0060));
-            return mix3(c, [1.0; 3], 0.80 * shine * edge(oval(q, [-0.10 * half, lip - 0.0112], [0.20 * half, 0.0014], 0.0), 0.0024));
+            c = mix3(c, [1.0; 3], 0.34 * shine * edge(oval(q, [0.0, lip - 0.0128], [0.40 * half, 0.0032], 0.0), 0.0060));
+            return mix3(c, [1.0; 3], 0.80 * shine * edge(oval(q, [-0.10 * half, lip - 0.0120], [0.18 * half, 0.0015], 0.0), 0.0024));
         }
         // Light on the lower lip and a breath of shade below it.
         c = mix3(c, ink, 0.12 * edge(oval([x, y], [0.0, lip - 0.034], [0.022, 0.0035], 0.0), 0.010));
@@ -846,6 +847,11 @@ pub fn line_mask() -> Image {
         let eye = oval([(u - 0.5).abs(), y], [0.180, 0.395], [0.15, 0.13], 0.0) < 0.0;
         if eye { [0.0; 3] } else { [1.0; 3] }
     })
+}
+
+/// Half the width of the mouth before its own measure: a sleek face has a wider one.
+fn mouth_half(f: &Face) -> f64 {
+    mix(mix(0.046, 0.059, f.sleek), 0.076, f.kin)
 }
 
 /// How the line of a mouth with formed lips runs, by the share of the way to the corner: over the
