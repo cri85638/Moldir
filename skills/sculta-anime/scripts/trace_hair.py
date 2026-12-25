@@ -16,9 +16,13 @@ points read off an enlarged crop):
 Needs numpy, pillow and scikit-image (pip install). Compare the result with the picture (see skills/sculta-anime).
 """
 import json, sys
-import numpy as np
-from PIL import Image
-from skimage import draw, filters, measure, morphology
+
+try:
+    import numpy as np
+    from PIL import Image
+    from skimage import draw, filters, measure, morphology
+except ImportError as e:
+    sys.exit(f"ERR {e.name} is missing: pip install numpy pillow scikit-image")
 
 FINE = 4  # samples per pixel
 

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>/*NAME*/</title>
+<style>
+  :root { color-scheme: light; --ink: #23283a; --line: #c9d1e2; --on: #2f4a8a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6ebf5; color: var(--ink); font: 15px/1.3 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px max(12px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; overflow-x: auto; }
+  #bar button, #bar select { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #ffffffe6; color: inherit; font: inherit; }
+  #bar button[aria-pressed=true] { background: var(--on); border-color: var(--on); color: #fff; }
+  #bar :focus-visible { outline: 3px solid #7ea2f0; outline-offset: 2px; }
+  #say { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
+</style>
+<canvas id="view"></canvas>
+<div id="say" role="status">Cargando…</div>
+<div id="bar" hidden></div>
+<script>const MODEL="/*MODEL*/";</script>
+<script>/*APP*/</script>
+</html>

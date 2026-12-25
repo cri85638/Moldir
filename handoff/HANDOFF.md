@@ -39,6 +39,20 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
+### Ronda 22: la skill funciona sola (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
+
+> «Mi objetivo es que al mandarlo como skill a un chat code de Claude me pueda generar una amplia variedad de personajes aleatorios estéticos y de alta calidad, también que le pueda mandar una foto de un personaje y me pueda hacer un modelo 3D»
+
+> «busca bien en el repo y todas sus ramas, hay una sección donde ya hay pelo y modelos de cuerpo de calidad al igual que ojos con profundidad»
+
+- **Error de este chat:** empezó desde `main` y rehízo la cara. Se retiró (commit `98389fd`, revertido). **Antes de tocar nada, `git ls-remote --heads origin`: una copia nueva solo trae dos ramas.**
+- **Unión:** esta rama junta `serene-lamport` y `quirky-mccarthy` (hasta `2d7a062`). El tope de triángulos de las pruebas subió de 88 000 a 90 000.
+- **Skill autosuficiente:** `skills/sculta-anime/` (guía, `scripts/anime.mjs`, `draw.mjs`, `picture.py`, `page/`). Se empaqueta con `scripts/pack_anime_skill.mjs`, que mete el motor y deja el zip. Hay que repetirlo cada vez que cambie `wasm/sculta.wasm`.
+- **Al azar:** `anime random --count 6`; temas y caracteres en `draw.mjs` (`SETS`, `MOODS`, `STYLES`).
+- **Desde una imagen:** `picture look`, `colors`, `compare`; el motor dice ahora `eyes=` y `chin=` en su respuesta.
+- **Blusa marinera** (`Top::Sailor` en `cloth.rs`): ya no asoman jirones en el escote; la banda arrugada se mete bajo el cuello. `sleeves_grow_out_of_the_torso` no cuenta como hueco un borde con el cuello justo encima.
+- **Para que decida:** las luces de la cara de hombre estilizada (`planes`) son muy blancas en piel oscura.
+
 ### Ronda 17b: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). Cuerpo y ropa APROBADOS («Apruebo todo»)
 
 Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un personaje de una imagen como prueba, y dio dos reglas, copiadas en `AGENTS.md`:

@@ -1,0 +1,1 @@
+../skills/sculta-anime/scripts/trace_hair.py
