@@ -276,8 +276,8 @@ impl Character {
             let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
-                "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask(&format!("face mask {}", if f.sleek > 0.0 { f.kin } else { -1.0 }), &|| head::line_mask(f)))),
-                "neck" => (painted_once(&format!("neck {:?} {} {}", f.skin, f.kin, of.sleek), || head::paint_neck(f.skin, f.kin, of.sleek)), lit, line, Some(kept_mask(if f.sleek >= 0.5 { "sleek neck mask" } else { "neck mask" }, &|| head::neck_mask(f.sleek >= 0.5)))),
+                "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask("face mask", &head::line_mask))),
+                "neck" => (painted_once(&format!("neck {:?} {}", f.skin, f.kin), || head::paint_neck(f.skin, f.kin)), lit, line, Some(kept_mask("neck mask", &head::neck_mask))),
                 "eye_white" => (kept(&|| crate::eyes::paint_white(f)), lit, 0.0, None),
                 "iris" => (kept_iris(&|| crate::eyes::paint_iris(f)), lit, 0.0, None),
                 "eye_shine" => (flat([1.0; 3]), lit, 0.0, None),

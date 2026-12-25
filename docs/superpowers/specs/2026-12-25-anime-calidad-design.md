@@ -34,8 +34,7 @@ un error: ese trabajo ya estaba hecho y aprobado en `claude/quirky-mccarthy-d877
 - El cuerpo sale siempre de una base aprobada; el pelo que no exista se calca. Son las reglas de `AGENTS.md`.
 - Un personaje al azar se decide en orden: tema, persona, carácter, colores, peinado, ropa y pose. Con la
   misma semilla sale siempre lo mismo.
-- En pieles oscuras de hombre la cara estilizada se rebaja a 0,35: sus luces están pensadas para piel clara y
-  salen como manchas blancas. Es un apaño del sorteo; el motor no se ha tocado.
+- Hay un solo tipo de cara, la suave. El dueño mandó eliminar la estilizada (`head("sleek")`).
 - Las figuras de una lámina comparten escala, así que se comparan las estaturas.
 
 ## Límites conocidos

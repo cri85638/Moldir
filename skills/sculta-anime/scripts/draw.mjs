@@ -14,6 +14,8 @@ function dice(seed) {
   };
   const bags = new Map();
   return {
+    /** Hairstyles given so far. */
+    styles: new Set(),
     chance: (p) => next() < p,
     between: (lo, hi, digits = 2) => Number((lo + (hi - lo) * next()).toFixed(digits)),
     pick: (list) => list[Math.floor(next() * list.length)],
@@ -163,21 +165,22 @@ function design(lot, wish) {
   const tall = { girl: [1.52, 1.62], boy: [1.60, 1.74], woman: [1.60, 1.76], man: [1.72, 1.88] }[who];
   parts.push(call('body', build, { height: build ? undefined : lot.between(...tall), skin }));
   // A face of its own: small steps in several measures say more than one large one.
-  // The lights on a sleek man's face are made for fair skin, on dark skin they need to be softer.
-  const soften = !female && light(skin) < 0.72;
-  parts.push(call('head', soften ? '' : grown || lot.chance(0.4) ? 'sleek' : 'soft', {
-    sleek: soften ? 0.35 : undefined,
+  parts.push(call('head', '', {
     width: lot.between(0.96, 1.04), chin: lot.between(0.94, 1.06), cheeks: lot.between(0.96, 1.04), blush: female && !grown ? lot.between(0.3, 0.55) : undefined }));
   parts.push(call('nose', '', { size: lot.between(0.85, 1.15) }), call('mouth', '', { width: lot.between(...m.mouth) }));
   parts.push(call('eyes', lot.bag(`eyes ${mood} ${female}`, words(of(m.eyes)))), call('iris', iris, { light: lot.pick(['oval', 'double', 'triple', undefined, undefined]) }));
   parts.push(call('brows', lot.bag(`brows ${mood} ${female}`, words(of(m.brows)))));
 
   const old = theme === 'medieval' || (theme === 'traveller' && lot.chance(0.3));
-  const style = lot.bag(`hair ${old} ${female}`, of(old ? STYLES.old : STYLES.modern));
+  // The lists share styles: one that somebody in this batch has already waits until the others are used.
+  const style = lot.fitting(`hair ${old} ${female}`, of(old ? STYLES.old : STYLES.modern), (h) => !lot.styles.has(h));
+  lot.styles.add(style);
   parts.push(call('hair', style, {
     color: hair, tips, seed: Math.floor(lot.between(1, 999, 0)),
     volume: lot.chance(0.4) ? lot.between(0.85, 1.25) : undefined,
     ahoge: !old && lot.chance(0.16) ? true : undefined,
+    // The hair of these two covers their gold band in places, and pieces of it are left.
+    fillet: ['maiden', 'temple_braids'].includes(style) ? false : undefined,
   }));
   if (FRINGE[style] && lot.chance(0.6)) parts.push(call('bangs', lot.pick(words(FRINGE[style]))));
 
@@ -232,7 +235,7 @@ function design(lot, wish) {
     else wear('pants', { color: mix(second, '#1f1f28', 0.35) });
     if (top !== 'hoodie') wear('bow', { color: accent, size: lot.between(1.0, 1.3) });
     wear(lot.pick(['loafers', 'boots']), { color: shoes });
-    const crown = lot.bag('fancy head', ['cat_ears', 'hair_bow', 'hair_bow']);
+    const crown = lot.fitting('fancy head', ['cat_ears', 'hair_bow', 'hair_bow'], (x) => x !== 'cat_ears' || style !== 'buns');
     if (female) wear(crown, crown === 'hair_bow' ? { color: accent } : {});
   }
   if (theme !== 'smart' && theme !== 'traveller' && theme !== 'medieval' && lot.chance(0.12)) wear('glasses');

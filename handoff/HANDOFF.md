@@ -51,7 +51,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Al azar:** `anime random --count 6`; temas y caracteres en `draw.mjs` (`SETS`, `MOODS`, `STYLES`).
 - **Desde una imagen:** `picture look`, `colors`, `compare`; el motor dice ahora `eyes=` y `chin=` en su respuesta.
 - **Blusa marinera** (`Top::Sailor` en `cloth.rs`): ya no asoman jirones en el escote; la banda arrugada se mete bajo el cuello. `sleeves_grow_out_of_the_torso` no cuenta como hueco un borde con el cuello justo encima.
-- **Para que decida:** las luces de la cara de hombre estilizada (`planes`) son muy blancas en piel oscura.
+- **Cara estilizada ELIMINADA por el dueño** (vio dos hombres con ella): «Este tipo de cara está horrible elimínala usa el otro preset de cara». Se quitó `head("sleek")` con `sleek=`, `maxilla=` y `forward=`, para hombre y mujer: motor, editor, sorteo y guía. Queda solo la suave, cuyas mallas salen idénticas a las de antes. **No la ofrezcas ni la rehagas.** El código sigue en el historial, en `d4e2dec`.
 
 ### Ronda 17b: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). Cuerpo y ropa APROBADOS («Apruebo todo»)
 
@@ -128,14 +128,14 @@ Pidió: «Primero quiero que le agregues colisiones a la ropa […] los pechos d
 El dueño pidió mandarle a ese chat lo hecho aquí y la prueba del baile. En orden:
 
 1. **Traer esta rama:** `git fetch origin claude/quirky-mccarthy-d877xv && git merge --no-edit FETCH_HEAD`. Comprobado el 25 de diciembre contra `6c3a157`: se une sin conflictos y la unión pasa 64/64 y 9/9. Después, recompilar el WASM (`npm run build:wasm`) y el editor, que en esa rama no se habían rehecho.
-2. **Usar la cara nueva en los personajes completos:** basta `head("sleek")`: ya trae la maxila completa, que es la que eligió para mujer y hombre.
+2. ~~Usar la cara estilizada~~: **eliminada por el dueño en la ronda 22**; todos llevan la suave.
 3. **El baile:** `handoff/baile/README.md`. Es la prueba del modelo completo.
 
 Visto al probar cuerpos completos: con `twin_tails` y `pose="walk"`, en imagen fija sin física, unas puntas de coleta atraviesan el costado de la camisa. En el editor las colas chocan con el cuerpo; comprobarlo en el baile.
 
 Reglas de siempre: cuerpo aprobado, nunca desde cero; personajes vestidos; ninguna imagen del cuerpo sin ropa; no pasar a otra parte sin su visto bueno.
 
-### Ronda 17 (lo último): cara estilizada. Forma ELEGIDA: maxila completa
+### Ronda 17: cara estilizada. ELIMINADA en la ronda 22; lo que sigue es solo historia
 
 - **Pidió** aprender de un video de YouTube («Method Revealed! How to Make 3D Anime Faces Like a Pro», canal 2AM) y mandó 16 capturas. YouTube está permitido en la red, pero la página pide demostrar que no es un robot: **no saltarlo**; se trabaja con sus capturas.
 - **Qué hay:** `head("sleek")` y `head(sleek=0..1)`; en el editor, Cabeza → Tipo: Suave / Estilizada, y «Qué tan estilizada». Con 0 la cara aprobada no cambia. Trae ojos (`phoenix` con pestañas `swoop` en mujer; `stern` y cejas `stern` en hombre) si no se habían elegido otros.
@@ -394,7 +394,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 12 | Comparar los cuerpos con modelos profesionales y terminarlos, sin tocar la ropa; tipos con nombre y huesos del busto | Malla profesional CC0 adaptada; **sin aprobar** |
 | 14 | Piel plana, busto redondo, sin marcas en los brazos, abdomen suave, edición proporcional en el cuerpo | Aprobada |
 | 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
-| 17 | Cara estilizada, boca, mandíbula y maxila | **Eligió la maxila completa** para mujer y hombre |
+| 17 | Cara estilizada, boca, mandíbula y maxila | **Eliminada** en la ronda 22: «está horrible» |
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 

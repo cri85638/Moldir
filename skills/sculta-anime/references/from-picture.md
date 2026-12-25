@@ -24,7 +24,7 @@ Open it and write down, in the chat or for yourself: sex and age it reads as; ho
 | --- | --- |
 | Sex and age | the base; count heads if the figure is whole: `body(heads=)`, `height=` |
 | Build | `body("slim|athletic|muscular|curvy|stout|petite")` |
-| Face | `head("soft")` for round, drawn faces, `head("sleek")` for recent 3D game faces; `chin=`, `point=`, `width=`, `cheeks=` |
+| Face | There is one type of face; bring it to the picture with `head(chin=, point=, width=, cheeks=, jaw=)` |
 | Shape of the eyes | the word nearest in outline, then `height=`, `width=`, `gap=`, `tilt=`. Tall drawn eyes: `eyes("block|doll|round", height=1.2)` |
 | Iris | the palette nearest, then `color=`, `second=`, `light=` |
 | Brows, mouth | `brows("word", tilt=, y=, color=)`, `mouth(width=)`, and the expression with `face=` |
