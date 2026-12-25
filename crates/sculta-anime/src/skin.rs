@@ -1,7 +1,7 @@
 //! The skin of the body as an illustrator paints it: the soft colours of finished bodies and the few
 //! marks an inker gives bare skin. A teenager has a plain top and shorts in the picture itself.
 
-use crate::body::{spot, Figure, Patch, Spot};
+use crate::body::{hand_side, spot, Figure, Patch, Spot};
 use crate::mesh::{lookup, mix, ramp};
 use crate::paint::{edge, mix3, oval, times, tint, Curve, Image, Rgb};
 use sculta_core::math::Vec3;
@@ -65,6 +65,8 @@ pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
     let Colours { skin, under: layer, warmth, straps } = c;
     let cloth = layer.unwrap_or(skin);
     let marks = Marks::new(fig);
+    let plain_body = Figure::model(fig.male > 0.5);
+    let hand = crate::fingers::Hand::new(&plain_body, plain_body.reach(), plain_body.sole());
     let uv: Vec<[[f32; 2]; 3]> = patches.iter().map(|p| p.uv).collect();
     let (dark, light) = (tint(cloth, [0.80, 0.77, 0.88]), mix3(cloth, [1.0; 3], 0.35));
     let male = fig.male > 0.5;
@@ -75,6 +77,9 @@ pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
         let warmth = if layer.is_none() { warmth * plain(at, male) } else { warmth };
         let tone = tone.map(|t| 1.0 + (t - 1.0) * warmth);
         let mut bare = tint(marks.on(skin, spot(u, w)), tone);
+        if let Some(above) = hand_side(u, w).filter(|_| at.x.abs() > 0.3 && at.y > 0.8) {
+            bare = hand.on(bare, skin, at, above);
+        }
         if at.z > 0.0 && at.x.abs() < 0.03 && (0.71..0.78).contains(&at.y) {
             // The navel: a short stroke in a soft dimple.
             let far = |wide: f64, tall: f64| oval([at.x, at.y], [0.0, 0.7395], [wide, tall], 0.0);

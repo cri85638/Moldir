@@ -1,0 +1,14 @@
+iris = character("woman", [
+  body("slim", skin="#b87d56"),
+  head(width=1.02, chin=0.99, cheeks=0.95, jaw=1.04, point=0.26),
+  nose(size=0.94),
+  mouth(width=0.97),
+  eyes("diva"),
+  iris("coffee"),
+  hair("loop_braids", color="#96c779", tips="#baf5a8", seed=3),
+  brows("wistful", tilt=1.6),
+  wear("shirt", color="#f2efe9", trim="#5c7ce0"),
+  wear("pants", color="#3b3e6e"),
+  wear("tie", color="#5c7ce0"),
+  wear("loafers", color="#4f331e"),
+], pose="relaxed", face="happy")

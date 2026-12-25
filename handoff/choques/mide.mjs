@@ -1,0 +1,7 @@
+// node mide.mjs vrm [paso]: mm que entra cada parte, con y sin colisiones
+import { createRequire } from 'node:module'; import { createServer } from 'node:http'; import { readFileSync } from 'node:fs'; const { chromium } = createRequire('/tmp/x.js')('playwright');
+const [,, vrm, step = '0.5'] = process.argv, act = process.env.ACT ?? 'shy';
+const srv = createServer((q, s) => { if (q.url === '/') { s.setHeader('content-type', 'text/html'); return s.end('<script src="/b.js"></script>'); } s.end(readFileSync(q.url === '/b.js' ? new URL('./page2.bundle.js', import.meta.url) : vrm)); }).listen(0);
+const br = await chromium.launch(); await Promise.all((process.env.SOLO ? [true] : [false, true]).map(async (on) => { const p = await br.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction('window.isReady'); const { long } = await p.evaluate(([a, o]) => window.load(a, o), [act, on]); await p.evaluate(() => window.begin(0));
+  const worst = {}; let sum = 0, bad = 0, n = 0; for (let t = 0.2; t < long; t += +step) { const c = await p.evaluate((t) => { window.go(t); return window.cross(); }, t); n++; for (const [a, b, mm, k] of c) { const w = (worst[a + '>' + b] ??= [0]); if (mm > w[0]) worst[a + '>' + b] = [mm, k, +t.toFixed(1)]; sum += k; } if (c.some((x) => x[2] > 10)) bad++; }
+  console.log(on ? 'CON' : 'SIN', `colisiones: ${bad}/${n} momentos con mas de 10 mm; puntos dentro ${sum}`, JSON.stringify(worst)); })); await br.close(); srv.close();

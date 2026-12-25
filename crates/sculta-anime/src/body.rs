@@ -231,6 +231,11 @@ pub enum Spot {
     End,
 }
 
+/// Whether a place in the picture lies on a hand: its back (true) or its palm.
+pub fn hand_side(u: f64, w: f64) -> Option<bool> {
+    (0..4).find(|k| { let [x, y, a, b] = ENDS[*k]; (x - 0.003..x + a + 0.003).contains(&u) && (y - 0.003..y + b + 0.003).contains(&w) }).map(|k| k % 2 == 0)
+}
+
 pub fn spot(u: f64, w: f64) -> Spot {
     if u > ARM_AT - 0.005 {
         if w < 0.36 { Spot::End } else { Spot::Arm((u - ARM_AT) / ROUND, (w - 0.38) / 0.60) }
@@ -866,7 +871,7 @@ impl Figure {
     }
 
     /// Joint `j` of finger `f`, 0 index to 3 little, 4 the thumb.
-    fn knuckle(&self, f: usize, j: usize) -> Vec3 {
+    pub(crate) fn knuckle(&self, f: usize, j: usize) -> Vec3 {
         const AT: [[[f64; 3]; 3]; 5] = [
             [[0.0478, 0.0039, 0.0161], [0.0723, 0.0038, 0.0200], [0.0875, 0.0033, 0.0217]],
             [[0.0495, 0.0063, 0.0037], [0.0770, 0.0053, 0.0055], [0.0940, 0.0035, 0.0062]],
@@ -997,8 +1002,17 @@ impl Figure {
         Self::new(shape)
     }
 
+    /// How far the hand of this figure lies from where [`crate::bodies`] has it.
+    pub(crate) fn hand_shift(&self) -> Vec3 {
+        let src = &crate::bodies::bodies().two[usize::from(self.male > 0.5)];
+        let (m, _, _) = self.points(&self.bones());
+        let i = (0..src.points.len()).max_by(|a, b| src.points[*a].at.x.total_cmp(&src.points[*b].at.x)).expect("points");
+        let p = src.points[i].at;
+        m.pos[i] - Vec3::new(p.x * self.reach(), p.y * self.reach() + self.sole(), p.z * self.reach())
+    }
+
     /// From the sole to the foot of the neck, the length in which [`crate::bodies`] measures.
-    fn reach(&self) -> f64 {
+    pub(crate) fn reach(&self) -> f64 {
         self.y(0.960) - self.sole()
     }
 
@@ -1165,6 +1179,7 @@ impl Figure {
         self.root_of_neck(&mut m, bones, &src.rim, collar);
         m.quads = std::mem::take(&mut m.quads).into_iter().filter(|q| q.iter().any(|i| keep(m.pos[*i as usize]))).collect();
         m.compact();
+        crate::fingers::articulate(&mut m, self, bones);
         let swap = |b: u8| {
             let n = &bones[b as usize].name;
             let other = if let Some(t) = n.strip_prefix("left") { format!("right{t}") } else if let Some(t) = n.strip_prefix("right") { format!("left{t}") } else { n.clone() };

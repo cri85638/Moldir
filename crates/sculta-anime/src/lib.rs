@@ -10,6 +10,7 @@ pub mod cloth;
 pub mod drape;
 pub mod eyes;
 pub mod fair;
+pub mod fingers;
 pub mod fit;
 pub mod hair;
 pub mod garment;

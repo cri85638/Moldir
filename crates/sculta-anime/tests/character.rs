@@ -1152,7 +1152,10 @@ fn grown_ups_are_whole_under_their_clothes() {
             let mut over = sculta_anime::fit::over(piece(&m, "body"), &worn(&m), 0.010);
             over.iter_mut().zip(&piece(&m, "body").pos).filter(|(_, p)| tailor.shows_skin(**p)).for_each(|(o, _)| *o = None);
             let count = over.iter().flatten().count();
-            assert!(4 * count > over.len(), "{who}, {parts:?}: {count} of {} under cloth", over.len());
+            // Hands have many points, for their fingers, and no clothes: they do not count here.
+            let wrist = bones.iter().find(|b| b.name == "leftHand").expect("hand").at.x;
+            let whole = piece(&m, "body").pos.iter().filter(|p| p.x.abs() < wrist).count();
+            assert!(4 * count > whole, "{who}, {parts:?}: {count} of {whole} under cloth");
             for pose in ["t", "relaxed", "walk", "hips"] {
                 let p = shown(&m, pose, "calm", &[]).expect("pose");
                 let (body, cloth) = (piece(&p, "body"), worn(&p));

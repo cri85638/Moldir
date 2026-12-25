@@ -56,5 +56,5 @@ El dueño pidió: «continúa pero sin la cara solo prueba el baile en un avatar
 - `giros.py baile.json reposo.json ../../extras/anime-editor/dance.json` convierte los puntos en giros: endereza la inclinación fija de la cámara, dobla codos y rodillas solo hacia su lado, saca las manos del tronco y la cabeza, y ancla los pies que pisan. `reposo.json` son los huesos de Rei.
 - `extras/anime-editor/dance.js` lo pone en cualquier figura (el recorrido va en largos de pierna); en el editor, movimiento «Bailar». Prueba: `handoff/tools/editor_baile.mjs`.
 - Medido: pies que pisan, 0 mm/s de mediana; el 10 % peor, hasta 237 mm/s, al entrar y salir del paso.
-- `behind()` dibuja la piel y la camisa un poco por detrás de lo que llevan encima: en patadas la tela se dobla más de lo que el motor prevé. Es solo del visor; en otro programa puede asomar algún punto.
+- `covered()` (`solid.js`) no dibuja la piel que tapa la ropa: en patadas la tela se dobla más de lo que el motor prevé. Es solo del visor; en otro programa la piel puede asomar en esas posturas.
 - Queda: los dedos no se mueven (el detector no los da); en giros rápidos el pelo tapa la cara un momento; falta comparar con el video original, que no está en el repositorio.

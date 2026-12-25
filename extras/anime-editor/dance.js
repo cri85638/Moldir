@@ -26,11 +26,3 @@ export function mood(t) {
   for (const [a, b, n, w] of FACE) out[n] = Math.max(out[n], w * Math.min(1, Math.max(0, Math.min(x - a, b - x) / 0.18 + (b >= LONG && x > a + 0.2 ? 1 : 0))));
   return out;
 }
-/** What is worn over it wins where skin or a shirt comes within a finger's breadth of its outside: wide kicks fold cloth
- *  deeper than the engine makes room for. `far` is the distance of the camera in metres. */
-const seen = new WeakMap();
-export function behind(vrm, far = 6.5) {
-  const old = seen.get(vrm); if (old && Math.abs(old - far) < 0.1 * far) return; seen.set(vrm, far);
-  const one = 0.05 * 2 ** 24 / (far * far);
-  vrm.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) { const deep = /^body/.test(m.name) ? 0.014 : /^(shirt|socks)/.test(m.name) ? 0.007 : 0; if (deep) { m.polygonOffset = true; m.polygonOffsetUnits = deep * one; m.polygonOffsetFactor = 0; m.needsUpdate = !old; } } });
-}

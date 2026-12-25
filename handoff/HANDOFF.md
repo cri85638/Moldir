@@ -51,6 +51,16 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Pelo calcado** (`traced.rs`, `scripts/trace_hair.py`): `hair("traced")`, `panel()`, `mark()`. Ejemplo: `examples/anime/rudeus.sculta` y su plan `rudeus.hair.json`.
 - **Queda:** el pelo calcado es rígido, sin huesos; de perfil puro se nota la unión de los mechones laterales; la espalda es inventada, porque la imagen solo enseña el frente. El WASM ya está recompilado, pero el editor no tiene botones para `coat`, `tabard`, `belt` ni para el pelo calcado.
 
+### Ronda 18b: colisiones, dedos y animación de vergüenza (misma rama). SIN REVISAR por el dueño
+
+> «Agrega comisiones al cuerpo para impedir clip in y la siguiente animación será que personaje femenino aleatorio, se sienta avergonzado se cubra por un momento con sus mano, agrega rigging y detalle a los dedos, y al final se haga bolita pero asome su cabeza un poco»
+
+- **Colisiones** (`extras/anime-editor/solid.js`): al cargar mide tronco, cabeza y extremidades sobre la malla real, con su ropa; en cada cuadro saca manos, antebrazos y dedos de lo que atraviesen, separa las espinillas y endereza el tronco si se mete en los muslos. Es del visor, en vivo: el `.vrm` no las lleva. Botón «Colisiones». `covered()` no dibuja la piel que tapa la ropa.
+- **Dedos** (`fingers.rs`): anillos de malla en cada articulación, para que doblen con ángulo, y pliegues, nudillos y líneas de la palma en la imagen de la piel. Los huesos ya existían; no hay nuevos.
+- **Vergüenza** (`extras/anime-editor/shy.js`, 15 s): personaje de `azar.py 7108` (`examples/anime/iris.sculta`; la camisa se cambió a blanca porque salió casi del color de la piel). Quien lleva falda se queda de pie: no se sienta.
+- **Medido** con las mallas (`handoff/choques/`, puntos dentro de otra parte más de 3 mm): Vergüenza, momentos con más de 10 mm, 50 de 60 sin colisiones y 2 de 60 con ellas (peor caso, 18 mm entre las dos manos).
+- **Queda:** en el baile, durante el giro de 11,7 s el brazo aún roza el tronco un instante, y las espinillas se cruzan; el pecho aprieta los muslos unos 3 cm en la bolita (cálculo aproximado, sin deformar la carne). El pelo tiene sus propios choques y no entra en estos.
+
 ### Reglas de trabajo que ha dado
 
 - Parte por parte: «no cambiamos de parte del cuerpo hasta que esta quede lista».
