@@ -28,7 +28,8 @@ Choose each on its own; changing one never touches the others.
 
 | Layer | Part | Families |
 | --- | --- | --- |
-| Shape of the lids, with lashes that suit it | `eyes("...")`, 40 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren languid lady glam diva smoky`; heroes: `hero hooded flat` |
+| Type of face | `head("soft")`, `head("sleek")`, `head(sleek=0.5)` | soft: round cheeks and chin; sleek: straight jaw, small chin set back, short upturned nose, long eyes, as in recent 3D anime games. Its chin takes `point=` too |
+| Shape of the lids, with lashes that suit it | `eyes("...")`, 41 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren phoenix languid lady glam diva smoky`; heroes: `hero hooded flat` |
 | Other lashes on any shape | `lashes("...")`, 18 | thick `wedge heavy smoky bar`, winged `wing liner fang burst`, single `hairs glam feather split`, playful `cloud thorns crown`, least `line` |
 | Colour | `iris("...")`, 40 | one tone `sky emerald amber ruby`, two tones `sunset ocean candy aurora forest`, special `galaxy flame white neon`; then `style=`, `pupil=`, `light=`, and `left="ruby"` for one odd eye |
 | Hairstyle | `hair("...")`, 38 | loose `bob long hime wavy curly wolf`, short `short messy spiky undercut slick`, tied `ponytail twin_tails low_twin half_up buns braid twin_braids`; any tail plaited with `tails(braided=true)` |

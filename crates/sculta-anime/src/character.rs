@@ -158,7 +158,7 @@ impl Character {
             }
         }
         for (n, p) in body.nrm.iter_mut().zip(&body.pos) {
-            let near = ramp(-0.42, -0.14, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
+            let near = ramp(-0.40, -0.20, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
         let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) };
@@ -269,7 +269,7 @@ impl Character {
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
                 "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask("face mask", &head::line_mask))),
-                "neck" => (painted_once(&format!("neck {:?} {}", f.skin, f.kin), || head::paint_neck(f.skin, f.kin)), lit, line, Some(kept_mask("neck mask", &head::neck_mask))),
+                "neck" => (painted_once(&format!("neck {:?} {} {}", f.skin, f.kin, of.sleek), || head::paint_neck(f.skin, f.kin, of.sleek)), lit, line, Some(kept_mask(if f.sleek >= 0.5 { "sleek neck mask" } else { "neck mask" }, &|| head::neck_mask(f.sleek >= 0.5)))),
                 "eye_white" => (kept(&|| crate::eyes::paint_white(f)), lit, 0.0, None),
                 "iris" => (kept_iris(&|| crate::eyes::paint_iris(f)), lit, 0.0, None),
                 "eye_shine" => (flat([1.0; 3]), lit, 0.0, None),
@@ -289,12 +289,25 @@ impl Character {
             let cut = whole.pos.len();
             whole.append(&m.parts[n].mesh);
             whole.smooth_normals();
+            // The line round the neck keeps its thickness on the way to where they meet.
+            let g = &mut m.parts[n].mesh;
+            for (k, uv) in g.nrm.iter_mut().zip(&g.uv) {
+                *k = k.lerp(head::neck_normal(*k).normalized(), ramp(0.45, 0.02, f64::from(uv[1]))).normalized();
+            }
             for (part, from) in [(b, 0), (n, cut)] {
                 let g = &mut m.parts[part].mesh;
                 for (i, _) in g.pos.iter().enumerate().filter(|(_, p)| ring.contains(&key(**p))) {
-                    g.nrm[i] = whole.nrm[from + i];
+                    // Turned up like those beside them, or the light would cut a dark wedge there.
+                    g.nrm[i] = head::neck_normal(whole.nrm[from + i]).normalized();
                 }
             }
+            // Throat and nape run through the ring without a step.
+            let up = |p: Vec3| (p.y - fig.chin) / fig.head;
+            let body_free: Vec<f64> = m.parts[b].mesh.pos.iter().map(|p| ramp(-0.36, -0.22, up(*p)) * ramp(0.34, 0.24, p.x.abs() / fig.head)).collect();
+            let neck_free: Vec<f64> = m.parts[n].mesh.uv.iter().map(|uv| { let (u, w) = (f64::from(uv[0]), f64::from(uv[1])); mix(ramp(0.52, 0.34, w), ramp(0.985, 0.80, w), ramp(0.50, 0.62, u)) }).collect();
+            let (low, high) = m.parts.split_at_mut(b.max(n));
+            let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
+            crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
         }
         let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant };
         for (name, x) in [

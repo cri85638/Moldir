@@ -11,8 +11,85 @@
 
 use crate::eyes::{BrowCut, Cut};
 use crate::head::{eye, Face, Head, NECK};
-use crate::mesh::{mix, ramp, v};
+use crate::mesh::{lookup, mix, ramp, v};
 use sculta_core::math::Vec3;
+
+/// The sleek face, by the height of a place on the plain one: how far it goes up, how far the whole
+/// front goes back there, how far the middle comes forward and how wide that middle is, and how wide
+/// the face stays. Measured on the outlines of such heads from the front and the side. The middle
+/// draws the profile: a chin with a corner, a hollow, the lower lip, the crease, an upper lip that
+/// stands out over it, and the nose.
+type Sleek = &'static [[f64; 6]];
+/// Of a woman: short nose turned up, full lips, small chin.
+const SLEEK_WOMAN: Sleek = &[
+    [-0.0500, 0.0000, -0.0740, 0.0000, 0.0550, 0.6200],
+    [0.0000, 0.0000, -0.0740, 0.0053, 0.0550, 0.6200],
+    [0.0200, 0.0000, -0.0743, 0.0053, 0.0550, 0.6200],
+    [0.0400, 0.0000, -0.0747, 0.0027, 0.0550, 0.7100],
+    [0.0600, 0.0000, -0.0750, -0.0015, 0.0550, 0.7800],
+    [0.0860, 0.0020, -0.0750, -0.0078, 0.0550, 0.8320],
+    [0.1020, 0.0050, -0.0747, -0.0076, 0.0495, 0.8686],
+    [0.1120, 0.0060, -0.0732, -0.0034, 0.0460, 0.8868],
+    [0.1220, 0.0105, -0.0717, 0.0176, 0.0427, 0.9050],
+    [0.1300, 0.0130, -0.0705, 0.0235, 0.0400, 0.9204],
+    [0.1365, 0.0140, -0.0695, 0.0196, 0.0400, 0.9315],
+    [0.1430, 0.0150, -0.0681, 0.0332, 0.0400, 0.9380],
+    [0.1510, 0.0165, -0.0657, 0.0323, 0.0400, 0.9460],
+    [0.1600, 0.0170, -0.0630, 0.0220, 0.0400, 0.9550],
+    [0.1700, 0.0190, -0.0600, 0.0100, 0.0400, 0.9593],
+    [0.1820, 0.0210, -0.0536, 0.0037, 0.0346, 0.9645],
+    [0.2030, 0.0185, -0.0426, 0.0032, 0.0284, 0.9701],
+    [0.2220, 0.0240, -0.0341, 0.0027, 0.0270, 0.9731],
+    [0.2340, 0.0360, -0.0287, 0.0152, 0.0270, 0.9750],
+    [0.2460, 0.0485, -0.0245, 0.0390, 0.0270, 0.9760],
+    [0.2520, 0.0465, -0.0230, 0.0288, 0.0270, 0.9765],
+    [0.2580, 0.0448, -0.0215, 0.0212, 0.0270, 0.9770],
+    [0.2670, 0.0415, -0.0192, 0.0158, 0.0273, 0.9778],
+    [0.2760, 0.0390, -0.0170, 0.0111, 0.0278, 0.9783],
+    [0.2840, 0.0385, -0.0154, 0.0067, 0.0282, 0.9787],
+    [0.2920, 0.0395, -0.0142, 0.0036, 0.0286, 0.9791],
+    [0.3420, 0.0140, -0.0089, 0.0038, 0.0336, 0.9838],
+    [0.3920, 0.0030, -0.0048, -0.0062, 0.0391, 0.9905],
+    [0.4420, 0.0000, 0.0000, -0.0104, 0.0407, 0.9975],
+    [0.4950, 0.0000, 0.0000, -0.0040, 0.0416, 1.0000],
+    [0.5600, 0.0000, 0.0000, 0.0000, 0.0427, 1.0000],
+];
+/// Of a man: straight bridge, firm chin, flatter lips.
+const SLEEK_MAN: Sleek = &[
+    [-0.0500, -0.0100, -0.0140, 0.0000, 0.0800, 1.1000],
+    [0.0000, -0.0100, -0.0140, 0.0037, 0.0800, 1.1600],
+    [0.0200, -0.0100, -0.0147, 0.0037, 0.0795, 1.1400],
+    [0.0400, -0.0110, -0.0153, 0.0063, 0.0790, 1.1300],
+    [0.0600, -0.0100, -0.0160, 0.0070, 0.0785, 1.0900],
+    [0.0860, -0.0070, -0.0225, 0.0017, 0.0748, 1.0475],
+    [0.1100, -0.0030, -0.0270, -0.0120, 0.0620, 1.0214],
+    [0.1250, 0.0000, -0.0285, -0.0135, 0.0564, 1.0086],
+    [0.1370, 0.0030, -0.0297, -0.0016, 0.0520, 0.9996],
+    [0.1470, 0.0030, -0.0291, -0.0015, 0.0514, 0.9976],
+    [0.1565, 0.0035, -0.0278, -0.0134, 0.0508, 0.9957],
+    [0.1650, 0.0040, -0.0267, -0.0088, 0.0503, 0.9950],
+    [0.1740, 0.0050, -0.0251, -0.0085, 0.0481, 0.9950],
+    [0.1840, 0.0060, -0.0227, -0.0137, 0.0433, 0.9950],
+    [0.1950, 0.0080, -0.0202, -0.0168, 0.0380, 0.9944],
+    [0.2100, 0.0100, -0.0172, -0.0098, 0.0332, 0.9927],
+    [0.2300, 0.0110, -0.0136, -0.0024, 0.0296, 0.9905],
+    [0.2500, 0.0100, -0.0100, 0.0010, 0.0288, 0.9888],
+    [0.2680, 0.0080, -0.0086, 0.0034, 0.0281, 0.9874],
+    [0.2850, 0.0060, -0.0072, 0.0047, 0.0280, 0.9861],
+    [0.3000, 0.0050, -0.0060, 0.0100, 0.0280, 0.9850],
+    [0.3200, 0.0030, -0.0050, 0.0120, 0.0280, 0.9867],
+    [0.3420, 0.0020, -0.0039, 0.0111, 0.0283, 0.9885],
+    [0.3700, 0.0010, -0.0026, 0.0096, 0.0320, 0.9910],
+    [0.4000, 0.0000, -0.0015, 0.0095, 0.0360, 0.9940],
+    [0.4420, 0.0000, 0.0000, 0.0078, 0.0659, 0.9982],
+    [0.4900, 0.0000, 0.0000, 0.0126, 0.1000, 1.0000],
+    [0.5450, 0.0000, 0.0000, 0.0070, 0.1000, 1.0000],
+    [0.6000, 0.0000, 0.0000, 0.0000, 0.1000, 1.0000],
+];
+
+/// How far back the edge of the jaw of the plain head lies, by the distance from the middle: on a
+/// woman and on a man.
+const JAW_EDGE: [[f64; 3]; 9] = [[0.0, -0.009, -0.030], [0.029, -0.014, -0.034], [0.041, -0.030, -0.055], [0.055, -0.052, -0.080], [0.081, -0.102, -0.112], [0.109, -0.154, -0.148], [0.138, -0.206, -0.184], [0.170, -0.260, -0.232], [0.202, -0.315, -0.279]];
 
 /// The field for one face, in head heights.
 pub struct Bend {
@@ -37,7 +114,7 @@ fn beyond(t: f64) -> f64 {
 impl Bend {
     pub fn new(f: &Face) -> Self {
         let plain = Face::default();
-        let forms = |f: &Face| [f.width, f.depth, f.crown, f.cheeks, f.jaw, f.chin, f.nose, f.nose_y, f.mouth, f.mouth_y, f.eye_gap, f.eye_y, f.point];
+        let forms = |f: &Face| [f.width, f.depth, f.crown, f.cheeks, f.jaw, f.chin, f.nose, f.nose_y, f.mouth, f.mouth_y, f.eye_gap, f.eye_y, f.point, f.sleek];
         Self { f: *f, eye: eye(f.kin)[0], lip: mix(0.1345, 0.1565, f.kin), still: forms(f) == forms(&plain) }
     }
 
@@ -96,6 +173,37 @@ impl Bend {
         d
     }
 
+    /// The way from the soft face to the sleek one.
+    fn sleek(&self, p: Vec3) -> Vec3 {
+        let f = &self.f;
+        if f.sleek == 0.0 {
+            return Vec3::ZERO;
+        }
+        let (woman, man) = (lookup(SLEEK_WOMAN, p.y), lookup(SLEEK_MAN, p.y));
+        let [_, up, back, out, span, wide] = [0, 1, 2, 3, 4, 5].map(|i| mix(woman[i], man[i], f.kin));
+        // Nose and lips rise, cheeks and jaw stay at their height; the sides and the back of the
+        // head, where the hair grows, stay altogether.
+        let (x, front) = (p.x.abs(), ramp(-0.32, 0.03, p.z));
+        // Beside the bridge of the nose the eyes keep their place.
+        let reach = mix(0.17, 0.105, ramp(0.160, 0.230, p.y));
+        let middle = ramp(reach, 0.3 * reach, x) * front;
+        // The square jaw of a man reaches further back than the slender one of a woman.
+        let sides = ramp(mix(-0.27, -0.40, f.kin), mix(-0.05, -0.12, f.kin), p.z);
+        let mut d = v((wide - 1.0) * p.x * sides, up * middle, back * front + out * (-(x / span).powi(2)).exp() * front);
+        // The chin ends in a corner.
+        let tip = pull(v(0.6 * x, p.y, p.z), [0.0, 0.007, -0.010 - 0.021 * f.kin], 0.010, 0.070);
+        d += v(0.0, mix(-0.001, -0.004, f.kin), mix(0.008, 0.004, f.kin)) * tip;
+        // The corner of a man's jaw, out and down.
+        let corner = 0.020 * f.kin * pull(v(x, p.y, p.z), [0.235, 0.150, -0.230], 0.02, 0.17);
+        d += v(corner * p.x.signum(), -0.30 * corner, 0.0);
+        // The edge of the jaw is its lowest line: behind it the underside climbs to the neck.
+        let edge = lookup(&JAW_EDGE, x);
+        let behind = mix(edge[1], edge[2], f.kin) - p.z;
+        let b = behind.max(0.0);
+        d.y += 0.020 * b / (b + 0.010) * ramp(-0.245, -0.200, p.z) * ramp(0.150, 0.105, p.y) * ramp(0.200, 0.155, x);
+        d * f.sleek
+    }
+
     /// Where a place of the skin goes, and with it all that lies on it.
     pub fn skin(&self, p: Vec3) -> Vec3 {
         if self.still {
@@ -103,7 +211,7 @@ impl Bend {
         }
         // The neck stays where the body holds it.
         let free = ramp(-0.060, 0.045, p.y).max(ramp(-0.150, -0.060, p.z));
-        p + (self.skull(p) + self.features(p)) * free
+        p + (self.skull(p) + self.features(p) + self.sleek(p)) * free
     }
 
     /// Where a place in the hair goes. What stands or hangs off the head goes along with the place
@@ -115,7 +223,9 @@ impl Bend {
         let mid = v(0.0, 0.52, -0.33);
         let d = p - mid;
         let far = v(d.x / 0.43, d.y / 0.60, d.z / 0.52).len();
-        p + self.skull(if far > 1.0 { mid + d / far } else { p }) * ramp(-0.55, 0.02, p.y)
+        // Locks beside a sleek face go back with it.
+        let back = if self.f.sleek > 0.0 { v(0.0, 0.0, self.sleek(p).z.min(0.0)) } else { Vec3::ZERO };
+        p + self.skull(if far > 1.0 { mid + d / far } else { p }) * ramp(-0.55, 0.02, p.y) + back * ramp(-0.24, -0.02, p.y)
     }
 
     /// Where glasses go: with the eyes, whole.
@@ -125,7 +235,7 @@ impl Bend {
         }
         let (s, f) = (p.x.signum(), &self.f);
         let lens = v(s * self.eye[0], self.eye[1], 0.10);
-        let own = self.skull(lens) + v(s * (f.eye_gap - 1.0) * self.eye[0], 0.01 * f.eye_y, 0.0);
+        let own = self.skull(lens) + v(s * (f.eye_gap - 1.0) * self.eye[0], 0.01 * f.eye_y, 0.0) + self.sleek(lens);
         let front = ramp(-0.10, 0.02, p.z);
         p + v(own.x * ramp(0.0, 0.06, p.x.abs()), own.y, own.z) * front + self.skull(p) * (1.0 - front)
     }
@@ -204,6 +314,8 @@ impl Face {
             chin: p.chin,
             point: p.point,
             ears: p.ears,
+            // Only the shade of the nose: a few steps of it do.
+            sleek: (4.0 * self.sleek).round() / 4.0,
             nose_y: p.nose_y,
             mouth: p.mouth,
             mouth_y: p.mouth_y,
@@ -226,7 +338,7 @@ impl Face {
 
     /// Every measure with its limits. Those of the head lie around the finished heads; eyes and
     /// brows may go a way from the shape that was chosen.
-    pub fn limits(&self) -> [Limit; 42] {
+    pub fn limits(&self) -> [Limit; 43] {
         let h = &self.home;
         let at = |part, key, home: f64, low: f64, high: f64| Limit { part, key, home: home.clamp(low, high), low, high };
         // A share of the chosen shape, or a way from it, but never past what suits any eye.
@@ -276,11 +388,12 @@ impl Face {
             off("brows", "inner", b.inner, [-0.45, 0.45], [0.0, 2.0]),
             off("brows", "outer", b.outer, [-0.45, 0.45], [0.0, 1.4]),
             at("brows", "corner", b.corner, 0.0, 1.0),
+            at("head", "sleek", 0.0, 0.0, 1.0),
         ]
     }
 
     /// The same measures, to be set.
-    fn slots(&mut self) -> [&mut f64; 42] {
+    fn slots(&mut self) -> [&mut f64; 43] {
         let [band, wing, long, lower] = &mut self.lash_cut;
         let (c, b) = (&mut self.cut, &mut self.brow_cut);
         [
@@ -289,6 +402,7 @@ impl Face {
             &mut self.eye_width, &mut self.eye_height, &mut self.eye_tilt, &mut self.lid, &mut c.peak, &mut c.top, &mut c.bottom, &mut c.inner, &mut c.outer,
             &mut self.iris_size, &mut self.pupil, &mut self.shine, &mut self.fold, &mut self.lash_size, &mut self.flick, band, wing, long, lower,
             &mut self.brow_size, &mut self.brow_y, &mut self.brow_tilt, &mut b.arch, &mut b.peak, &mut b.length, &mut b.inner, &mut b.outer, &mut b.corner,
+            &mut self.sleek,
         ]
     }
 
@@ -369,7 +483,7 @@ mod tests {
     fn no_measure_folds_the_skin() {
         // Neighbouring places keep their order: the field never squeezes a stretch to nothing.
         let all = Face::default().limits();
-        for (i, l) in all.iter().enumerate().take(14) {
+        for (i, l) in all.iter().enumerate().filter(|(i, l)| *i < 14 || l.key == "sleek") {
             for x in [l.low, l.high] {
                 let mut f = Face::default();
                 *f.slots()[i] = x;

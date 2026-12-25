@@ -32,11 +32,13 @@ pub struct Ink {
 const NONE: Ink = Ink { name: "", band: [0.05, 0.16, 0.16], wing: [0.20, 10.0, 0.0, 0.0], drop: 0.05, spikes: &[], bumps: false, line: [0.30, 0.70, 0.022], lower: &[] };
 
 /// The drawings that do not come with the head ("natural" does).
-pub const INKS: [Ink; 17] = [
+pub const INKS: [Ink; 18] = [
     // One heavy black wedge that hangs over the outer corner.
     Ink { name: "wedge", band: [0.12, 0.25, 0.42], wing: [0.80, 0.0, 0.07, 0.15], drop: 0.22, spikes: &[[0.10, 0.20, 0.12, -40.0], [0.30, 0.10, 0.16, -10.0]], line: [0.12, 0.68, 0.030], lower: &[[0.24, 0.0, 0.13, 0.07, -10.0], [0.52, 0.0, 0.15, 0.08, 6.0], [0.64, 0.0, 0.15, 0.08, 16.0]], ..NONE },
     // A long wing that sweeps up.
     Ink { name: "wing", band: [0.06, 0.23, 0.40], wing: [0.92, 28.0, -0.10, 0.10], drop: 0.18, line: [0.22, 0.64, 0.026], ..NONE },
+    // One clean band that runs down round the outer corner, a thin wing and two points at the nose.
+    Ink { name: "swoop", band: [0.10, 0.30, 0.20], wing: [0.48, 5.0, -0.02, 0.05], drop: 0.16, spikes: &[[0.02, 0.34, 0.13, -58.0], [0.08, 0.30, 0.12, -34.0]], line: [0.20, 0.78, 0.028], ..NONE },
     // Slim and long.
     Ink { name: "liner", band: [0.03, 0.12, 0.17], wing: [0.74, 20.0, -0.05, 0.03], drop: 0.04, line: [0.24, 0.66, 0.022], ..NONE },
     // Nothing but the line of the lid.
