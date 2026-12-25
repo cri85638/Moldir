@@ -240,8 +240,19 @@ impl Avatar for Figure {
             let p = self.shown.bones.iter().find(|b| b.name == n).map_or(Vec3::ZERO, |b| to_scene(b.at));
             format!("({:.2},{:.2},{:.2})", p.x + 0.0, p.y + 0.0, p.z + 0.0)
         };
+        // Between the eyes, and the lowest point of the face: enough to lay a picture over it.
+        let part = |n: &str| self.shown.parts.iter().find(|p| p.name == n).map(|p| &p.mesh.pos).filter(|p| !p.is_empty());
+        let spot = |p: Vec3| { let p = to_scene(p); format!("({:.3},{:.3},{:.3})", p.x + 0.0, p.y + 0.0, p.z + 0.0) };
+        let face = match (part("iris"), part("face")) {
+            (Some(i), Some(f)) => {
+                let eyes = i.iter().fold(Vec3::ZERO, |a, p| a + *p) / i.len() as f64;
+                let chin = f.iter().fold(f[0], |a, p| if p.y < a.y { *p } else { a });
+                format!(" eyes={} chin={}", spot(eyes), spot(chin))
+            }
+            _ => String::new(),
+        };
         format!(
-            "character {:.2} tall, {} tris, {} bones, {} expressions; head={} hand_l={} hand_r={}",
+            "character {:.2} tall, {} tris, {} bones, {} expressions; head={} hand_l={} hand_r={}{face}",
             hi.y - lo.y,
             self.rest.triangles(),
             self.rest.bones.len(),

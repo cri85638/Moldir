@@ -272,7 +272,7 @@ impl Tailor<'_> {
         // Every top reaches over the waistband.
         let c = |hem: f64, neck, ease: f64, loose, sleeve_ease: f64, puff| Cut { hem: if o.top_hem > 0.0 { o.top_hem } else { hem }.min(self.band() - if tucked { 0.0 } else { 0.018 }), neck, ease: ease * o.fit, loose, sleeve: s, sleeve_ease: sleeve_ease * o.fit, puff };
         match self.outfit.top {
-            Top::Sailor => c(0.700, 0.962, 0.0070, 0.62, 0.0080, 0.005),
+            Top::Sailor => c(0.700, 0.955, 0.0070, 0.62, 0.0080, 0.005),
             Top::Shirt => c(if tucked { self.band() - 0.030 } else { 0.690 }, 0.974, 0.0070, 0.50, 0.0100, 0.007),
             Top::TShirt => c(0.655, 0.976, 0.0095, 0.80, 0.0170, 0.0),
             Top::Sweater => c(0.660, 0.962, 0.0125, 0.80, 0.0150, 0.010),
@@ -609,7 +609,7 @@ impl Tailor<'_> {
         }
         if share > 0.6 {
             // Only the neck, and the throat in a sailor's V.
-            let throat = (o.top == Top::Sailor && share > 0.895 && p.z > f.g(-0.025) && p.x.abs() < f.g(0.062)) || (matches!(o.top, Top::Gown | Top::Tunic) && share > 0.872 && (self.in_neck(p) || (o.top == Top::Tunic && share > 0.886 && p.z > 0.0 && p.x.abs() < f.g(0.026))));
+            let throat = (o.top == Top::Sailor && share > 0.895 && p.z > f.g(-0.070) && p.x.abs() < f.g(0.062)) || (matches!(o.top, Top::Gown | Top::Tunic) && share > 0.872 && (self.in_neck(p) || (o.top == Top::Tunic && share > 0.886 && p.z > 0.0 && p.x.abs() < f.g(0.026))));
             return throat || (share > 0.957 && p.x.abs() < f.g(0.060));
         }
         let covered = match o.bottom {
@@ -698,7 +698,28 @@ impl Tailor<'_> {
         let paint = |f: &dyn Fn(Spot) -> Rgb| Image::paint(1024, 1024, |u, w| f(spot(u, w)));
         match o.top {
             Top::Sailor => {
-                push(out, "top", self.shell(&c, &form, |y| Self::v_open(y, 0.866, 0.962, 66.0)), paint(&|s| {
+                // Its edge stays under the collar all the way round.
+                let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
+                let mut top = self.shell(&c, &form, |y| Self::v_open(y, 0.866, 0.955, 84.0));
+                // The inner rim of the collar as it is seen from above: way round the neck, distance.
+                let f = self.fig;
+                let y = f.y(0.955);
+                let [_, _, front, back, _] = lookup(&form.0, y);
+                let round = |p: Vec3| { let z = p.z - 0.5 * (front + back); [p.x.abs().atan2(z).to_degrees(), p.x.hypot(z)] };
+                let rim: Vec<[f64; 2]> = (0..=36).map(|i| { let a = 5.0 * f64::from(i); round(form.at(a.to_radians(), f.y(lookup(&inner, a)[1]))) }).collect();
+                for p in top.pos.iter_mut().filter(|p| p.y > f.y(0.895)) {
+                    let [way, far] = round(*p);
+                    // On the shoulders; behind, the collar lies close and covers it as it is.
+                    let own = ramp(132.0, 104.0, way);
+                    let edge = lookup(&rim, way)[1] + 0.016;
+                    if far < edge && own > 0.0 {
+                        // Tucked out and down under the collar in one narrow band, still one cloth.
+                        let k = 1.0 - far / edge;
+                        let (z, wide) = (0.5 * (front + back), mix(1.0, (edge + 0.003 * k) / far.max(1e-6), own));
+                        *p = v(p.x * wide, p.y - own * (0.004 + 0.012 * k), z + (p.z - z) * wide);
+                    }
+                }
+                push(out, "top", top, paint(&|s| {
                     let mut p = common(s, base);
                     if cuff(s) {
                         p = o.trim;
@@ -711,7 +732,6 @@ impl Tailor<'_> {
                     p
                 }));
                 let outer = [[0.0, 0.852], [22.0, 0.868], [44.0, 0.892], [62.0, 0.926], [80.0, 0.9475], [100.0, 0.9465], [118.0, 0.926], [128.0, 0.886], [140.0, 0.868], [160.0, 0.867], [180.0, 0.867]];
-                let inner = [[0.0, 0.884], [24.0, 0.912], [42.0, 0.938], [62.0, 0.957], [84.0, 0.965], [105.0, 0.967], [122.0, 0.967], [138.0, 0.967], [152.0, 0.967], [166.0, 0.967], [180.0, 0.967]];
                 let collar = self.strip(&form, &outer, &inner, 34, |i, j| 0.0045 + 0.004 * (PI * j).sin() + (0.0055 * (PI * i).sin().powi(2) + 0.0125 * (-((i - 0.50) / 0.15).powi(2)).exp()) * (1.0 - 0.6 * j));
                 push(out, "collar", collar, Image::paint(64, 256, |_, w| {
                     let mut p = o.trim;

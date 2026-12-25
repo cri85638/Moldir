@@ -1580,7 +1580,20 @@ fn sleeves_grow_out_of_the_torso() {
             }
             // Edges of one face alone lie at the limit of the region looked at.
             let inner = |k: [i64; 3]| { let p = sculta_core::math::Vec3::from_array(k.map(|c| c as f64 / 1e6)); (p.x - s.x).abs() < f.g(0.018) && (p.y - s.y).abs() < f.g(0.028) };
-            let gaps: Vec<_> = open.iter().filter(|((a, b), n)| **n > 0 && inner(*a) && inner(*b)).map(|(e, _)| *e).collect();
+            // The blouse of a sailor ends under its collar, close to the joint: a neckline with the
+            // collar straight above it is no gap.
+            let collar = (top == "sailor").then(|| piece(&m, "collar"));
+            let covered = |k: [i64; 3]| {
+                let [x, y, z] = k.map(|c| c as f64 / 1e6);
+                collar.is_some_and(|c| c.triangles().any(|t| {
+                    let [a, b, d] = t.map(|i| c.pos[i as usize]);
+                    let area = (b.x - a.x) * (d.z - a.z) - (d.x - a.x) * (b.z - a.z);
+                    let (u, w) = (((x - a.x) * (d.z - a.z) - (d.x - a.x) * (z - a.z)) / area, ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area);
+                    let high = a.y * (1.0 - u - w) + b.y * u + d.y * w - y;
+                    u >= 0.0 && w >= 0.0 && u + w <= 1.0 && (0.0..0.045).contains(&high)
+                }))
+            };
+            let gaps: Vec<_> = open.iter().filter(|((a, b), n)| **n > 0 && inner(*a) && inner(*b) && !(covered(*a) && covered(*b))).map(|(e, _)| *e).collect();
             assert!(gaps.is_empty(), "{who}, {top}: open edges at the shoulder, {gaps:?}");
         }
     }
