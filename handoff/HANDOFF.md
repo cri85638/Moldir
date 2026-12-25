@@ -71,6 +71,10 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Colisiones:** lo que se pide delante del cuerpo no se empuja hacia atrás; con `rig.rests` la cabeza se apoya en los brazos en vez de empujarlos; la mano de encima cede a la de abajo.
 - **Medido** (Vera, 50 momentos): sin tirones por encima de 26 mm entre cuadros. Quedan unas 10 yemas hasta 17 mm dentro de la manga contraria con los brazos cruzados.
 
+### Ronda 22b: estudio de animación (misma rama). Solo estudio, la animación sigue igual
+
+Pidió: «la rutina […] se avergonzará se ve muy robótica, empezamos por estudiar animación muy a fondo […] dime cuando termines de recopilar información y entender». Resultado, medidas y propuesta en `handoff/animacion/ESTUDIO.md`. **No rehacer la rutina hasta que el dueño diga cómo seguir:** con video de referencia o con poses a mano.
+
 ### Ronda 21b: busto parejo y choques en todo (misma rama). SIN REVISAR por el dueño
 
 Pidió: «Primero quiero que le agregues colisiones a la ropa […] los pechos de las mujeres […] parece que tuvieron cáncer y le quitaron uno […] que sean más grandes y que se pueda notar atrás de la playera y del saco […] Agrégale colisiones a todo. Para que no haya clips».
