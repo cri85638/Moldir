@@ -1,0 +1,45 @@
+# Teo, a wandering lamplighter: a hanging lantern, a map tube on a strap and a hip bag.
+_brass = (0.86, 0.66, 0.30)
+_leather = (0.52, 0.31, 0.22)
+_dark = (0.36, 0.21, 0.16)
+
+# The lantern hangs from its handle at the origin; 74 degrees undo the turn of the lowered arm.
+_lantern = rot(union([
+  cyl(0.008, 0.11, axis="y") | mat("grip", color=_dark),
+  tube([(0, -0.05, 0), (0, -0.05, -0.07), (0, 0, -0.10)], r=0.004) | mat("brass", color=_brass),
+  tube([(0, 0.05, 0), (0, 0.05, -0.07), (0, 0, -0.10)], r=0.004) | mat("brass", color=_brass),
+  cone(0.058, 0.014, 0.045, at=(0, 0, -0.120)) | mat("brass", color=_brass),
+  cyl(0.040, 0.105, z0=-0.245) | mat("glow", color=(0.66, 0.96, 0.90)),
+  cyl(0.056, 0.022, z0=-0.262) | mat("brass", color=_brass),
+] + [cyl(0.005, 0.105, segs=8, at=(0.046*cos(pi/3*i), 0.046*sin(pi/3*i), -0.1925)) | mat("brass", color=_brass) for i in range(6)]), 0, 74, 0)
+
+_tube = rot(union([
+  cyl(0.040, 0.44) | mat("canvas", color=(0.90, 0.83, 0.68)),
+  cyl(0.045, 0.05, z0=0.18) | mat("leather", color=_leather),
+  cyl(0.045, 0.05, z0=-0.23) | mat("leather", color=_leather),
+]), 0, 32, 0)
+
+_bag = union([
+  box(0.055, 0.15, 0.13) | bevel("all", 0.012, segs=2) | mat("leather", color=_leather),
+  box(0.064, 0.158, 0.060, at=(0, 0, 0.042)) | bevel("all", 0.012, segs=2) | mat("flap", color=_dark),
+  box(0.072, 0.022, 0.026, at=(0, 0, 0.012)) | mat("brass", color=_brass),
+])
+
+# The strap runs round the chest: from under the hood on his left shoulder, over the scarf, past
+# his right side to the foot of the tube. `a` is the angle round the body, 0 in front.
+def _k(a) = pow(pow(abs(sin(a)), 2.4) + pow(abs(cos(a)), 2.4), -0.4167)
+def _sx(a) = 0.164*sin(a)*_k(a)
+def _sy(a, z) = 0.108 - (0.111 + 0.017*max(0, cos(1.9*(a - 0.38))))*cos(a)*_k(a) + 6.0*pow(max(0, z), 2)
+def _sa(t) = 0.80 - 3.35*t
+def _sz(t) = 0.105 - 0.42*t + 0.13*t*t
+_strap = sheet([[(_sx(_sa(i/32) + 0.05*k), _sy(_sa(i/32) + 0.05*k, _sz(i/32) - 0.014*k), _sz(i/32) - 0.014*k) for k in [-1, 0, 1]] for i in range(33)], t=0.003) | mat("leather", color=_leather)
+
+teo = character("boy", [
+  body(heads=6.7),
+  eyes("sharp", color="#e0a03a", height=0.90), brows(tilt=4),
+  hair("messy", color="#38406e", tips="#4fa3a8", seed=5), bangs("swept", length=0.9),
+  tails("pony", length=1.1, width=0.8, y=-0.25),
+  wear("hoodie", color="#3f6b58", trim="#e9dcc0"), wear("scarf", color="#d9a036"),
+  wear("shorts", color="#2f3240", hem=0.40, flare=1.1), wear("socks", height=0.47, color="#4a4d63"), wear("boots", color="#6b4636"),
+  prop("hand_r", _lantern), prop("back", move(_tube, 0, 0.050, 0)), prop("chest", _strap), prop("hips", move(_bag, 0.178, 0.035, -0.02)),
+], pose="stand", face="calm")
