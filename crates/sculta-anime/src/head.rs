@@ -129,6 +129,8 @@ pub struct Face {
     pub sleek: f64,
     /// How far the chin of a sleek face comes forward, 0 set back to 1 as far as in life.
     pub forward: f64,
+    /// How far the upper jaw of a sleek face comes forward, 0 to 1. On trial.
+    pub maxilla: f64,
     // The eyes: how the lids are cut, and apart from that everything about their colour.
     pub cut: crate::eyes::Cut,
     pub gaze: crate::eyes::Gaze,
@@ -187,6 +189,7 @@ impl Default for Face {
             ears: 1.0,
             sleek: 0.0,
             forward: 0.0,
+            maxilla: 0.0,
             cut: Default::default(),
             gaze: Default::default(),
             eye_width: 1.0,
@@ -397,7 +400,7 @@ impl Head<'_> {
                 let nose = ramp(0.185, 0.205, p.y) * ramp(0.080, 0.050, x);
                 (1.0 - lips) * (1.0 - nose) * ramp(0.292, 0.255, p.y)
             };
-            crate::fair::lower_face(&mut out.skin, &mut out.neck, Self::columns().len(), self.under_eyes(), chin, bend.advance(), free);
+            crate::fair::lower_face(&mut out.skin, &mut out.neck, Self::columns().len(), self.under_eyes(), chin, bend.advance(), self.face.maxilla, free);
         }
         out
     }
@@ -794,7 +797,11 @@ pub fn paint_skin(f: &Face) -> Image {
         let soft = oval(q, [0.011, 0.268], [0.0085, 0.026], 0.0);
         c = mix3(c, ink, mix(0.13, 0.05, f.sleek) * f.nose.min(1.2) * edge(soft, 0.018));
         let bridge = stroke(q, &[[0.0, 0.246, 0.0006], [0.0, 0.264, 0.0017], [0.0, 0.305, 0.0002]]);
-        c = mix3(c, ink, mix(0.50, 0.78, f.kin) * f.nose.min(1.2) * edge(bridge, 0.0036));
+        // From the front the long nose of a man shows its underside: two wings and no line above.
+        let long = f.sleek * f.maxilla * f.kin;
+        let wing = stroke([x.abs(), y], &[[0.0085, 0.2065, 0.0003], [0.0150, 0.2075, 0.0013], [0.0225, 0.2105, 0.0003]]);
+        c = mix3(c, ink, 0.85 * long * edge(wing, 0.0024));
+        c = mix3(c, ink, (1.0 - 0.75 * long) * mix(0.50, 0.78, f.kin) * f.nose.min(1.2) * edge(bridge, 0.0036));
         if f.sleek > 0.0 {
             // Lips with a form. Both follow the line of the mouth from corner to corner; `up` and
             // `low` are the heights over and under it, in shares of what the lip is high there.

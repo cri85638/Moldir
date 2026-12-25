@@ -108,6 +108,12 @@ const CHIN: [[[f64; 2]; 11]; 2] = [
     [[0.0300, -0.190], [0.0185, -0.162], [0.0070, -0.139], [0.0002, -0.116], [-0.0022, -0.099], [-0.0018, -0.088], [0.0010, -0.0770], [0.0085, -0.0683], [0.0220, -0.0618], [0.0600, -0.0575], [0.0880, -0.0488]],
     [[0.0360, -0.188], [0.0230, -0.154], [0.0090, -0.121], [-0.0010, -0.092], [-0.0070, -0.072], [-0.0090, -0.059], [-0.0085, -0.0455], [0.0020, -0.0345], [0.0180, -0.0300], [0.0500, -0.0280], [0.0790, -0.0330]],
 ];
+/// The same where the upper jaw is brought forward: the front of the chin lies in one line with the
+/// lips.
+const FULL: [[[f64; 2]; 11]; 2] = [
+    [[0.0300, -0.184], [0.0190, -0.146], [0.0085, -0.108], [0.0010, -0.070], [-0.0022, -0.043], [-0.0022, -0.024], [0.0000, -0.0060], [0.0070, 0.0065], [0.0220, 0.0165], [0.0600, 0.0365], [0.0880, 0.0495]],
+    [[0.0370, -0.190], [0.0200, -0.146], [0.0020, -0.102], [-0.0110, -0.066], [-0.0170, -0.038], [-0.0190, -0.018], [-0.0175, -0.0010], [-0.0080, 0.0125], [0.0080, 0.0185], [0.0430, 0.0197], [0.0850, 0.0170]],
+];
 /// How far to the side that form reaches.
 const BROAD: [f64; 2] = [0.052, 0.080];
 
@@ -115,7 +121,7 @@ const BROAD: [f64; 2] = [0.052, 0.080];
 /// the row of the skin below the eyes; the jaw is the first row of the skin and the last of the
 /// neck. `chin` is how much of a woman's and of a man's chin it gets, `forward` how far that lies
 /// before its usual place. `free` says how far a place of the skin may be evened out: 0 where a feature is.
-pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], forward: f64, free: impl Fn(Vec3) -> f64) {
+pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], forward: f64, maxilla: f64, free: impl Fn(Vec3) -> f64) {
     let rows = |m: &Mesh, a: usize, b: usize| -> Vec<Vec<Vec3>> { (a..=b).map(|j| m.pos[j * n..(j + 1) * n].to_vec()).collect() };
     let last = neck.pos.len() / n - 1;
     // The skin of the plain face tells what a place is, wherever it went.
@@ -124,6 +130,12 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     let mut face = Net { n: n as i64, rows: rows(skin, 0, top + 6) };
     // First the edge of the jaw, a curve by itself.
     even(&mut face, 14, 0..1, false, |_, _| 1.0);
+    // The jaw of a man with a long face turns up to the ear in a corner.
+    let corner = maxilla * chin[1];
+    for p in face.rows[0].iter_mut() {
+        let k = corner * (-((p.z + 0.284) / 0.032).powi(2)).exp();
+        *p += Vec3::new(0.004 * k * p.x.signum(), -0.011 * k, -0.007 * k);
+    }
     let far: Vec<Vec<f64>> = (0..=top).map(|j| (0..n).map(|i| free(plain[j * n + i])).collect()).collect();
     for _ in 0..8 {
         let old = face.rows.clone();
@@ -145,7 +157,7 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     let first = edge - 6;
     // Brought forward, the underside grows longer from the neck on.
     let ahead = |z: f64, k: usize| z + forward * ramp(-0.215, -0.085, z) * [1.0, 0.98, 0.78][k.saturating_sub(8)];
-    let drawn = |k: usize| { let of = |c: usize, by: &dyn Fn(f64) -> f64| chin[0] * by(CHIN[0][k][c]) + chin[1] * by(CHIN[1][k][c]); [of(0, &|y| y), of(1, &|z| ahead(z, k))] };
+    let drawn = |k: usize| { let of = |c: usize, by: &dyn Fn(f64) -> f64| chin[0] * by(CHIN[0][k][c]) + chin[1] * by(CHIN[1][k][c]); [of(0, &|y| y), of(1, &|z| ahead(z, k))].into_iter().enumerate().map(|(c, set)| set + (chin[0] * FULL[0][k][c] + chin[1] * FULL[1][k][c] - set) * maxilla).collect::<Vec<_>>() };
     let part = chin[0] + chin[1];
     if part > 0.0 {
         let wide = (chin[0] * BROAD[0] + chin[1] * BROAD[1]) / part;
@@ -155,7 +167,8 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
             let by = Vec3::new(0.0, to[0] - part * row[0].y, to[1] - part * row[0].z);
             // Below, only the very middle of a broad one hangs lower than the edge.
             let wide = if first + k < edge { wide * (1.0 - 0.36 * chin[1] / part) } else { wide };
-            for p in row.iter_mut() {
+            // Only in front: the middle of the row behind is the nape.
+            for (_, p) in row.iter_mut().enumerate().filter(|(i, _)| { let i = *i as i64; i.min(n as i64 - i) < SIDE }) {
                 *p += by * (-(p.x / wide).powi(2)).exp();
             }
         }

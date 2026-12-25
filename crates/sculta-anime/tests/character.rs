@@ -1358,6 +1358,39 @@ fn a_sleek_jaw_comes_forward() {
     }
 }
 
+/// With the upper jaw forward a woman's lips and chin lie in one line, a man has a long nose with a
+/// level underside and a longer chin; the nape and the skull stay as they are.
+#[test]
+fn the_upper_jaw_comes_forward() {
+    use sculta_anime::head::{Expression, Head, NECK};
+    let line = |who: &str, k: f64| {
+        let c = design(who, &[&format!("head sleek maxilla={k}")]).settled();
+        let h = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM);
+        let mut all: Vec<[f64; 2]> = [&h.skin, &h.neck].iter().flat_map(|m| m.pos.iter()).filter(|p| p.x.abs() < 1e-9).map(|p| [p.y, p.z]).collect();
+        all.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        all
+    };
+    let out = |l: &[[f64; 2]], low: f64, high: f64| l.iter().filter(|p| (low..high).contains(&p[0])).map(|p| p[1]).fold(f64::MIN, f64::max);
+    for who in ["woman", "man"] {
+        let (a, b) = (line(who, 0.0), line(who, 1.0));
+        assert!(out(&b, 0.150, 0.195) > out(&a, 0.150, 0.195) + 0.035, "{who}: the upper lip stays back");
+        assert!(out(&b, 0.010, 0.050) > out(&a, 0.010, 0.050) + 0.035, "{who}: the chin stays back");
+        assert!((out(&b, 0.55, 0.75) - out(&a, 0.55, 0.75)).abs() < 0.002, "{who}: the forehead moves");
+        let nape = |l: &[[f64; 2]], h: f64| l.iter().filter(|p| p[1] < -0.40 && (p[0] - h).abs() < 0.03).map(|p| p[1]).fold(f64::MAX, f64::min);
+        for h in [0.0, 0.10, 0.20] {
+            assert!((nape(&a, h) - nape(&b, h)).abs() < 0.002, "{who}: the nape moves at {h}");
+        }
+    }
+    let (woman, man) = (line("woman", 1.0), line("man", 1.0));
+    // From the upper lip straight to the chin.
+    let (lip, chin) = (out(&woman, 0.145, 0.170), out(&woman, 0.018, 0.026));
+    let mid = out(&woman, 0.080, 0.092);
+    assert!((mid - 0.5 * (lip + chin)).abs() < 0.012, "the line from {lip:.3} to {chin:.3} bends to {mid:.3}");
+    let tip = |l: &[[f64; 2]]| l.iter().filter(|p| (0.19..0.33).contains(&p[0])).max_by(|a, b| a[1].total_cmp(&b[1])).expect("nose")[0];
+    let low = |l: &[[f64; 2]]| l.iter().filter(|p| p[1] > -0.12).map(|p| p[0]).fold(f64::MAX, f64::min);
+    assert!(tip(&man) < tip(&woman) - 0.010 && low(&man) < low(&woman) - 0.010, "nose at {:.3} and {:.3}, chin at {:.3} and {:.3}", tip(&man), tip(&woman), low(&man), low(&woman));
+}
+
 /// The edge of a sleek jaw is its lowest line from the chin to below the mouth: the underside climbs
 /// away from it at once, or its outline and the drawn line would lie beside each other.
 #[test]
