@@ -51,9 +51,11 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 El dueño pidió mandarle a ese chat lo hecho aquí y la prueba del baile. En orden:
 
-1. **Traer esta rama:** `git fetch origin claude/quirky-mccarthy-d877xv && git merge --no-edit FETCH_HEAD`. Comprobado el 25 de diciembre contra `6c3a157`: se une sin conflictos. Después, recompilar el WASM (`npm run build:wasm`) y el editor, que en esa rama no se habían rehecho.
+1. **Traer esta rama:** `git fetch origin claude/quirky-mccarthy-d877xv && git merge --no-edit FETCH_HEAD`. Comprobado el 25 de diciembre contra `6c3a157`: se une sin conflictos y la unión pasa 64/64 y 9/9. Después, recompilar el WASM (`npm run build:wasm`) y el editor, que en esa rama no se habían rehecho.
 2. **Usar la cara nueva en los personajes completos:** `head("sleek", forward=1)` es la que le gustó de momento («Se ve bien en la tercera opción»). `maxilla=` es un experimento: enseñárselo, no darlo por hecho.
 3. **El baile:** `handoff/baile/README.md`. Es la prueba del modelo completo.
+
+Visto al probar cuerpos completos: con `twin_tails` y `pose="walk"`, en imagen fija sin física, unas puntas de coleta atraviesan el costado de la camisa. En el editor las colas chocan con el cuerpo; comprobarlo en el baile.
 
 Reglas de siempre: cuerpo aprobado, nunca desde cero; personajes vestidos; ninguna imagen del cuerpo sin ropa; no pasar a otra parte sin su visto bueno.
 
