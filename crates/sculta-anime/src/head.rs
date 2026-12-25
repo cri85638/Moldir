@@ -129,7 +129,8 @@ pub struct Face {
     pub sleek: f64,
     /// How far the chin of a sleek face comes forward, 0 set back to 1 as far as in life.
     pub forward: f64,
-    /// How far the upper jaw of a sleek face comes forward, 0 to 1. On trial.
+    /// How far the upper jaw of a sleek face comes forward, and the whole jaw with it: 1 as usual,
+    /// 0 leaves both back, where `forward` moves the chin alone.
     pub maxilla: f64,
     // The eyes: how the lids are cut, and apart from that everything about their colour.
     pub cut: crate::eyes::Cut,
@@ -189,7 +190,7 @@ impl Default for Face {
             ears: 1.0,
             sleek: 0.0,
             forward: 0.0,
-            maxilla: 0.0,
+            maxilla: 1.0,
             cut: Default::default(),
             gaze: Default::default(),
             eye_width: 1.0,

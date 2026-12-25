@@ -1269,7 +1269,7 @@ fn the_sleek_face_has_its_own_profile() {
     };
     for who in BASES {
         let man = matches!(who, "man" | "boy");
-        let (soft, sleek) = (design(who, &["head soft"]), design(who, &["head sleek"]));
+        let (soft, sleek) = (design(who, &["head soft"]), design(who, &["head sleek maxilla=0"]));
         assert_eq!(design(who, &["head sleek=0"]).build().parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.clone()), design(who, &[]).build().parts.iter().find(|p| p.name == "face").map(|p| p.mesh.pos.clone()), "{who}: at 0 nothing changes");
         let (a, b) = (look(&soft), look(&sleek));
         let back = |l: &dyn Fn(f64, bool) -> f64| l(0.60, false) - l(0.04, false);
@@ -1301,7 +1301,7 @@ fn the_sleek_face_has_its_own_profile() {
 #[test]
 fn the_neck_grows_out_of_the_body() {
     for who in BASES {
-        for face in ["head soft", "head sleek"] {
+        for face in ["head soft", "head sleek", "head sleek maxilla=0"] {
             let c = design(who, &[face]);
             let (m, f) = (c.build(), Figure::new(c.settled().shape));
             // How far the outline reaches back and forward at a height over the chin, in heads.
@@ -1342,7 +1342,7 @@ fn a_sleek_jaw_comes_forward() {
     for who in ["woman", "man"] {
         // The furthest place of the middle line between two heights over the chin.
         let looks = [0.0, 0.5, 1.0].map(|k| {
-            let c = design(who, &[&format!("head sleek forward={k}")]).settled();
+            let c = design(who, &[&format!("head sleek maxilla=0 forward={k}")]).settled();
             let g = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).skin;
             let out = move |low: f64, high: f64| g.pos.iter().filter(|p| p.x.abs() < 1e-9 && (low..high).contains(&p.y)).map(|p| p.z).fold(f64::MIN, f64::max);
             [out(0.005, 0.045), out(0.128, 0.152), out(0.172, 0.200), out(0.26, 0.32), out(0.55, 0.70)]
@@ -1363,6 +1363,7 @@ fn a_sleek_jaw_comes_forward() {
 #[test]
 fn the_upper_jaw_comes_forward() {
     use sculta_anime::head::{Expression, Head, NECK};
+    assert_eq!(design("woman", &["head sleek"]).face.maxilla, 1.0, "it is the usual one");
     let line = |who: &str, k: f64| {
         let c = design(who, &[&format!("head sleek maxilla={k}")]).settled();
         let h = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM);
@@ -1396,8 +1397,8 @@ fn the_upper_jaw_comes_forward() {
 #[test]
 fn a_sleek_jaw_has_one_line() {
     use sculta_anime::head::{Expression, Face, Head, NECK};
-    for kin in [0.0, 0.82, 1.0] {
-        let f = Face { kin, sleek: 1.0, ..Face::default() };
+    for (kin, maxilla) in [(0.0, 0.0), (0.82, 0.0), (1.0, 0.0), (0.0, 1.0), (0.82, 1.0), (1.0, 1.0)] {
+        let f = Face { kin, maxilla, sleek: 1.0, ..Face::default() };
         let neck = Head { face: &f, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).neck;
         let n = Head::columns().len();
         // The rows it is built from come first, the finer ones after them.
@@ -1426,7 +1427,8 @@ fn the_sleek_woman_has_the_profile_drawn_for_her() {
         [0.2690, 0.1014], [0.2550, 0.0883], [0.2410, 0.0743], [0.2270, 0.0585], [0.2130, 0.0454], [0.1177, -0.0334], [0.1046, -0.0426], [0.0906, -0.0479],
         [0.0766, -0.0540], [0.0626, -0.0571], [0.0494, -0.0593], [0.0354, -0.0610], [0.0144, -0.0632], [0.0074, -0.0693], [-0.0013, -0.0830], [-0.0018, -0.1000],
     ];
-    let c = design("woman", &["head sleek"]);
+    // Drawn before the upper jaw came forward.
+    let c = design("woman", &["head sleek maxilla=0"]);
     let h = Head { face: &Face { ..c.settled().face }, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM);
     // The middle line as it is now.
     let mut line = Vec::new();

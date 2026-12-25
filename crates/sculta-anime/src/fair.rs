@@ -112,7 +112,7 @@ const CHIN: [[[f64; 2]; 11]; 2] = [
 /// lips.
 const FULL: [[[f64; 2]; 11]; 2] = [
     [[0.0300, -0.184], [0.0190, -0.146], [0.0085, -0.108], [0.0010, -0.070], [-0.0022, -0.043], [-0.0022, -0.024], [0.0000, -0.0060], [0.0070, 0.0065], [0.0220, 0.0165], [0.0600, 0.0365], [0.0880, 0.0495]],
-    [[0.0370, -0.190], [0.0200, -0.146], [0.0020, -0.102], [-0.0110, -0.066], [-0.0170, -0.038], [-0.0190, -0.018], [-0.0175, -0.0010], [-0.0080, 0.0125], [0.0080, 0.0185], [0.0430, 0.0197], [0.0850, 0.0170]],
+    [[0.0420, -0.194], [0.0345, -0.150], [0.0175, -0.106], [0.0005, -0.069], [-0.0110, -0.040], [-0.0165, -0.019], [-0.0170, -0.0015], [-0.0080, 0.0125], [0.0080, 0.0185], [0.0430, 0.0197], [0.0850, 0.0170]],
 ];
 /// How far to the side that form reaches.
 const BROAD: [f64; 2] = [0.052, 0.080];
@@ -132,10 +132,11 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     even(&mut face, 14, 0..1, false, |_, _| 1.0);
     // The jaw of a man with a long face turns up to the ear in a corner.
     let corner = maxilla * chin[1];
-    for p in face.rows[0].iter_mut() {
-        let k = corner * (-((p.z + 0.284) / 0.032).powi(2)).exp();
-        *p += Vec3::new(0.004 * k * p.x.signum(), -0.011 * k, -0.007 * k);
-    }
+    let turned: Vec<Vec3> = face.rows[0].iter().map(|p| {
+        let k = corner * (-((p.z + 0.284) / 0.038).powi(2)).exp();
+        Vec3::new(0.003 * k * p.x.signum(), -0.0095 * k, -0.006 * k)
+    }).collect();
+    face.rows[0].iter_mut().zip(&turned).for_each(|(p, by)| *p += *by);
     let far: Vec<Vec<f64>> = (0..=top).map(|j| (0..n).map(|i| free(plain[j * n + i])).collect()).collect();
     for _ in 0..8 {
         let old = face.rows.clone();
@@ -152,6 +153,10 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     let mut under = Net { n: n as i64, rows: rows(neck, LOW, last) };
     let edge = under.rows.len() - 1;
     under.rows[edge] = face.rows[0].clone();
+    // The skin below goes along with the corner, or a strip would show between two lines.
+    for (k, share) in [(1, 0.95), (2, 0.75), (3, 0.40)] {
+        under.rows[edge - k].iter_mut().zip(&turned).for_each(|(p, by)| *p += *by * share);
+    }
     even(&mut under, 10, 1..edge, true, |j, _| if j == 1 { 0.5 } else { 1.0 });
     // The chin itself: the middle goes where it is drawn, its neighbours along with it.
     let first = edge - 6;

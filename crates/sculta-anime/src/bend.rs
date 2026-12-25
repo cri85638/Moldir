@@ -492,7 +492,7 @@ impl Face {
             at("brows", "corner", b.corner, 0.0, 1.0),
             at("head", "sleek", 0.0, 0.0, 1.0),
             at("head", "forward", 0.0, 0.0, 1.0),
-            at("head", "maxilla", 0.0, 0.0, 1.0),
+            at("head", "maxilla", 1.0, 0.0, 1.0),
         ]
     }
 
