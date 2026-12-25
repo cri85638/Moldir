@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from './moves.js';
+import { behind, dance, mood } from './dance.js';
 import { fine } from './fine.js';
 import { FINGER, NAMES, TOE, ZONES, about, ends, label, parts, skeleton } from './bones.js';
 
@@ -24,7 +25,7 @@ const TABS = [
 ];
 const BASES = { girl: 'Chica', boy: 'Chico', woman: 'Mujer', man: 'Hombre' };
 /** What the figure does, to see its springs at work. */
-const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', agacharse: 'Agacharse', viento: 'Viento' };
+const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', agacharse: 'Agacharse', viento: 'Viento', bailar: 'Bailar' };
 const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 'Casual', walk: 'Paso', wave: 'Saludo', hips: 'Manos en la cadera', peace: 'Paz', strong: 'Fuerza' };
 const SHAPES = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
 const FACES = { '': 'Normal', happy: 'Feliz', angry: 'Enojo', sad: 'Triste', surprised: 'Sorpresa' };
@@ -160,11 +161,13 @@ const bone = (n, x, y, z) => vrm.humanoid.getNormalizedBoneNode(n)?.rotation.set
 function pose(dt) {
   const t = performance.now() / 1000, a = Math.sin(t * 1.6);
   // The hair hangs on springs; vrm.update lets them swing.
-  const w = act(vrm, move ? t - since : 0, move || 'quieto', arms);
+  const dancing = move === 'bailar', w = act(vrm, move ? t - since : 0, dancing ? 'quieto' : move || 'quieto', arms);
+  if (dancing) { dance(vrm, t - since); behind(vrm, cam.position.distanceTo(orbit.target)); }
   if (!move) { const down = Math.min(1.16, arms); bone('leftUpperArm', 0.05, 0, -down - a * 0.02); bone('rightUpperArm', 0.05, 0, down + a * 0.02); bone('leftLowerArm', 0, -0.25, -0.08); bone('rightLowerArm', 0, 0.25, 0.08); bone('spine', 0.008 * a, 0, 0); }
   rig.apply(Boolean(move), MEASURES[base].hands.relaxed); if (!move) rig.ground(); shaken(dt);
   if (w || wind) blow(vrm, w, t); wind = w;
   const e = vrm.expressionManager; for (const n of Object.keys(FACES)) if (n) e.setValue(n, n === face ? 1 : 0);
+  if (dancing && !face) for (const [n, k] of Object.entries(mood(t - since))) e.setValue(n, k);
   e.setValue('blink', !['happy', 'surprised'].includes(face) && t % 4.1 < 0.12 ? 1 : 0); vrm.update(dt);
 }
 let before = performance.now();

@@ -39,7 +39,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 17: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). SIN APROBAR
+### Ronda 17b: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). Cuerpo y ropa APROBADOS («Apruebo todo»)
 
 Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un personaje de una imagen como prueba, y dio dos reglas, copiadas en `AGENTS.md`:
 
@@ -49,7 +49,7 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 
 - **Ropa** (`cloth/coat.rs`): `tabard`, `coat` (capucha, solapa con `pattern="flap"`), `belt`, `boots` con `height="knee"`, y `pose="hip"`.
 - **Pelo calcado** (`traced.rs`, `scripts/trace_hair.py`): `hair("traced")`, `panel()`, `mark()`. Ejemplo: `examples/anime/rudeus.sculta` y su plan `rudeus.hair.json`.
-- **Queda:** el pelo calcado es rígido, sin huesos; de perfil puro se nota la unión de los mechones laterales; la espalda es inventada, porque la imagen solo enseña el frente. El WASM no se ha recompilado con esto.
+- **Queda:** el pelo calcado es rígido, sin huesos; de perfil puro se nota la unión de los mechones laterales; la espalda es inventada, porque la imagen solo enseña el frente. El WASM ya está recompilado, pero el editor no tiene botones para `coat`, `tabard`, `belt` ni para el pelo calcado.
 
 ### Reglas de trabajo que ha dado
 
