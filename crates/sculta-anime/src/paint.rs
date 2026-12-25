@@ -126,6 +126,18 @@ impl Image {
         Self::new(w, h, px.iter().map(|c| bytes(*c)).collect())
     }
 
+    /// Two pictures of the same size in one, `other` on the right.
+    #[must_use]
+    pub fn beside(&self, other: &Self) -> Self {
+        let rows = (0..self.h).flat_map(|j| {
+            let row = |i: &Self| i.data.px[j * i.w..(j + 1) * i.w].to_vec();
+            let mut r = row(self);
+            r.extend(row(other));
+            r
+        });
+        Self::new(self.w + other.w, self.h, rows.collect())
+    }
+
     pub fn flat(c: Rgb) -> Self {
         Self::new(4, 4, vec![bytes(c); 16])
     }
@@ -176,4 +188,45 @@ pub fn oval(p: [f64; 2], c: [f64; 2], r: [f64; 2], deg: f64) -> f64 {
     let (x, y) = (p[0] - c[0], p[1] - c[1]);
     let (x, y) = (x * k + y * s, y * k - x * s);
     ((x / r[0]).hypot(y / r[1]) - 1.0) * r[0].min(r[1])
+}
+
+/// Rounded box: `half` its half size, `round` the radius of the corners. Negative inside.
+pub fn slab(p: [f64; 2], c: [f64; 2], half: [f64; 2], round: f64) -> f64 {
+    let (x, y) = ((p[0] - c[0]).abs() - half[0] + round, (p[1] - c[1]).abs() - half[1] + round);
+    x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - round
+}
+
+/// Star around the origin with one point up: `r` its size, `inner` the depth of the notches.
+pub fn star(p: [f64; 2], r: f64, points: u32, inner: f64, turn: f64) -> f64 {
+    let step = std::f64::consts::PI / f64::from(points);
+    let (len, a) = (p[0].hypot(p[1]), p[0].atan2(p[1]) + turn);
+    // One wedge between a point and a notch stands for all.
+    let a = (a.rem_euclid(2.0 * step) - step).abs();
+    let a = step - a;
+    let (tip, notch) = ([r, 0.0], [r * inner * step.cos(), r * inner * step.sin()]);
+    let (dx, dy) = (notch[0] - tip[0], notch[1] - tip[1]);
+    ((len * a.cos() - tip[0]) * dy - (len * a.sin() - tip[1]) * dx) / dx.hypot(dy)
+}
+
+/// Heart around the origin, about `2 r` high.
+pub fn heart(p: [f64; 2], r: f64) -> f64 {
+    let k = 1.0 / (1.8 * r);
+    let (x, y) = ((p[0] * k).abs(), p[1] * k + 0.55);
+    let d = if x + y > 1.0 {
+        (x - 0.25).hypot(y - 0.75) - 0.353_553
+    } else {
+        let m = 0.5 * (x + y).max(0.0);
+        x.hypot(y - 1.0).min((x - m).hypot(y - m)) * (x - y).signum()
+    };
+    d / k
+}
+
+/// Flower around the origin with round petals.
+pub fn flower(p: [f64; 2], r: f64, petals: u32) -> f64 {
+    (0..petals)
+        .map(|i| {
+            let a = f64::from(i) / f64::from(petals) * 2.0 * std::f64::consts::PI;
+            (p[0] - 0.55 * r * a.sin()).hypot(p[1] - 0.55 * r * a.cos()) - 0.42 * r
+        })
+        .fold(f64::INFINITY, f64::min)
 }

@@ -199,7 +199,7 @@ fn inked(src: &PolyMesh, at: Vec3, line: f64) -> (Mesh, Toon) {
     }
     let main = colors.first().copied().unwrap_or([0.8; 3]);
     let image = Image::paint(128, 128, |u, y| colors.get((y * 16.0) as usize * 16 + (u * 16.0) as usize).copied().unwrap_or(main));
-    (g, Toon { name: "worn", image, shade: [0.76, 0.74, 0.86], line, ink: times(main, 0.35), line_mask: None, double_sided: true })
+    (g, Toon { name: "worn", image, shade: [0.76, 0.74, 0.86], line, ink: times(main, 0.35), double_sided: true, ..Toon::default() })
 }
 
 impl Avatar for Figure {

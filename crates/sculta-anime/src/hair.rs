@@ -477,7 +477,7 @@ impl Hair {
         let mut parts = HairParts::default();
         // The cap follows the skull down to the hairline: over the forehead, in front of the ear,
         // behind it and across the nape. Degrees from the front, and the loop of the head.
-        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 14.6], [28.0, 14.0], [44.0, 12.2], [58.0, 10.4], [78.0, 9.2], [96.0, 9.8], [112.0, 6.4], [140.0, 4.0], [180.0, 3.5]];
+        const HAIRLINE: [[f64; 2]; 9] = [[0.0, 0.80], [28.0, 0.76], [44.0, 0.66], [58.0, 0.56], [78.0, 0.50], [96.0, 0.50], [112.0, 0.42], [140.0, 0.30], [180.0, 0.27]];
         let tied = self.tails != Tails::None;
         let lift = if tied { 0.022 + 0.030 * self.volume } else { 0.010 };
         let rows: Vec<Vec<Vec3>> = (0..=12)
@@ -486,7 +486,7 @@ impl Hair {
                 (0..=40)
                     .map(|i| {
                         let a = f64::from(i) / 40.0 * 2.0 * PI - PI;
-                        let r = mix(lookup(&HAIRLINE, a.abs().to_degrees())[1], 19.0, t);
+                        let r = mix(lookup(&HAIRLINE, a.abs().to_degrees())[1], 0.995, t);
                         let p = head.at(a, r);
                         let out = v(p.x, (p.y - 0.45).max(0.0), p.z + 0.335).normalized();
                         // The edge sinks into the skin, so it reads as growing hair.

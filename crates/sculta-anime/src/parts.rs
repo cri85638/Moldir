@@ -4,6 +4,7 @@
 use crate::character::Character;
 use crate::cloth::{Bottom, Neck, Pattern, Shoes, Top};
 use crate::hair::{Bangs, Extra, Tails};
+use crate::head::{BrowCut, Eye, Mark, MouthCut, Pupil, EXPRESSIONS};
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
 use crate::pose;
@@ -26,13 +27,14 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 14] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 15] = [
     ("body", &[], &["height", "heads", "legs", "shoulders", "chest", "waist", "hips", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "male", "skin"]),
-    ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
-    ("eyes", &["round", "gentle", "sharp", "sleepy", "cat"], &["color", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shine", "lash", "lash_color"]),
-    ("brows", &[], &["color", "size", "y", "tilt"]),
+    ("head", &[], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
+    ("eyes", &["round", "gentle", "sharp", "cat", "sleepy", "narrow", "doll"], &["color", "low", "right", "white", "shadow", "width", "height", "gap", "y", "tilt", "lid", "iris", "pupil", "shape", "shine", "glow", "lash", "lash_color"]),
+    ("brows", &["soft", "thin", "thick", "straight", "arched", "short", "fierce"], &["color", "size", "y", "tilt"]),
     ("nose", &[], &["size", "y"]),
-    ("mouth", &[], &["width", "y"]),
+    ("mouth", &["smile", "flat", "cat", "smirk", "pout", "open"], &["width", "y", "fang", "lips"]),
+    ("mark", &["mole", "mole_mouth", "freckles", "scar", "scar_eye", "bandage", "star", "heart", "teardrop", "whiskers", "stripes", "diamond", "flower", "circuit"], &["color"]),
     ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns"], &["color", "tips", "shine", "volume", "spiky", "curl", "wave", "ahoge", "seed"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
@@ -49,7 +51,10 @@ const GARMENTS: [&str; 20] = [
 ];
 
 pub const BASES: [&str; 5] = ["girl", "boy", "woman", "man", "chibi"];
-pub const FACES: [&str; 8] = ["calm", "happy", "angry", "sad", "relaxed", "surprised", "blink", "aa"];
+/// Faces for pictures: at rest, and every expression.
+pub fn faces() -> impl Iterator<Item = &'static str> {
+    std::iter::once("calm").chain(EXPRESSIONS.iter().map(|e| e.0))
+}
 /// What `show=` can leave on the page.
 pub const SHOWS: [&str; 5] = ["all", "body", "bald", "head", "clothes"];
 
@@ -108,6 +113,44 @@ fn word<T: Copy>(key: &str, a: &Arg, names: &[(&str, T)]) -> Result<T, String> {
     }
 }
 
+fn flag(key: &str, a: &Arg) -> Result<bool, String> {
+    match a {
+        Arg::Flag(b) => Ok(*b),
+        _ => Err(format!("{key}= takes true or false")),
+    }
+}
+
+const PUPILS: [(&str, Pupil); 10] = [
+    ("oval", Pupil::Oval),
+    ("round", Pupil::Round),
+    ("slit", Pupil::Slit),
+    ("star", Pupil::Star),
+    ("heart", Pupil::Heart),
+    ("cross", Pupil::Cross),
+    ("flower", Pupil::Flower),
+    ("ring", Pupil::Ring),
+    ("diamond", Pupil::Diamond),
+    ("none", Pupil::None),
+];
+
+/// Marks on the skin with the colour they usually have.
+const MARKS: [(&str, Mark, u32); 14] = [
+    ("mole", Mark::MoleEye, 0x6b3f38),
+    ("mole_mouth", Mark::MoleMouth, 0x6b3f38),
+    ("freckles", Mark::Freckles, 0xc98468),
+    ("scar", Mark::Scar, 0xc9736a),
+    ("scar_eye", Mark::ScarEye, 0xc9736a),
+    ("bandage", Mark::Bandage, 0xf4d9a8),
+    ("star", Mark::Star, 0xf2b632),
+    ("heart", Mark::Heart, 0xf0567a),
+    ("teardrop", Mark::Teardrop, 0x5aa8f0),
+    ("whiskers", Mark::Whiskers, 0xc0392b),
+    ("stripes", Mark::Stripes, 0xc0392b),
+    ("diamond", Mark::Diamond, 0x3f9fe0),
+    ("flower", Mark::Flower, 0xf08cb4),
+    ("circuit", Mark::Circuit, 0x35d0e8),
+];
+
 /// Set the numbers a part names, each within its limits.
 fn numbers(part: &Part, slots: &mut [(&str, &mut f64, f64, f64)]) -> Result<(), String> {
     for (k, a) in &part.args {
@@ -126,14 +169,14 @@ pub fn base(name: &str) -> Result<Character, String> {
         "girl" => {}
         "woman" => {
             (s.height, s.heads) = (1.66, 7.0);
-            (f.eye_height, f.eye_width, f.chin, f.blush, f.brow_size) = (0.88, 0.98, 1.06, 0.20, 1.1);
+            (f.eye, f.eye_height, f.eye_width, f.chin, f.blush) = (Eye::Gentle, 0.84, 0.97, 1.07, 0.22);
             (o.top, o.neck) = (Top::Shirt, Neck::None);
         }
         "boy" | "man" => {
             let man = name == "man";
             (s.height, s.heads, s.male) = if man { (1.80, 7.3, 1.0) } else { (1.70, 6.8, 0.75) };
-            (f.eye_height, f.eye_width, f.lash_size, f.brow_size) = if man { (0.74, 0.95, 0.70, 1.7) } else { (0.88, 0.97, 0.80, 1.4) };
-            (f.jaw, f.chin, f.blush, f.nose) = if man { (1.09, 1.14, 0.0, 1.1) } else { (1.04, 1.05, 0.12, 1.0) };
+            (f.eye, f.eye_height, f.eye_width, f.lash_size, f.iris_size) = if man { (Eye::Narrow, 0.60, 0.92, 0.72, 0.90) } else { (Eye::Narrow, 0.76, 0.95, 0.80, 0.96) };
+            (f.jaw, f.chin, f.cheeks, f.point, f.blush, f.nose, f.brow_cut) = if man { (1.05, 1.20, 0.95, 0.42, 0.0, 1.15, BrowCut::Thick) } else { (1.0, 1.08, 0.97, 0.50, 0.12, 1.05, BrowCut::Straight) };
             (h.color, h.tips) = (hex(0x3b3b45), hex(0x54545f));
             (h.bangs, h.back, h.sides, h.spiky, h.volume) = (Bangs::Swept, 0.42, 0.30, 0.45, 0.5);
             (o.top, o.neck, o.bottom, o.bottom_color) = (Top::Shirt, Neck::None, Bottom::Pants, hex(0x39435c));
@@ -141,7 +184,7 @@ pub fn base(name: &str) -> Result<Character, String> {
         }
         "chibi" => {
             (s.height, s.heads, s.legs, s.leg_width, s.arm_width, s.hands, s.feet) = (1.0, 3.0, 0.92, 1.12, 1.10, 1.12, 1.15);
-            (f.eye_height, f.eye_width, f.eye_gap, f.eye_y, f.iris_size) = (1.50, 1.24, 1.06, -2.5, 1.02);
+            (f.eye, f.eye_height, f.eye_width, f.eye_gap, f.eye_y, f.iris_size) = (Eye::Doll, 1.32, 1.16, 1.08, -2.2, 1.10);
             (f.nose, f.mouth_y, f.cheeks, f.chin, f.point, f.blush) = (0.5, -0.8, 1.05, 0.88, 0.3, 0.6);
         }
         _ => return Err(format!("\"{name}\" is not one of {}", BASES.join("|"))),
@@ -190,21 +233,24 @@ impl Character {
                 ("chin", &mut f.chin, 0.6, 1.5),
                 ("point", &mut f.point, 0.0, 1.0),
                 ("ears", &mut f.ears, 0.5, 1.6),
+                ("elf", &mut f.elf, 0.0, 1.6),
                 ("blush", &mut f.blush, 0.0, 1.0),
             ]),
             "eyes" => {
                 if let Some(w) = name {
-                    (f.eye_width, f.eye_height, f.eye_tilt, f.lid, f.lash_size) = match w {
-                        "round" => (1.02, 1.16, 0.0, 0.0, 1.0),
-                        "gentle" => (1.03, 1.05, -4.5, 0.04, 1.0),
-                        "sharp" => (1.06, 0.82, 5.0, 0.06, 1.05),
-                        "sleepy" => (1.05, 0.95, -4.0, 0.28, 1.05),
-                        _ => (1.06, 1.02, 7.0, 0.0, 1.2),
+                    (f.eye, f.eye_width, f.eye_height, f.eye_tilt, f.lid) = match w {
+                        "round" => (Eye::Round, 1.0, 1.0, 0.0, 0.0),
+                        "gentle" => (Eye::Gentle, 1.02, 0.97, -2.0, 0.03),
+                        "sharp" => (Eye::Sharp, 1.04, 0.80, 2.0, 0.05),
+                        "cat" => (Eye::Cat, 1.04, 0.95, 3.0, 0.0),
+                        "sleepy" => (Eye::Sleepy, 1.03, 0.96, -1.0, 0.12),
+                        "narrow" => (Eye::Narrow, 0.96, 0.64, 1.0, 0.0),
+                        _ => (Eye::Doll, 1.05, 1.10, 0.0, 0.0),
                     };
                 }
                 numbers(part, &mut [
                     ("width", &mut f.eye_width, 0.6, 1.5),
-                    ("height", &mut f.eye_height, 0.5, 1.9),
+                    ("height", &mut f.eye_height, 0.4, 1.7),
                     ("gap", &mut f.eye_gap, 0.8, 1.25),
                     ("y", &mut f.eye_y, -6.0, 6.0),
                     ("tilt", &mut f.eye_tilt, -15.0, 15.0),
@@ -212,17 +258,71 @@ impl Character {
                     ("iris", &mut f.iris_size, 0.6, 1.3),
                     ("pupil", &mut f.pupil, 0.3, 1.8),
                     ("shine", &mut f.shine, 0.0, 1.8),
-                    ("lash", &mut f.lash_size, 0.3, 1.8),
+                    ("glow", &mut f.eye_glow, 0.0, 1.0),
+                    ("lash", &mut f.lash_size, 0.0, 1.8),
                 ])?;
-                paint("color", &mut f.iris)?;
+                if let Some(a) = get("shape") {
+                    f.pupil_cut = word("shape", a, &PUPILS)?;
+                }
+                if let Some(a) = get("color") {
+                    // A new colour is a new eye: the second ones go unless they are named too.
+                    f.iris = color("color", a)?;
+                    f.iris_low = None;
+                }
+                for (k, slot) in [("low", &mut f.iris_low), ("right", &mut f.iris_right), ("shadow", &mut f.shadow)] {
+                    if let Some(a) = get(k) {
+                        *slot = Some(color(k, a)?);
+                    }
+                }
+                paint("white", &mut f.white)?;
                 paint("lash_color", &mut f.lash)
             }
             "brows" => {
+                if let Some(w) = name {
+                    f.brow_cut = match w {
+                        "soft" => BrowCut::Soft,
+                        "thin" => BrowCut::Thin,
+                        "thick" => BrowCut::Thick,
+                        "straight" => BrowCut::Straight,
+                        "arched" => BrowCut::Arched,
+                        "short" => BrowCut::Short,
+                        _ => BrowCut::Fierce,
+                    };
+                }
                 numbers(part, &mut [("size", &mut f.brow_size, 0.0, 3.0), ("y", &mut f.brow_y, -5.0, 6.0), ("tilt", &mut f.brow_tilt, -25.0, 25.0)])?;
                 paint("color", &mut f.brow)
             }
+            "mouth" => {
+                if let Some(w) = name {
+                    f.mouth_cut = match w {
+                        "smile" => MouthCut::Smile,
+                        "flat" => MouthCut::Flat,
+                        "cat" => MouthCut::Cat,
+                        "smirk" => MouthCut::Smirk,
+                        "pout" => MouthCut::Pout,
+                        _ => MouthCut::Open,
+                    };
+                }
+                numbers(part, &mut [("width", &mut f.mouth, 0.5, 1.8), ("y", &mut f.mouth_y, -4.0, 4.0)])?;
+                if let Some(a) = get("fang") {
+                    f.fang = flag("fang", a)?;
+                }
+                if let Some(a) = get("lips") {
+                    f.lips = Some(color("lips", a)?);
+                }
+                Ok(())
+            }
+            "mark" => {
+                let Some((_, m, c)) = MARKS.iter().find(|m| Some(m.0) == name) else {
+                    return Err(format!("needs a name: {}", MARKS.map(|m| m.0).join("|")));
+                };
+                let mut c = hex(*c);
+                paint("color", &mut c)?;
+                f.marks.retain(|x| x.0 != *m);
+                f.marks.push((*m, c));
+                Ok(())
+            }
             "nose" => numbers(part, &mut [("size", &mut f.nose, 0.0, 1.8), ("y", &mut f.nose_y, -4.0, 4.0)]),
-            "mouth" => numbers(part, &mut [("width", &mut f.mouth, 0.5, 1.8), ("y", &mut f.mouth_y, -4.0, 4.0)]),
             "hair" => {
                 if let Some(w) = name {
                     (h.spiky, h.wave, h.curl, h.volume, h.tails) = (0.0, 0.0, 1.0, 0.35, Tails::None);
@@ -448,7 +548,7 @@ impl Character {
             out.push(format!("{heads} heads tall reads as a {}: 6-7.5 is usual", if heads < 5.5 { "child or a chibi" } else { "giant" }));
         }
         let tall = self.face.eye_height / self.face.eye_width;
-        if heads > 4.0 && tall > 1.25 {
+        if heads > 4.0 && tall > 1.28 {
             out.push("eyes are taller than wide and look startled: lower eyes(height=) or raise eyes(lid=)".into());
         }
         out
@@ -458,8 +558,8 @@ impl Character {
 /// The model bent into a named pose with a named face; `grips` are the hands that hold something.
 pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model, String> {
     let mut p = pose::named(pose).ok_or_else(|| format!("pose=\"{pose}\" is not one of {}", pose::POSES.join("|")))?;
-    if !FACES.contains(&face) {
-        return Err(format!("face=\"{face}\" is not one of {}", FACES.join("|")));
+    if faces().all(|f| f != face) {
+        return Err(format!("face=\"{face}\" is not one of {}", faces().collect::<Vec<_>>().join("|")));
     }
     for g in grips {
         pose::grip(&mut p, g);
@@ -469,7 +569,7 @@ pub fn shown(m: &Model, pose: &str, face: &str, grips: &[&str]) -> Result<Model,
 
 /// Leave out what a look at one part does not need.
 pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
-    let head = ["face", "eye_white", "iris", "lash", "brow", "lid_line", "mouth"];
+    let head = ["face", "eye_white", "iris", "eye_light", "lash", "brow", "lid_line", "mouth", "flush", "tears"];
     let hair = ["hair", "hair_ties", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,
