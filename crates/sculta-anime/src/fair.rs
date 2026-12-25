@@ -120,8 +120,9 @@ const BROAD: [f64; 2] = [0.052, 0.080];
 /// The lower half of a face with the underside of its jaw. `n` points go round the head, `top` is
 /// the row of the skin below the eyes; the jaw is the first row of the skin and the last of the
 /// neck. `chin` is how much of a woman's and of a man's chin it gets, `forward` how far that lies
-/// before its usual place. `free` says how far a place of the skin may be evened out: 0 where a feature is.
-pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], forward: f64, maxilla: f64, free: impl Fn(Vec3) -> f64) {
+/// before its usual place. `follow` moves the skin with the lips, by its place on the plain face.
+/// Returns how far forward the skin lies at a place seen from the front, round the mouth. `free` says how far a place of the skin may be evened out: 0 where a feature is.
+pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: [f64; 2], forward: f64, maxilla: f64, free: impl Fn(Vec3) -> f64, follow: impl Fn(f64, f64) -> [f64; 2]) -> impl Fn(f64, f64) -> Option<f64> {
     let rows = |m: &Mesh, a: usize, b: usize| -> Vec<Vec<Vec3>> { (a..=b).map(|j| m.pos[j * n..(j + 1) * n].to_vec()).collect() };
     let last = neck.pos.len() / n - 1;
     // The skin of the plain face tells what a place is, wherever it went.
@@ -179,6 +180,28 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
         }
         face.rows[0] = under.rows[edge].clone();
     }
+    // Round the mouth the skin follows the lips, with its form: each place goes as far as the even
+    // run of its column says.
+    let still = face.rows.clone();
+    let run = |i: usize, y: f64| {
+        let at = |y: f64| {
+            let k = (0..top).find(|j| plain[(j + 1) * n + i].y >= y).unwrap_or(top - 1);
+            let (a, b) = (plain[k * n + i].y, plain[(k + 1) * n + i].y);
+            still[k][i].lerp(still[k + 1][i], ((y - a) / (b - a).max(1e-9)).clamp(0.0, 1.0))
+        };
+        (at(y - 0.020) + at(y) + at(y + 0.020)) * (1.0 / 3.0)
+    };
+    for j in 1..top {
+        for i in (0..n).filter(|i| { let i = *i as i64; i.min(n as i64 - i) < 12 }) {
+            let p = plain[j * n + i];
+            let [x, y] = follow(p.x, p.y);
+            if x != 0.0 || y != 0.0 {
+                let by = run(i, p.y + y) - run(i, p.y);
+                let q = &mut face.rows[j][i];
+                *q = Vec3::new(if i == 0 { 0.0 } else { q.x + by.x + x }, q.y + by.y, q.z + by.z);
+            }
+        }
+    }
     for (m, net, from) in [(&mut *skin, &face, 0), (&mut *neck, &under, LOW)] {
         for (j, row) in net.rows.iter().enumerate() {
             m.pos[(from + j) * n..(from + j + 1) * n].copy_from_slice(row);
@@ -188,6 +211,19 @@ pub fn lower_face(skin: &mut Mesh, neck: &mut Mesh, n: usize, top: usize, chin: 
     // Between the eyes only the bridge of the nose.
     split(skin, &face, 0, top..top + 5, 3, [true, true]);
     split(neck, &under, LOW, 0..edge, SIDE, [true, false]);
+    // The front of the skin round the mouth, seen from the front.
+    let near: Vec<[Vec3; 3]> = skin.triangles().map(|t| t.map(|i| skin.pos[i as usize])).filter(|t| t.iter().all(|p| p.x.abs() < 0.125 && (-0.01..0.24).contains(&p.y) && p.z > -0.12)).collect();
+    move |x, y| {
+        near.iter().filter_map(|[a, b, c]| {
+            if x < a.x.min(b.x).min(c.x) || x > a.x.max(b.x).max(c.x) || y < a.y.min(b.y).min(c.y) || y > a.y.max(b.y).max(c.y) {
+                return None;
+            }
+            let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+            let w = |p: &Vec3, q: &Vec3| ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
+            let k = [w(b, c), w(c, a), w(a, b)];
+            (area.abs() > 1e-12 && k.iter().all(|k| *k >= -1e-6)).then(|| k[0] * a.z + k[1] * b.z + k[2] * c.z)
+        }).reduce(f64::max)
+    }
 }
 
 /// Evens out a surface that goes over from one mesh into another: points in the same place move as
@@ -229,5 +265,67 @@ pub fn across(a: &mut Mesh, b: &mut Mesh, rounds: usize, free: [&dyn Fn(usize) -
         for (p, id) in m.pos.iter_mut().zip(&of[k]).filter(|(_, id)| soft[**id] > 0.0) {
             *p = pos[*id];
         }
+    }
+}
+
+/// Rounds a small closed piece off: every triangle becomes four, and all points move to a smooth
+/// surface around the old one (after Loop). An open edge stays where it is. Then all of it grows by
+/// `swell` from its middle, for what rounding takes away.
+pub fn rounded(m: &mut Mesh, swell: f64) {
+    let key = |p: Vec3| [p.x, p.y, p.z].map(|c| (c * 1e6).round() as i64);
+    let mut ids: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    let mut at: Vec<Vec3> = Vec::new();
+    let of: Vec<usize> = m.pos.iter().map(|p| *ids.entry(key(*p)).or_insert_with(|| { at.push(*p); at.len() - 1 })).collect();
+    let tris: Vec<[u32; 3]> = m.quads.iter().map(|q| [q[0], q[1], q[2]]).collect();
+    let name = |a: usize, b: usize| (a.min(b), a.max(b));
+    // Edges with the corners that lie across them, in a fixed order.
+    let mut edges: std::collections::BTreeMap<(usize, usize), Vec<usize>> = std::collections::BTreeMap::new();
+    for t in &tris {
+        let c = t.map(|i| of[i as usize]);
+        (0..3).for_each(|k| edges.entry(name(c[k], c[(k + 1) % 3])).or_default().push(c[(k + 2) % 3]));
+    }
+    let mut near: Vec<Vec<usize>> = vec![Vec::new(); at.len()];
+    let mut open = vec![false; at.len()];
+    for ((a, b), across) in &edges {
+        near[*a].push(*b);
+        near[*b].push(*a);
+        if across.len() != 2 {
+            (open[*a], open[*b]) = (true, true);
+        }
+    }
+    let half: std::collections::BTreeMap<(usize, usize), Vec3> = edges.iter().map(|(e, across)| {
+        let mid = (at[e.0] + at[e.1]) * 0.5;
+        (*e, if let [c, d] = across[..] { mid * 0.75 + (at[c] + at[d]) * 0.125 } else { mid })
+    }).collect();
+    let moved: Vec<Vec3> = at.iter().enumerate().map(|(i, p)| {
+        if open[i] || near[i].is_empty() {
+            return *p;
+        }
+        let n = near[i].len() as f64;
+        let k = 0.625 - (0.375 + 0.25 * (2.0 * std::f64::consts::PI / n).cos()).powi(2);
+        *p * (1.0 - k) + near[i].iter().fold(Vec3::ZERO, |s, j| s + at[*j]) * (k / n)
+    }).collect();
+    let mid = moved.iter().fold(Vec3::ZERO, |s, p| s + *p) * (1.0 / moved.len().max(1) as f64);
+    let grow = |p: Vec3, fixed: bool| if fixed { p } else { mid + (p - mid) * swell };
+    for (p, i) in m.pos.iter_mut().zip(&of) {
+        *p = grow(moved[*i], open[*i]);
+    }
+    m.quads.clear();
+    // Points halfway belong to the picture their two ends belong to.
+    let mut made: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
+    for t in tris {
+        let h = [0, 1, 2].map(|k| {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            *made.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                let e = name(of[a as usize], of[b as usize]);
+                let uv: Uv = [0, 1].map(|c| 0.5 * (m.uv[a as usize][c] + m.uv[b as usize][c]));
+                let p = grow(half[&e], edges[&e].len() != 2);
+                m.vert(p, uv)
+            })
+        });
+        m.tri(t[0], h[0], h[2]);
+        m.tri(h[0], t[1], h[1]);
+        m.tri(h[2], h[1], t[2]);
+        m.tri(h[0], h[1], h[2]);
     }
 }

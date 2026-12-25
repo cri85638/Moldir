@@ -1392,6 +1392,54 @@ fn the_upper_jaw_comes_forward() {
     assert!(tip(&man) < tip(&woman) - 0.010 && low(&man) < low(&woman) - 0.010, "nose at {:.3} and {:.3}, chin at {:.3} and {:.3}", tip(&man), tip(&woman), low(&man), low(&woman));
 }
 
+/// The colour of the lips is painted on the skin, so the skin goes with the mouth: in every
+/// expression the lower lip lies under the opening and the upper one over it, chin and nose stay.
+#[test]
+fn lips_go_with_the_mouth() {
+    use sculta_anime::head::{Expression, Head, NECK};
+    for who in ["woman", "man"] {
+        let c = design(who, &["head sleek"]).settled();
+        let h = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 };
+        let lip = if who == "man" { 0.1565 } else { 0.1345 };
+        let calm = h.build(&Expression::CALM);
+        for (mouth, round, smile) in [(0.0, 0.0, -0.9), (0.75, 0.0, 1.0), (0.62, 1.0, 0.0), (1.0, 0.0, 0.35)] {
+            let now = h.build(&Expression { mouth, round, smile, ..Expression::CALM });
+            assert_eq!(now.skin.pos.len(), calm.skin.pos.len());
+            // The opening on the middle line, without the teeth and the line between the lips.
+            let edge: Vec<f64> = now.mouth.pos.iter().zip(&now.mouth.uv).filter(|(p, uv)| p.x.abs() < 1e-3 && uv[0] > 0.1 && uv[0] < 0.9).map(|(p, _)| p.y).collect();
+            let (low, high) = edge.iter().fold((f64::MAX, f64::MIN), |r, y| (r.0.min(*y), r.1.max(*y)));
+            // Places of the skin on the middle line, by where they lie in the picture.
+            let at = |from: f64, to: f64| now.skin.pos.iter().zip(&now.skin.uv).filter(|(p, uv)| p.x.abs() < 1e-6 && (from..to).contains(&(f64::from(uv[1]) - lip))).map(|(p, _)| p.y).collect::<Vec<_>>();
+            let (under, over) = (at(-0.020, -0.007), at(0.003, 0.014));
+            assert!(!under.is_empty() && under.iter().all(|y| *y < low + 1e-3), "{who}, mouth {mouth}: the lower lip {under:.3?} lies in the opening, which ends at {low:.3}");
+            assert!(!over.is_empty() && over.iter().all(|y| *y > high - 1e-3), "{who}, mouth {mouth}: the upper lip {over:.3?} lies in the opening, which ends at {high:.3}");
+            for ((p, q), uv) in now.skin.pos.iter().zip(&calm.skin.pos).zip(&calm.skin.uv) {
+                if uv[1] < 0.018 || (uv[1] > 0.225 && uv[1] < 0.30) {
+                    assert!((*p - *q).len() < 1e-3, "{who}: chin or nose move by {:.4} with the mouth, at {q:?}", (*p - *q).len());
+                }
+            }
+        }
+    }
+}
+
+/// A man's face is not flat: his cheeks lie in shade below the cheekbones and so do the sides of the
+/// nose, its ridge in the light, and the cheek itself falls in. A woman's stays soft.
+#[test]
+fn a_mans_face_has_planes() {
+    use sculta_anime::head::{paint_skin, Expression, Head, NECK};
+    let bright = |f: &sculta_anime::head::Face, x: f64, y: f64| { let c = paint_skin(f).sample(x + 0.5, y); c[0] + c[1] + c[2] };
+    let (man, woman) = (design("man", &["head sleek"]).face, design("woman", &["head sleek"]).face);
+    let steps = |f| [bright(f, 0.0, 0.300) - bright(f, 0.028, 0.300), bright(f, 0.190, 0.265) - bright(f, 0.215, 0.180)];
+    let (m, w) = (steps(&man), steps(&woman));
+    assert!(m[0] > 0.12 && m[1] > 0.12, "{m:.3?}");
+    assert!(w[0] < 0.6 * m[0] && w[1] < 0.6 * m[1], "a woman has {w:.3?}, a man {m:.3?}");
+    // Half the width of the face at the cheekbone and below it, against the straight line to the jaw.
+    let c = design("man", &["head sleek"]).settled();
+    let g = Head { face: &c.face, neck: [NECK; 3], tuck: 0.0 }.build(&Expression::CALM).skin;
+    let wide = |y: f64| g.triangles().filter_map(|t| { let p = t.map(|i| g.pos[i as usize]); let on: Vec<f64> = [(0, 1), (1, 2), (2, 0)].iter().filter(|(a, b)| (p[*a].y - y) * (p[*b].y - y) < 0.0).map(|(a, b)| p[*a].lerp(p[*b], (y - p[*a].y) / (p[*b].y - p[*a].y))).filter(|q| q.z > -0.20).map(|q| q.x).collect(); on.into_iter().reduce(f64::max) }).fold(0.0, f64::max);
+    assert!(wide(0.30) > wide(0.17) + 0.030, "{:.3} at the cheekbone, {:.3} below", wide(0.30), wide(0.17));
+}
+
 /// The edge of a sleek jaw is its lowest line from the chin to below the mouth: the underside climbs
 /// away from it at once, or its outline and the drawn line would lie beside each other.
 #[test]

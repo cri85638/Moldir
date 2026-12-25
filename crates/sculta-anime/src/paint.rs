@@ -267,6 +267,11 @@ impl Curve {
             .fold(0.0, f64::max)
     }
 
+    /// How far a place lies from the stroke, below zero on it.
+    pub fn dist(&self, p: [f64; 2]) -> f64 {
+        stroke(p, &self.pts)
+    }
+
     /// 1 on the stroke, 0 beside it.
     pub fn at(&self, p: [f64; 2], soft: f64) -> f64 {
         if p[0] < self.low[0] || p[0] > self.high[0] || p[1] < self.low[1] || p[1] > self.high[1] { 0.0 } else { edge(stroke(p, &self.pts), soft) }

@@ -1,0 +1,5 @@
+// Puntos de delante de la oreja: uv de su dibujo y sitio (z hacia delante, y arriba, x hacia fuera), para saber donde dibujar.
+use sculta_anime::kin::near;
+fn main() { for (n, k) in [("mujer", 0.0), ("hombre", 1.0)] { let k = near(k); println!("{n}"); let mut v: Vec<_> = k.ear.iter().zip(&k.ear_uv).filter(|(_, u)| u[0] > -0.5).map(|(p, u)| (u[0], u[1], p.z, p.y, p.x)).collect(); v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+  let m = v.len() as f64; let fit = |f: &dyn Fn(&(f64, f64, f64, f64, f64)) -> f64| { let (mut a, mut b) = ([[0.0; 3]; 3], [0.0; 3]); for p in &v { let r = [p.0, p.1, 1.0]; for i in 0..3 { for j in 0..3 { a[i][j] += r[i] * r[j]; } b[i] += r[i] * f(p); } } for i in 0..3 { let d = a[i][i]; for j in 0..3 { a[i][j] /= d; } b[i] /= d; for r in 0..3 { if r != i { let q = a[r][i]; for j in 0..3 { a[r][j] -= q * a[i][j]; } b[r] -= q * b[i]; } } } b };
+  println!(" z = {:.3?}  y = {:.3?} (por u, v, 1), {m} puntos", fit(&|p| p.2), fit(&|p| p.3)); println!(" {}", v.iter().map(|p| format!("({:.2},{:.2})z{:.0}y{:.0}x{:.0}", p.0, p.1, p.2 * 1000.0, p.3 * 1000.0, p.4 * 1000.0)).collect::<Vec<_>>().join(" ")); } }

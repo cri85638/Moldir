@@ -281,6 +281,15 @@ impl Bend {
         let b = behind.max(0.0);
         d.y += 0.020 * b / (b + 0.010) * ramp(-0.245, -0.200, p.z) * ramp(0.150, 0.105, p.y) * ramp(0.200, 0.155, x);
         d.z += if f.sleek > 0.0 { self.jutting(p) / f.sleek } else { 0.0 };
+        if f.kin > 0.0 {
+            // Bone under the skin of a man: a ridge at the brows, the eyes behind it, the cheekbone
+            // and below it a cheek that falls in. From three quarters they draw the far side.
+            let at = |y: f64, z: f64, side: f64, r: [f64; 2]| pull(v(x, p.y, p.z), [side, y, z], r[0], r[1]);
+            let (ridge, socket) = (at(0.475, 0.045, 0.115, [0.030, 0.115]), at(0.405, 0.035, 0.060, [0.010, 0.060]));
+            let (bone, cheek) = (at(0.300, -0.060, 0.235, [0.020, 0.115]), at(0.185, -0.060, 0.205, [0.020, 0.115]));
+            let out = 0.012 * bone - 0.013 * cheek;
+            d += v(out * p.x.signum(), 0.0, 0.013 * ridge - 0.012 * socket + 0.008 * bone - 0.006 * cheek) * f.kin;
+        }
         d * f.sleek
     }
 
