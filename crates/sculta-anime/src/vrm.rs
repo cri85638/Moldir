@@ -183,9 +183,8 @@ pub fn write(m: &Model) -> Vec<u8> {
         .iter()
         .map(|c| {
             let joints: Vec<Value> = c
-                .bones
                 .iter()
-                .map(|n| json!({ "node": n, "hitRadius": c.radius, "stiffness": c.stiff, "gravityPower": c.weight, "gravityDir": [0.0, -1.0, 0.0], "dragForce": c.calm }))
+                .map(|n| json!({ "node": n, "hitRadius": 0.02, "stiffness": 1.2, "gravityPower": 0.1, "gravityDir": [0.0, -1.0, 0.0], "dragForce": 0.45 }))
                 .collect();
             json!({ "joints": joints })
         })

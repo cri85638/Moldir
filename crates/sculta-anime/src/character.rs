@@ -3,10 +3,9 @@
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails};
-use crate::head::{egg_normal, Expression, Face, Head, EXPRESSIONS};
-use crate::makeup;
+use crate::head::{self, egg_normal, Expression, Face, Head};
 use crate::mesh::{ramp, v, Mesh};
-use crate::model::{Bone, Kind, Model, Part, Shape, Spring, Toon};
+use crate::model::{Bone, Model, Part, Shape, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
@@ -72,7 +71,7 @@ impl Character {
         let mut body = fig.skin(&m.bones, |p| tailor.shows_skin(p));
         body.smooth_normals();
         let body_paint = Image::flat(self.face.skin);
-        self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, kind: Kind::Skin, ..Toon::default() });
+        self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
 
         painted_once(&format!("face {:?}", self.face), || self.head(&mut m, &fig, line, ink, skin_shade));
         painted_once(&format!("hair {:?}", self.hair), || self.hair(&mut m, &fig, line));
@@ -80,7 +79,7 @@ impl Character {
         let clothes = painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build());
         for Piece { name, mesh, image, double_sided } in clothes {
             let ink = times(image.average(), 0.38);
-            self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, double_sided, ..Toon::default() });
+            self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
         }
         m
     }
@@ -92,7 +91,7 @@ impl Character {
         let line = 0.0042 * fig.head.min(0.30);
         let mut body = fig.skin(&m.bones, |_| true);
         body.smooth_normals();
-        self.add(&mut m, "body", body, Toon { name: "body", image: Image::flat(hex(0xd5dae6)), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), ..Toon::default() });
+        self.add(&mut m, "body", body, Toon { name: "body", image: Image::flat(hex(0xd5dae6)), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.head(&mut m, &fig, line, hex(0x3a4560), [0.965, 0.775, 0.755]);
         m
     }
@@ -106,65 +105,49 @@ impl Character {
     }
 
     pub fn head(&self, m: &mut Model, fig: &Figure, line: f64, ink: Rgb, shade: Rgb) {
+        let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let f = &self.face;
         let h = Head { face: f };
-        let two = f.iris_right.is_some();
+        let calm = Expression::CALM;
         let build = |e: &Expression| {
-            let mut p = h.build(e);
-            if two {
-                // Both eyes share one picture, the left one first.
-                for (k, m) in p.iris.iter_mut().enumerate() {
-                    m.uv.iter_mut().for_each(|u| u[0] = 0.5 * (u[0] + k as f32));
-                }
-            }
-            let left = p.iris[0].pos.len();
-            let [mut iris, right] = p.iris;
-            iris.append(&right);
-            ([("face", p.skin), ("eye_white", p.white), ("iris", iris), ("eye_light", p.light), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth), ("flush", p.flush), ("tears", p.tears)], left)
+            let p = h.build(e);
+            [("face", p.skin), ("eye_white", p.white), ("iris", p.iris), ("lash", p.lash), ("brow", p.brow), ("lid_line", p.line), ("mouth", p.mouth)]
         };
-        let head = m.bone("head") as u8;
-        let eyes = [m.bone("leftEye"), m.bone("rightEye")];
-        let [ex, ey] = h.eye_middle();
-        for (b, x) in eyes.iter().zip([ex, -ex]) {
-            m.bones[*b].at = fig.head_at(v(x, ey, -0.06));
-        }
         let first = m.parts.len();
-        let (base, left) = build(&Expression::CALM);
-        let on = |b: u8| [(b, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)];
+        let base = build(&calm);
+        let lit = [1.0; 3];
         for (name, mut g) in base.clone() {
             g.smooth_normals();
             if name == "face" {
-                g.blend_normals(0.80, egg_normal);
+                g.blend_normals(0.75, egg_normal);
             }
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
-            let half = g.pos.len() / 2;
-            g.skin = (0..g.pos.len())
-                .map(|i| match name {
-                    "iris" => on(eyes[usize::from(i >= left)] as u8),
-                    "eye_light" => on(eyes[usize::from(i >= half)] as u8),
-                    _ => on(head),
-                })
-                .collect();
-            let drawn = Toon { name, kind: Kind::Drawn, shade: [1.0; 3], ..Toon::default() };
-            let eye = Toon { kind: Kind::Eye, ..drawn.clone() };
-            let flat = Image::flat;
-            let toon = match name {
-                "face" => Toon { name, image: makeup::paint_skin(f), shade, line, ink, line_mask: Some(makeup::line_mask(f)), kind: Kind::Face, ..Toon::default() },
-                "eye_white" => Toon { image: makeup::paint_white(f), ..eye },
-                "iris" => Toon { image: if two { makeup::paint_iris(f, false).beside(&makeup::paint_iris(f, true)) } else { makeup::paint_iris(f, false) }, glow: f.eye_glow, ..eye },
-                "eye_light" => Toon { image: flat([1.0; 3]), glow: 1.0, ..eye },
-                "lash" => Toon { image: makeup::paint_lash(f), ..eye },
-                "brow" => Toon { image: flat(f.brow), ..eye },
-                "lid_line" => Toon { image: flat(mix3(f.lash, tint(f.skin, [0.80, 0.50, 0.48]), 0.62)), ..eye },
-                "mouth" => Toon { image: makeup::paint_mouth(f), ..drawn },
-                "flush" => Toon { image: flat(tint(f.skin, [0.96, 0.52, 0.50])), ..drawn },
-                _ => Toon { image: makeup::paint_tear(), ..drawn },
+            g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
+            let flat = |c: Rgb| Image::flat(c);
+            let (image, shade, line, mask) = match name {
+                "face" => (head::paint_skin(f), shade, line, Some(head::line_mask())),
+                "eye_white" => (head::paint_white(f), lit, 0.0, None),
+                "iris" => (head::paint_iris(f), lit, 0.0, None),
+                "lash" => (flat(f.lash), lit, 0.0, None),
+                "brow" => (flat(f.brow), lit, 0.0, None),
+                "lid_line" => (flat(tint(f.skin, [0.72, 0.50, 0.48])), lit, 0.0, None),
+                _ => (head::paint_mouth(f), lit, 0.0, None),
             };
-            self.add(m, name, g, toon);
+            self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: false });
         }
-        for (name, x) in &EXPRESSIONS {
-            let (now, _) = build(x);
-            let moves = now
+        let e = |eyes, joy, mouth, smile, brow, brow_slant| Expression { eyes, joy, mouth, smile, brow, brow_slant };
+        for (name, x) in [
+            ("happy", e(0.0, 1.0, 0.75, 1.0, 0.5, 0.0)),
+            ("angry", e(0.82, 0.0, 0.0, -0.9, -0.7, 1.0)),
+            ("sad", e(0.70, 0.0, 0.0, -0.7, 0.4, -1.0)),
+            ("relaxed", e(0.62, 0.0, 0.0, 0.9, 0.2, -0.2)),
+            ("surprised", e(1.12, 0.0, 0.55, 0.0, 1.0, 0.0)),
+            ("blink", e(0.0, 0.0, 0.0, 0.35, 0.0, 0.0)),
+            ("aa", e(1.0, 0.0, 1.0, 0.35, 0.0, 0.0)),
+            ("oh", e(1.0, 0.0, 0.70, -0.2, 0.0, 0.0)),
+            ("ih", e(1.0, 0.0, 0.30, 0.8, 0.0, 0.0)),
+        ] {
+            let moves = build(&x)
                 .iter()
                 .zip(&base)
                 .enumerate()
@@ -210,7 +193,7 @@ impl Character {
                 ids.push(parent);
             }
             chains.push(ids.iter().map(|i| *i as u8).collect());
-            m.springs.push(Spring { bones: ids, stiff: 1.2, weight: 0.1, calm: 0.45, radius: 0.02 });
+            m.springs.push(ids);
         }
         h.hair.skin = h
             .swing
@@ -228,13 +211,13 @@ impl Character {
             .collect();
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
-        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), kind: Kind::Hair, over_face: true, ..Toon::default() };
+        let toon = Toon { name: "hair", image: paint_hair(&self.hair), shade: [0.74, 0.67, 0.80], line, ink: mix3(times(c, 0.46), [0.16, 0.08, 0.14], 0.25), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         if !h.ties.pos.is_empty() {
             let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
             h.ties.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             h.ties.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; h.ties.pos.len()];
-            self.add(m, "hair_ties", h.ties, Toon { name: "hair_ties", image: Image::flat(color), shade: [0.74, 0.67, 0.80], line, ink: times(color, 0.38), ..Toon::default() });
+            self.add(m, "hair_ties", h.ties, Toon { name: "hair_ties", image: Image::flat(color), shade: [0.74, 0.67, 0.80], line, ink: times(color, 0.38), line_mask: None, double_sided: false });
         }
     }
 }
@@ -248,7 +231,7 @@ impl Character {
             g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
             g.skin = vec![[(bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
             let ink = times(image.average(), 0.38);
-            self.add(m, name, g, Toon { name, image, shade: [0.76, 0.70, 0.82], line, ink, double_sided: both, over_face: true, ..Toon::default() });
+            self.add(m, name, g, Toon { name, image, shade: [0.76, 0.70, 0.82], line, ink, line_mask: None, double_sided: both });
         };
         if let Some(c) = self.glasses {
             let f = &self.face;

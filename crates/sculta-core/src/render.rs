@@ -1320,7 +1320,7 @@ pub fn parse_view(view: &str) -> Result<(String, Option<[f64; 4]>), String> {
     let name = name.trim().to_ascii_lowercase();
     if !matches!(
         name.as_str(),
-        "quad" | "all" | "front" | "f" | "back" | "b" | "right" | "r" | "left" | "l" | "top" | "t" | "iso" | "hero" | "portrait" | "face"
+        "quad" | "all" | "front" | "f" | "back" | "b" | "right" | "r" | "left" | "l" | "top" | "t" | "iso" | "hero"
     ) {
         return Err(format!(
             "unknown render view '{name}' (expected quad|front|back|right|left|top|iso, or a close-up like front@x,y,z,size)"

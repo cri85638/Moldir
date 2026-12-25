@@ -4,22 +4,6 @@ use crate::mesh::Mesh;
 use crate::paint::{Image, Rgb};
 use sculta_core::math::Vec3;
 
-/// What a surface is; it decides how light and shadow treat it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Kind {
-    #[default]
-    Cloth,
-    /// Skin of the body: the shadow begins with a warm edge.
-    Skin,
-    /// The face: lit as one clean shape, shadowed only by hair and headwear.
-    Face,
-    /// Eyes and brows: no light of their own, faintly visible through hair.
-    Eye,
-    /// Drawn on the skin: mouth, marks.
-    Drawn,
-    Hair,
-}
-
 /// How a surface is drawn in two tones.
 #[derive(Debug, Clone)]
 pub struct Toon {
@@ -33,34 +17,6 @@ pub struct Toon {
     /// Where the ink line is drawn: white for full width, black for none.
     pub line_mask: Option<Image>,
     pub double_sided: bool,
-    pub kind: Kind,
-    /// Its shadow falls on the face.
-    pub over_face: bool,
-    /// Reflections by the direction a surface faces (a matcap), added to its colour.
-    pub shine: Option<Image>,
-    /// Light of its own, 0 to 1.
-    pub glow: f64,
-    /// 1 solid, less lets what is behind it through.
-    pub alpha: f64,
-}
-
-impl Default for Toon {
-    fn default() -> Self {
-        Self {
-            name: "",
-            image: Image::flat([1.0; 3]),
-            shade: [0.76, 0.72, 0.86],
-            line: 0.0,
-            ink: [0.2; 3],
-            line_mask: None,
-            double_sided: false,
-            kind: Kind::Cloth,
-            over_face: false,
-            shine: None,
-            glow: 0.0,
-            alpha: 1.0,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -86,27 +42,6 @@ pub struct Shape {
     pub moves: Vec<(usize, Vec<Vec3>)>,
 }
 
-/// Bones that swing, root first, and how.
-#[derive(Debug, Clone)]
-pub struct Spring {
-    pub bones: Vec<usize>,
-    /// Pull back to the modelled shape, weight, and calming, all around 0 to 1.
-    pub stiff: f64,
-    pub weight: f64,
-    pub calm: f64,
-    /// Size of each joint when it meets the body, in metres.
-    pub radius: f64,
-}
-
-/// A round part of the body swinging hair and cloth stay out of: bone, both ends, radius.
-#[derive(Debug, Clone)]
-pub struct Bumper {
-    pub bone: usize,
-    pub from: Vec3,
-    pub to: Vec3,
-    pub radius: f64,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Model {
     pub name: String,
@@ -114,10 +49,8 @@ pub struct Model {
     pub parts: Vec<Part>,
     pub bones: Vec<Bone>,
     pub shapes: Vec<Shape>,
-    pub springs: Vec<Spring>,
-    pub bumpers: Vec<Bumper>,
-    /// Two colours that suit the character, for what stands behind it in pictures.
-    pub mood: [Rgb; 2],
+    /// Bone chains that swing: indices into `bones`, root first.
+    pub springs: Vec<Vec<usize>>,
 }
 
 impl Model {
@@ -132,10 +65,5 @@ impl Model {
             b[1] = Vec3::new(b[1].x.max(p.x), b[1].y.max(p.y), b[1].z.max(p.z));
         }
         b
-    }
-
-    /// Index of a bone that every figure has.
-    pub fn bone(&self, name: &str) -> usize {
-        self.bones.iter().position(|b| b.name == name).expect("humanoid bone")
     }
 }

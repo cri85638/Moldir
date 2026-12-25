@@ -277,10 +277,6 @@ impl Figure {
         add("upperChest", Some("chest"), v(0.0, self.y(0.865), self.g(0.008)));
         add("neck", Some("upperChest"), v(0.0, self.y(0.960), self.g(-0.011)));
         add("head", Some("neck"), v(0.0, self.chin + 0.12 * self.head, self.g(-0.009)));
-        for (side, x) in [("leftEye", 1.0), ("rightEye", -1.0)] {
-            let [ex, ey] = crate::head::EYE_AT;
-            add(side, Some("head"), self.head_at(v(ex * x, ey, -0.06)));
-        }
         let (s, l) = (self.shoulder(), self.arm_length());
         for (side, x) in [("left", 1.0), ("right", -1.0)] {
             let n = |b: &str| format!("{side}{b}");

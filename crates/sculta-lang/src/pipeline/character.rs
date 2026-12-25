@@ -9,7 +9,7 @@
 
 use super::{Parser, Val};
 use sculta_anime::avatar::{Design, Figure, Look, ANCHORS};
-use sculta_anime::parts::{base, kind, Arg, Part, BASES, KINDS, SHOWS};
+use sculta_anime::parts::{base, kind, Arg, Part, BASES, FACES, KINDS, SHOWS};
 use sculta_core::math::Vec3;
 use sculta_core::PolyMesh;
 use std::collections::HashMap;
@@ -100,7 +100,7 @@ impl Parser<'_> {
             }
             who => {
                 let who = who.map_or(Ok(BASES[0]), |v| v.as_str(ctx))?;
-                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: "calm".into() }
+                Design { character: base(who).map_err(tell)?, props: Vec::new(), pose: "relaxed".into(), face: FACES[0].into() }
             }
         };
         let mut pieces = Vec::new();
