@@ -186,7 +186,7 @@ impl Character {
             let near = ramp(-0.40, -0.20, (p.y - fig.chin) / fig.head) * ramp(0.26, 0.16, p.x.abs() / fig.head);
             *n = n.lerp(head::neck_normal(*n).normalized(), near).normalized();
         }
-        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic) && self.outfit.neckline.is_none() };
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none() };
         let s = &self.shape;
         let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
@@ -197,7 +197,9 @@ impl Character {
         self.extras(&mut m, &fig, line);
         for Piece { name, mesh, image, double_sided } in clothes {
             let ink = times(image.average(), 0.38);
-            self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
+            // Wide sleeves fold over themselves when an arm bends: their lining draws no line.
+            let line_mask = (name == "sleeves").then(|| painted_once("sleeve lines", || Image::paint(64, 4, |u, _| [f64::from(u8::from(u < 0.45)); 3])));
+            self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask, double_sided });
         }
         self.gloves(&mut m, &fig, line);
         self.worn(&mut m, &fig, line);

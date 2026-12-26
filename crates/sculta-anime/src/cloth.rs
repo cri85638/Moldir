@@ -857,7 +857,9 @@ impl Tailor<'_> {
                         let (point, notch) = ([0.029, 0.0], [0.0118 * (PI * 0.2).cos(), 0.0118 * (PI * 0.2).sin()]);
                         let (dx, dy) = (notch[0] - point[0], notch[1] - point[1]);
                         let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.hypot(dy);
-                        p = mix3(p, o.trim, edge(side, 0.0012));
+                        if o.weave == Weave::Plain {
+                            p = mix3(p, o.trim, edge(side, 0.0012));
+                        }
                         // The band follows the edge of the neck; on the shoulders the cloth lies almost flat.
                         p = mix3(p, o.trim, edge((0.977 - y) * (1.2 * a.sin()).hypot(1.0) - 0.0135, 0.001));
                     }

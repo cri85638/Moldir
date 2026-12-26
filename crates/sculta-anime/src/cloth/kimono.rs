@@ -26,7 +26,8 @@ impl Tailor<'_> {
         let (base, trim) = (o.top_color, o.trim);
         let maiden = o.bottom == Bottom::Skirt;
         let band = self.band();
-        let low = band - 0.010;
+        // Over a skirt it is tucked in.
+        let low = if maiden { band + 0.003 } else { band - 0.010 };
         let form = self.hung(0.0095 * o.fit, 0.42);
         let end = o.sleeve.clamp(0.55, 0.90);
         let mut m = self.lifted(low, 0.0080 * o.fit, end, &form, &[], false, |t, _| (0.0135 * ramp(-0.12, 0.12, t) + 0.0060 * ramp(0.1, 0.5, t)) * o.fit + 0.0015);
@@ -171,8 +172,8 @@ impl Tailor<'_> {
         };
         let mut m = Mesh::default();
         let mut last: Option<Vec<u32>> = None;
-        // Outside to its end, then a little way back in.
-        let rows = (0..=12).map(|i| (mix(BAG, end + 0.012, f64::from(i) / 12.0), 0.0, 0.0)).chain([(end + 0.010, 0.0035, 1.0), (end - 0.10, 0.0045, 1.0), (end - 0.25, 0.0060, 1.0)]);
+        // Outside to its end, then all the way back in, so that nothing but lining is seen in it.
+        let rows = (0..=12).map(|i| (mix(BAG, end + 0.012, f64::from(i) / 12.0), 0.0, 0.0)).chain([(end + 0.010, 0.0035, 1.0), (end - 0.10, 0.0045, 1.0), (end - 0.22, 0.0055, 1.0), (end - 0.34, 0.0060, 1.0), (BAG + 0.02, 0.0065, 1.0)]);
         for (t, less, inside) in rows {
             let ids: Vec<u32> = ring(t, less).into_iter().enumerate().map(|(k, p)| m.vert(p, [(0.5 * ((t - BAG) / (end - BAG)) as f32).clamp(0.0, 0.49) + 0.5 * inside, (k as f64 / N as f64) as f32])).collect();
             if let Some(l) = last {
@@ -181,11 +182,14 @@ impl Tailor<'_> {
             last = Some(ids);
         }
         let mut m = m.both_sides();
-        // It goes with the arm it hangs from, however far down it reaches.
+        // It goes with the arm it lies on, and what hangs below stays with the upper arm when the
+        // elbow bends.
+        let joint = f.shoulder();
         let id = |n: String| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
         m.paint_skin(|p| {
             let side = if p.x < 0.0 { "right" } else { "left" };
-            let low = ramp(0.42, 0.60, (p.x.abs() - f.shoulder().x) / f.arm_length());
+            let deep = ((p.y - joint.y) * hang.y + (p.z - joint.z) * hang.z - f.g(0.026)).max(0.0) / long;
+            let low = ramp(0.36, 0.66, (p.x.abs() - joint.x) / f.arm_length()) * (1.0 - 0.88 * ramp(0.0, 0.75, deep));
             crate::body::pack(vec![(id(format!("{side}UpperArm")), 1.0 - low), (id(format!("{side}LowerArm")), low)])
         });
         out.push(Piece {

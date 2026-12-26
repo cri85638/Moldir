@@ -122,7 +122,9 @@ pub(crate) fn ruffle(path: &[[Vec3; 3]], wide: f64, wave: f64, deep: f64) -> Mes
 
 /// A ruffle: shade between the folds, gathers at the seam and a line at its edge.
 pub(crate) fn frilled(c: Rgb) -> Image {
-    let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.35));
+    // White cloth needs less of it.
+    let bright = 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    let (dark, light) = (mix3(shade_of(c), c, 0.45 * ramp(0.75, 0.95, bright)), mix3(c, [1.0; 3], 0.35));
     Image::paint(256, 128, move |u, w| {
         let deep = (u * 2.0 * PI).cos();
         let mut p = mix3(c, dark, 0.78 * ramp(0.35, 0.98, deep) * ramp(1.02, 0.55, w));
