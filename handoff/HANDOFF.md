@@ -58,6 +58,9 @@ Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con
 - **Variedad:** `draw.mjs` tiene 17 temas (`school casual street smart medieval traveller fancy gothic maid witch kimono shrine beast angel demon fairy`), telas, capas, marcas, labios y sombreros.
 - **Desde una imagen:** orden `face` → `hair --face` → `clothes` → añadir a mano lo que la herramienta no lee (tabla en `from-picture.md`) → `compare`. Probado con un dibujo entero de 800 px (vestido con volantes y lazo).
 - **Imágenes pequeñas:** las líneas de menos de un píxel salen grises; `face.py` las reconoce por contraste (`pic.k`), y `--not` en `hair.py` quita la pieza entera hasta su borde.
+- **Comprobado:** `sculta-anime` 72 pruebas, todas bien; `sculta-lang` solo las 4 que ya fallaban antes de esta ronda; `npm test` con Python; ropa y caras de la entrega anterior idénticas píxel a píxel; alas, colas, sombreros y capas cargan y se mueven en el visor de three-vrm sin errores.
+- **Tamaño:** `wasm/sculta.wasm` pesa 4,4 MB. `scripts/check_budgets.py` (en `ci.yml`) pide 3,2 MB, y ya se pasaba desde antes (3,8 MB en `2d7a062`). No he subido el límite: es decisión del dueño.
+- **Elfos:** `head(elf=1)`, hasta 1,5.
 - **Falta:** armaduras y bolsos siguen siendo `prop()`; los lazos en las mangas y los flequillos de encaje no existen; ojos y bocas más grandes que los nuestros se quedan en nuestro límite.
 - **Hojas para mirar la ropa:** receta por prenda, de frente y de espalda. Nunca `show="body"`.
 
