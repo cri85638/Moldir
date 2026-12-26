@@ -390,6 +390,12 @@ function design(lot, wish) {
       wear(lot.pick(['boots', 'loafers']), { color: shoes });
     },
     maid() {
+      if (!female) {
+        // The butler of the same house.
+        wear('shirt', { color: '#fbfbfd' }), wear('pants', { color: dim(main, 0.35) }), wear(lot.pick(['tie', 'bow']), { color: accent, ...(lot.last === 'bow' ? { size: 0.8 } : {}) });
+        wear('vest', { color: light(main) > 0.6 ? dim(main, 0.7) : main, trim: '#d8c27a' }), wear('gloves'), wear('socks', { height: 'ankle', color: '#26222c' }), wear('loafers', { color: '#1f1c22' });
+        return;
+      }
       wear('dress', { color: main, neckline: 'crew', sleeves: lot.pick(['puff', 'puff', 'long']), hem: lot.between(0.30, 0.42) });
       wear('ruffles', { at: 'hem', color: second }), wear('apron', { color: second, trim: second });
       if (lot.chance(0.5)) wear('ruffles', { at: 'cuffs', color: second, size: 0.8 });
@@ -452,6 +458,11 @@ function design(lot, wish) {
       wear('boots', { color: shoes });
     },
     fairy() {
+      if (!female) {
+        wear('tunic', { color: main, trim: accent, hem: lot.between(0.42, 0.50) }), wear('hose', { color: mix(second, '#ffffff', 0.2) }), wear('turnshoes', { color: shoes });
+        wear('wings', { kind: 'fairy', color: main, trim: accent, size: lot.between(0.85, 1.1) });
+        return;
+      }
       wear('dress', { color: main, neckline: lot.pick(['boat', 'sweetheart', 'scoop']), sleeves: lot.pick(['none', 'puff', 'none']), hem: lot.between(0.34, 0.45), flare: lot.between(1.1, 1.5) });
       if (lot.chance(0.6)) wear('ruffles', { at: lot.pick(['hem', 'tiers']), color: second });
       wear('ribbon', { at: lot.pick(['chest', 'waist', 'back']), color: accent });
@@ -483,7 +494,7 @@ function design(lot, wish) {
       case 'medieval': return often(0.25, female ? [['headband', { kind: 'flowers' }], ['hat', { kind: 'crown', size: 0.9 }], flower] : [['hat', { kind: 'crown', size: 0.95 }]]);
       case 'fancy': return female ? lot.pick([['hat', { kind: 'crown', size: 0.6 }], band('bow'), ['hair_bow', { color: accent }], ['cat_ears'], flower, ['ears', { kind: 'bunny', color: '#ffffff' }]]) : often(0.4, [['hat', { kind: 'crown', size: 0.6 }], cap]);
       case 'gothic': return female ? often(0.75, [band('bow'), ['headband', { kind: 'maid', color: main, trim: accent }], ['hat', { kind: 'crown', size: 0.6, color: '#c8c8d4' }], ['eyepatch', { color: '#26222c', trim: '#26222c', at: lot.pick(['left', 'right']) }], flower]) : often(0.6, [['hat', { kind: 'top', color: main, trim: accent }], ['eyepatch', { color: '#26222c', trim: '#26222c' }]]);
-      case 'maid': return ['headband', { kind: 'maid', color: second, trim: second }];
+      case 'maid': return !female ? undefined : ['headband', { kind: 'maid', color: second, trim: second }];
       case 'witch': return ['hat', { kind: 'witch', color: mix(main, second, 0.3), trim: accent }];
       case 'kimono': return female ? often(0.75, [flower, flower, pins]) : undefined;
       case 'shrine': return often(0.75, [['ears', { kind: 'fox' }], ['ears', { kind: 'fox' }], flower, pins, ['ears', { kind: 'cat' }]]);

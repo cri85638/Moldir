@@ -31,7 +31,7 @@ try {
     for (const who of ["girl", "boy", "woman", "man"]) {
       for (const d of draw(`${theme}${who}`, 6, { theme, who })) {
         const code = recipe(d);
-        assert.match(code, /wear\("(top|dress|sailor|shirt|tshirt|sweater|hoodie|blazer|tunic|gown|tabard)"/, code);
+        assert.match(code, /wear\("(top|dress|sailor|shirt|tshirt|sweater|hoodie|blazer|kimono|tunic|gown|tabard)"/, code);
         assert.doesNotMatch(code, /no_top|no_bottom|show=/);
         assert.equal(d.who, who);
       }
@@ -57,11 +57,11 @@ try {
   for (const link of readFileSync(join(SKILL, "SKILL.md"), "utf8").matchAll(/\]\((references\/[^)#]+)/g)) assert.ok(existsSync(join(SKILL, link[1])), link[1]);
   assert.match(anime("random", "--theme", "beach").out, /school\|casual/);
 
-  // Hair and clothes from a picture: a character is drawn, its hair or its clothes read from the
+  // Face, hair and clothes from a picture: a character is drawn, one of them read from the
   // drawing and put on again, and both drawings have to agree. Needs Python with its libraries.
   const python = process.env.PYTHON ?? "python3";
   if (spawnSync(python, ["-c", "import numpy, PIL, skimage"]).status !== 0) {
-    console.log("NOTE: numpy, pillow and scikit-image are not here; hair and clothes from a picture were not tested");
+    console.log("NOTE: numpy, pillow and scikit-image are not here; face, hair and clothes from a picture were not tested");
   } else {
     // The cases run side by side, each with files of its own.
     const run = (cmd, args) => new Promise((done) => execFile(cmd, args, { cwd: tmp, encoding: "utf8" }, (error, out, err) => done({ code: error ? 1 : 0, out: out + err })));
@@ -97,7 +97,24 @@ try {
       }
     };
 
+    // The face: irises and lashes lie where they were, and what else was on it is found.
+    const face = async () => {
+      const wig = 'hair("slick", color="#c04030")';
+      const first = `${wig}, eyes("cat", gap=1.03), iris(color="#2fae5a", second="#9be08a"), brows("straight", color="#402020"), mouth(width=1.2), mark("star", color="#3050e0")`;
+      await thereAndBack("face", { who: "girl", pose: "stand", first, place: ["--photo", "900x900", "--eyes", "450,420", "--chin", "450,700"], tool: "face",
+        read: ["--who", "girl", "--eyes", "326,420", "574,420", "--chin", "450,700", "--hair", "450,110", "330,170", "570,170"], list: `[${wig}] + _face`, rest: "" });
+      const found = readFileSync(join(tmp, "face_b.sculta"), "utf8");
+      for (const part of ["body(skin=", "eyes(", "iris(", "brows(", "mark("]) assert.ok(found.includes(part), found);
+      const eyes = ".crop((230, 330, 670, 500))";
+      for (const [what, test, least] of [["irises", COLOURS.green, 0.62], ["lashes and brows", "p.sum(-1) < 260", 0.45], ["star", COLOURS.blue, 0.5]]) {
+        const same = await agree("face", test, what === "star" ? "" : eyes);
+        console.log(`face from a picture: ${(100 * same).toFixed(0)}% of the ${what}`);
+        assert.ok(same > least, `only ${same.toFixed(2)} of the ${what} lies where the picture has it`);
+      }
+    };
+
     await Promise.all([
+      face(),
       hair("messy", 0, 0.80), hair("bob", -20, 0.84), hair("long", 15, 0.84),
       clothes("girl", "600,85.8",
         'wear("dress", color="#2f9e63", neckline="v", sleeves="none", hem=0.36), wear("socks", height="none"), print("top", points=[(-181,0.83),(181,0.83),(181,0.76),(-181,0.76)], color="#c02848")',

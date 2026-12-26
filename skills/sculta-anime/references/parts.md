@@ -2,7 +2,7 @@
 
 `anime parts` prints every part, word and key straight from the engine. This page says which one to choose.
 
-Contents: [eyes](#eyes-shape-colour-and-brows-are-separate-layers) · [measures](#what-professional-anime-figures-share) · [wishes](#which-key-for-which-wish) · [props](#props) · [mistakes](#mistakes-to-avoid)
+Contents: [eyes](#eyes-shape-colour-and-brows-are-separate-layers) · [clothes](#clothes-in-layers) · [measures](#what-professional-anime-figures-share) · [wishes](#which-key-for-which-wish) · [props](#props) · [mistakes](#mistakes-to-avoid)
 
 Parts apply in order and a later one changes only the keys it names. A finished character can stand in place of the base, so an adjustment is one short line and everything else stays exactly as it was: `mio = character(mio, [eyes(gap=1.03), bangs(length=0.8)])`.
 
@@ -21,6 +21,25 @@ Choose each on its own; changing one never touches the others.
 | Brows | `brows("...")`, 29 | with hairs `natural thick bushy fierce worried`; clean strokes `ribbon leaf bow comma bean slash corner slit` |
 
 Every word is only a starting point: `eyes("siren", tilt=4, peak=0.3)`, `lashes(wing=1.4, lower=0)`, `brows("leaf", arch=0.8)`. Drawn shapes such as `siren` or `idol` carry a fold and lashes below the eye; the first nineteen keep the painted lashes of the head. Judge eyes with `--view face_side`, where their depth shows.
+
+## Clothes in layers
+
+Write them from the inside out; each line needs the one above it.
+
+| Layer | Parts |
+| --- | --- |
+| 1 Garment | tops `shirt tshirt sweater hoodie blazer sailor`, `top` (no collar, `neckline=`), `dress`, `kimono`, medieval `tunic gown tabard`; below `skirt pants shorts`; `socks`, shoes `loafers sneakers boots sandals riding_boots` |
+| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)` |
+| 3 Sleeves | `sleeves="short|long|puff"`, `puff=0.4` to `1.6` for full ones |
+| 4 Sewn on | `ruffles` (`at="hem|tiers|neck|cuffs|front"`), `sash`, `ribbon`, `buttons`, `pockets`; as many as you like, each with `color=`, `size=` |
+| 5 Over it | `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `apron`, `cape`, `coat` |
+| 6 Neck | `bow tie scarf`, `choker` (`kind="plain|bell|bow"`), `necklace` (`kind="pendant|pearls"`) |
+| 7 Head | `hat` (`kind="cap|witch|beret|beanie|straw|top|crown|santa"`), `headband` (`kind="plain|maid|flowers|bow"`), `headphones`, `flower`, `hairpins`, `hair_bow`, `glasses`, `eyepatch`, `earrings` |
+| 8 Not of this world | `ears` (`kind="fox|cat|bunny|bear"`), `horns` (`kind="demon|oni|ram|dragon|unicorn"`), `halo`, `wings` (`kind="angel|bat|fairy"`), `tail` (`kind="cat|fox|devil|dragon"`), `gloves` (`height="wrist|elbow|long"`) |
+
+One or two pieces from the lower rows say more than five. Hats press the hair down, so tall styles such as `buns` or `ponytail` lose what makes them special: take loose or short hair. A small crown is `wear("hat", kind="crown", size=0.6)`.
+
+Looks that work: maid `dress` (`sleeves="puff"`) + `ruffles` + `apron` + `headband` maid; witch `dress` (`puff=0.8`) + `cape` + `hat` witch; shrine maiden `kimono` in white + `skirt` in red with `hem=0.09`; idol `dress` + `ruffles` tiers + `sash` + small crown; street `tshirt` + `jacket` + `shorts` + `headphones`; butler `shirt` + `tie` + `vest` + `pants` + `gloves`; knight errant `tunic` + `cape` + `riding_boots` + a sword.
 
 ## What professional anime figures share
 
@@ -48,7 +67,10 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Older, cooler | base `"woman"` or `"man"`, `eyes("sharp")`, `eyes("siren")` or `eyes("blade")` |
 | Dreamy or magical eyes | `iris("galaxy", light="sparkle")`, `eyes("magical")` |
 | Cat or monster eyes | `iris("amber", pupil="slit")`, `eyes("vixen")` or `eyes("serpent")` |
-| Make-up | `eyes("diva", shadow="#b0708a")`, `lashes("glam")` |
+| Make-up | `eyes("diva", shadow="#b0708a")`, `lashes("glam")`, `mouth(lips="#c8505a")` |
+| Moles, freckles, scars, a beard, face paint | `mark("mole")`, `mark("freckles")`, `mark("scar")`, `mark("beard")`, `mark("star", color="#f0c550")`; `x=`, `y=`, `size=`, `both=true` |
+| Hair in several colours | `hair(tips=)` for a soft second one, `dye(y=0.2, color="#4fc6d8")` for a clear change from that height down |
+| Another expression | `face=`: `calm smile happy laugh grin wink smug relaxed angry sad surprised shy pout ...`; the `.vrm` holds all of them, the five vowels and 52 movements for face tracking |
 | Gentle | `eyes("gentle")`, `brows("wistful")` |
 | Energetic | `hair("twin_tails", ahoge=true)` or `hair("spiky")`, warm accent, `pose="wave"` |
 | Taller look | `body(legs=1.05, heads=7.1)` |
@@ -89,4 +111,4 @@ Model them around their own origin with ordinary parts and `mat()` colours, keep
 - Two characters with the same base and only other colours are the same person. Change the head, brows, nose and mouth a little too: `head(width=0.97, chin=1.1, point=0.8)`, `eyes("regal")`, `brows("wistful")`, `mouth(width=0.85)`.
 - Look at the head at 45 degrees and from behind, not only from the front.
 - Do not name every key. Values you did not choose on purpose make characters look random.
-- It draws stylised people in the garments listed. Armour, dresses and robots need props or are outside what it does.
+- It draws stylised people in the garments listed. Armour and robots need props or are outside what it does.
