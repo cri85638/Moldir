@@ -2095,7 +2095,9 @@ fn everything_worn_beside_the_clothes_is_sound() {
     let most = THINGS.iter().map(|t| t.1.len()).max().expect("kinds");
     for i in 0..most {
         let calls: Vec<String> = THINGS.iter().map(|(name, kinds)| if kinds.len() > 1 { format!("wear {name} kind={} size={}", kinds[i % kinds.len()].0, [0.6, 1.0, 1.5][i % 3]) } else { format!("wear {name}") }).collect();
-        let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
+        // With hair of many locks, which take the bones that are left.
+        let hair = format!("hair {}", ["long_braids", "curly", "messy", "wolf", "wavy"][i % 5]);
+        let calls: Vec<&str> = std::iter::once(hair.as_str()).chain(calls.iter().map(String::as_str)).collect();
         let who = BASES[i % BASES.len()];
         // Nobody wears fifteen things at once: here only their form counts.
         let m = design(who, &calls).build();

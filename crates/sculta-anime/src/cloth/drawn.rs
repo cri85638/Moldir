@@ -319,15 +319,18 @@ impl<'a> Tailor<'a> {
         let (f, o) = (self.fig, self.outfit);
         let ink = o.ink[0].unwrap_or(super::beside(o.top_color));
         let (arm, girth) = (f.arm_length(), f.g(0.112));
+        let upright = o.top == Top::Kimono && o.weave == super::Weave::Stripes;
         move |s: Spot, p: Rgb| {
             if o.weave == super::Weave::Plain || p != o.top_color {
                 return p;
             }
-            super::weave::woven(o.weave, match s {
+            let at = match s {
                 Spot::Torso(a, y) => [a * girth, f.y(y)],
                 Spot::Sleeve(t, k) => [k * f.g(0.110) + 1.0, -crate::body::even(t) * arm],
                 Spot::Lining => return p,
-            }, p, ink)
+            };
+            // The stripes of a kimono run down.
+            super::weave::woven(o.weave, if upright { [at[1], at[0]] } else { at }, p, ink)
         }
     }
 

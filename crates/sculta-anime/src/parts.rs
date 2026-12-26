@@ -1076,7 +1076,7 @@ impl Character {
                 match get("height") {
                     None => {}
                     Some(a @ Arg::Num(_)) => e.height = number("height", a, 0.25, 0.95)?,
-                    Some(a) => e.height = word("height", a, &[("wrist", 0.90), ("elbow", 0.52), ("long", 0.30)])?,
+                    Some(a) => e.height = word("height", a, &[("wrist", 0.90), ("elbow", 0.60), ("long", 0.30)])?,
                 }
                 match was {
                     Some(i) => self.extras[i] = e,

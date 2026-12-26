@@ -105,7 +105,8 @@ impl Tailor<'_> {
         let end = k.sleeve;
         let long = c.sleeve > 0.75 && o.top != Top::Blazer;
         let room = |t: f64, round: Vec3| {
-            let inner = if t < c.sleeve { self.sleeve_room(&c, long, t, round) } else { 0.0 };
+            // A full sleeve is pressed flat under it.
+            let inner = if t < c.sleeve { self.sleeve_room(&c, long, t, round).min(0.017) } else { 0.0 };
             let own = (0.0140 * ramp(-0.12, 0.12, t) + 0.0045 * ramp(0.35, 0.85, t)) * k.fit + 0.0015;
             let free = own.max(inner + 0.0055);
             if ribbed { mix(free, 0.0060, ramp(end - 0.075, end - 0.045, t)) } else { free }

@@ -477,6 +477,16 @@ impl Character {
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
         let mut h = self.hair.build(&Head { neck: fig.neck(), tuck: self.hair.over_ears(), ..Head::plain(&self.face) }, &clear);
+        // A mesh can name 256 bones. Where there are more, the shortest locks go with the head.
+        let room = 250_usize.saturating_sub(m.bones.len() + Press::bones(&self.extras));
+        while h.chains.iter().map(|c| c.joints.len()).sum::<usize>() > room {
+            let long = |c: &crate::hair::Chain| c.joints.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f64>();
+            let Some(k) = (0..h.chains.len()).min_by(|a, b| long(&h.chains[*a]).total_cmp(&long(&h.chains[*b]))) else { break };
+            h.chains.remove(k);
+            for s in h.swing.iter_mut().chain(h.trims.iter_mut().flat_map(|t| t.1.iter_mut())) {
+                *s = s.filter(|s| s.0 != k).map(|(c, t)| (c - usize::from(c > k), t));
+            }
+        }
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
         // A hat presses it down.

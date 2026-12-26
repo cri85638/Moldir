@@ -101,7 +101,8 @@ impl Tailor<'_> {
             name: "skirt",
             mesh: m,
             image: Image::paint(1024, 1024, |u, w| {
-                let p = woven(o.weave, [u * 1.15, w * tall + 5.0], base, ink);
+                let at = [u * 1.15, w * tall + 5.0];
+                let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
                 let p = mix3(p, shade_of(p), 0.6 * ramp(0.62, 0.95, (u * 31.0 + 1.0).cos()) * ramp(0.9, 0.3, w));
                 mix3(p, times(base, 0.45), 0.75 * edge(u * 1.15 - 0.0030, 0.0015))
             }),
@@ -200,8 +201,8 @@ impl Tailor<'_> {
                     return lining;
                 }
                 let round = (w * 2.0 * PI).cos();
-                let p = woven(o.weave, [u * 0.62 + 1.0, round * 0.5 * (long + 0.05) + if w > 0.5 { 0.9 } else { 0.0 }], base, ink);
-                let p = if o.weave == Weave::Plain { base } else { p };
+                let at = [u * 0.62 + 1.0, round * 0.5 * (long + 0.05) + if w > 0.5 { 0.9 } else { 0.0 }];
+                let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
                 let p = mix3(p, shade_of(p), 0.7 * ramp(0.62, 0.95, (round * 7.0 + u * 8.0).sin()) * ramp(0.05, 0.2, u) * ramp(-0.2, 0.5, round));
                 mix3(p, lining, edge(0.4965 - u, 0.004))
             }),

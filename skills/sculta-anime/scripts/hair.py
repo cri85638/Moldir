@@ -208,6 +208,14 @@ def find_hair(pic, seeds, others):
         marks, _ = nd.label(like)
         rim = np.unique(np.concatenate([marks[0], marks[:, 0], marks[:, -1]]))
         ground |= np.isin(marks, rim[rim > 0])
+    # What was marked as something else is none of it, up to its edge: a black clip has the colour of
+    # the lines, and its blurred rim may have that of the hair.
+    for p, t in zip(list(others), not_hair[:named]):
+        x, y = (int(np.clip(round(c), 0, m - 1)) for c, m in zip(pic.small(p), (pic.w, pic.h)))
+        marks, _ = nd.label(np.linalg.norm((lab - t) * [0.7, 1, 1], axis=2) < 11)
+        own = marks == marks[y, x]
+        if marks[y, x] and not any(own[int(np.clip(round(v), 0, pic.h - 1)), int(np.clip(round(u), 0, pic.w - 1))] for u, v in map(pic.small, seeds)):
+            ground |= nd.binary_dilation(own, iterations=max(1, int(0.016 * UNIT)))
     # A place that slipped onto the skin would take all of it along.
     wrong = []
     for k, h in enumerate(hair):
@@ -814,8 +822,16 @@ def dyed(pic, mask):
         if here.sum() < 0.0012 * UNIT ** 2:
             continue
         c = lab[here]
-        lo, hi = np.percentile(c[:, 0], [35, 80])
-        rows.append([top - 0.025, *np.median(c[(c[:, 0] >= lo) & (c[:, 0] <= hi)], axis=0)])
+        lo, hi = np.percentile(c[:, 0], [35, 88])
+        c = c[(c[:, 0] >= lo) & (c[:, 0] <= hi)]
+        # Lines and lights make a strong colour greyer than it is.
+        mid = np.median(c, axis=0)
+        if np.hypot(*mid[1:]) > 18:
+            turn = np.arctan2(c[:, 2], c[:, 1]) - math.atan2(mid[2], mid[1])
+            same = c[np.abs((turn + math.pi) % (2 * math.pi) - math.pi) < 0.45]
+            strong = np.hypot(same[:, 1], same[:, 2])
+            c = same[strong >= np.percentile(strong, 55)]
+        rows.append([top - 0.025, *np.median(c, axis=0)])
     if len(rows) < 5:
         return []
     rows = np.array(rows)

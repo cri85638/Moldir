@@ -283,7 +283,10 @@ def one_eye(pic, skin, spot, shut, tone, x, y):
     t, off = between(tone, skin.tone, ink)
     s, beside = between(tone, np.array([98.0, 0.0, 0.0]), ink)
     spot[rest] = "?"
-    spot[rest & (((t > 0.50) & (off < 16)) | ((s > 0.55) & (beside < 14)))] = "d"
+    # In a small picture a line is thinner than a pixel, and so mixed with the skin on both sides.
+    low = float(np.interp(pic.k, [2.0, 6.0], [0.50, 0.24]))
+    thin = (t > low) & (t - nd.uniform_filter(np.clip(t, 0, 1), int(0.055 * UNIT)) > 0.05)
+    spot[rest & ((((t > 0.50) | thin) & (off < 16)) | ((s > 0.55) & (beside < 14)))] = "d"
     # Lashes lie before the iris: a dark run from its upper edge down that is as thick as a line.
     if (spot == "d").any() and iris.any():
         ink_ = np.median(tone[(spot == "d") & (near < 0.13)], axis=0) if ((spot == "d") & (near < 0.13)).sum() > 40 else ink
@@ -607,6 +610,7 @@ def find_marks(pic, skin, lab, hair, eyes, lids, brows, mouth, outline, axis):
     some = free & np.isin(lab, ["d", "c", "w"]) & ~skin.alike(pic.lab)
     # What a line runs out of the face with is hair or an ornament.
     border = nd.binary_dilation(~free, iterations=1) & free
+    by_hair = nd.binary_dilation(hair, iterations=int(0.075 * UNIT))
     out = []
     for size, box, mask in pieces(some, 0.000025):
         u0, v0, u1, v1 = span(pic, box)
@@ -617,11 +621,15 @@ def find_marks(pic, skin, lab, hair, eyes, lids, brows, mouth, outline, axis):
         tone = np.median(pic.lab[core if core.sum() > 8 else mask], axis=0)
         # Lines of the drawing are thin for their length and black; a scar has a colour.
         fat = 2 * nd.distance_transform_edt(np.pad(mask[box], 1)).max() / UNIT / max(wide, high)
-        inky = tone[0] < 38 and math.hypot(tone[1], tone[2]) < 16
+        # In a small picture lines are blurred: grey, and lighter than ink.
+        inky = math.hypot(tone[1], tone[2]) < 16 and tone[0] < (38 if tone[0] < 38 or math.hypot(tone[1], tone[2]) > 13 else 66)
         if fat < 0.05 or (inky and fat < 0.45) or (area < 0.00016 and fat < 0.45):
             continue
+        # A small picture does not show a small thing well enough to copy it.
+        if pic.k > 3 and area < 0.0008 and np.linalg.norm(tone - skin.tone) < 45:
+            continue
         # On the forehead a loose lock is likelier than a mark.
-        if 0.5 * (v0 + v1) > EYE + 0.10 and fat < 0.40:
+        if 0.5 * (v0 + v1) > EYE + 0.08 and (fat < 0.40 or (mask & by_hair).any()):
             continue
         p = polygon(pic, mask, 0.0008 if area < 0.0006 else 0.0015)
         if p:
@@ -642,16 +650,19 @@ def beard(pic, skin, lab, seeds, outline):
     far = np.min([np.linalg.norm((pic.lab - t) * [0.6, 1, 1], axis=-1) for t in tones], axis=0)
     some = (far < 13) & (skin.far(pic.lab) > skin.near) & (np.abs(u) < 0.26) & (v > -0.02) & (v < 0.26)
     some = nd.binary_opening(some, iterations=2)
-    out = []
+    all_ = np.zeros(some.shape, bool)
     for size, box, mask in pieces(some, 0.0006):
         u0, v0, u1, v1 = span(pic, box)
         # On the chin, or beside the mouth, not hair that hangs there.
         if u0 > 0.10 or u1 < -0.10 or v1 > 0.25:
             continue
-        ring = polygon(pic, mask & (v > 0.006), 0.0015)
-        if ring:
-            out.append({"color": hexed(np.median(pic.lab[mask], axis=0)), "points": ring, "area": size / UNIT ** 2})
-    return out
+        all_ |= mask
+    if not (all_ & (np.abs(u) < 0.10) & (v < 0.09)).any():
+        return []
+    # One of our own: it goes round the chin, where a picture from in front shows only a rim.
+    wide = float(np.ptp(np.percentile(u[all_], [2, 98])))
+    word = "beard" if wide > 0.34 and np.percentile(v[all_], 95) > 0.13 else "goatee"
+    return [f'mark("{word}", color="{hexed(np.median(pic.lab[all_], axis=0))}", size={min(1.14, max(0.8, wide / (0.42 if word == "beard" else 0.20))):.2f})']
 
 
 def engine(seen):
@@ -754,7 +765,8 @@ def make(picture, opt):
         spot = lab[max(0, int(y) - r[1]):int(y) + r[1], max(0, int(x) - r[0]):int(x) + r[0]]
         shows = 1 - float(np.isin(spot, ["h", "?"]).mean()) if spot.size else 0.0
         clear.append(0.0 if closed in ("both", ("left", "right")[k]) else round(shows if shows > 0.45 else 0.0, 3))
-    marks = [] if opt.get("marks", [""])[0] == "none" else beard(pic, skin, lab, seeds, outline) + find_marks(pic, skin, lab, hair, eyes, lids, brows, mouth, outline, axis)
+    hairy = [] if opt.get("marks", [""])[0] == "none" else beard(pic, skin, lab, seeds, outline)
+    marks = [] if opt.get("marks", [""])[0] == "none" else find_marks(pic, skin, lab, hair, eyes, lids, brows, mouth, outline, axis)
     # Round the eyes only what belongs to them counts.
     ys, xs = np.mgrid[0:pic.h, 0:pic.w]
     u, v = pic.head(xs, ys)
@@ -794,7 +806,11 @@ def make(picture, opt):
     # Lines take the colour they have on the picture.
     lash = fill(pic, got["draw"]["lash"]) & (lab == "d")
     if lash.sum() > 60:
-        tone = hexed(np.median(pic.lab[lash], axis=0))
+        own = pic.lab[lash]
+        tone = np.median(own[own[:, 0] <= np.percentile(own[:, 0], 35)], axis=0)
+        # What the small size of a picture took from them they get back.
+        tone = skin.tone + (tone - skin.tone) * float(np.interp(pic.k, [2.0, 7.0], [1.0, 1.35]))
+        tone = hexed(np.array([max(6.0, tone[0]), *tone[1:]]))
         parts = [p.replace("lashes(", "lashes(", 1)[:-1] + f', color="{tone}")' if p.startswith("lashes(") else p for p in parts]
     both = [m for m in brows if m is not None]
     if both:
@@ -828,6 +844,7 @@ def make(picture, opt):
         else:
             parts[k] = parts[k][:-1] + f", blush={blush:.2f})"
     face = expression(mouth, closed)
+    parts += hairy
     with open(out, "w") as f:
         # Read by the other tools: how high the eyes lie over the chin on this model, and its turn.
         f.write(f"# face of {who}: eyes {got['over']:.4f} over the chin, turned {got['turn']:g}, tilted {pic.roll:.1f}\n")

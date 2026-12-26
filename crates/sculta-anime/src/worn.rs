@@ -218,6 +218,11 @@ fn arc(t: f64, k: f64, front: f64) -> Vec3 {
 }
 
 impl Press {
+    /// How many bones all of it brings.
+    pub(crate) fn bones(all: &[Worn]) -> usize {
+        all.iter().map(|e| match THINGS[e.slot()].0 { "wings" => 6, "tail" => 7, _ => 0 }).sum()
+    }
+
     pub(crate) fn new(all: &[Worn]) -> Self {
         Self(all.iter().map(|e| (e.what, e.size)).collect())
     }

@@ -251,7 +251,11 @@ impl Mark {
             let chin = (size * mix(0.050, 0.030, ramp(0.045, 0.100, p[1])) - x).min(lip - 0.036 - p[1] - 9.0 * x * x / size).max((0.0085 - x).min(lip - 0.024 - p[1]));
             match word {
                 "moustache" => upper,
-                "goatee" => chin.max(if size > 1.15 { upper } else { -1.0 }),
+                // By itself it is broad below and draws in towards the lip.
+                "goatee" => {
+                    let half = size * crate::mesh::lookup(&[[-0.020, 0.092], [0.020, 0.084], [0.048, 0.064], [0.074, 0.044], [0.100, 0.030]], p[1])[1];
+                    (half - x).min(lip - 0.032 - p[1] - 6.0 * x * x / size).max((0.0085 - x).min(lip - 0.022 - p[1])).max(if size > 1.15 { upper } else { -1.0 })
+                }
                 _ => (cheek(x) + 0.020 * (size - 1.0) - p[1]).min(-bare * 1.0).max(upper).max(chin),
             }
         };
