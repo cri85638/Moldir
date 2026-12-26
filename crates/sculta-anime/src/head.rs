@@ -46,7 +46,7 @@ const FRONT: [f64; 18] = [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.
 const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
 
 /// Loop that runs along the edge of the jaw, from the chin to below the ear.
-const JAW: f64 = 4.0;
+pub const JAW: f64 = 4.0;
 /// The neck the table above belongs to: half width, front and back.
 pub const NECK: [f64; 3] = [0.147, -0.236, -0.527];
 /// Loop of the neck in which the skin of the body ends.
@@ -176,6 +176,8 @@ pub struct Face {
     pub mouth_y: f64,
     /// Colour in the cheeks, 0 to 1.
     pub blush: f64,
+    /// Fine upright strokes drawn over the blush.
+    pub hatch: f64,
     /// Where eyes and brows rest: single measures go only so far from there.
     pub home: crate::bend::Home,
 }
@@ -221,6 +223,7 @@ impl Default for Face {
             mouth: 1.0,
             mouth_y: 0.0,
             blush: 0.35,
+            hatch: 0.0,
             home: Default::default(),
         }
         .at_home()
@@ -767,6 +770,18 @@ pub fn paint_skin(f: &Face) -> Image {
         let mut c = tint(f.skin, mix3(crate::kin::skin(f.kin, at[0], at[1] - 0.10), crate::kin::skin(f.kin, q[0].clamp(0.0, 0.5), q[1]), worn));
         let cheek = oval([x.abs(), y], [at[0] + 0.030, at[1] - 0.115], [0.060, 0.034], 6.0);
         c = mix3(c, blush, 0.55 * f.blush * edge(cheek, 0.100));
+        if f.hatch > 0.0 {
+            // Eight strokes of uneven length on each cheek, leaning a little outwards.
+            let far = (0..8)
+                .map(|k| {
+                    let (t, long) = (f64::from(k) - 3.5, 0.013 + 0.007 * crate::paint::hash(i64::from(k) + 5));
+                    let foot = at[0] + 0.024 + 0.0125 * t;
+                    let y0 = at[1] - 0.112 + 0.004 * crate::paint::hash(i64::from(k) + 40);
+                    stroke([x.abs(), y], &[[foot + 0.0015, y0 + long, 0.0004], [foot, y0, 0.0013], [foot - 0.0015, y0 - long, 0.0002]])
+                })
+                .fold(f64::MAX, f64::min);
+            c = mix3(c, tint(f.skin, [0.66, 0.36, 0.34]), 0.8 * f.hatch * edge(far, 0.0018));
+        }
         if let Some(tone) = f.shadow {
             c = mix3(c, tint(mix3(tone, [1.0; 3], 0.12), mix3(f.skin, [1.0; 3], 0.4)), spot.lid(x.abs(), y));
         }

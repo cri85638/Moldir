@@ -226,6 +226,30 @@ pub fn named(name: &str) -> Option<Pose> {
     Some(out)
 }
 
+/// A pose as it is written: a name, and after it, each behind a `;`, bones that are turned another
+/// way: `"stand; leftUpperArm 0 0 -40; head 0 10 0"`, degrees about X, Y and Z.
+pub fn read<'a>(m: &Model, text: &'a str) -> Result<(&'a str, Pose), String> {
+    let mut parts = text.split(';').map(str::trim);
+    let name = parts.next().unwrap_or_default();
+    let mut p = named(name).ok_or_else(|| format!("pose=\"{name}\" is not one of {}", POSES.join("|")))?;
+    for part in parts.filter(|p| !p.is_empty()) {
+        let bad = || format!("pose= takes \"name; bone x y z; ...\" in degrees, not \"{part}\"");
+        let mut w = part.split_whitespace();
+        let bone = w.next().ok_or_else(bad)?;
+        let turn: Vec<f64> = w.map(str::parse).collect::<Result<_, _>>().map_err(|_| bad())?;
+        let turn = <[f64; 3]>::try_from(turn).map_err(|_| bad())?;
+        if !turn.iter().all(|d| d.abs() <= 360.0) {
+            return Err(bad());
+        }
+        if !m.bones.iter().any(|b| b.human && b.name == bone) {
+            return Err(format!("pose=: there is no bone \"{bone}\"; they are called hips, spine, chest, upperChest, neck, head and left or right with Shoulder, UpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot"));
+        }
+        p.retain(|(n, _)| n != bone);
+        p.push((bone.into(), turn));
+    }
+    Ok((name, p))
+}
+
 /// How far the eyes turn at most, in degrees: sideways, up and down.
 pub const LOOK: [f64; 2] = [9.0, 5.5];
 

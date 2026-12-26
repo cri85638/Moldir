@@ -3,7 +3,7 @@
 
 use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
-use crate::cloth::{Coat, Bottom, Neck, Neckline, On, Pattern, Print, Shoes, Top};
+use crate::cloth::{Coat, Bottom, Neck, Neckline, On, Pattern, Print, Shoes, Swim, Top};
 use crate::hair::{Bangs, Cut, Drawn, Extra, Plait, Strand, Tails};
 use crate::lashes;
 use crate::model::Model;
@@ -30,9 +30,10 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 19] = [
-    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
-    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
+pub const KINDS: [(&str, &[&str], &[&str]); 20] = [
+    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under", "nails"]),
+    ("tan_lines", &["bikini", "none"], &["color"]),
+    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush", "hatch"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
     ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
@@ -43,7 +44,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 19] = [
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
-    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted"]),
+    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted", "mirror", "back", "tie"]),
     ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
     ("strand", &["lock", "tail"], &["points", "width", "lift", "layer", "mirror", "behind", "depth"]),
@@ -89,9 +90,9 @@ const BROW_NAMES: [&str; eyes::BROWS.len()] = {
     out
 };
 
-const GARMENTS: [&str; 34] = [
+const GARMENTS: [&str; 39] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt",     "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
-    "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom",
+    "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "swimsuit", "no_swimsuit", "choker", "no_choker", "rubber_boots",
 ];
 
 /// Kinds of body, each as factors of the usual one of its base, a woman's and a man's: height,
@@ -293,7 +294,20 @@ impl Character {
                     ("male", &mut s.male, 0.0, 1.0),
                 ])?;
                 paint("skin", &mut f.skin)?;
+                if get("nails").is_some() {
+                    paint("nails", self.nails.get_or_insert(hex(0xd8344a)))?;
+                }
                 paint("under", &mut self.outfit.under)
+            }
+            "tan_lines" => {
+                if name == Some("none") {
+                    self.tan = None;
+                    return Ok(());
+                }
+                if !crate::body::Figure::new(s.settled()).whole() {
+                    return Err("tan lines are for the bases \"woman\" and \"man\" with grown-up measures".into());
+                }
+                paint("color", self.tan.get_or_insert(mix3(f.skin, [1.0, 0.95, 0.88], 0.62)))
             }
             "head" => {
                 numbers(part, &mut [
@@ -306,6 +320,7 @@ impl Character {
                 ("point", &mut f.point, 0.0, 1.0),
                 ("ears", &mut f.ears, 0.5, 1.6),
                 ("blush", &mut f.blush, 0.0, 1.0),
+                ("hatch", &mut f.hatch, 0.0, 1.0),
             ])
             }
             "eyes" => {
@@ -581,8 +596,11 @@ impl Character {
                         _ => Tails::Buns,
                     };
                 }
-                flags(part, &mut [("braided", &mut h.braided), ("wrapped", &mut h.wrapped), ("knotted", &mut h.knotted)])?;
-                numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2)])
+                flags(part, &mut [("braided", &mut h.braided), ("wrapped", &mut h.wrapped), ("knotted", &mut h.knotted), ("mirror", &mut h.mirrored)])?;
+                if let Some(a) = get("tie") {
+                    h.tie = Some(color("tie", a)?);
+                }
+                numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2), ("back", &mut h.tail_back, 0.0, 1.0)])
             }
             "braids" => {
                 if let Some(w) = name {
@@ -803,6 +821,50 @@ impl Character {
                 }
                 paint("color", &mut o.sock_color)
             }
+            // In place of top and bottom, and like going without them for grown-ups alone.
+            "swimsuit" => {
+                only(&["color", "trim", "pattern"])?;
+                if !crate::body::Figure::new(self.shape.settled()).whole() {
+                    return Err("\"swimsuit\" is for the bases \"woman\" and \"man\" with grown-up measures".into());
+                }
+                if o.swim.is_none() {
+                    (o.top, o.neck, o.bottom, o.socks) = (Top::None, Neck::None, Bottom::None, 0.0);
+                }
+                let s = o.swim.get_or_insert(Swim { color: hex(0x35498f), trim: hex(0x35498f), window: false });
+                if let Some(a) = get("color") {
+                    s.color = color("color", a)?;
+                    s.trim = s.color;
+                }
+                if let Some(a) = get("pattern") {
+                    s.window = word("pattern", a, &[("plain", false), ("window", true)])?;
+                }
+                paint("trim", &mut s.trim)
+            }
+            "no_swimsuit" => {
+                only(&[])?;
+                if o.swim.take().is_some() {
+                    (o.top, o.top_color) = (Top::Shirt, hex(0xfbfbfd));
+                    (o.bottom, o.hem) = (Bottom::Shorts, 0.50);
+                }
+                Ok(())
+            }
+            "choker" => {
+                only(&["color"])?;
+                paint("color", o.choker.get_or_insert(hex(0x2b2b33)))
+            }
+            "no_choker" => {
+                only(&[])?;
+                o.choker = None;
+                Ok(())
+            }
+            "rubber_boots" => {
+                only(&["color", "trim"])?;
+                if o.shoes != Shoes::Rubber {
+                    (o.shoes, o.shoe_color, o.sole_color, o.socks) = (Shoes::Rubber, hex(0xe0c040), hex(0x26262c), 0.0);
+                }
+                paint("trim", &mut o.sole_color)?;
+                paint("color", &mut o.shoe_color)
+            }
             "loafers" | "sneakers" | "boots" | "turnshoes" | "riding_boots" => {
                 only(if name == "boots" { &["color", "trim", "height"] } else { &["color"] })?;
                 let (shoes, c) = match name {
@@ -908,7 +970,7 @@ pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) 
 /// The same with a shape for the left and the right hand, see [`pose::HANDS`]; "" leaves a hand as
 /// the pose has it.
 pub fn handed(m: &Model, pose: &str, face: &str, grips: &[&str], hands: [&str; 2], to: [f64; 2]) -> Result<Model, String> {
-    let mut p = pose::named(pose).ok_or_else(|| format!("pose=\"{pose}\" is not one of {}", pose::POSES.join("|")))?;
+    let (pose, mut p) = pose::read(m, pose)?;
     if !FACES.contains(&face) {
         return Err(format!("face=\"{face}\" is not one of {}", FACES.join("|")));
     }
@@ -969,10 +1031,10 @@ pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
     let hair = ["hair", "hair_cut", "hair_ties", "hair_gold", "hair_pearls", "hair_bow", "cat_ears"];
     let wanted = |n: &str| match show {
         "all" => true,
-        "body" => n == "body" || head.contains(&n),
+        "body" => matches!(n, "body" | "tan_lines") || head.contains(&n),
         "bald" => head.contains(&n),
         "head" => n == "glasses" || head.contains(&n) || hair.contains(&n),
-        _ => !hair.contains(&n) && !head.contains(&n) && n != "body",
+        _ => !hair.contains(&n) && !head.contains(&n) && !matches!(n, "body" | "tan_lines"),
     };
     if !SHOWS.contains(&show) {
         return Err(format!("show=\"{show}\" is not one of {}", SHOWS.join("|")));

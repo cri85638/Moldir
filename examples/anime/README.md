@@ -18,5 +18,6 @@ sculta eval --strict --size 700 --out aoi.vrm --render aoi.png examples/anime/ao
 | [`iris.sculta`](iris.sculta) | Woman drawn by lot: looped braids, shirt, tie and trousers |
 | [`vera.sculta`](vera.sculta) | Woman drawn by lot: bob, blazer and tie, with the face `pout` |
 | [`rudeus.sculta`](rudeus.sculta) | Fan art from a picture: hair made after it with `picture.py hair`, long coat with a flap, tabard, belt, strapped boots, one hand on the hip |
+| [`caro.sculta`](caro.sculta) | Diver after a drawing and a model sheet: tan lines, swimsuit with a window, choker, rubber boots, varnished nails, a mask and a snorkel as props, a pose written bone by bone |
 
 `.vrm` is VRM 1.0 and needs a reader for that version, such as UniVRM in Unity, the VRM add-on for Blender, or three.js with `@pixiv/three-vrm` (the one these files were tested with). The same file named `.glb` opens in any glTF viewer, without toon shading.

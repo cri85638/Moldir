@@ -131,6 +131,16 @@ impl Cloth {
     /// Makes the net twice as fine where `there` says so for a corner of a face, and rounds it, as
     /// modelling programs do.
     pub fn finer(&mut self, there: impl Fn(&Point) -> bool) {
+        self.split(there, true);
+    }
+
+    /// The same without rounding it: every new point lies on the skin as it is, so that what is worn
+    /// close to it never sinks in.
+    pub fn denser(&mut self, there: impl Fn(&Point) -> bool) {
+        self.split(there, false);
+    }
+
+    fn split(&mut self, there: impl Fn(&Point) -> bool, round: bool) {
         let fine: Vec<bool> = self.faces.iter().map(|f| f.iter().any(|i| there(&self.points[*i as usize]))).collect();
         let edges = self.edges();
         let old = self.points.clone();
@@ -151,7 +161,7 @@ impl Cloth {
         order.sort_unstable_by_key(|e| *e.0);
         for (e, faces) in order {
             let (a, b) = (&old[e.0 as usize], &old[e.1 as usize]);
-            let inside = faces.len() == 2 && faces.iter().all(|f| fine[*f]);
+            let inside = round && faces.len() == 2 && faces.iter().all(|f| fine[*f]);
             let p = if inside {
                 let [c, d] = [middles[faces[0]], middles[faces[1]]].map(|m| self.points[m.expect("fine") as usize].clone());
                 Point::mixed(&[(a, 0.25), (b, 0.25), (&c, 0.25), (&d, 0.25)])
@@ -172,7 +182,7 @@ impl Cloth {
             }
         }
         for (i, (mut faces, mut to, whole)) in around {
-            if !whole {
+            if !whole || !round {
                 continue;
             }
             faces.sort_unstable();

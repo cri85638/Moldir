@@ -77,8 +77,42 @@ fn every_word_gives_sound_meshes() {
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "print")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
-        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom")) { "woman" } else { BASES[i % BASES.len()] };
+        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom" | "wear swimsuit" | "tan_lines bikini")) { "woman" } else { BASES[i % BASES.len()] };
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
+    }
+}
+
+/// A swimsuit and the light skin under one are for grown-ups alone, in whatever order it is asked.
+#[test]
+fn swimwear_is_for_grown_ups() {
+    let parts = ["wear swimsuit pattern=window", "tan_lines bikini", "wear choker", "wear rubber_boots"];
+    let m = design("woman", &parts).build();
+    check(&m, "swimsuit");
+    for name in ["swimsuit", "tan_lines", "choker", "shoe_tops"] {
+        assert!(!piece(&m, name).pos.is_empty(), "no {name}");
+    }
+    assert!(!m.parts.iter().any(|p| matches!(p.name, "top" | "skirt")), "a swimsuit comes in place of top and skirt");
+    for who in ["girl", "boy"] {
+        for call in &parts[..2] {
+            assert!(base(who).expect("base").apply(&part(call)).is_err(), "{who}: {call}");
+        }
+        // Put on a grown-up who is then made younger, it goes.
+        let mut c = design("woman", &parts);
+        c.shape = base(who).expect("base").shape;
+        let m = c.build();
+        assert!(!m.parts.iter().any(|p| matches!(p.name, "swimsuit" | "tan_lines")) && m.parts.iter().any(|p| p.name == "top"), "{who} stays dressed");
+    }
+}
+
+/// A pose can be written out bone by bone.
+#[test]
+fn poses_take_single_bones() {
+    let m = design("woman", &[]).build();
+    let (rest, up) = (shown(&m, "t", "calm", &[]).expect("t"), shown(&m, "t; leftUpperArm 0 0 60", "calm", &[]).expect("bones"));
+    assert!(bone(&up, "leftHand")[1] > bone(&rest, "leftHand")[1] + 0.2);
+    assert_eq!(bone(&up, "rightHand"), bone(&rest, "rightHand"));
+    for bad in ["nowhere", "t; leftWing 0 0 1", "t; head 0 0", "t; head 0 0 x", "t; head 0 0 999"] {
+        assert!(shown(&m, bad, "calm", &[]).is_err(), "{bad}");
     }
 }
 

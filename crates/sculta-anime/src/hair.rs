@@ -111,6 +111,12 @@ pub struct Hair {
     pub tail_width: f64,
     /// Up or down on the head, in head heights.
     pub tail_y: f64,
+    /// A tail on the side sits on the left instead of the right.
+    pub mirrored: bool,
+    /// How far round to the back of the head it sits, 0 to 1.
+    pub tail_back: f64,
+    /// The band round tied hair, when it is not as the rest of the ribbons.
+    pub tie: Option<Rgb>,
     /// 0 smooth and combed, 1 wild and spiky.
     pub spiky: f64,
     /// 0 all one length, 1 cut in steps that lie over each other like shingles.
@@ -165,7 +171,7 @@ impl Default for Hair {
             tails: Tails::None,
             tail_length: 1.8,
             tail_width: 1.0,
-            tail_y: 0.0,
+            mirrored: false, tail_back: 0.0, tie: None, tail_y: 0.0,
             spiky: 0.0,
             layers: 0.25,
             blunt: 0.0,
@@ -993,7 +999,7 @@ impl Hair {
             Tails::Low => vec![(v(0.0, 0.250 + up, -0.690), v(0.0, -0.45, -0.80))],
             Tails::HalfUp => vec![(self.shell(PI, 0.70, 0.030) + Vec3::Y * up, v(0.0, 0.10, -0.95))],
             Tails::Front => [1.0, -1.0].map(|s| (v(0.240 * s, 0.225 + up, -0.555), v(0.62 * s, -0.62, 0.20))).to_vec(),
-            Tails::Side => vec![(v(-0.305, 0.875 + up, -0.250), v(-0.80, 0.42, 0.16))],
+            Tails::Side => { let (s, b) = (if self.mirrored { 1.0 } else { -1.0 }, self.tail_back); vec![(v(0.305 * s * (1.0 - 0.35 * b * b), 0.875 + up, -0.250 - 0.36 * b), v(0.80 * s * (1.0 - 0.45 * b), 0.42, 0.16 - 0.90 * b))] },
             Tails::Bun => {
                 let c = v(0.0, 0.290 + up, -0.745);
                 self.combed(parts, head, v(0.0, 0.290 + up, -0.660), None);
