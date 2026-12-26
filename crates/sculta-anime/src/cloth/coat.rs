@@ -13,8 +13,8 @@ use std::f64::consts::PI;
 const LIGHT: Rgb = [0.933, 0.902, 0.855];
 
 /// A skirt that goes on where a form ends.
-struct Hang {
-    cover: Cover,
+pub(super) struct Hang {
+    pub(super) cover: Cover,
     hem: f64,
     /// Depth of its folds at the hem in metres.
     deep: f64,
@@ -22,7 +22,7 @@ struct Hang {
 
 impl Tailor<'_> {
     /// Cloth over the torso with `ease` room, hanging straight from chest and shoulder blades.
-    fn hung(&self, ease: f64, loose: f64) -> Form {
+    pub(super) fn hung(&self, ease: f64, loose: f64) -> Form {
         let f = self.fig;
         let mut form = f.torso(ease);
         for r in form.0.iter_mut().filter(|r| f.share(r[0]) > 0.945) {
@@ -36,7 +36,7 @@ impl Tailor<'_> {
 
     /// The skirt below such a form; `flare` is how much it opens for every metre in front, at the
     /// sides and behind.
-    fn hang(&self, form: &Form, hem: f64, flare: [f64; 3], deep: f64) -> Hang {
+    pub(super) fn hang(&self, form: &Form, hem: f64, flare: [f64; 3], deep: f64) -> Hang {
         let f = self.fig;
         let cover = form.4.as_deref().expect("a cover").clone();
         let from = f.y(FALL + 0.012);
@@ -111,7 +111,7 @@ impl Tailor<'_> {
     }
 
     /// Bones by place, but stiff across the shoulders whatever the arms do.
-    fn steady(&self, m: &mut Mesh) {
+    pub(super) fn steady(&self, m: &mut Mesh) {
         m.paint_skin(|p| self.fig.skin_at(self.bones, v(p.x * 0.35, p.y, p.z)));
     }
 

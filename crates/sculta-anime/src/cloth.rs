@@ -11,10 +11,16 @@ use std::f64::consts::PI;
 
 mod coat;
 mod drawn;
+mod kimono;
+mod layers;
 mod medieval;
 mod trims;
+mod weave;
 pub use drawn::{Cloth as On, Neckline, Print};
+pub use layers::{Apron, Cape, Layer, Over};
 pub use trims::{beside, Kind, Place, Trim, PLACES};
+pub(crate) use trims::{frilled, ruffle};
+pub use weave::{Weave, WEAVES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Top {
@@ -32,8 +38,11 @@ pub enum Top {
     Tabard,
     /// Nothing over the plain body; for grown-ups.
     None,
-    /// A plain top of any neckline, with or without sleeves. Last, as the folds go by the order.
+    /// A plain top of any neckline, with or without sleeves. New ones follow, as the folds go by the
+    /// order.
     Plain,
+    /// Two crossed fronts, wide sleeves and a broad sash.
+    Kimono,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +52,8 @@ pub enum Bottom {
     Shorts,
     /// Close-fitting woollen legs.
     Hose,
+    /// The straight wrap of a kimono, made with it.
+    Wrap,
     /// Nothing over the plain body; for grown-ups.
     None,
 }
@@ -56,6 +67,8 @@ pub enum Shoes {
     Turnshoes,
     /// Tall boots with a turned-down cuff.
     Riding,
+    /// A flat sole held by two straps that meet between the toes.
+    Sandals,
     /// Bare feet, or socks alone.
     None,
 }
@@ -75,6 +88,19 @@ pub enum Pattern {
     Stripes,
     /// One line near the hem.
     Hem,
+    Woven(Weave),
+}
+
+impl Pattern {
+    /// The same as a printed cloth, for what has no pleats.
+    fn weave(self) -> Weave {
+        match self {
+            Pattern::Plain | Pattern::Hem => Weave::Plain,
+            Pattern::Plaid => Weave::Plaid,
+            Pattern::Stripes => Weave::Stripes,
+            Pattern::Woven(w) => w,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +118,10 @@ pub struct Outfit {
     pub bottom: Bottom,
     pub bottom_color: Rgb,
     pub pattern: Pattern,
+    /// What is woven into the top, and the colours of the patterns of top and bottom; none for the
+    /// usual ones.
+    pub weave: Weave,
+    pub ink: [Option<Rgb>; 2],
     /// Hem of the skirt or shorts as a share of the chin height; the knee is at 0.37.
     pub hem: f64,
     /// A skirt without pleats, and one that belongs to its top as a dress.
@@ -112,7 +142,7 @@ pub struct Outfit {
     pub neck_size: f64,
     /// The plain top and shorts painted on the skin of whoever is no grown-up.
     pub under: Rgb,
-    /// Straps wound round knee-high boots; none for the usual laced ones.
+    /// Straps wound round knee-high boots, none for the usual laced ones; and those of sandals.
     pub boot_straps: Option<Rgb>,
     pub coat: Option<Coat>,
     /// A belt low on the hips.
@@ -121,6 +151,10 @@ pub struct Outfit {
     pub puff: f64,
     /// What is sewn on.
     pub trims: Vec<Trim>,
+    /// Worn over the top, with the coat, if there is one, over all of it.
+    pub layer: Option<Layer>,
+    pub apron: Option<Apron>,
+    pub cape: Option<Cape>,
 }
 
 /// A long hooded coat worn open over everything else.
@@ -299,6 +333,7 @@ impl Tailor<'_> {
             Top::Hoodie => c(0.632, 0.966, 0.0145, 0.92, 0.0190, 0.012),
             Top::Blazer => c(0.612, 0.964, 0.0140, 0.66, 0.0155, 0.0),
             Top::Tunic | Top::Gown | Top::Tabard | Top::None => c(0.655, 0.976, 0.0, 0.0, 0.0, 0.0),
+            Top::Kimono => c(self.band() - 0.010, 0.955, 0.0095, 0.42, 0.0135, 0.0),
         }
     }
 
@@ -624,6 +659,7 @@ impl Tailor<'_> {
         self.feet(&mut out);
         self.printed(&mut out);
         self.trims(&mut out);
+        self.layered(&mut out);
         self.coat(&mut out);
         self.hip_belt(&mut out);
         out
@@ -647,6 +683,9 @@ impl Tailor<'_> {
         }
         if share > 0.6 {
             // Only the neck, and the throat in a sailor's V.
+            if o.top == Top::Kimono {
+                return share > 0.872 && self.in_neck(p);
+            }
             let throat = (o.top == Top::Sailor && share > 0.895 && p.z > f.g(-0.070) && p.x.abs() < f.g(0.062)) || (matches!(o.top, Top::Gown | Top::Tunic) && share > 0.872 && (self.in_neck(p) || (o.top == Top::Tunic && share > 0.886 && p.z > 0.0 && p.x.abs() < f.g(0.026))));
             return throat || (share > 0.957 && p.x.abs() < f.g(0.060));
         }
@@ -654,6 +693,7 @@ impl Tailor<'_> {
             Bottom::Skirt => 0.575,
             Bottom::Pants | Bottom::Hose => if self.barefoot() || self.own_feet() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
+            Bottom::Wrap => if o.top_hem > 0.0 { o.top_hem + 0.03 } else { 0.085 },
             Bottom::None => 0.575,
         };
         share < covered && !(self.strapped() && share < 0.24) && share > o.socks - 0.02 && (share > 0.02 || self.barefoot() || self.own_feet())
@@ -661,7 +701,7 @@ impl Tailor<'_> {
 
     /// Whether a teenager's own feet, which are not modelled under socks, show in low shoes.
     pub fn own_feet(&self) -> bool {
-        !self.fig.whole() && matches!(self.outfit.shoes, Shoes::Loafers | Shoes::Sneakers) && self.outfit.socks <= 0.02 && self.outfit.bottom != Bottom::Hose
+        !self.fig.whole() && matches!(self.outfit.shoes, Shoes::Loafers | Shoes::Sneakers | Shoes::Sandals) && self.outfit.socks <= 0.02 && self.outfit.bottom != Bottom::Hose
     }
 
     pub fn barefoot(&self) -> bool {
@@ -681,6 +721,10 @@ impl Tailor<'_> {
         }
         if matches!(o.top, Top::Tunic | Top::Gown) {
             self.medieval(out);
+            return;
+        }
+        if o.top == Top::Kimono {
+            self.kimono(out);
             return;
         }
         if o.top == Top::None {
@@ -703,7 +747,9 @@ impl Tailor<'_> {
         let size = form.1.out / self.fig.g(0.0235) * (1.0 - male);
         let (full, large) = (size.min(1.2), 1.0 + 0.30 * (size - 1.0).max(0.0));
         let (turn, apex) = (form.angle(form.1.x, form.1.y), self.fig.share(form.1.y));
+        let print = self.top_print();
         let common = move |s: Spot, mut p: Rgb| -> Rgb {
+            p = print(s, p);
             p = mix3(p, dark, 0.95 * folds(s, o.top as i64 + 3));
             if let Spot::Torso(a, y) = s {
                 let fold = |q: [f64; 2], pts: &[[f64; 3]]| edge(stroke(q, pts), 0.0022);
@@ -849,7 +895,7 @@ impl Tailor<'_> {
                     p
                 }));
             }
-            Top::None | Top::Tunic | Top::Gown | Top::Tabard => {}
+            Top::None | Top::Tunic | Top::Gown | Top::Tabard | Top::Kimono => {}
             Top::Hoodie => {
                 self.hoodie(out, &c, &form, &common);
                 self.neckwear(out, &form, 0.940, 0.185);
@@ -1209,7 +1255,7 @@ impl Tailor<'_> {
             out.push(Piece { name: "undershorts", mesh: m, image: Image::flat(times(c, 0.45)), double_sided: true });
             return;
         }
-        if o.bottom == Bottom::None {
+        if matches!(o.bottom, Bottom::None | Bottom::Wrap) {
             return;
         }
         if o.bottom == Bottom::Hose {
@@ -1284,9 +1330,10 @@ impl Tailor<'_> {
         f.round_seat(&mut m);
         let ink = times(c, 0.5);
         let over = if self.tucked() || matches!(o.top, Top::None | Top::Tunic | Top::Gown | Top::Tabard) { 0.0 } else { self.cut().hem };
+        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(beside(c)));
         let image = Image::paint(1024, 1024, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
-            let mut p = c;
+            let mut p = if weave == Weave::Plain { c } else { weave::woven(weave, [k * 0.30, f.y(s)], c, print) };
             // Crease, knee and ankle folds, side seam, hem, waistband.
             let q = [k * 0.30, s];
             let fold = |pts: &[[f64; 3]]| edge(stroke(q, pts), 0.003);
@@ -1330,6 +1377,7 @@ impl Tailor<'_> {
     fn skirt(&self) -> (Mesh, Image) {
         let (f, o) = (self.fig, self.outfit);
         let pleats = 24;
+        let wide = if matches!(o.pattern, Pattern::Woven(_)) { 12 } else { 1 };
         let rows = 9;
         let band = self.band();
         let cover = self.pleated();
@@ -1366,8 +1414,10 @@ impl Tailor<'_> {
         for p in 0..pleats {
             let one = 2.0 * PI / f64::from(pleats);
             let a = f64::from(p) * one;
-            strip(&mut m, [a, a + one], [1.0, 0.0], 3, [0.0, 0.94]);
-            strip(&mut m, [a + one, a + one], [0.0, 1.0], 1, [0.94, 1.0]);
+            // What is strewn over the cloth is drawn over all of it, the rest once for every pleat.
+            let of = |u: f64| (f64::from(p % wide) + u) / f64::from(wide);
+            strip(&mut m, [a, a + one], [1.0, 0.0], 3, [of(0.0), of(0.94)]);
+            strip(&mut m, [a + one, a + one], [0.0, 1.0], 1, [of(0.94), of(1.0)]);
         }
         // Each strip keeps its own normals, so the steps stay crisp.
         m.nrm = {
@@ -1383,11 +1433,17 @@ impl Tailor<'_> {
         let c = o.bottom_color;
         let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.75));
         let tall = band - o.hem;
-        let image = Image::paint(64, 512, |u, w| {
+        let light = o.ink[1].unwrap_or(light);
+        let print = o.ink[1].unwrap_or(beside(c));
+        // As wide as it lies half way down.
+        let round = 2.0 * PI * cover.far(0.5 * PI, f.y(mix(o.hem, band, 0.4))) / f64::from(pleats);
+        let image = Image::paint(64 * wide as usize, 512, |u, w| {
             let y = w * tall;
+            let (all, u) = (u * f64::from(wide), (u * f64::from(wide)).fract());
             let mut p = c;
             match o.pattern {
                 Pattern::Plain => {}
+                Pattern::Woven(k) => p = weave::woven(k, [all * round, y * f.y(1.0)], c, print),
                 Pattern::Hem => {
                     p = mix3(p, light, edge((y - 0.026).abs() - 0.0035, 0.0015));
                     p = mix3(p, light, edge((y - 0.038).abs() - 0.0012, 0.0015));
@@ -1514,6 +1570,25 @@ impl Tailor<'_> {
         if o.shoes == Shoes::None {
             return;
         }
+        if o.shoes == Shoes::Sandals {
+            // The straps part between the toes and run over the foot to both sides.
+            let on = |t: f64, k: f64| {
+                let ring = section(t, f.g(0.0026), None, false);
+                let (i, k) = (k.floor().rem_euclid(18.0) as usize, k - k.floor());
+                ring[i].lerp(ring[(i + 1) % 18], k)
+            };
+            let from = on(0.845, 5.3);
+            let mut m = cord(&[from, v(from.x, sole, from.z)], |_| f.g(0.0030));
+            for to in [-0.9, 9.9] {
+                let path: Vec<Vec3> = (0..=14).map(|i| { let q = f64::from(i) / 14.0; on(mix(0.845, 0.46, q), mix(5.3, to, q.powf(1.25))) }).collect();
+                m.append(&cord(&path, |q| f.g(mix(0.0034, 0.0046, q))));
+            }
+            let mut m = m.both_sides();
+            self.weigh_foot(&mut m);
+            out.push(Piece { name: "straps", mesh: m, image: Image::flat(o.boot_straps.unwrap_or(beside(c))), double_sided: false });
+            out.push(Piece { name: "soles", mesh: build(f.g(0.0040), Some([0.0, sole]), false), image: Image::flat(c), double_sided: false });
+            return;
+        }
         let upper = build(0.0, None, loafers);
         let (dark, ink, white) = (shade_of(c), times(c, 0.45), [0.97; 3]);
         // `u` runs heel to toe, `w` round the section from the outer side over the top.
@@ -1546,7 +1621,7 @@ impl Tailor<'_> {
                         if top < 0.50 { p = mix3(p, white, edge(d, 0.008)); }
                     }
                 }
-                Shoes::None => {}
+                Shoes::None | Shoes::Sandals => {}
                 Shoes::Turnshoes => {
                     // Seams of the leather, a strap over the instep with a button.
                     p = mix3(p, ink, 0.7 * edge((u - 0.30 - 0.05 * top).abs() - 0.003, 0.005));
@@ -1651,7 +1726,7 @@ impl Tailor<'_> {
     }
 
     fn sole(&self) -> f64 {
-        self.fig.g(if self.outfit.shoes == Shoes::Sneakers { 0.0145 } else { 0.0085 })
+        self.fig.g(match self.outfit.shoes { Shoes::Sneakers => 0.0145, Shoes::Sandals => 0.0130, _ => 0.0085 })
     }
 
     /// Puts the bare feet of a body into the shoes or the socks: as long, as wide and as high as

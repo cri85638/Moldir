@@ -46,7 +46,7 @@ const FRONT: [f64; 18] = [0.0, 0.032, 0.072, 0.125, 0.21, 0.295, 0.38, 0.465, 0.
 const BACK: [f64; 5] = [104.0, 120.0, 138.0, 158.0, 180.0];
 
 /// Loop that runs along the edge of the jaw, from the chin to below the ear.
-const JAW: f64 = 4.0;
+pub(crate) const JAW: f64 = 4.0;
 /// The neck the table above belongs to: half width, front and back.
 pub const NECK: [f64; 3] = [0.147, -0.236, -0.527];
 /// Loop of the neck in which the skin of the body ends.
@@ -736,6 +736,15 @@ impl Head<'_> {
         }
         k.ear_tris.iter().for_each(|t| m.tri(t[0], t[1], t[2]));
         m
+    }
+
+    /// The lowest place of the left ear, before a face is changed.
+    pub(crate) fn lobe(&self) -> Vec3 {
+        let ear = self.ear();
+        // The outermost of the lowest ones.
+        let low = ear.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        let near: Vec<Vec3> = ear.pos.iter().copied().filter(|p| p.y < low + 0.028).collect();
+        near.iter().copied().max_by(|a, b| a.x.total_cmp(&b.x)).unwrap_or(Vec3::ZERO)
     }
 
     /// A patch lying on the face, given by front-view positions row by row, raised by `lift`.

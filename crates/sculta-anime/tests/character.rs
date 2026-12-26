@@ -17,7 +17,7 @@ fn part(call: &str) -> Part {
     let (keys, word): (Vec<&str>, Vec<&str>) = words.partition(|w| w.contains('='));
     let args = keys.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| {
         let arg = match v {
-            "true" => Arg::Flag(true),
+            "true" | "false" => Arg::Flag(v == "true"),
             t => t.parse().map_or_else(|_| Arg::Text(t.into()), Arg::Num),
         };
         (k.to_string(), arg)
@@ -73,13 +73,19 @@ fn every_word_gives_sound_meshes() {
         sound(&head(who, &calls.each_ref().map(String::as_str)), &format!("{who} {calls:?}"));
     }
     let longest = KINDS.iter().filter(|k| !FACE.contains(&k.0)).map(|k| k.1.len()).max().expect("kinds");
-    for i in 0..longest {
+    // Four at a time.
+    let one = |i: usize| {
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "print")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
         let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom")) { "woman" } else { BASES[i % BASES.len()] };
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
-    }
+    };
+    std::thread::scope(|s| {
+        for k in 0..4 {
+            s.spawn(move || (k..longest).step_by(4).for_each(one));
+        }
+    });
 }
 
 #[test]
@@ -2062,4 +2068,93 @@ fn a_drawn_lock_lies_where_the_picture_has_it() {
     c.apply(&part("hair short")).expect("applies");
     assert!(c.hair.drawn.is_none() && c.hair.strands.is_empty());
     assert!(c.apply(&part("hair turn=10")).is_err());
+}
+
+/// How far along a ray from `from` a mesh is hit last.
+fn furthest(g: &Mesh, from: sculta_core::math::Vec3, d: sculta_core::math::Vec3) -> Option<f64> {
+    g.triangles()
+        .filter_map(|t| {
+            let [a, b, c] = t.map(|i| g.pos[i as usize]);
+            let (e, f) = (b - a, c - a);
+            let p = d.cross(f);
+            let det = e.dot(p);
+            let s = from - a;
+            let (u, q) = (s.dot(p) / det, s.cross(e));
+            let w = d.dot(q) / det;
+            let r = f.dot(q) / det;
+            (det.abs() > 1e-14 && u >= -1e-6 && w >= -1e-6 && u + w <= 1.0 + 1e-6 && r > 0.0).then_some(r)
+        })
+        .reduce(f64::max)
+}
+
+#[test]
+fn everything_worn_beside_the_clothes_is_sound() {
+    use sculta_anime::worn::THINGS;
+    let all: Vec<(&str, &str)> = THINGS.iter().flat_map(|(name, kinds)| kinds.iter().map(move |k| (*name, k.0))).collect();
+    // A few at a time, never two of one name.
+    let most = THINGS.iter().map(|t| t.1.len()).max().expect("kinds");
+    for i in 0..most {
+        let calls: Vec<String> = THINGS.iter().map(|(name, kinds)| if kinds.len() > 1 { format!("wear {name} kind={} size={}", kinds[i % kinds.len()].0, [0.6, 1.0, 1.5][i % 3]) } else { format!("wear {name}") }).collect();
+        let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
+        let who = BASES[i % BASES.len()];
+        // Nobody wears fifteen things at once: here only their form counts.
+        let m = design(who, &calls).build();
+        sound(&m, &format!("{who} {calls:?}"));
+        for part in ["gloves", "choker", "tail", "wings"] {
+            piece(&m, part);
+        }
+        assert!(m.bones.len() < 256, "{} bones", m.bones.len());
+    }
+    assert!(all.len() > 40);
+    // The same word again only changes what it names; another kind starts anew; all can go.
+    let mut c = design("girl", &["wear hat kind=witch color=#112233", "wear hat size=1.2"]);
+    assert_eq!((c.extras.len(), c.extras[0].size, c.extras[0].color.is_some()), (1, 1.2, true));
+    c.apply(&part("wear hat kind=beret")).unwrap();
+    assert!(c.extras[0].color.is_none() && c.extras[0].size == 1.0);
+    c.apply(&part("wear no_extras")).unwrap();
+    assert!(c.extras.is_empty());
+}
+
+#[test]
+fn hair_stays_under_a_hat() {
+    for (hat, hair) in [("cap", "messy"), ("witch", "long"), ("beret", "spiky"), ("beanie", "twin_tails"), ("straw", "ponytail"), ("top", "wolf"), ("santa", "buns")] {
+        let c = design("girl", &[&format!("hair {hair}"), &format!("wear hat kind={hat}")]);
+        let m = c.build();
+        let (f, g) = (Figure::new(c.shape), piece(&m, "hat"));
+        let mid = f.head_at(sculta_core::math::Vec3::new(0.0, 0.60, -0.335));
+        let (mut seen, mut out, mut worst, mut at) = (0, 0, 0.0_f64, [0.0; 3]);
+        for p in piece(&m, "hair").pos.iter().filter(|p| p.y > f.chin + 0.93 * f.head).step_by(23) {
+            let d = *p - mid;
+            seen += 1;
+            if furthest(g, mid, d.normalized()).is_none_or(|r| r < d.len()) {
+                out += 1;
+                worst = worst.max(d.len() - furthest(g, mid, d.normalized()).unwrap_or(0.0));
+                at = [p.x / f.head, (p.y - f.chin) / f.head, p.z / f.head];
+            }
+        }
+        assert!(seen > 20 && out * 50 < seen, "{hat} on {hair}: {out} of {seen} places stick out, up to {worst:.4}, at {at:.2?}");
+    }
+}
+
+#[test]
+fn layers_and_trims_are_sound() {
+    for (who, parts) in [
+        ("girl", vec!["wear dress sleeves=puff pattern=dots", "wear ruffles at=hem", "wear ruffles at=neck", "wear ruffles at=cuffs", "wear sash", "wear apron", "wear ribbon at=chest"]),
+        ("boy", vec!["wear tshirt pattern=stripes", "wear jacket kind=varsity", "wear pants pattern=plaid", "wear pockets at=chest"]),
+        ("woman", vec!["wear top neckline=v", "wear jacket kind=denim", "wear skirt pattern=flowers", "wear buttons at=double"]),
+        ("man", vec!["wear shirt puff=1.6", "wear vest", "wear cape", "wear belt"]),
+        ("girl", vec!["wear sailor puff=1", "wear cardigan", "wear skirt pleats=false", "wear ruffles at=tiers"]),
+        ("woman", vec!["wear kimono pattern=flowers puff=1.6"]),
+        ("girl", vec!["wear kimono", "wear skirt hem=0.09"]),
+    ] {
+        let mut m = design(who, &parts);
+        check(&m.build(), &format!("{who} {parts:?}"));
+        for p in ["wear no_layers", "wear no_trims"] {
+            m.apply(&part(p)).unwrap();
+        }
+        assert!(m.outfit.layer.is_none() && m.outfit.trims.is_empty() && m.outfit.apron.is_none() && m.outfit.cape.is_none());
+    }
+    // A shirt after a kimono takes its wrap away.
+    let c = design("girl", &["wear kimono", "wear shirt"]);
+    assert_eq!(c.outfit.bottom, sculta_anime::cloth::Bottom::Skirt);
 }

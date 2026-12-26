@@ -60,7 +60,7 @@ impl Neckline {
     }
 }
 
-impl Tailor<'_> {
+impl<'a> Tailor<'a> {
     /// The neckline as it is worn: only so low, and higher on whoever is no grown-up.
     pub(super) fn worn_neck(&self) -> Option<Neckline> {
         let n = self.outfit.neckline.as_ref().filter(|n| n.0.len() > 1 && self.outfit.top == Top::Plain)?;
@@ -274,11 +274,19 @@ impl Tailor<'_> {
         let c = o.bottom_color;
         let (dark, ink) = (shade_of(c), times(c, 0.5));
         let dress = o.dress;
+        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(super::beside(c)));
+        let round = cover.far(0.5 * PI, f.y(super::mix(o.hem, band, 0.4)));
         let image = Image::paint(1024, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
             let far = ramp(1.0, 0.0, w);
             let wave = (9.0 * a + 0.8 * (2.0 * a).sin()).cos();
-            let mut p = mix3(c, dark, 0.85 * ramp(-0.35, -0.75, wave) * ramp(0.10, 0.45, far) * (deep / 0.030).min(1.0));
+            let mut p = if weave == super::Weave::Plain { c } else { super::weave::woven(weave, [a * round, w * tall * f.y(1.0)], c, print) };
+            if o.pattern == super::Pattern::Hem {
+                for (at, half) in [(0.030, 0.0035), (0.042, 0.0012)] {
+                    p = mix3(p, print, edge((w * tall - at).abs() - half, 0.0012));
+                }
+            }
+            p = mix3(p, shade_of(p), 0.85 * ramp(-0.35, -0.75, wave) * ramp(0.10, 0.45, far) * (deep / 0.030).min(1.0));
             p = mix3(p, dark, 0.9 * edge((w * tall - 0.012).abs() - 0.0006, 0.0012));
             if dress {
                 p = mix3(p, dark, 0.8 * edge((w - 0.985).abs() - 0.002, 0.003));
@@ -304,6 +312,23 @@ impl Tailor<'_> {
             let up = 0.5 * ramp(band - 0.065, band + 0.005, s);
             crate::body::pack(vec![(hips, (1.0 - leg) * (1.0 - up)), (spine, (1.0 - leg) * up), (left, leg * l), (right, leg * (1.0 - l))])
         });
+    }
+
+    /// The pattern of a top over its colour.
+    pub(super) fn top_print(&self) -> impl Fn(Spot, Rgb) -> Rgb + 'a {
+        let (f, o) = (self.fig, self.outfit);
+        let ink = o.ink[0].unwrap_or(super::beside(o.top_color));
+        let (arm, girth) = (f.arm_length(), f.g(0.112));
+        move |s: Spot, p: Rgb| {
+            if o.weave == super::Weave::Plain || p != o.top_color {
+                return p;
+            }
+            super::weave::woven(o.weave, match s {
+                Spot::Torso(a, y) => [a * girth, f.y(y)],
+                Spot::Sleeve(t, k) => [k * f.g(0.110) + 1.0, -crate::body::even(t) * arm],
+                Spot::Lining => return p,
+            }, p, ink)
+        }
     }
 
     /// A top without a collar: its edge at the neck, and the folds all tops share.

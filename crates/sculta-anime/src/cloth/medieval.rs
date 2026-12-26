@@ -91,7 +91,7 @@ impl Tailor<'_> {
 
     /// Whether the skin shows in the neck of a gown or a tunic.
     pub(super) fn in_neck(&self, p: Vec3) -> bool {
-        let [wide, front, back, square] = if self.outfit.top == Top::Gown { LOW } else { HIGH };
+        let [wide, front, back, square] = match self.outfit.top { Top::Gown => LOW, Top::Kimono => super::kimono::NECK, _ => HIGH };
         self.neckline(p, wide, front, back, square) < self.fig.g(0.0035)
     }
 

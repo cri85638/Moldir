@@ -28,3 +28,4 @@ pub mod seen;
 pub mod skin;
 pub mod toon;
 pub mod vrm;
+pub mod worn;

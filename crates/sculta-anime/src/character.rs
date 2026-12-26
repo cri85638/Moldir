@@ -2,7 +2,7 @@
 
 use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
-use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
+use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top, Weave};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
 use crate::head::{self, Expression, Face, Head, Relief};
 use crate::marks::Mark;
@@ -10,6 +10,7 @@ use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use crate::skin::{self, Colours};
+use crate::worn::{Press, Worn};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -25,6 +26,8 @@ pub struct Character {
     pub hair_bow: Option<Rgb>,
     /// What lies on the skin of the face.
     pub marks: Vec<Mark>,
+    /// Hats, ears, jewellery, gloves, wings and the like.
+    pub extras: Vec<Worn>,
 }
 
 impl Default for Character {
@@ -47,6 +50,8 @@ impl Default for Character {
                 bottom: Bottom::Skirt,
                 bottom_color: hex(0x33457c),
                 pattern: Pattern::Plain,
+                weave: Weave::Plain,
+                ink: [None; 2],
                 hem: 0.470,
                 smooth: false,
                 dress: false,
@@ -64,11 +69,15 @@ impl Default for Character {
                 belt: None,
                 puff: 0.0,
                 trims: Vec::new(),
+                layer: None,
+                apron: None,
+                cape: None,
             },
             glasses: None,
             cat_ears: false,
             hair_bow: None,
             marks: Vec::new(),
+            extras: Vec::new(),
         }
     }
 }
@@ -190,6 +199,8 @@ impl Character {
             let ink = times(image.average(), 0.38);
             self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask: None, double_sided });
         }
+        self.gloves(&mut m, &fig, line);
+        self.worn(&mut m, &fig, line);
         m
     }
 
@@ -211,7 +222,7 @@ impl Character {
         m
     }
 
-    fn add(&self, m: &mut Model, name: &'static str, mut mesh: Mesh, toon: Toon) {
+    pub(crate) fn add(&self, m: &mut Model, name: &'static str, mut mesh: Mesh, toon: Toon) {
         if mesh.nrm.is_empty() {
             mesh.smooth_normals();
         }
@@ -466,8 +477,19 @@ impl Character {
         let mut h = self.hair.build(&Head { neck: fig.neck(), tuck: self.hair.over_ears(), ..Head::plain(&self.face) }, &clear);
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
-        let all = std::iter::once(&mut h.hair).chain(h.trims.iter_mut().map(|t| &mut t.0));
-        all.flat_map(|m| m.pos.iter_mut()).chain(h.chains.iter_mut().flat_map(|c| c.joints.iter_mut())).for_each(|p| *p = bend.hair(*p));
+        // A hat presses it down.
+        let press = Press::new(&self.extras);
+        let tails: Vec<bool> = h.chains.iter().map(|c| c.zone == Zone::Tail).collect();
+        let of = |s: &Option<(usize, f64)>| s.is_some_and(|s| tails[s.0]);
+        for (m, swing) in std::iter::once((&mut h.hair, &h.swing)).chain(h.trims.iter_mut().map(|t| (&mut t.0, &t.1))) {
+            for (p, s) in m.pos.iter_mut().zip(swing) {
+                *p = bend.hair(press.at(*p, of(s)));
+            }
+        }
+        for c in &mut h.chains {
+            let tail = c.zone == Zone::Tail;
+            c.joints.iter_mut().for_each(|p| *p = bend.hair(press.at(*p, tail)));
+        }
         h.hair.smooth_normals();
         h.hair.blend_normals(0.50, ball_normal);
         // Long hair hangs straight down for the light, or all its locks turn dark at one height.

@@ -46,8 +46,16 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con los ojos y el rostro ya aprobados, solo ajustados al dibujo; (2) las vocales que faltan (`ee`, `ou`) y las 52 expresiones del seguimiento facial; (3) volumen y detalle en la ropa, y más prendas; y, al final, más variedad en los personajes al azar.
 
-- **(1) Cara desde la imagen, empezada:** `crates/sculta-anime/src/seen.rs` recibe el dibujo como etiquetas (piel, blanco, iris, línea, ceja, pelo) y busca las medidas de **nuestra** cara que mejor lo cubren, siempre dentro de los límites de `bend.rs`. `skills/sculta-anime/scripts/face.py` (`picture.py face`) saca esas etiquetas de la imagen. Falta: afinar cejas e iris oscuros, exportarlo en `sculta-wasm` y `anime.mjs`, la pieza `mark` (lunares, labios, cicatrices, barba) y las pruebas.
-- **(2), (3) y variedad:** sin empezar.
+- **(1) Cara desde la imagen, funciona:** `picture.py face` (`skills/sculta-anime/scripts/face.py`) saca del dibujo etiquetas (piel, blanco, iris, línea, ceja, pelo) y `crates/sculta-anime/src/seen.rs` busca las medidas de **nuestra** cara que mejor lo cubren, siempre dentro de los límites de `bend.rs`: ojos, iris y sus tonos, pestañas, cejas, quijada, boca, luz y marcas. Escribe `_face=[...]`; en la receta va **después** de `_hair`, porque `hair(color=)` repone el color de cejas y pestañas. `hair --face ARCHIVO` toma de ahí la altura de los ojos y el giro.
+- **Piezas nuevas:** `mark("mole|freckles|scar|…|beard")` (`marks.rs`), `mouth(lips=, full=)`, `dye(y=, color=)` para pelo de varios colores (`hair.rs`).
+- **(2) Expresiones, hechas:** `faces.rs`: 23 con nombre (también `ee`, `ou`, `smile`, `laugh`, `grin`, `wink`, `smug`) y las 52 del seguimiento facial (ARKit / Perfect Sync), que solo se calculan al escribir el `.vrm` (accesores dispersos, 5 MB). En el archivo las expresiones van con mayúscula (`JawOpen`) y los nombres de las formas en la malla con minúscula (`jawOpen`). Comprobado solo en three-vrm: las páginas de VMagicMirror, Warudo y VSeeFace están bloqueadas por la red de este entorno.
+- **(3) Ropa, en curso:**
+  - `cloth/trims.rs`: `wear("ruffles|buttons|pockets|ribbon|sash", at=, color=, size=)`, mangas abullonadas (`puff=`, `sleeves="puff"`), `no_trims`.
+  - `cloth/layers.rs`: `jacket` (`pattern="bomber|varsity|denim"`), `cardigan`, `vest`, `cape`, `apron`, `no_layers`.
+  - `cloth/kimono.rs`: kimono (falta conectarlo a `Top`).
+  - Falta: guantes, gargantilla, collar, aretes, sombreros, diademas, auriculares, cuernos, halo, orejas, colas y alas; enseñarlas a `clothes.py`, a la guía y al sorteo.
+- **Falta también:** ida y vuelta de `picture face` en `tests/anime_skill.mjs`, guía (`SKILL.md`, `from-picture.md`, `parts.md`), sorteo (`draw.mjs`), pruebas completas, WASM y zip.
+- **Hojas para mirar la ropa:** receta por prenda, de frente y de espalda. Nunca `show="body"`.
 
 ### Ronda 23: pelo mejor y ropa desde una imagen (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 

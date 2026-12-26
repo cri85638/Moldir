@@ -113,8 +113,15 @@ impl Frill {
     }
 }
 
+/// A ruffle for what is no cloth of a [`Tailor`]: along a line, `wide` and with folds `wave` long.
+pub(crate) fn ruffle(path: &[[Vec3; 3]], wide: f64, wave: f64, deep: f64) -> Mesh {
+    let mut m = Frill { wide, wave, deep, lift: 0.0, closed: false }.mesh(path);
+    m.thicken(0.05 * wide);
+    m
+}
+
 /// A ruffle: shade between the folds, gathers at the seam and a line at its edge.
-fn frilled(c: Rgb) -> Image {
+pub(crate) fn frilled(c: Rgb) -> Image {
     let (dark, light) = (shade_of(c), mix3(c, [1.0; 3], 0.35));
     Image::paint(256, 128, move |u, w| {
         let deep = (u * 2.0 * PI).cos();
@@ -181,6 +188,18 @@ impl Tailor<'_> {
                 Kind::Sash => self.sash(out, t, &form),
             }
         }
+    }
+
+    /// A ruffle along a line of the left half and, with `both`, the same on the right.
+    pub(super) fn frill(&self, out: &mut Vec<Piece>, seam: &[Seam], wide: f64, c: Rgb, both: bool, skirt: bool) {
+        let half = Frill { wide, wave: wide, deep: 0.28 * wide, lift: 0.0010, closed: false }.mesh(seam);
+        let mut m = half.clone();
+        if both {
+            m.append(&half.mirrored());
+        }
+        m.smooth_normals();
+        if skirt && self.outfit.bottom == Bottom::Skirt { self.bind_skirt(&mut m, self.band()) } else if skirt { self.weigh_skirt(&mut m, self.band()) } else { self.weigh(&mut m) }
+        out.push(Piece { name: "ruffles", mesh: m, image: frilled(c), double_sided: true });
     }
 
     fn ruffles(&self, out: &mut Vec<Piece>, t: &Trim, c: &Cut, form: &Form) {
@@ -432,7 +451,7 @@ impl Tailor<'_> {
     }
 
     /// Cloth wound round the waist, tied behind, at the side or in front.
-    fn sash(&self, out: &mut Vec<Piece>, t: &Trim, form: &Form) {
+    pub(super) fn sash(&self, out: &mut Vec<Piece>, t: &Trim, form: &Form) {
         let f = self.fig;
         let band = self.band();
         let (low, high) = (band - 0.012 * t.size, band + 0.036 * t.size);
