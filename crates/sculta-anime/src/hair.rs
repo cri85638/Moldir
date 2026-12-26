@@ -91,6 +91,9 @@ pub struct Hair {
     pub color: Rgb,
     /// Colour the tips fade to.
     pub tips: Rgb,
+    /// Colours one after the other down the hair in place of the tips: height over the chin in head
+    /// heights and the colour from there on, the highest first.
+    pub dye: Vec<(f64, Rgb)>,
     /// Strength of the painted ring of light, 0 to 1.
     pub shine: f64,
     /// Extra room between skull and hair.
@@ -152,6 +155,7 @@ impl Default for Hair {
         Self {
             color: crate::paint::hex(0x7a4a3a),
             tips: crate::paint::hex(0x9a6450),
+            dye: Vec::new(),
             shine: 0.75,
             volume: 0.35,
             bangs: Bangs::Straight,
@@ -1500,15 +1504,37 @@ fn shine_d(w: f64) -> f64 {
     if w > 0.45 { (0.995 - w).max(0.0) / 0.545 * 1.2 } else { 1.2 + (0.45 - w) / 0.45 * 6.0 }
 }
 
+impl Hair {
+    /// Its colour at a height over the chin.
+    fn dyed(&self, y: f64) -> Rgb {
+        let mut last = (f64::MAX, self.color);
+        for (at, c) in &self.dye {
+            if y >= *at {
+                // From the crown to the first place it is all one colour.
+                return if last.0 == f64::MAX { self.color } else { mix3(last.1, *c, smooth((last.0 - y) / (last.0 - at).max(1e-6))) };
+            }
+            last = (*at, *c);
+        }
+        last.1
+    }
+}
+
 /// Calm strands, a soft ring of light around the head, deeper roots and fading tips.
 pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
-    let c = h.color;
-    let dark = mix3(times(c, 0.66), [0.22, 0.12, 0.26], 0.14);
-    let glow = mix3(c.map(|k| (k * 1.40 + 0.09).min(1.0)), [1.0, 0.98, 0.96], 0.22);
+    let shades = |c: Rgb| [mix3(times(c, 0.66), [0.22, 0.12, 0.26], 0.14), mix3(c.map(|k| (k * 1.40 + 0.09).min(1.0)), [1.0, 0.98, 0.96], 0.22)];
+    let usual = shades(h.color);
     let reach = 1.0 + h.back.max(if h.tails == Tails::None { 0.0 } else { h.tail_length }).max(0.6) / DROP;
     Image::paint(1024, 512, |u, w| {
         let d = shine_d(w);
         let x = u * 1024.0;
+        let (c, [dark, glow]) = if h.dye.is_empty() {
+            (h.color, usual)
+        } else {
+            // One strand takes the next colour a little before its neighbour.
+            let y = if d < 1.0 { MID.y + 0.42 * (d * 0.5 * PI).cos() } else { MID.y - (d - 1.0) * DROP };
+            let c = h.dyed(y + 0.07 * (noise(x / 9.0, 17) * 0.6 + noise(x / 3.5, 23) * 0.4 - 0.5));
+            (c, shades(c))
+        };
         if matches!(h.cut, Cut::Under | Cut::Bowl | Cut::Norman) && u < 0.125 {
             // Shorn: skin shows between the stubble, more of it towards the edge.
             let grain = noise(x / 2.0 + 40.0 * noise(w * 150.0, 5), 9) * 0.6 + noise(x / 5.0 + w * 90.0, 21) * 0.4;
@@ -1519,7 +1545,7 @@ pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
         // Down the back the steps draw level, or the ends of the upper one would cut a line across.
         let tone = mix(tone, if u < 0.125 { 0.86 } else { 0.98 }, ramp(1.0, 1.8, d));
         let c = mix3(times(c, tone), [0.20, 0.08, 0.22], 0.10 * (1.03 - tone) / 0.27);
-        let mut p = mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d));
+        let mut p = if h.dye.is_empty() { mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d)) } else { c };
         p = mix3(p, dark, 0.42 * (1.0 - ramp(0.0, 0.55, d)));
         // Few, soft strands.
         let fine = noise(x / 7.0, 3) * 0.55 + noise(x / 19.0, 7) * 0.45;

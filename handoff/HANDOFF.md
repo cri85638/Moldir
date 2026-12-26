@@ -39,6 +39,16 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
+### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). EN CURSO, SIN REVISAR por el dueño
+
+> «Compara tu trabajo con generadores de personajes profesionales y dime las diferencias»
+> «Si, trabaja en lo que falta»
+
+Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con los ojos y el rostro ya aprobados, solo ajustados al dibujo; (2) las vocales que faltan (`ee`, `ou`) y las 52 expresiones del seguimiento facial; (3) volumen y detalle en la ropa, y más prendas; y, al final, más variedad en los personajes al azar.
+
+- **(1) Cara desde la imagen, empezada:** `crates/sculta-anime/src/seen.rs` recibe el dibujo como etiquetas (piel, blanco, iris, línea, ceja, pelo) y busca las medidas de **nuestra** cara que mejor lo cubren, siempre dentro de los límites de `bend.rs`. `skills/sculta-anime/scripts/face.py` (`picture.py face`) saca esas etiquetas de la imagen. Falta: afinar cejas e iris oscuros, exportarlo en `sculta-wasm` y `anime.mjs`, la pieza `mark` (lunares, labios, cicatrices, barba) y las pruebas.
+- **(2), (3) y variedad:** sin empezar.
+
 ### Ronda 23: pelo mejor y ropa desde una imagen (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
 > «Mejora la calidad del pelo y que también genere la ropa»

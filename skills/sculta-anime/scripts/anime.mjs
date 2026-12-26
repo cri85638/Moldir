@@ -264,6 +264,7 @@ async function main(argv) {
   if (what === 'make') return make(o);
   if (what === 'page') return page(o);
   if (what === 'frame') return frame(o);
+  if (what === 'read') return process.stdout.write((await Engine.load()).call('sculta_read_face', readFileSync(o._[0] === '-' ? 0 : o._[0], 'utf8')));
   if (what === 'parts') return process.stdout.write(`${(await Engine.load()).call('sculta_spec_topic', o._[0] ?? 'anime')}\n`);
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 8).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
   if (what && what !== 'help' && what !== '--help') process.exitCode = 2;

@@ -85,7 +85,7 @@ impl Tailor<'_> {
         m.cut(|p: &Point| {
             let share = self.fig.share(p.at.y);
             // It ends below the neck, not on its slope, and the two edges meet in a curve, not in a tip.
-            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), 0.956 - share); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
+            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), 0.956 - share + 0.4 * ramp(0.0, 0.05, p.arm)); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
         });
         m.even_edge(10, |p| p.arm < 0.03 && self.fig.share(p.at.y) > 0.82);
     }
@@ -203,18 +203,53 @@ impl Tailor<'_> {
         }
     }
 
+    /// The outside of a skirt without pleats, before its folds: from a tube round the thighs to a bell.
+    pub(super) fn smooth_cover(&self) -> crate::drape::Cover {
+        let (o, band) = (self.outfit, self.band());
+        // A long one opens less for its length, or it would be a tent.
+        let open = (0.02 + 0.36 * o.flare * o.flare.min(1.0)) * (0.25 / (band - o.hem).max(0.25)).powf(0.65);
+        self.fig.skirt_cover(band, 0.0045, [0.80 * open, open, 0.70 * open])
+    }
+
+    /// How deep its folds are at the hem, as a share of how far it is from the middle.
+    pub(super) fn smooth_folds(&self) -> f64 {
+        0.030 * (self.outfit.flare - 0.35).clamp(0.0, 1.2)
+    }
+
+    /// The edge of a top at the neck as a line to sew on: place, the way down over the cloth, and out.
+    pub(super) fn neck_seam(&self, m: &crate::garment::Cloth) -> Vec<[Vec3; 3]> {
+        let f = self.fig;
+        let row = if let Some(n) = self.worn_neck() {
+            let joint = f.shoulder();
+            m.edge(|p| { let share = f.share(p.at.y); share > 0.80 && p.arm < 0.03 && n.cloth(p.at, share, joint).min(0.956 - share).abs() < 0.014 })
+        } else {
+            let top = m.points.iter().filter(|p| p.arm < 0.2).map(|p| p.share).fold(0.0, f64::max);
+            m.edge(|p| p.share > top - 0.012 && p.arm < 0.2)
+        };
+        let come = m.arrives(&row);
+        let at: Vec<Vec3> = row.iter().map(|i| m.points[*i as usize].at).collect();
+        (0..at.len())
+            .map(|i| {
+                let along = (at[(i + 1).min(at.len() - 1)] - at[i.saturating_sub(1)]).normalized();
+                let down = come[i] * -1.0;
+                let down = (down - along * down.dot(along)).normalized();
+                // Seen from outside the edge runs to the left of the viewer's right.
+                let n = down.cross(along).normalized();
+                let own = m.points[row[i] as usize].out;
+                [at[i], down, if n.dot(own) < 0.0 { n * -1.0 } else { n }]
+            })
+            .collect()
+    }
+
     /// A skirt without pleats: it falls from the hips in a few soft folds.
     pub(super) fn plain_skirt(&self) -> (Mesh, Image) {
         const AROUND: usize = 72;
         let (f, o) = (self.fig, self.outfit);
         let band = self.band();
-        // From a tube round the thighs to a bell.
-        // A long one opens less for its length, or it would be a tent.
-        let open = (0.02 + 0.36 * o.flare * o.flare.min(1.0)) * (0.25 / (band - o.hem).max(0.25)).powf(0.65);
-        let cover = f.skirt_cover(band, 0.0045, [0.80 * open, open, 0.70 * open]);
+        let cover = self.smooth_cover();
         let tall = band - o.hem;
         let rows = ((tall / 0.026).ceil() as usize).clamp(6, 26);
-        let deep = 0.030 * (o.flare - 0.35).clamp(0.0, 1.2);
+        let deep = self.smooth_folds();
         let mut m = Mesh::default();
         let mut low: Option<Vec<u32>> = None;
         // The last row turns in: cloth has a thickness at its hem.

@@ -5,6 +5,8 @@
       an enlarged crop with rulers in pixels of the picture, to read points off
   python3 picture.py colors PICTURE x,y [x,y ...]
       the exact colour at each point, as "#rrggbb"
+  python3 picture.py face PICTURE --eyes x,y x,y --chin x,y [--who girl|boy|woman|man] [more: picture.py face]
+      the face of the picture: skin, eyes, irises, lashes, brows, mouth, jaw and what is painted on it
   python3 picture.py hair PICTURE --eyes x,y x,y --chin x,y --hair x,y [x,y ...] [more: picture.py hair]
       the hair of the picture as locks for the recipe, and a picture of what was found
   python3 picture.py clothes PICTURE --chin x,y --shoulders x,y x,y --belt x,y --top WORD [more: picture.py clothes]
@@ -134,6 +136,9 @@ def compare(picture, recipe, opt):
 
 
 def main(args):
+    if args and args[0] == "face":
+        import face
+        return face.main(args[1:])
     if args and args[0] == "hair":
         import hair
         return hair.main(args[1:])

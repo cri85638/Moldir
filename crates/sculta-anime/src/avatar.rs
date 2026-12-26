@@ -208,7 +208,9 @@ fn inked(src: &PolyMesh, at: Vec3, line: f64) -> (Mesh, Toon) {
 
 impl Avatar for Figure {
     fn file(&self) -> Vec<u8> {
-        vrm::write(&self.rest)
+        let mut m = self.rest.clone();
+        self.design.character.track(&mut m);
+        vrm::write(&m)
     }
 
     fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>> {
@@ -252,7 +254,7 @@ impl Avatar for Figure {
             _ => String::new(),
         };
         format!(
-            "character {:.2} tall, {} tris, {} bones, {} expressions; head={} hand_l={} hand_r={}{face}",
+            "character {:.2} tall, {} tris, {} bones, {} expressions and 52 for face tracking; head={} hand_l={} hand_r={}{face}",
             hi.y - lo.y,
             self.rest.triangles(),
             self.rest.bones.len(),

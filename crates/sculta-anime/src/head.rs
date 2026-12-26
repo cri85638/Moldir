@@ -108,15 +108,55 @@ pub struct Expression {
     pub iris: f64,
     /// Air in the cheeks, 1 full.
     pub puff: f64,
+    /// The lower lid pushed up, 1 almost to the middle of the eye.
+    pub squint: f64,
+    /// 0 lids and brows of both sides move, 1 only the left ones, -1 only the right ones.
+    pub only: f64,
+    /// Everything of the mouth but opening it.
+    pub lips: Lips,
+    /// The chin and what hangs on it: to the character's left, up, and forwards.
+    pub jaw: [f64; 3],
+    /// Left and right cheek raised, and side of the nose drawn up.
+    pub cheek: [f64; 2],
+    pub sneer: [f64; 2],
+}
+
+/// What lips do besides opening, in head heights; pairs are the character's left and right side.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lips {
+    /// Corners outwards and up.
+    pub out: [f64; 2],
+    pub up: [f64; 2],
+    /// The edge of the upper lip drawn up, that of the lower one down.
+    pub upper: [f64; 2],
+    pub lower: [f64; 2],
+    /// All of the mouth to the character's left, forwards and up, and how much narrower it gets.
+    pub aside: f64,
+    pub forward: f64,
+    pub rise: f64,
+    pub narrow: f64,
+    /// Upper and lower lip rolled in, 1 out of sight.
+    pub rolled: [f64; 2],
+    /// Teeth over all of the opening.
+    pub teeth: f64,
+    /// 1 the tongue is out.
+    pub tongue: f64,
+}
+
+impl Lips {
+    pub const STILL: Self = Self { out: [0.0; 2], up: [0.0; 2], upper: [0.0; 2], lower: [0.0; 2], aside: 0.0, forward: 0.0, rise: 0.0, narrow: 0.0, rolled: [0.0; 2], teeth: 0.0, tongue: 0.0 };
 }
 
 impl Expression {
     /// What the eye of one side does.
     fn of_eye(&self, side: f64) -> Self {
+        if self.only * side < 0.0 {
+            return Self { eyes: Self::CALM.eyes, joy: 0.0, squint: 0.0, brow: 0.0, brow_slant: 0.0, ..*self };
+        }
         if self.wink * side < 0.0 { Self { eyes: Self::CALM.eyes, joy: 0.0, ..*self } } else { *self }
     }
 
-    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0, puff: 0.0 };
+    pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0, puff: 0.0, squint: 0.0, only: 0.0, lips: Lips::STILL, jaw: [0.0; 3], cheek: [0.0; 2], sneer: [0.0; 2] };
 }
 
 /// Every feature on its own: sizes are 1 for the usual one, shifts are 0.
@@ -174,6 +214,9 @@ pub struct Face {
     pub nose_y: f64,
     pub mouth: f64,
     pub mouth_y: f64,
+    /// Painted lips and how full they are; without a colour a mouth is only a line.
+    pub lips: Option<Rgb>,
+    pub full: f64,
     /// Colour in the cheeks, 0 to 1.
     pub blush: f64,
     /// Where eyes and brows rest: single measures go only so far from there.
@@ -220,6 +263,8 @@ impl Default for Face {
             nose_y: 0.0,
             mouth: 1.0,
             mouth_y: 0.0,
+            lips: None,
+            full: 1.0,
             blush: 0.35,
             home: Default::default(),
         }
@@ -236,6 +281,30 @@ pub struct Head<'a> {
     pub neck: [[f64; 3]; 3],
     /// How far the ears lie back against the head under long hair, 0 to 1.
     pub tuck: f64,
+    /// The front of the face worked out before, for whoever asks for many places of it.
+    pub(crate) relief: Option<&'a Relief>,
+}
+
+/// Depths of the front of a plain face on a fine net: what [`Head::on_face`] finds, looked up.
+pub(crate) struct Relief(Vec<f64>);
+
+impl Relief {
+    const STEP: f64 = 0.0075;
+    const WIDE: usize = 50;
+    const HIGH: usize = 108;
+    const LOW: f64 = -0.03;
+
+    pub(crate) fn new(face: &Face) -> Self {
+        let h = Head::plain(face);
+        Self((0..=Self::HIGH).flat_map(|j| (0..=Self::WIDE).map(move |i| (i, j))).map(|(i, j)| h.on_face(i as f64 * Self::STEP, Self::LOW + j as f64 * Self::STEP).z).collect())
+    }
+
+    fn at(&self, x: f64, y: f64) -> f64 {
+        let (u, w) = ((x.abs() / Self::STEP).min(Self::WIDE as f64 - 1e-6), ((y - Self::LOW) / Self::STEP).clamp(0.0, Self::HIGH as f64 - 1e-6));
+        let (i, j, f, g) = (u as usize, w as usize, u.fract(), w.fract());
+        let row = |j: usize| { let k = j * (Self::WIDE + 1) + i; mix(self.0[k], self.0[k + 1], f) };
+        mix(row(j), row(j + 1), g)
+    }
 }
 
 /// The pieces of a finished head, in head heights.
@@ -252,6 +321,13 @@ pub struct HeadParts {
     /// Thin lines on the skin: the fold of the lid.
     pub line: Mesh,
     pub mouth: Mesh,
+}
+
+impl<'a> Head<'a> {
+    /// The head on the neck it was drawn with, which is all that its pictures ask for.
+    pub(crate) fn plain(face: &'a Face) -> Self {
+        Self { face, neck: [NECK; 3], tuck: 0.0, relief: None }
+    }
 }
 
 impl Head<'_> {
@@ -274,6 +350,21 @@ impl Head<'_> {
         let fall = mix(lookup(&FALL_JAW, s.abs())[1], lookup(&FALL, s.abs())[1], ramp(JAW, 8.0, r) + 1.0 - ramp(2.0, 3.4, r));
         let col = FRONT.windows(2).position(|k| s.abs() <= k[1]).map_or(17.0, |i| i as f64 + (s.abs() - FRONT[i]) / (FRONT[i + 1] - FRONT[i]));
         v(x, y, zf - (zf - zw) * fall + self.relief(x, y)) + self.fit(col, r, s)
+    }
+
+    /// A place on the edge of the jaw, `s` of the way from the chin to below the ear.
+    pub(crate) fn edge(&self, s: f64) -> Vec3 {
+        self.front(s, JAW)
+    }
+
+    /// A place of the front of the plain head on loop `r`.
+    pub(crate) fn shell(&self, s: f64, r: f64) -> Vec3 {
+        self.front(s, r)
+    }
+
+    /// Height of the mouth at rest on the plain face, and half its width.
+    pub(crate) fn mouth_place(&self) -> (f64, f64) {
+        (mix(0.1345, 0.1565, self.face.kin), mouth_half(self.face))
     }
 
     /// The outline of the lower face of the plain head from the front, from the chin along the jaw
@@ -322,6 +413,9 @@ impl Head<'_> {
 
     /// The face straight behind the front-view position `(x, y)`.
     pub fn on_face(&self, x: f64, y: f64) -> Vec3 {
+        if let Some(r) = self.relief {
+            return v(x, y, r.at(x, y));
+        }
         // The surface also moves a little sideways: look once, then again as far beside the place.
         let p = self.above(x, y);
         let q = self.above(2.0 * x - p.x, 2.0 * y - p.y);
@@ -391,15 +485,65 @@ impl Head<'_> {
         for m in [&mut out.skin, &mut out.neck, &mut out.white, &mut out.iris, &mut out.shine, &mut out.lash, &mut out.brow, &mut out.line, &mut out.mouth] {
             m.pos.iter_mut().for_each(|p| *p = bend.skin(*p));
         }
+        self.flesh(e, [&mut out.skin, &mut out.neck, &mut out.mouth]);
+        out
+    }
+
+    /// Those pieces of a finished head that an expression moves, with where their points go: the
+    /// number each has in [`HeadParts`]. `calm` is this head at rest.
+    pub(crate) fn moved(&self, e: &Expression, calm: &HeadParts) -> Vec<(usize, Mesh)> {
+        let rest = Expression::CALM;
+        let bend = Bend::new(self.face);
+        let bent = |mut m: Mesh| { m.pos.iter_mut().for_each(|p| *p = bend.skin(*p)); m };
+        let both = |f: &dyn Fn(f64, &Expression) -> Mesh| { let mut m = f(1.0, &e.of_eye(1.0)); m.append(&f(-1.0, &e.of_eye(-1.0))); bent(m) };
+        let lids = (e.eyes, e.joy, e.squint) != (rest.eyes, rest.joy, rest.squint);
+        let mut skin = if lids { bent(self.skull(e)) } else { calm.skin.clone() };
+        let (mut neck, mut mouth) = (calm.neck.clone(), bent(self.mouth(e)));
+        self.flesh(e, [&mut skin, &mut neck, &mut mouth]);
+        let mut out = vec![(0, skin), (1, neck), (8, mouth)];
+        if lids {
+            out.push((5, both(&|s, e| self.lashes(s, e))));
+            out.push((7, both(&|s, e| self.fold(s, e))));
+        }
+        if (e.brow, e.brow_slant) != (rest.brow, rest.brow_slant) {
+            out.push((6, both(&|s, e| self.brow(s, e))));
+        }
+        out
+    }
+
+    /// Moves the skin itself, the neck that hangs on it and the mouth that lies on it.
+    fn flesh(&self, e: &Expression, [skin, neck, mouth]: [&mut Mesh; 3]) {
+        let still = Expression::CALM;
         if e.puff > 0.0 {
             // Air holds the cheeks out beside the mouth.
-            for p in &mut out.skin.pos {
+            for p in &mut skin.pos {
                 let q = [(p.x.abs() - 0.150) / 0.075, (p.y - 0.150) / 0.062];
                 let k = e.puff * 0.056 * (-(q[0] * q[0] + q[1] * q[1])).exp() * ramp(0.0, 0.10, p.z);
                 *p += Vec3::new(0.80 * p.x.signum(), -0.10, 0.60) * k;
             }
         }
-        out
+        let lip = mix(0.1345, 0.1565, self.face.kin) + 0.01 * self.face.mouth_y;
+        if e.jaw != still.jaw || e.cheek != still.cheek || e.sneer != still.sneer || e.lips.forward != 0.0 {
+            let hill = |d: [f64; 2]| (-(d[0] * d[0] + d[1] * d[1])).exp();
+            let to = |p: Vec3| {
+                // The front of the chin goes all the way, the corner of the jaw stays, and the skin
+                // of the throat gives.
+                let chin = ramp(lip + 0.024, lip - 0.062, p.y) * ramp(-0.26, -0.02, p.z) * ramp(-0.17, -0.015, p.y);
+                let mut d = Vec3::from_array(e.jaw) * chin;
+                d.z += 0.25 * e.jaw[1] * chin;
+                let side = usize::from(p.x < 0.0);
+                let front = ramp(-0.06, 0.03, p.z);
+                let cheek = e.cheek[side] * hill([(p.x.abs() - 0.165) / 0.060, (p.y - 0.262) / 0.036]) * front;
+                d += Vec3::new(0.0, 0.0080, 0.0060) * cheek;
+                let sneer = e.sneer[side] * hill([(p.x.abs() - 0.030) / 0.026, (p.y - 0.248 - 0.01 * self.face.nose_y) / 0.026]) * front;
+                d += Vec3::new(0.0, 0.0070, 0.0020) * sneer;
+                d.z += e.lips.forward * hill([p.x / 0.062, (p.y - lip) / 0.042]) * front;
+                d
+            };
+            for m in [skin, neck, mouth] {
+                m.pos.iter_mut().for_each(|p| *p += to(*p));
+            }
+        }
     }
 
     /// Angles of the columns of the head: once round from the front to the left.
@@ -642,7 +786,19 @@ impl Head<'_> {
     /// Half the width of the mouth in an expression.
     fn mouth_wide(&self, e: &Expression) -> f64 {
         let f = self.face;
-        mouth_half(f) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * (1.0 - 0.52 * e.round * e.mouth.min(1.0))
+        mouth_half(f) * mix(1.0, mix(1.08, 0.80, f.kin), e.mouth) * (1.0 - 0.52 * e.round * e.mouth.min(1.0)) * (1.0 - e.lips.narrow)
+    }
+
+    /// Where a place of the mouth goes, `x` of the way to its corner and `y` high: the corners and
+    /// the edges of the lips move each by themselves.
+    fn drawn_lip(&self, e: &Expression, wide: f64, x: f64, y: f64) -> [f64; 2] {
+        let (l, a) = (&e.lips, x.abs().min(1.0));
+        if *l == Lips::STILL {
+            return [x * wide, y];
+        }
+        let both = |v: [f64; 2]| mix(v[1], v[0], ramp(-0.30, 0.30, x));
+        let grown = self.face.mouth.powf(0.5);
+        [x * wide + x.signum() * both(l.out) * grown * a.powf(1.4) + l.aside, y + both(l.up) * (a * a - 0.10) + l.rise * (1.0 - 0.45 * a * a)]
     }
 
     /// Lower and upper edge of the opening between the lips, `x` of the way to the corner.
@@ -655,7 +811,14 @@ impl Head<'_> {
         let corner = 0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40);
         let corner = corner + 0.0052 * e.wave * (2.0 * PI * x).cos();
         let top = y0 + corner + line * 0.5 + (0.007 * bow.powf(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
-        [y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55), top]
+        let low = y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55);
+        if e.lips.upper == [0.0; 2] && e.lips.lower == [0.0; 2] {
+            return [low, top];
+        }
+        // Fullest beside the middle, on the side that moves.
+        let hump = bow.sqrt() * (0.60 + 0.80 * x.abs());
+        let both = |v: [f64; 2]| mix(v[1], v[0], ramp(-0.30, 0.30, x));
+        [low - both(e.lips.lower) * hump, top + both(e.lips.upper) * hump]
     }
 
     /// The mouth is drawn: a fine line that opens into a dark shape with a tongue.
@@ -672,22 +835,96 @@ impl Head<'_> {
                     .map(|i| {
                         let x = mix(-1.0, 1.0, i as f64 / N as f64);
                         let [low, top] = lip(x);
-                        [x * wide, mix(low, top, g)]
+                        self.drawn_lip(e, wide, x, mix(low, top, g))
                     })
                     .collect(),
             );
         }
         let mut m = self.patch(&rows, |_, _| 0.0056, 1.0);
         // The upper teeth show when it is open, a band that follows the lip.
-        let teeth: Vec<Vec<[f64; 2]>> = [0.30, 0.10]
-            .iter()
-            .map(|g| (0..=N).map(|i| { let x = mix(-0.80, 0.80, i as f64 / N as f64); let [low, top] = lip(x); [x * wide, mix(top, low, g * e.mouth.min(1.0) * ramp(0.25, 0.6, e.mouth)) - 0.002 * g] }).collect())
-            .collect();
+        let bite = e.lips.teeth;
+        let row = |g: f64, shown: f64| -> Vec<[f64; 2]> {
+            (0..=N)
+                .map(|i| {
+                    let x = mix(-0.80, 0.80, i as f64 / N as f64) * mix(1.0, 1.10, bite);
+                    let [low, top] = lip(x);
+                    self.drawn_lip(e, wide, x, mix(top, low, g * shown) - 0.002 * g * (1.0 - bite))
+                })
+                .collect()
+        };
+        let open = mix(e.mouth.min(1.0) * ramp(0.25, 0.6, e.mouth), 1.0, bite);
         // Behind the line of the lips while they are shut.
-        let mut band = self.patch(&teeth, |_, _| mix(-0.004, 0.0066, ramp(0.10, 0.30, e.mouth)), 1.0);
+        let mut band = self.patch(&[row(mix(0.30, 0.47, bite), open), row(0.10, open)], |_, _| mix(-0.004, 0.0066, ramp(0.10, 0.30, e.mouth)) + 0.0008 * bite, 1.0);
+        // The lower ones only in a grin.
+        band.append(&self.patch(&[row(0.90, 1.0), row(mix(0.80, 0.53, bite), 1.0)], |_, _| mix(-0.012, 0.0074, bite.min(1.0)), 1.0));
         band.uv.iter_mut().for_each(|u| *u = [0.004, 0.004]);
+        if self.face.lips.is_some() {
+            // The picture has a strip for each lip under and over that of the opening.
+            m.uv.iter_mut().for_each(|u| u[1] = LIP[1] as f32 + (LIP[2] - LIP[1]) as f32 * u[1]);
+            for upper in [false, true] {
+                let mut strip = self.painted_lip(e, wide, upper);
+                strip.uv.iter_mut().for_each(|u| u[1] = if upper { mix(LIP[3], 1.0, u[1].into()) } else { LIP[0] * f64::from(u[1]) } as f32);
+                m.append(&strip);
+            }
+        }
         m.append(&band);
+        m.append(&self.tongue(e));
         m
+    }
+
+    /// The tongue, behind the lips until it comes out over the lower one, with a line round it.
+    fn tongue(&self, e: &Expression) -> Mesh {
+        let y0 = mix(0.1345, 0.1565, self.face.kin);
+        let out = e.lips.tongue;
+        let mut m = Mesh::default();
+        // The colour of the line and that of the tongue in the picture of the mouth.
+        let [line, flesh] = if self.face.lips.is_some() { [LIP[1] + 0.002, LIP[1] + 0.10] } else { [0.006, 0.16] };
+        for (more, lift, at) in [(0.0022, 0.0074, line), (0.0, 0.0084, flesh)] {
+            let rows: Vec<Vec<[f64; 2]>> = (0..=6)
+                .map(|j| {
+                    let t = f64::from(j) / 6.0;
+                    // Round at its end.
+                    let half = (0.0175 + more) * mix(0.30, 1.0, out) * (1.0 - (t.max(0.35) - 0.35).powi(2) / 0.4225).max(0.02).sqrt();
+                    let y = y0 - (0.0440 + more) * out * t - 0.002 * t;
+                    (0..=6).map(|i| [half * (f64::from(i) / 3.0 - 1.0), y]).collect()
+                })
+                .collect();
+            // Rows run down here, so the patch is turned round.
+            let mut p = self.patch(&rows, |i, j| mix(-0.012, lift + 0.004 * out * (PI * i).sin() * (1.0 - j * j), out.min(1.0)), -1.0);
+            p.uv.iter_mut().for_each(|u| *u = [0.5, at as f32]);
+            m.append(&p);
+        }
+        m
+    }
+
+    /// One lip in its colour, from its outer edge to the line of the mouth or from there up.
+    fn painted_lip(&self, e: &Expression, wide: f64, upper: bool) -> Mesh {
+        const N: usize = 20;
+        let f = self.face;
+        // Drawn out over an open mouth they are thinner.
+        let full = f.full * mix(1.0, 1.15, f.kin) * (1.0 - 0.20 * e.mouth.min(1.0) * (1.0 - e.round)) * (1.0 - 0.75 * e.lips.rolled[usize::from(!upper)]);
+        let hill = |x: f64, w: f64| (-(x / w).powi(2)).exp();
+        let rows: Vec<Vec<[f64; 2]>> = (0..=3)
+            .map(|j| {
+                let g = f64::from(j) / 3.0;
+                (0..=N)
+                    .map(|i| {
+                        // Closer together towards the corners.
+                        let x = -(PI * i as f64 / N as f64).cos();
+                        let [low, top] = self.lips(e, x);
+                        let bow = (1.0 - x * x).max(0.0);
+                        let y = if upper {
+                            // Two gentle peaks and the dip between them.
+                            top - 0.0006 + g * 0.0112 * full * bow.powf(0.85) * (1.0 - 0.24 * hill(x, 0.15) + 0.10 * hill(x.abs() - 0.28, 0.16))
+                        } else {
+                            low + 0.0006 - (1.0 - g) * 0.0152 * full * bow.powf(0.62)
+                        };
+                        self.drawn_lip(e, wide, x, y)
+                    })
+                    .collect()
+            })
+            .collect();
+        self.patch(&rows, |_, j| 0.0046 + 0.0050 * e.round * e.mouth.min(1.0) + 0.0012 * (PI * j).sin(), 1.0)
     }
 }
 
@@ -793,18 +1030,44 @@ fn mouth_half(f: &Face) -> f64 {
     mix(0.046, 0.076, f.kin)
 }
 
+/// Strips of the picture of a mouth with painted lips: up to here the lower one, from here to there
+/// the opening, and from the last the upper one.
+const LIP: [f64; 4] = [0.18, 0.20, 0.80, 0.82];
+
 /// Mouth: a soft line at rest, and when open dark red with the tongue low down.
 pub fn paint_mouth(f: &Face) -> Image {
-    let (ink, ends) = (tint(f.skin, [0.74, 0.46, 0.36]), tint(f.skin, [0.62, 0.30, 0.18]));
-    Image::paint(96, 96, |u, w| {
-        if u < 0.02 && w < 0.02 {
-            return [0.985, 0.975, 0.970];
-        }
+    let (mut ink, mut ends) = (tint(f.skin, [0.74, 0.46, 0.36]), tint(f.skin, [0.62, 0.30, 0.18]));
+    if let Some(tone) = f.lips {
+        (ink, ends) = (mix3(tint(tone, [0.46, 0.34, 0.36]), ink, 0.12), mix3(tint(tone, [0.50, 0.34, 0.34]), ends, 0.35));
+    }
+    let inside = |u: f64, w: f64| {
         let x = 2.0 * u - 1.0;
         let mut p = [0.60, 0.21, 0.23];
         p = mix3(p, [0.93, 0.50, 0.49], edge(oval([x, w], [0.0, 0.08], [0.62, 0.42], 0.0), 0.06));
         let rim = (w.min(1.0 - w) * 9.0).min((1.0 - x.abs()) * 7.0);
         mix3(p, mix3(ink, ends, ramp(0.60, 0.90, x.abs())), 1.0 - ramp(0.45, 0.85, rim))
+    };
+    let teeth = |u: f64, w: f64| (u < 0.02 && w < 0.02).then_some([0.985, 0.975, 0.970]);
+    let Some(tone) = f.lips else {
+        return Image::paint(96, 96, |u, w| teeth(u, w).unwrap_or_else(|| inside(u, w)));
+    };
+    let (deep, bright) = (tint(tone, [0.74, 0.62, 0.64]), mix3(tone, [1.0; 3], 0.62));
+    Image::paint(160, 192, |u, w| {
+        if let Some(c) = teeth(u, w) {
+            return c;
+        }
+        let x = 2.0 * u - 1.0;
+        if w > LIP[2] + 0.01 {
+            // The upper lip turns away from the light.
+            let q = (1.0 - w) / LIP[0];
+            return mix3(mix3(tone, deep, 0.24), deep, 0.60 * ramp(0.45, 1.0, q) + 0.25 * ramp(0.70, 1.0, x.abs()));
+        }
+        if w < LIP[1] - 0.01 {
+            let q = w / LIP[0];
+            let c = mix3(tone, deep, 0.45 * ramp(0.62, 1.0, q) + 0.30 * ramp(0.22, 0.0, q) + 0.25 * ramp(0.70, 1.0, x.abs()));
+            return mix3(c, bright, 0.80 * edge(oval([x, q], [-0.12, 0.56], [0.20, 0.10], 0.0), 0.10).max(0.75 * edge(oval([x, q], [0.20, 0.54], [0.06, 0.08], 0.0), 0.08)));
+        }
+        inside(u, ((w - LIP[1]) / (LIP[2] - LIP[1])).clamp(0.0, 1.0))
     })
 }
 

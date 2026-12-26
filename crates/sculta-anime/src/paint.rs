@@ -105,6 +105,17 @@ impl Image {
         Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
     }
 
+    /// This picture painted over: `f` gets the place as for [`Image::paint`] and the colour there.
+    pub fn over(&self, f: impl Fn(f64, f64, Rgb) -> Rgb) -> Self {
+        let (w, h) = (self.w, self.h);
+        let at = |i: usize| {
+            let c = self.data.px[i];
+            let to = f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64, c.map(|v| f64::from(v) / 255.0));
+            bytes(to)
+        };
+        Self::kept(|| Self::new(w, h, (0..w * h).map(at).collect()))
+    }
+
     /// Paint surfaces that lie in the picture: `f` gets the number of a triangle, where in it the
     /// pixel lies, as shares of its corners, and the place in the picture as for [`Image::paint`].
     /// What no triangle covers takes the colour of its neighbours, so no edge shows a gap.

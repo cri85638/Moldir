@@ -7,7 +7,7 @@ import { act, blow, hang } from '../../../extras/anime-editor/moves.js';
 
 const $ = (id) => document.getElementById(id);
 const MOVES = { quieto: 'Quieto', girar: 'Girar', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', viento: 'Viento' };
-const FACES = { neutral: 'Neutro', happy: 'Alegre', relaxed: 'Sereno', angry: 'Enfado', sad: 'Triste', surprised: 'Sorpresa', shy: 'Timidez', pout: 'Mohín', blinkLeft: 'Guiño' };
+const FACES = { neutral: 'Neutro', smile: 'Sonrisa', happy: 'Alegre', laugh: 'Risa', grin: 'Sonrisa con dientes', wink: 'Guiño', smug: 'Pícaro', relaxed: 'Sereno', angry: 'Enfado', sad: 'Triste', surprised: 'Sorpresa', shy: 'Timidez', pout: 'Mohín', aa: 'A', ee: 'E', ih: 'I', oh: 'O', ou: 'U' };
 
 const draw = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
 const scene = new THREE.Scene();
@@ -83,7 +83,7 @@ async function start() {
       if (face !== 'neutral') e.setValue(face, 1);
       // A blink now and then, unless the face already closes the eyes.
       const c = t % 3.7;
-      if (!['happy', 'blinkLeft'].includes(face)) e.setValue('blink', c > 3.5 ? Math.sin(((c - 3.5) / 0.2) * Math.PI) : 0);
+      e.setValue('blink', c > 3.5 ? Math.sin(((c - 3.5) / 0.2) * Math.PI) : 0);
     }
     vrm.update(dt);
     orbit.update();

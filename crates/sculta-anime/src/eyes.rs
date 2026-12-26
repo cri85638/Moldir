@@ -405,6 +405,15 @@ impl Head<'_> {
         [c[0] + x * q + y * s, c[1] + (y * q - x * s) / k]
     }
 
+    /// A place of the iris on the plain face: from its middle towards the temple and up, in halves of
+    /// its size.
+    pub(crate) fn iris_place(&self, side: f64, [x, y]: [f64; 2]) -> Vec3 {
+        let e = self.on_iris(x, y);
+        let q = (x * x + y * y).min(1.0);
+        let [c, _] = iris_at(self.face);
+        self.eye_point(side, e, mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).powf(0.8))
+    }
+
     /// The point an eye turns about: behind its middle, straight into the face, so that the turning
     /// eye slides along under the lids.
     pub(crate) fn pivot(&self, side: f64) -> Vec3 {
@@ -638,7 +647,7 @@ impl Head<'_> {
 
 /// The upper lid over the ball as heights by place, for the shadow it throws.
 fn lid_line(f: &Face) -> Vec<f64> {
-    let h = Head { face: f, neck: [crate::head::NECK; 3], tuck: 0.0 };
+    let h = Head::plain(f);
     let up: Vec<[f64; 2]> = (0..=64).map(|i| h.lids(&Expression::CALM, f64::from(i) / 64.0)[0]).collect();
     (0..=60)
         .map(|i| {
@@ -676,7 +685,7 @@ impl Spot {
     pub(crate) fn new(f: &Face) -> Self {
         let [at, half] = eye(f.kin);
         let (mid, size) = (at, [half[0] * f.eye_width, half[1] * f.eye_height]);
-        let h = Head { face: f, neck: [crate::head::NECK; 3], tuck: 0.0 };
+        let h = Head::plain(f);
         let lid = (0..=40)
             .map(|i| {
                 let t = f64::from(i) / 40.0;
@@ -778,17 +787,34 @@ fn pupil_edge(p: Pupil, x: f64, y: f64, k: f64) -> f64 {
 
 /// Both irises side by side, the right one first.
 pub fn paint_iris(f: &Face) -> Image {
-    let line = lid_line(f);
-    let g = &f.gaze;
-    let h = Head { face: f, neck: [crate::head::NECK; 3], tuck: 0.0 };
-    // Drawn styles stay flat, the painted ones get threads and a deep bowl.
-    let rich = if matches!(g.style, Style::Flat | Style::Rings | Style::Half | Style::Ink) { 0.30 } else { 1.0 };
-    let black = hex(0x100c14);
-    let tones = [g.tones(false), g.tones(true)];
+    let brush = IrisBrush::new(f);
+    let tones = [f.gaze.tones(false), f.gaze.tones(true)];
     Image::paint(768, 384, |u, w| {
         let left = u >= 0.5;
-        let [night, main, light] = tones[usize::from(left)];
-        let (x, y) = (4.0 * (u - if left { 0.75 } else { 0.25 }), 2.0 * w - 1.0);
+        brush.at(left, 4.0 * (u - if left { 0.75 } else { 0.25 }), 2.0 * w - 1.0, tones[usize::from(left)])
+    })
+}
+
+/// How the iris of a face is painted, place by place.
+pub(crate) struct IrisBrush<'a> {
+    f: &'a Face,
+    line: Vec<f64>,
+}
+
+impl<'a> IrisBrush<'a> {
+    pub(crate) fn new(f: &'a Face) -> Self {
+        Self { f, line: lid_line(f) }
+    }
+
+    /// The colour at a place from the middle of the iris in halves of its size, sideways as the
+    /// viewer sees it, with the three tones of [`Gaze::tones`]. Every colour of it is a mixture of
+    /// those and of black.
+    pub(crate) fn at(&self, left: bool, x: f64, y: f64, [night, main, light]: [Rgb; 3]) -> Rgb {
+        let (f, g) = (self.f, &self.f.gaze);
+        let h = Head::plain(f);
+        // Drawn styles stay flat, the painted ones get threads and a deep bowl.
+        let rich = if matches!(g.style, Style::Flat | Style::Rings | Style::Half | Style::Ink) { 0.30 } else { 1.0 };
+        let black = hex(0x100c14);
         let (r, a) = (x.hypot(y), y.atan2(x));
         let dark = times(night, 0.72);
         // Threads of the iris, from the pupil to the rim.
@@ -881,6 +907,6 @@ pub fn paint_iris(f: &Face) -> Image {
         p = mix3(p, black, ramp(0.92, 0.965, r));
         // Then the shadow of the lid over all of it.
         let e = h.on_iris(if left { x } else { -x }, y);
-        mix3(p, mix3(black, night, 0.35), 0.66 * lid_shadow(&line, e))
-    })
+        mix3(p, mix3(black, night, 0.35), 0.66 * lid_shadow(&self.line, e))
+    }
 }

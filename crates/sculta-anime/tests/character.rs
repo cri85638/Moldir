@@ -760,7 +760,7 @@ fn legs_stay_under_the_skirt_in_every_pose() {
 #[test]
 fn expressions_move_the_face_and_nothing_else() {
     let m = design("girl", &[]).build();
-    assert_eq!(m.shapes.len(), 16);
+    assert_eq!(m.shapes.len(), 23);
     for s in &m.shapes {
         assert!(!s.moves.is_empty(), "{} does nothing", s.name);
         for (part, d) in &s.moves {
@@ -835,6 +835,14 @@ fn the_file_is_a_valid_vrm() {
         assert!(size(&v["byteOffset"]) + size(&v["byteLength"]) <= bin);
     }
     for a in j["accessors"].as_array().expect("accessors") {
+        // Of a face that moves only the points are written that do.
+        if a["sparse"].is_object() {
+            let (s, long) = (&a["sparse"], |v: &serde_json::Value| size(&j["bufferViews"][size(&v["bufferView"])]["byteLength"]));
+            let wide = if size(&s["indices"]["componentType"]) == 5123 { 2 } else { 4 };
+            assert_eq!((long(&s["indices"]), long(&s["values"])), (size(&s["count"]) * wide, size(&s["count"]) * 12));
+            assert!(size(&s["count"]) > 0 && size(&s["count"]) < size(&a["count"]) && a["min"].is_array() && a["max"].is_array());
+            continue;
+        }
         let parts = match a["type"].as_str() { Some("SCALAR") => 1, Some("VEC2") => 2, Some("VEC3") => 3, Some("VEC4") => 4, _ => 16 };
         let width = if size(&a["componentType"]) == 5121 { 1 } else { 4 };
         assert_eq!(size(&a["count"]) * parts * width, size(&j["bufferViews"][size(&a["bufferView"])]["byteLength"]));
@@ -858,6 +866,74 @@ fn the_file_is_a_valid_vrm() {
     }
     let used = list(&j["extensionsUsed"]);
     assert!(["VRMC_springBone", "VRMC_springBone_limit"].iter().all(|n| used.iter().any(|u| u == n)));
+}
+
+/// Programs that follow a real face find all they look for, each side of it moves by itself, and lips,
+/// chin and neck stay together.
+#[test]
+fn face_tracking_finds_all_its_movements() {
+    for (who, parts) in [("girl", vec![]), ("man", vec!["head chin=1.2 jaw=1.1", "mouth y=1 width=1.2"]), ("woman", vec!["mouth lips=#b03048 full=1.4", "eyes siren"])] {
+        let c = design(who, &parts);
+        let mut m = c.build();
+        let own = m.shapes.len();
+        c.track(&mut m);
+        assert_eq!(m.shapes.len(), own + 52);
+        let find = |name: &str| m.shapes.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}"));
+        let at = |name: &str| m.parts.iter().position(|p| p.name == name).expect("part");
+        for s in &m.shapes {
+            for (k, d) in &s.moves {
+                assert_eq!(d.len(), m.parts[*k].mesh.pos.len(), "{}", s.name);
+                assert!(d.iter().all(|d| d.len() < 0.04), "{} tears {}", s.name, m.parts[*k].name);
+                // The character's own left is where x grows.
+                let side = if s.name.ends_with("Left") { 1.0 } else if s.name.ends_with("Right") { -1.0 } else { continue };
+                if ["jawLeft", "jawRight", "mouthLeft", "mouthRight"].contains(&s.name) {
+                    assert!(d.iter().map(|d| d.x * side).sum::<f64>() > 0.0, "{} goes the wrong way", s.name);
+                    continue;
+                }
+                let far = |s: f64| m.parts[*k].mesh.pos.iter().zip(d).filter(|(p, _)| p.x * s > 0.012).map(|(_, d)| d.len()).sum::<f64>();
+                assert!(far(-side) < 0.06 * far(side) + 1e-6, "{} moves the other side of {} as well", s.name, m.parts[*k].name);
+            }
+        }
+        // Points where neck and face meet go together.
+        let (face, neck) = (at("face"), at("neck"));
+        for name in ["jawOpen", "jawForward", "jawLeft"] {
+            let of = |k: usize| &find(name).moves.iter().find(|x| x.0 == k).unwrap_or_else(|| panic!("{name} leaves {k}")).1;
+            let mut met = 0;
+            for (p, d) in m.parts[neck].mesh.pos.iter().zip(of(neck)) {
+                if let Some(i) = m.parts[face].mesh.pos.iter().position(|q| (*q - *p).len() < 1e-7) {
+                    met += 1;
+                    assert!((of(face)[i] - *d).len() < 1e-6, "{who}: {name} parts the chin from the neck");
+                }
+            }
+            assert!(met > 20, "{who}: only {met} points meet");
+        }
+        // An open jaw with closed lips is a closed mouth, lower down.
+        let mouth = at("mouth");
+        let high = |of: &[&str]| {
+            let mut p = m.parts[mouth].mesh.pos.clone();
+            for n in of {
+                find(n).moves.iter().filter(|x| x.0 == mouth).for_each(|x| p.iter_mut().zip(&x.1).for_each(|(p, d)| *p += *d));
+            }
+            // The first rows are the opening itself, 17 points each.
+            (p[4 * 17 + 8].y - p[8].y) * 1000.0
+        };
+        assert!(high(&[]) < 1.6 && high(&["jawOpen"]) > 9.0 && high(&["jawOpen", "mouthClose"]) < high(&[]) + 0.6, "{who}: {:.1} {:.1} {:.1} mm", high(&[]), high(&["jawOpen"]), high(&["jawOpen", "mouthClose"]));
+        let b = vrm::write(&m);
+        let text = u32::from_le_bytes(b[12..16].try_into().expect("four bytes")) as usize;
+        let j: serde_json::Value = serde_json::from_slice(&b[20..20 + text]).expect("JSON");
+        let e = &j["extensions"]["VRMC_vrm"]["expressions"];
+        assert!(["aa", "ih", "ou", "ee", "oh", "happy", "blink", "blinkLeft"].iter().all(|n| e["preset"][n]["morphTargetBinds"].is_array()));
+        assert!(["BrowDownLeft", "JawOpen", "MouthClose", "EyeLookInRight", "TongueOut", "smile", "wink"].iter().all(|n| e["custom"][n]["morphTargetBinds"].is_array()));
+        // Shut eyes are not shut once more by a blink.
+        assert_eq!((&e["preset"]["happy"]["overrideBlink"], &e["preset"]["angry"]["overrideBlink"]), (&"block".into(), &"none".into()));
+        // Every bind names a picture of the right mesh.
+        for x in e["preset"].as_object().into_iter().chain(e["custom"].as_object()).flat_map(|m| m.values()) {
+            for bind in x["morphTargetBinds"].as_array().expect("binds") {
+                let mesh = &j["meshes"][j["nodes"][bind["node"].as_u64().expect("node") as usize]["mesh"].as_u64().expect("mesh") as usize];
+                assert!((bind["index"].as_u64().expect("index") as usize) < mesh["primitives"][0]["targets"].as_array().expect("targets").len());
+            }
+        }
+    }
 }
 
 /// Everything loose swings, the fringe too, and no hairstyle needs more bones than a file can have.
@@ -1074,7 +1150,7 @@ fn mistakes_are_answered_with_the_choices() {
     assert!(bad("wear socks fit=1").contains("height"));
     assert!(base("robot").expect_err("base").contains("woman") && base("chibi").is_err());
     let m = design("girl", &[]).build();
-    assert!(shown(&m, "dance", "calm", &[]).expect_err("pose").contains("walk") && shown(&m, "t", "smug", &[]).expect_err("face").contains("happy"));
+    assert!(shown(&m, "dance", "calm", &[]).expect_err("pose").contains("walk") && shown(&m, "t", "dreamy", &[]).expect_err("face").contains("happy"));
     assert!(FACES.iter().all(|f| *f == "calm" || m.shapes.iter().any(|s| s.name == *f)));
     // Every number a part lists is understood: out of range is an error, never ignored.
     for (name, words, keys) in KINDS.iter().filter(|k| k.0 != "wear") {
@@ -1158,7 +1234,7 @@ fn grown_ups_are_whole_under_their_clothes() {
                 m.parts.iter().filter(|p| matches!(p.name, "top" | "trousers" | "socks")).map(|p| &p.mesh).collect()
             }
             let (c, bones) = (c.settled(), Figure::new(c.settled().shape).bones());
-            let tailor = sculta_anime::cloth::Tailor { fig: &Figure::new(c.shape), skin: c.face.skin, bones: &bones, outfit: &c.outfit };
+            let tailor = sculta_anime::cloth::Tailor { fig: &Figure::new(c.shape), skin: c.face.skin, bones: &bones, outfit: &c.outfit, seams: Default::default() };
             let mut over = sculta_anime::fit::over(piece(&m, "body"), &worn(&m), 0.010);
             over.iter_mut().zip(&piece(&m, "body").pos).filter(|(_, p)| tailor.shows_skin(**p)).for_each(|(o, _)| *o = None);
             let count = over.iter().flatten().count();

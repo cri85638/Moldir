@@ -10,7 +10,7 @@
 //! looking like one. [`Face::settled`] keeps every measure, and all of them together, inside.
 
 use crate::eyes::{BrowCut, Cut};
-use crate::head::{eye, Face, Head, NECK};
+use crate::head::{eye, Face, Head};
 use crate::mesh::{mix, ramp, v};
 use sculta_core::math::Vec3;
 
@@ -178,7 +178,7 @@ impl Face {
     /// How hollow the outline of the plain head is, and that of this face.
     pub fn hollows(&self) -> [f64; 2] {
         let plain = Face { kin: self.kin, ..Self::default() };
-        let edge = Head { face: &plain, neck: [NECK; 3], tuck: 0.0 }.outline();
+        let edge = Head::plain(&plain).outline();
         let b = Bend::new(self);
         [hollow(&edge), hollow(&edge.iter().map(|p| b.skin(*p)).collect::<Vec<_>>())]
     }
@@ -207,6 +207,8 @@ impl Face {
             nose_y: p.nose_y,
             mouth: p.mouth,
             mouth_y: p.mouth_y,
+            lips: p.lips,
+            full: p.full,
             eye_gap: p.eye_gap,
             eye_y: p.eye_y,
             ..*self
@@ -257,7 +259,7 @@ impl Face {
             off("eyes", "bottom", c.bottom, [-0.45, 0.45], [-0.70, 0.60]),
             off("eyes", "inner", c.inner, [-0.22, 0.22], [-0.38, 0.28]),
             off("eyes", "outer", c.outer, [-0.24, 0.24], [-0.38, 0.40]),
-            by("eyes", "iris", iris, [0.85, 1.14], [0.80, 1.18]),
+            by("eyes", "iris", iris, [0.74, 1.14], [0.70, 1.18]),
             at("eyes", "pupil", 1.0, 0.60, 1.45),
             at("eyes", "shine", 1.0, 0.0, 1.50),
             at("eyes", "fold", self.fold.min(1.9), 0.0, 1.9),
@@ -268,9 +270,9 @@ impl Face {
             at("lashes", "long", 1.0, 0.30, 1.50),
             at("lashes", "lower", 1.0, 0.0, 1.40),
             by("brows", "size", size, [0.50, 1.60], [0.35, 2.60]),
-            off("brows", "y", y, [-1.4, 2.2], [-1.6, 3.0]),
-            off("brows", "tilt", slant, [-8.0, 8.0], [-14.0, 14.0]),
-            off("brows", "arch", b.arch, [-0.50, 0.70], [0.0, 1.80]),
+            off("brows", "y", y, [-8.0, 2.2], [-8.0, 3.0]),
+            off("brows", "tilt", slant, [-10.0, 10.0], [-20.0, 18.0]),
+            off("brows", "arch", b.arch, [-0.90, 0.70], [-0.60, 1.80]),
             off("brows", "peak", b.peak, [-0.20, 0.20], [0.30, 0.84]),
             by("brows", "length", b.length, [0.82, 1.14], [0.15, 1.26]),
             off("brows", "inner", b.inner, [-0.45, 0.45], [0.0, 2.0]),
@@ -292,9 +294,20 @@ impl Face {
         ]
     }
 
+    /// The measures in the order of their limits.
+    pub fn values(&self) -> [f64; 42] {
+        let mut f = *self;
+        f.slots().map(|x| *x)
+    }
+
     /// The nearest good-looking face: every measure within its limits, no crowd of extreme ones at
     /// once, and the features clear of each other.
     pub fn settled(&self) -> Self {
+        self.eased().filled().cleared()
+    }
+
+    /// Every measure within its limits, and no crowd of extreme ones at once.
+    pub(crate) fn eased(&self) -> Self {
         let mut f = *self;
         let limits = f.limits();
         let mut slots = f.slots();
@@ -311,10 +324,16 @@ impl Face {
                 }
             }
         }
-        // From the cheeks to the chin a face is full: what would make a hollow in its outline, or a
-        // knob of the chin, goes back until there is none.
+        f
+    }
+
+    /// From the cheeks to the chin a face is full: what would make a hollow in its outline, or a
+    /// knob of the chin, goes back until there is none.
+    fn filled(&self) -> Self {
+        let mut f = *self;
+        let limits = f.limits();
         let plain = Face { kin: f.kin, ..Self::default() };
-        let edge = Head { face: &plain, neck: [NECK; 3], tuck: 0.0 }.outline();
+        let edge = Head::plain(&plain).outline();
         // As much as the finished faces of the cast have.
         let most = hollow(&edge) + 0.0095;
         for _ in 0..12 {
@@ -326,6 +345,12 @@ impl Face {
                 *x = l.home + (*x - l.home) * 0.87;
             }
         }
+        f
+    }
+
+    /// The features clear of each other.
+    pub(crate) fn cleared(&self) -> Self {
+        let mut f = *self;
         // Lips keep clear of the nose and of the edge of the chin.
         let (lip, nose) = (mix(0.1345, 0.1565, f.kin), mix(0.232, 0.250, f.kin));
         let gap = (nose + 0.01 * f.nose_y) - (lip + 0.01 * f.mouth_y);

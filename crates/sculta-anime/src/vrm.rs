@@ -1,6 +1,7 @@
 //! VRM 1.0 (a glTF binary with a humanoid skeleton, toon materials and face expressions). The same
 //! bytes named `.glb` open in any glTF viewer.
 
+use crate::faces;
 use crate::model::Model;
 use crate::paint::Rgb;
 use sculta_core::math::Vec3;
@@ -45,6 +46,29 @@ impl Buffer {
         self.accessors.push(a);
         self.accessors.len() - 1
     }
+
+    /// How far points move. Where most of them stay, only the others are written.
+    fn moves(&mut self, d: &[Vec3]) -> usize {
+        let on: Vec<(usize, [f32; 3])> = d.iter().map(vec3).enumerate().filter(|(_, p)| p.iter().any(|c| c.abs() > 1e-6)).collect();
+        if on.len() * 4 > d.len() * 3 || on.is_empty() {
+            return self.floats(d.iter().map(vec3), "VEC3", true);
+        }
+        let small = d.len() <= 65_535;
+        let which: Vec<u8> = on.iter().flat_map(|(i, _)| if small { (*i as u16).to_le_bytes().to_vec() } else { (*i as u32).to_le_bytes().to_vec() }).collect();
+        let far: Vec<u8> = on.iter().flat_map(|(_, p)| *p).flat_map(f32::to_le_bytes).collect();
+        let (which, far) = (self.view(&which, None), self.view(&far, None));
+        let end = |f: fn(f32, f32) -> f32| [0, 1, 2].map(|k| on.iter().map(|(_, p)| p[k]).fold(0.0, f));
+        self.accessors.push(json!({
+            "componentType": 5126, "count": d.len(), "type": "VEC3", "min": end(f32::min), "max": end(f32::max),
+            "sparse": { "count": on.len(), "indices": { "bufferView": which, "componentType": if small { 5123 } else { 5125 } }, "values": { "bufferView": far } }
+        }));
+        self.accessors.len() - 1
+    }
+}
+
+/// The name of a movement in the list of expressions: those of face tracking start with a capital there.
+fn listed(name: &str) -> String {
+    if faces::TRACKED.iter().any(|t| t.0 == name) { name[..1].to_uppercase() + &name[1..] } else { name.into() }
 }
 
 fn vec3(p: &Vec3) -> [f32; 3] {
@@ -101,7 +125,7 @@ pub fn write(m: &Model) -> Vec<u8> {
         for s in &m.shapes {
             if let Some((_, d)) = s.moves.iter().find(|(p, _)| *p == k) {
                 names.push(s.name);
-                targets.push(json!({ "POSITION": b.floats(d.iter().map(vec3), "VEC3", true) }));
+                targets.push(json!({ "POSITION": b.moves(d) }));
             }
         }
         let mut mesh = json!({ "name": part.name });
@@ -178,9 +202,10 @@ pub fn write(m: &Model) -> Vec<u8> {
                     json!({ "node": bones + part, "index": index, "weight": 1.0 })
                 })
                 .collect();
-            (s.name.to_string(), json!({ "isBinary": false, "morphTargetBinds": binds }))
+            let [blink, mouth] = faces::leaves(s.name);
+            (listed(s.name), json!({ "isBinary": false, "morphTargetBinds": binds, "overrideBlink": blink, "overrideLookAt": "none", "overrideMouth": mouth }))
         })
-        .partition(|(n, _)| crate::parts::OWN_FACES.contains(&n.as_str()));
+        .partition(|(n, _)| faces::OWN.contains(&n.as_str()) || faces::TRACKED.iter().any(|t| listed(t.0) == *n));
     // Hair that swings. Every ball is a group of its own, so that each chain meets only those it
     // hangs clear of.
     let from = |b: &crate::model::Ball, p: Vec3| vec3(&(p - m.bones[b.bone].at));

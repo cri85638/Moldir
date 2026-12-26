@@ -167,6 +167,25 @@ pub unsafe extern "C" fn sculta_spec_topic(topic_ptr: *const u8, topic_len: usiz
     })
 }
 
+/// Search the measures of an anime face that suit what was found on a picture; takes and gives JSON,
+/// see `sculta_anime::seen`.
+///
+/// # Safety
+///
+/// When `text_len > 0`, `text_ptr` must be valid for reads of `text_len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sculta_read_face(text_ptr: *const u8, text_len: usize) -> u32 {
+    // SAFETY: Caller upholds the `# Safety` contract for `text_ptr`/`text_len`.
+    let found = unsafe { read_utf8(text_ptr, text_len) }.and_then(|t| sculta_lang::read_face(&t));
+    STATE.with(|st| {
+        let mut s = st.borrow_mut();
+        match found {
+            Ok(text) => s.set_ok_str(text),
+            Err(e) => s.set_err(e),
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn sculta_session_new() -> u32 {
     STATE.with(|st| {

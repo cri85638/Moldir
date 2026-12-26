@@ -4,7 +4,8 @@ use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
-use crate::head::{self, Expression, Face, Head};
+use crate::head::{self, Expression, Face, Head, Relief};
+use crate::marks::Mark;
 use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
@@ -22,6 +23,8 @@ pub struct Character {
     pub glasses: Option<Rgb>,
     pub cat_ears: bool,
     pub hair_bow: Option<Rgb>,
+    /// What lies on the skin of the face.
+    pub marks: Vec<Mark>,
 }
 
 impl Default for Character {
@@ -59,10 +62,13 @@ impl Default for Character {
                 boot_straps: None,
                 coat: None,
                 belt: None,
+                puff: 0.0,
+                trims: Vec::new(),
             },
             glasses: None,
             cat_ears: false,
             hair_bow: None,
+            marks: Vec::new(),
         }
     }
 }
@@ -99,7 +105,7 @@ impl Character {
     fn built(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
-        let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit };
+        let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit, seams: Default::default() };
         // Lines keep the same weight on the page whatever the size of the head.
         let line = 0.0042 * fig.head.min(0.30);
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
@@ -216,7 +222,7 @@ impl Character {
     /// Where the skin of the body goes over into the neck of the head, the left half of the ring,
     /// and the way down along the neck at each place.
     fn collar(&self, fig: &Figure) -> Vec<[Vec3; 2]> {
-        let h = Head { face: &self.face, neck: fig.neck(), tuck: 0.0 };
+        let h = Head { neck: fig.neck(), ..Head::plain(&self.face) };
         let at = |a: f64, r: f64| { let p = fig.head_at(h.at(a, r)); v(if a.sin() < 1e-9 { 0.0 } else { p.x }, p.y, p.z) };
         let around = Head::columns();
         around[..=around.len() / 2].iter().map(|a| { let p = at(*a, head::COLLAR); [p, p - at(*a, head::COLLAR + 0.2)] }).collect()
@@ -226,7 +232,7 @@ impl Character {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let bones = m.bones.clone();
         let f = &self.face;
-        let h = Head { face: f, neck: fig.neck(), tuck: self.hair.over_ears() };
+        let h = Head { neck: fig.neck(), tuck: self.hair.over_ears(), ..Head::plain(f) };
         // Each eye turns on a bone of its own.
         let eyes = [("leftEye", 1.0), ("rightEye", -1.0)].map(|(name, side)| {
             m.bones.push(Bone { name: name.into(), parent: Some(bone as usize), at: fig.head_at(h.pivot(side)), human: true, follows: None });
@@ -283,7 +289,11 @@ impl Character {
             let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
-                "face" => (kept(&|| head::paint_skin(f)), lit, line, Some(kept_mask("face mask", &head::line_mask))),
+                "face" => {
+                    let bare = kept(&|| head::paint_skin(f));
+                    let skin = if self.marks.is_empty() { bare } else { painted_once(&format!("{name} {of:?} {:?} {:?}", f.brow, self.marks), || crate::marks::over(&bare, f, &self.marks)) };
+                    (skin, lit, line, Some(kept_mask("face mask", &head::line_mask)))
+                }
                 "neck" => (painted_once(&format!("neck {:?} {}", f.skin, f.kin), || head::paint_neck(f.skin, f.kin)), lit, line, Some(kept_mask("neck mask", &head::neck_mask))),
                 "eye_white" => (kept(&|| crate::eyes::paint_white(f)), lit, 0.0, None),
                 "iris" => (kept_iris(&|| crate::eyes::paint_iris(f)), lit, 0.0, None),
@@ -291,7 +301,7 @@ impl Character {
                 "lash" => (flat(f.lash), lit, 0.0, None),
                 "brow" => (flat(f.brow), lit, 0.0, None),
                 "lid_line" => (flat(mix3(tint(f.skin, [0.86, 0.68, 0.62]), f.lash, 0.95 * (f.fold - 1.0).clamp(0.0, 0.8))), lit, 0.0, None),
-                _ => (painted_once(&format!("mouth {:?}", f.skin), || head::paint_mouth(f)), lit, 0.0, None),
+                _ => (painted_once(&format!("mouth {:?} {:?}", f.skin, f.lips), || head::paint_mouth(f)), lit, 0.0, None),
             };
             self.add(m, name, g, Toon { name, image, shade, line, ink, line_mask: mask, double_sided: name == "lash" });
         }
@@ -324,25 +334,7 @@ impl Character {
             let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
             crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
         }
-        let e = |eyes, joy, [mouth, round]: [f64; 2], smile, brow, brow_slant| Expression { eyes, joy, mouth, round, smile, brow, brow_slant, ..Expression::CALM };
-        for (name, x) in [
-            ("happy", e(0.0, 1.0, [0.75, 0.0], 1.0, 0.5, 0.0)),
-            ("angry", e(0.82, 0.0, [0.0; 2], -0.9, -0.7, 1.0)),
-            ("sad", e(0.74, 0.0, [0.0; 2], -1.0, 0.5, -1.35)),
-            ("relaxed", e(0.50, 0.25, [0.0; 2], 1.1, 0.1, 0.0)),
-            ("surprised", e(1.10, 0.0, [0.62, 1.0], 0.0, 1.1, -0.15)),
-            ("blink", e(0.0, 0.0, [0.0; 2], 0.35, 0.0, 0.0)),
-            ("aa", e(1.0, 0.0, [1.0, 0.0], 0.35, 0.0, 0.0)),
-            ("oh", e(1.0, 0.0, [0.75, 0.85], 0.0, 0.0, 0.0)),
-            ("ih", e(1.0, 0.0, [0.30, 0.0], 0.8, 0.0, 0.0)),
-            ("blinkLeft", Expression { eyes: 0.0, wink: 1.0, ..calm }),
-            ("blinkRight", Expression { eyes: 0.0, wink: -1.0, ..calm }),
-            ("shy", Expression { wave: 1.0, ..e(0.80, 0.0, [0.10, 0.0], -0.3, 0.7, -1.25) }),
-            ("wince", Expression { wave: 0.8, ..e(0.0, 0.55, [0.22, 0.0], -0.6, -0.45, -0.9) }),
-            ("shock", Expression { iris: 0.46, wave: 0.45, ..e(1.42, 0.0, [1.25, 0.55], -0.5, 2.1, -0.9) }),
-            ("pout", Expression { puff: 1.0, ..e(0.88, 0.0, [0.10, 1.0], -1.0, -0.25, 0.45) }),
-            ("startled", Expression { iris: 0.74, ..e(1.14, 0.0, [0.42, 1.0], 0.0, 1.25, -0.5) }),
-        ] {
+        for (name, x) in crate::faces::NAMED {
             let moves = build(&x)
                 .iter()
                 .zip(&base)
@@ -350,6 +342,36 @@ impl Character {
                 .filter_map(|(k, ((_, a), (_, b)))| {
                     let d: Vec<Vec3> = a.pos.iter().zip(&b.pos).map(|(a, b)| (*a - *b) * fig.head).collect();
                     d.iter().any(|d| d.len() > 1e-6).then_some((first + k, d))
+                })
+                .collect();
+            m.shapes.push(Shape { name, moves });
+        }
+    }
+
+    /// Adds the single movements that face tracking works with. No picture shows them, so they are
+    /// made only for the file.
+    pub fn track(&self, m: &mut Model) {
+        self.settled().tracked(m);
+    }
+
+    fn tracked(&self, m: &mut Model) {
+        let Some(first) = m.parts.iter().position(|p| p.name == "face") else { return };
+        let fig = Figure::new(self.shape);
+        let relief = Relief::new(&self.face);
+        let h = Head { neck: fig.neck(), tuck: self.hair.over_ears(), relief: Some(&relief), ..Head::plain(&self.face) };
+        let calm = h.build(&Expression::CALM);
+        for (name, x) in crate::faces::TRACKED {
+            let from = crate::faces::from(name);
+            let rest: Vec<(usize, Mesh)> = h.moved(&from, &calm);
+            let moves = h
+                .moved(&x, &calm)
+                .into_iter()
+                .filter_map(|(k, a)| {
+                    let own = match k { 0 => &calm.skin, 1 => &calm.neck, 5 => &calm.lash, 6 => &calm.brow, 7 => &calm.line, _ => &calm.mouth };
+                    // Most start from the calm face, one from an open mouth.
+                    let b = if from == Expression::CALM { own } else { rest.iter().find(|r| r.0 == k).map_or(own, |r| &r.1) };
+                    let d: Vec<Vec3> = a.pos.iter().zip(&b.pos).map(|(a, b)| (*a - *b) * fig.head).collect();
+                    d.iter().any(|d| d.len() > 2e-5).then_some((first + k, d))
                 })
                 .collect();
             m.shapes.push(Shape { name, moves });
@@ -441,7 +463,7 @@ impl Character {
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         };
-        let mut h = self.hair.build(&Head { face: &self.face, neck: fig.neck(), tuck: self.hair.over_ears() }, &clear);
+        let mut h = self.hair.build(&Head { neck: fig.neck(), tuck: self.hair.over_ears(), ..Head::plain(&self.face) }, &clear);
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
         let all = std::iter::once(&mut h.hair).chain(h.trims.iter_mut().map(|t| &mut t.0));

@@ -12,7 +12,9 @@ use std::f64::consts::PI;
 mod coat;
 mod drawn;
 mod medieval;
+mod trims;
 pub use drawn::{Cloth as On, Neckline, Print};
+pub use trims::{beside, Kind, Place, Trim, PLACES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Top {
@@ -115,6 +117,10 @@ pub struct Outfit {
     pub coat: Option<Coat>,
     /// A belt low on the hips.
     pub belt: Option<Rgb>,
+    /// Sleeves gathered into a band, 0 none to 1.6 very full.
+    pub puff: f64,
+    /// What is sewn on.
+    pub trims: Vec<Trim>,
 }
 
 /// A long hooded coat worn open over everything else.
@@ -262,6 +268,8 @@ pub struct Tailor<'a> {
     pub skin: Rgb,
     pub bones: &'a [Bone],
     pub outfit: &'a Outfit,
+    /// The edge of the top at the neck, left half from the front to the back, once it is cut.
+    pub seams: std::cell::RefCell<Vec<[Vec3; 3]>>,
 }
 
 impl Tailor<'_> {
@@ -450,11 +458,7 @@ impl Tailor<'_> {
         let long = c.sleeve > 0.75 && self.outfit.top != Top::Blazer;
         // The cuff begins with a step.
         let steps = if long { vec![c.sleeve - 0.047, c.sleeve - 0.040] } else { Vec::new() };
-        let mut m = self.lifted(c.hem, c.ease, c.sleeve, form, &steps, false, |t, _| {
-            let cuff = if long { ramp(c.sleeve - 0.047, c.sleeve - 0.040, t) } else { 0.0 };
-            let flare = if long { 0.0 } else { 0.35 * c.sleeve_ease * (t / c.sleeve.max(0.05)).max(0.0) };
-            mix(c.sleeve_ease * ramp(-0.12, 0.12, t) + flare + c.puff * ramp(0.35, 0.85, t) + 0.0015, 0.45 * c.sleeve_ease, cuff)
-        });
+        let mut m = self.lifted(c.hem, c.ease, c.sleeve, form, &steps, false, |t, round| self.sleeve_room(c, long, t, round));
         m.cut(|p| (p.share - c.hem) * 1.5);
         if c.sleeve > 0.0 {
             m.cut(|p| c.sleeve - p.arm);
@@ -470,6 +474,9 @@ impl Tailor<'_> {
             self.cut_neck(&mut m, &n);
         } else {
             self.collar_up(&mut m, form, c.neck, matches!(self.outfit.top, Top::TShirt | Top::Plain), &open);
+        }
+        if self.outfit.trims.iter().any(|t| matches!(t.at, Place::Neck | Place::Front | Place::Double)) {
+            *self.seams.borrow_mut() = self.neck_seam(&m);
         }
         m.hem(if self.outfit.top == Top::Blazer { 0.0058 } else { 0.0045 }, |p| if p.arm > 0.05 { 0.030 } else if p.share < c.hem + 0.01 { 0.026 } else { 0.012 });
         // Round the hips it goes with what is worn there.
@@ -616,6 +623,7 @@ impl Tailor<'_> {
         self.upper(&mut out);
         self.feet(&mut out);
         self.printed(&mut out);
+        self.trims(&mut out);
         self.coat(&mut out);
         self.hip_belt(&mut out);
         out
@@ -905,18 +913,10 @@ impl Tailor<'_> {
         }
         out.push(Piece { name: "flaps", mesh: sewn, image: Image::flat(base), double_sided: true });
         let mut buttons = Mesh::default();
-        let r = 0.0060 * f.shape.height;
         for b in BUTTONS {
             let (a, y) = (0.012 / 0.09, f.y(b));
             let (at, out) = (form.off(a, y, 0.0062), form.off(a, y, 0.0162));
-            let n = (out - at).normalized();
-            let (x, up) = (Vec3::Y.cross(n).normalized(), n.cross(Vec3::Y.cross(n)).normalized());
-            // A low dome with a raised rim.
-            let rings: Vec<Vec<Vec3>> = [[1.0, -0.0040], [1.06, 0.0], [0.96, 0.0030], [0.74, 0.0032], [0.62, 0.0020], [0.02, 0.0024]]
-                .iter()
-                .map(|[k, h]| (0..16).map(|i| { let (s, c) = (f64::from(i) / 8.0 * PI).sin_cos(); at + x * (r * k * c) + up * (r * k * s) + n * *h }).collect())
-                .collect();
-            buttons.append(&crate::mesh::tube(&rings, |u, j| [u as f32, j as f32 / 5.0], true, false));
+            buttons.append(&Self::button(at, (out - at).normalized(), 0.0060 * f.shape.height));
         }
         self.weigh(&mut buttons);
         out.push(Piece { name: "buttons", mesh: buttons, image: Image::flat(hex(0xf0c75e)), double_sided: true });
