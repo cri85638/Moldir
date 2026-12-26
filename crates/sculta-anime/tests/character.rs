@@ -104,6 +104,30 @@ fn swimwear_is_for_grown_ups() {
     }
 }
 
+/// Whatever cut is asked for, the suit is sound and goes on covering bust, seat and crotch.
+#[test]
+fn every_cut_of_a_swimsuit_covers() {
+    const LOW: &str = "wear swimsuit pattern=window neck=0 back=0 straps=0.6 legs=0 window_width=0.4 window_height=0.4 window_drop=1 seam=0.5";
+    const HIGH: &str = "wear swimsuit pattern=window neck=1 back=1 straps=1.6 legs=1 window_width=1.15 window_height=1.15 window_drop=0 seam=2.5";
+    for call in [LOW, HIGH] {
+        let c = design("woman", &[call]);
+        let (f, m) = (Figure::new(c.shape), c.build());
+        check(&m, call);
+        let suit = piece(&m, "swimsuit");
+        let near = |x: f64, share: f64, front: bool| suit.pos.iter().any(|p| (p.x - x).abs() < 0.012 && (p.y - f.y(share)).abs() < 0.012 && (p.z > 0.0) == front);
+        let joint = f.shoulder().x;
+        for (x, share) in [(0.0, 0.850), (0.45 * joint, 0.845), (0.75 * joint, 0.845)] {
+            assert!(near(x, share, true), "{call}: bare at {x:.3}, {share} in front");
+        }
+        for x in [0.0, 0.35 * joint, 0.60 * joint] {
+            assert!(near(x, 0.620, false), "{call}: bare at {x:.3} behind");
+        }
+    }
+    for bad in ["legs=1.2", "window_height=1.5", "window_drop=-1", "straps=0.1"] {
+        assert!(base("woman").expect("base").apply(&part(&format!("wear swimsuit {bad}"))).is_err(), "{bad}");
+    }
+}
+
 /// A pose can be written out bone by bone.
 #[test]
 fn poses_take_single_bones() {

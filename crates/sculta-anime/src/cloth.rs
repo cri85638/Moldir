@@ -14,7 +14,7 @@ mod drawn;
 mod medieval;
 mod swim;
 pub use drawn::{Cloth as On, Neckline, Print};
-pub use swim::Swim;
+pub use swim::{Swim, SwimCut};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Top {

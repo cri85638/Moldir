@@ -3,7 +3,7 @@
 
 use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
-use crate::cloth::{Coat, Bottom, Neck, Neckline, On, Pattern, Print, Shoes, Swim, Top};
+use crate::cloth::{Coat, Bottom, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top};
 use crate::hair::{Bangs, Cut, Drawn, Extra, Plait, Strand, Tails};
 use crate::lashes;
 use crate::model::Model;
@@ -48,7 +48,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 20] = [
     ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
     ("strand", &["lock", "tail"], &["points", "width", "lift", "layer", "mirror", "behind", "depth"]),
-    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats"]),
+    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &[]),
 ];
@@ -823,20 +823,26 @@ impl Character {
             }
             // In place of top and bottom, and like going without them for grown-ups alone.
             "swimsuit" => {
-                only(&["color", "trim", "pattern"])?;
+                only(&["color", "trim", "pattern", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"])?;
                 if !crate::body::Figure::new(self.shape.settled()).whole() {
                     return Err("\"swimsuit\" is for the bases \"woman\" and \"man\" with grown-up measures".into());
                 }
                 if o.swim.is_none() {
                     (o.top, o.neck, o.bottom, o.socks) = (Top::None, Neck::None, Bottom::None, 0.0);
                 }
-                let s = o.swim.get_or_insert(Swim { color: hex(0x35498f), trim: hex(0x35498f), window: false });
+                let s = o.swim.get_or_insert(Swim { color: hex(0x35498f), trim: hex(0x35498f), window: false, cut: SwimCut::default() });
                 if let Some(a) = get("color") {
                     s.color = color("color", a)?;
                     s.trim = s.color;
                 }
                 if let Some(a) = get("pattern") {
                     s.window = word("pattern", a, &[("plain", false), ("window", true)])?;
+                }
+                // Each ends where the suit would no longer cover what it has to.
+                for (slot, (k, low, high)) in s.cut.slots().into_iter().zip(SwimCut::ENDS) {
+                    if let Some(a) = get(k) {
+                        *slot = number(k, a, low, high)?;
+                    }
                 }
                 paint("trim", &mut s.trim)
             }

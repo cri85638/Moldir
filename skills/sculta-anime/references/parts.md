@@ -69,6 +69,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Traveller or mage | `wear("tabard")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")`, `pose="hip"` |
 | Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
 | Swimsuit, diver, beach | `wear("swimsuit", color=, pattern="window")` for `"woman"` and `"man"`, with `tan_lines("bikini", color="#f9dab5")` for the skin that saw no sun, `wear("choker")`, `wear("rubber_boots")` |
+| Another cut of the swimsuit | `wear("swimsuit", neck=0.4, back=0.5, straps=1.3, legs=0.3, window_width=0.8, window_height=0.7, window_drop=0.5, seam=1.5, trim="#ffffff")`; every measure ends where the suit would stop covering. With a page: [`extras/swimsuit-editor`](../../../extras/swimsuit-editor/README.md) |
 | A pose of its own | `pose="t; leftUpperArm 0 0 -70; leftLowerArm 0 -20 0"`: a ready pose, then bones with degrees about X, Y and Z |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |
 | Top without a collar, tank top | `wear("top", neckline="scoop|v|boat|square|sweetheart|straps|crew")`, `sleeves="none"`, `"short"`, `"long"` or a share of the arm |
