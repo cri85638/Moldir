@@ -68,6 +68,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Dreamy or magical eyes | `iris("galaxy", light="sparkle")`, `eyes("magical")` |
 | Cat or monster eyes | `iris("amber", pupil="slit")`, `eyes("vixen")` or `eyes("serpent")` |
 | Make-up | `eyes("diva", shadow="#b0708a")`, `lashes("glam")`, `mouth(lips="#c8505a")` |
+| An elf | `head(elf=1)`, up to 1.5 for long ears that show through loose hair |
 | Moles, freckles, scars, a beard, face paint | `mark("mole")`, `mark("freckles")`, `mark("scar")`, `mark("beard")`, `mark("star", color="#f0c550")`; `x=`, `y=`, `size=`, `both=true` |
 | Hair in several colours | `hair(tips=)` for a soft second one, `dye(y=0.2, color="#4fc6d8")` for a clear change from that height down |
 | Another expression | `face=`: `calm smile happy laugh grin wink smug relaxed angry sad surprised shy pout ...`; the `.vrm` holds all of them, the five vowels and 52 movements for face tracking |

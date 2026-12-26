@@ -177,6 +177,8 @@ pub struct Face {
     pub chin: f64,
     pub point: f64,
     pub ears: f64,
+    /// Ears drawn out to a point, 0 not at all.
+    pub elf: f64,
     // The eyes: how the lids are cut, and apart from that everything about their colour.
     pub cut: crate::eyes::Cut,
     pub gaze: crate::eyes::Gaze,
@@ -236,6 +238,7 @@ impl Default for Face {
             chin: 1.0,
             point: 0.5,
             ears: 1.0,
+            elf: 0.0,
             cut: Default::default(),
             gaze: Default::default(),
             eye_width: 1.0,
@@ -728,9 +731,19 @@ impl Head<'_> {
         let [at, size] = EAR;
         // It grows from where it meets the head.
         let root = v(0.335, 0.33, -0.36);
+        let [low, high] = k.ear.iter().fold([f64::MAX, f64::MIN], |r, p| [r[0].min(p.y), r[1].max(p.y)]);
+        let top: Vec<Vec3> = k.ear.iter().copied().filter(|p| p.y > mix(low, high, 0.84)).collect();
+        let tip = top.iter().fold(Vec3::ZERO, |a, p| a + *p) / top.len().max(1) as f64;
         for (p, uv) in k.ear.iter().zip(&k.ear_uv) {
-            let mut q = root + (*p - root) * f.ears;
-            q.x -= 0.72 * self.tuck * (q.x - 0.350).max(0.0);
+            let mut p = *p;
+            if f.elf > 0.0 {
+                // The higher, the narrower, and the further out, up and back.
+                let h = (p.y - low) / (high - low);
+                let thin = (0.80 * f.elf).min(0.88) * h.powi(3);
+                p = v(mix(p.x, tip.x, thin), p.y, mix(p.z, tip.z, thin)) + v(0.185, 0.080, -0.125) * (f.elf * h.powf(2.3));
+            }
+            let mut q = root + (p - root) * f.ears;
+            q.x -= 0.72 * self.tuck * (1.0 - f.elf.min(1.0)) * (q.x - 0.350).max(0.0);
             let uv = if uv[0] < -0.5 { [0.99, 0.5] } else { [(at[0] + size[0] * uv[0]) as f32, (at[1] - size[1] * uv[1]) as f32] };
             m.vert(q, uv);
         }

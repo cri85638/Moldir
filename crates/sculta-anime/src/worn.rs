@@ -256,7 +256,7 @@ impl Press {
                     // Beside the cups it lies flat.
                     let own = ramp(0.24, 0.17, (p.y - 0.42).hypot(p.z + 0.30));
                     let x = p.x.abs();
-                    v(p.x.signum() * mix(x, x.min(0.385 + 0.2 * (x - 0.385).max(0.0).min(0.1)), own), p.y, p.z)
+                    v(p.x.signum() * mix(x, x.min(0.385 + 0.2 * (x - 0.385).clamp(0.0, 0.1)), own), p.y, p.z)
                 }
                 _ => p,
             }
@@ -461,7 +461,7 @@ fn hat(e: &Worn, colors: [Rgb; 2]) -> Vec<Bit> {
             let weave = |u: f64, w: f64, rows: f64| {
                 let ring = (w * rows).fract();
                 let tick = ((u * 90.0 + 0.5 * (w * rows).floor()).fract() - 0.5).abs();
-                mix3(mix3(c, times(c, 0.80), 0.8 * edge((ring - 0.5).abs() * -1.0 + 0.42, 0.08)), times(c, 0.88), 0.7 * edge(tick - 0.10, 0.10))
+                mix3(mix3(c, times(c, 0.80), 0.8 * edge(0.42 - (ring - 0.5).abs(), 0.08)), times(c, 0.88), 0.7 * edge(tick - 0.10, 0.10))
             };
             out.push(("hat", shell(&rows, true, same), if straw { Image::paint(1024, 512, |u, w| weave(u, w, 13.0)) } else { Image::paint(256, 256, |u, _| mix3(c, dark(c), 0.6 * edge((u - 0.72).abs() - 0.05, 0.06))) }));
             let m = if straw { brim(&|a| rim(a), 0.42 * e.size, |a, t| t * t * (0.045 * (3.0 * a + 0.7).cos() - 0.045)) } else { brim(&|a| rim(a), 0.20 * e.size, |a, t| 0.10 * t * t * a.sin().powi(2)) };

@@ -111,7 +111,7 @@ impl Tailor<'_> {
             let free = own.max(inner + 0.0055);
             if ribbed { mix(free, 0.0060, ramp(end - 0.075, end - 0.045, t)) } else { free }
         };
-        let mut m = self.lifted(hem(0.22).min(low), ease * 0.80, if vest { 0.0 } else { end }, &form, &match k.kind { Over::Varsity => vec![0.015, end - 0.050], Over::Bomber | Over::Cardigan => vec![end - 0.050], _ => Vec::new() }, false, &room);
+        let mut m = self.lifted(hem(0.22).min(low), ease * 0.80, if vest { 0.0 } else { end }, &form, &match k.kind { Over::Varsity => vec![0.015, end - 0.050], Over::Bomber | Over::Cardigan => vec![end - 0.050], _ => Vec::new() }, false, room);
         m.cut(|p| (p.share - hem(p.way)) * 1.5);
         if vest {
             m.cut(|p| self.armhole(p.skin.y) + 0.016 - p.arm);
@@ -121,6 +121,7 @@ impl Tailor<'_> {
         m.cut(|p| self.neckline(p.at, 0.0540, 0.9400, 0.9530, 2.2));
         m.cut(|p| if open(p.share) <= 0.0 || p.skin.x > 0.62 * joint.x { 1.0 } else { p.way - open(p.share) });
         m.even_edge(6, |p| p.arm < 0.02 && p.share > 0.80);
+        let brim: Vec<Vec3> = m.edge(|p| p.arm < 0.1 && self.neckline(p.at, 0.0540, 0.9400, 0.9530, 2.2).abs() < f.g(0.007)).iter().map(|i| m.points[*i as usize].at).collect();
         m.hem(0.0042, |p| if p.arm > 0.05 { 0.024 } else { 0.012 });
         let (base, trim) = (k.color, k.trim);
         let (dark, ink) = (shade_of(base), times(base, 0.45));
@@ -222,10 +223,10 @@ impl Tailor<'_> {
             }
             s < low + 0.004 || (p.z > f.g(-0.012) && form.angle(p.x, p.y).abs() < open(s) + 0.13) || self.neckline(p, 0.0540, 0.9400, 0.9530, 2.2) < f.g(0.004)
         };
-        Self::hide(out, &["top", "shirt", "border", "pocket", "flaps", "buttons", "ribbon"], &seen);
+        Self::hide(out, &["top", "shirt", "border", "pocket", "flaps", "buttons", "ribbon"], seen);
         Self::hide(out, &["ruffles"], |p| seen(p) || f.share(p.y) < self.band());
         out.push(Piece { name: if vest { "vest" } else { "jacket" }, mesh, image, double_sided: true });
-        self.over_trims(out, k, &form, &open);
+        self.over_trims(out, k, &form, &open, &brim);
     }
 
     /// How far from the middle the clothes reach that lie under a layer, by angle and height.
@@ -253,22 +254,41 @@ impl Tailor<'_> {
     }
 
     /// Collar, pockets and buttons of a jacket.
-    fn over_trims(&self, out: &mut Vec<Piece>, k: &Layer, form: &Form, open: &dyn Fn(f64) -> f64) {
+    fn over_trims(&self, out: &mut Vec<Piece>, k: &Layer, form: &Form, open: &dyn Fn(f64) -> f64, brim: &[Vec3]) {
         let (f, o) = (self.fig, self.outfit);
         let (base, dark) = (k.color, shade_of(k.color));
         // A hood of its own leaves no room for a collar.
         if o.top != Top::Hoodie {
             match k.kind {
-                Over::Bomber | Over::Varsity => {
-                    let neck = f.torso(0.0150);
-                    let from = open(0.955) - 0.02;
-                    let rows: Vec<Vec<[f64; 2]>> = (0..=5).map(|j| (0..=48).map(|i| [mix(from, 2.0 * PI - from, f64::from(i) / 48.0), mix(0.938, 0.976, f64::from(j) / 5.0) - 0.010 * (0.5 + 0.5 * mix(from, 2.0 * PI - from, f64::from(i) / 48.0).cos()).powi(3)]).collect()).collect();
-                    let mut m = self.drape(&neck, &rows, |_, j| 0.0010 + 0.0050 * (PI * j).sin());
+                Over::Bomber | Over::Varsity if brim.len() > 4 => {
+                    // A band of ribs that stands up from the edge at the neck and leans in to it.
+                    let long: Vec<f64> = brim.windows(2).fold(vec![0.0], |mut a, w| { a.push(a[a.len() - 1] + (w[1] - w[0]).len()); a });
+                    let mut line: Vec<Vec3> = (0..=28).map(|i| { let d = long[long.len() - 1] * f64::from(i) / 28.0; let i = long.windows(2).position(|w| d <= w[1]).unwrap_or(long.len() - 2); brim[i].lerp(brim[i + 1], ((d - long[i]) / (long[i + 1] - long[i]).max(1e-9)).clamp(0.0, 1.0)) }).collect();
+                    for _ in 0..3 {
+                        for i in 1..line.len() - 1 {
+                            line[i] = line[i] * 0.5 + (line[i - 1] + line[i + 1]) * 0.25;
+                        }
+                    }
+                    let tall = f.g(0.030);
+                    let rows: Vec<Vec<Vec3>> = (0..=6)
+                        .map(|j| {
+                            let t = f64::from(j) / 6.0;
+                            line.iter().enumerate().map(|(i, q)| {
+                                let d = v(q.x, 0.0, q.z - f.g(-0.022)).normalized();
+                                // Lower where it ends in front.
+                                let high = tall * mix(0.62, 1.0, ramp(0.0, 9.0, i as f64));
+                                *q + Vec3::Y * (high * (1.30 * t - 0.30)) + d * (0.0068 + 0.0030 * (PI * t).sin() - 0.0135 * t)
+                            }).collect()
+                        })
+                        .collect();
+                    let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 28.0, j as f32 / 6.0]);
                     m.thicken(0.0030);
+                    let mut m = m.both_sides();
+                    self.weigh(&mut m);
                     self.steady(&mut m);
                     let ribs = if k.kind == Over::Varsity { base } else { times(base, 0.82) };
                     out.push(Piece { name: "collar", mesh: m, image: Image::paint(1024, 64, |u, w| {
-                        let p = rib(ribs, shade_of(ribs), u * 74.0);
+                        let p = rib(ribs, shade_of(ribs), u * 34.0);
                         if k.kind == Over::Varsity { mix3(p, k.trim, edge((w - 0.62).abs() - 0.07, 0.03)) } else { p }
                     }), double_sided: true });
                 }
@@ -394,7 +414,7 @@ impl Tailor<'_> {
                 // From inside valleys are ridges.
                 let deep = if inside { fold } else { -fold };
                 let p = mix3(c, shade_of(c), 0.9 * ramp(0.15, 0.80, deep) * ramp(1.0, 0.55, h));
-                if inside { p } else { mix3(p, trim, edge((0.012 - h).max(-0.5 + t.abs() * 0.5 - 0.0) * -1.0 - 0.0, 0.004) * edge(h - 0.022, 0.004)) }
+                if inside { p } else { mix3(p, trim, edge(h - 0.012, 0.004)) }
             }),
             double_sided: true,
         });

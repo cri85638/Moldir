@@ -39,7 +39,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). EN CURSO, SIN REVISAR por el dueño
+### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
 > «Compara tu trabajo con generadores de personajes profesionales y dime las diferencias»
 > «Si, trabaja en lo que falta»
@@ -49,12 +49,16 @@ Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con
 - **(1) Cara desde la imagen, funciona:** `picture.py face` (`skills/sculta-anime/scripts/face.py`) saca del dibujo etiquetas (piel, blanco, iris, línea, ceja, pelo) y `crates/sculta-anime/src/seen.rs` busca las medidas de **nuestra** cara que mejor lo cubren, siempre dentro de los límites de `bend.rs`: ojos, iris y sus tonos, pestañas, cejas, quijada, boca, luz y marcas. Escribe `_face=[...]`; en la receta va **después** de `_hair`, porque `hair(color=)` repone el color de cejas y pestañas. `hair --face ARCHIVO` toma de ahí la altura de los ojos y el giro.
 - **Piezas nuevas:** `mark("mole|freckles|scar|…|beard")` (`marks.rs`), `mouth(lips=, full=)`, `dye(y=, color=)` para pelo de varios colores (`hair.rs`).
 - **(2) Expresiones, hechas:** `faces.rs`: 23 con nombre (también `ee`, `ou`, `smile`, `laugh`, `grin`, `wink`, `smug`) y las 52 del seguimiento facial (ARKit / Perfect Sync), que solo se calculan al escribir el `.vrm` (accesores dispersos, 5 MB). En el archivo las expresiones van con mayúscula (`JawOpen`) y los nombres de las formas en la malla con minúscula (`jawOpen`). Comprobado solo en three-vrm: las páginas de VMagicMirror, Warudo y VSeeFace están bloqueadas por la red de este entorno.
-- **(3) Ropa, en curso:**
+- **(3) Ropa, hecha:**
   - `cloth/trims.rs`: `wear("ruffles|buttons|pockets|ribbon|sash", at=, color=, size=)`, mangas abullonadas (`puff=`, `sleeves="puff"`), `no_trims`.
-  - `cloth/layers.rs`: `jacket` (`pattern="bomber|varsity|denim"`), `cardigan`, `vest`, `cape`, `apron`, `no_layers`.
-  - `cloth/kimono.rs`: kimono (falta conectarlo a `Top`).
-  - Falta: guantes, gargantilla, collar, aretes, sombreros, diademas, auriculares, cuernos, halo, orejas, colas y alas; enseñarlas a `clothes.py`, a la guía y al sorteo.
-- **Falta también:** ida y vuelta de `picture face` en `tests/anime_skill.mjs`, guía (`SKILL.md`, `from-picture.md`, `parts.md`), sorteo (`draw.mjs`), pruebas completas, WASM y zip.
+  - `cloth/layers.rs`: `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `cape`, `apron`, `no_layers`. Lo que tapan se quita de la prenda de debajo (`hide`).
+  - `cloth/kimono.rs`: `kimono` con su falda recta (`Bottom::Wrap`), mangas que cuelgan y faja; con `skirt hem=0.09` después, sacerdotisa. `Shoes::Sandals`.
+  - `cloth/weave.rs`: telas (`pattern=`, `ink=`) en tops, vestidos, faldas y pantalones.
+  - `worn.rs` y `worn/limbs.rs`: `hat`, `headband`, `ears`, `horns`, `halo`, `headphones`, `flower`, `hairpins`, `earrings`, `eyepatch`, `choker`, `necklace`, `gloves`, `wings`, `tail` (`kind=`, `size=`), `no_extras`. Los sombreros aprietan el pelo que tapan (`Press`); alas y colas llevan huesos propios que se mecen. Un archivo admite 256 huesos: el pelo cede los suyos si hace falta.
+- **Variedad:** `draw.mjs` tiene 17 temas (`school casual street smart medieval traveller fancy gothic maid witch kimono shrine beast angel demon fairy`), telas, capas, marcas, labios y sombreros.
+- **Desde una imagen:** orden `face` → `hair --face` → `clothes` → añadir a mano lo que la herramienta no lee (tabla en `from-picture.md`) → `compare`. Probado con un dibujo entero de 800 px (vestido con volantes y lazo).
+- **Imágenes pequeñas:** las líneas de menos de un píxel salen grises; `face.py` las reconoce por contraste (`pic.k`), y `--not` en `hair.py` quita la pieza entera hasta su borde.
+- **Falta:** armaduras y bolsos siguen siendo `prop()`; los lazos en las mangas y los flequillos de encaje no existen; ojos y bocas más grandes que los nuestros se quedan en nuestro límite.
 - **Hojas para mirar la ropa:** receta por prenda, de frente y de espalda. Nunca `show="body"`.
 
 ### Ronda 23: pelo mejor y ropa desde una imagen (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
@@ -490,6 +494,9 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
 | `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
+| `cloth/drawn.rs`, `weave.rs`, `trims.rs`, `layers.rs`, `kimono.rs`, `coat.rs`, `medieval.rs` | Tops de cualquier escote y vestidos; telas; volantes, lazos, botones; chaquetas, capa y delantal; kimono; abrigo; ropa medieval |
+| `worn.rs`, `worn/limbs.rs` | Lo que se lleva además de la ropa: en la cabeza (`Seat`, `Press`), y en cuello, manos y espalda |
+| `faces.rs`, `marks.rs`, `seen.rs` | Expresiones y seguimiento facial; marcas de la cara; ajuste de nuestra cara a un dibujo |
 | `hair.rs` | Peinados: mechones con su curva (`draped`, `clump`), capas, pelo peinado (`combed`, `ridged`), coletas, cortes, cadenas (`chains`) y su pintura |
 | `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
 | `bodies.rs`, `data/bodies.bin` | Los dos cuerpos CC0 de los que sale la piel |
@@ -559,4 +566,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/quirky-mccarthy-d877xv`. Lee entero `handoff/HANDOFF.md` y síguelo. La cabeza, el cuerpo, el esqueleto y la primera parte de la ropa medieval están aprobados, y la forma de la cara estilizada está elegida. Primero pregúntame qué vi en el editor y corrige eso. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. No pases a otra parte hasta que yo apruebe la actual. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/laughing-clarke-5csyn1`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 22, 23 y 24 (skill autosuficiente, pelo, cara y ropa desde una imagen, prendas y accesorios nuevos, 17 temas al azar) están hechas y sin revisar: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.

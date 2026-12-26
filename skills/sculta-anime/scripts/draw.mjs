@@ -125,6 +125,8 @@ const SUITS = {
 };
 /** How often hair has a colour nobody is born with. */
 const BRIGHT = { school: 0.35, casual: 0.40, street: 0.55, smart: 0.20, medieval: 0.15, traveller: 0.35, fancy: 0.85, gothic: 0.45, maid: 0.55, witch: 0.65, kimono: 0.35, shrine: 0.40, beast: 0.50, angel: 0.45, demon: 0.60, fairy: 0.90 };
+/** How often one of them is an elf. */
+const ELVES = { fairy: 0.6, medieval: 0.15, traveller: 0.2, witch: 0.2 };
 /** One round of the lot: nothing comes twice before all of it has come. */
 const ROUND = 'school casual street fancy medieval kimono smart beast traveller gothic witch maid casual shrine angel demon fairy street medieval'.split(' ');
 const SKINS = ['#fdeadb', '#fbe3d2', '#f8ddc6', '#fdeadb', '#f0cdb0', '#e8bd98', '#d9a57c', '#b87d56', '#8d5a3c'];
@@ -218,6 +220,7 @@ function design(lot, wish) {
   // A face of its own: small steps in several measures say more than one large one.
   parts.push(call('head', '', {
     width: lot.between(0.95, 1.05), chin: lot.between(0.91, 1.09), cheeks: lot.between(0.95, 1.05), jaw: female ? undefined : lot.between(0.94, 1.12), point: lot.chance(0.45) ? lot.between(0.2, 0.75) : undefined,
+    elf: lot.chance(ELVES[theme] ?? 0) ? lot.between(0.8, 1.35) : undefined,
     blush: female && !grown ? lot.between(0.3, 0.55) : undefined }));
   const lips = who === 'woman' ? lot.chance(0.55) : female && ['gothic', 'demon', 'fancy'].includes(theme) && lot.chance(0.3);
   const rouge = lips ? mix(lot.pick(['#c8505a', '#b8405a', '#d87078', '#a03848', '#c86a60']), skin, lot.between(0.10, 0.45)) : undefined;
@@ -244,7 +247,10 @@ function design(lot, wish) {
   }));
   if (FRINGE[style] && lot.chance(0.6)) parts.push(call('bangs', lot.pick(words(FRINGE[style]))));
   // Long hair with a second colour from the shoulders down.
-  if (bright && !old && lot.chance(0.10)) parts.push(call('dye', '', { y: lot.between(-0.05, 0.25), color: mix(accent, '#ffffff', 0.15) }));
+  if (bright && !old && lot.chance(0.12)) {
+    const y = lot.between(0.15, 0.45);
+    parts.push(call('dye', '', { y, color: hair }), call('dye', '', { y: Number((y - lot.between(0.35, 0.6)).toFixed(2)), color: mix(accent, '#ffffff', 0.15) }));
+  }
   marks();
 
   function wear(word, keys = {}) {

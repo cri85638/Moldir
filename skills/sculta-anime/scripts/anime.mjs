@@ -127,8 +127,12 @@ function paste(sheet, pic, x0, y0, cut = pic.w) {
 
 // ---- commands ----
 const FACE = { up: 0.075, size: 0.37 };
-/** Every figure at the same scale, so that their heights compare: 2 metres of picture. */
-const FIGURE = 'iso@0,0,0.965,2.0';
+/** Every figure at the same scale, so that their heights compare: 2 metres of picture, and more only
+ * for wings and for a hat that would not fit. */
+const figure = (code, head) => {
+  const all = Math.max(2, /wear\("wings"/.test(code) ? 2.45 : 0, /kind="(witch|top)"/.test(code) ? head + 0.60 : 0);
+  return `iso@0,0,${(all / 2 - 0.035).toFixed(3)},${all.toFixed(3)}`;
+};
 
 /** Build one design: its figure, its face, its file, and what the engine has to say about it. */
 function build(engine, { code, tall, file }) {
@@ -136,7 +140,7 @@ function build(engine, { code, tall, file }) {
   try {
     const [x, y, z] = c.head;
     return {
-      figure: c.picture(FIGURE, tall),
+      figure: c.picture(figure(code, z), tall),
       face: c.picture(`iso@${x},${y},${(z + FACE.up).toFixed(3)},${FACE.size}`, Math.round(tall / 2)),
       file: file ? c.file('vrm') : undefined,
       text: c.text,

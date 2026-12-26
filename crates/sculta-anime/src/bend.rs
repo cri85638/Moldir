@@ -204,6 +204,7 @@ impl Face {
             chin: p.chin,
             point: p.point,
             ears: p.ears,
+            elf: p.elf,
             nose_y: p.nose_y,
             mouth: p.mouth,
             mouth_y: p.mouth_y,

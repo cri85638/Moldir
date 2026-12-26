@@ -107,6 +107,7 @@ The tool measures the garment underneath. **What is worn over it, sewn on it or 
 | An open jacket, a cardigan, a waistcoat, a cape, an apron | `wear("jacket", kind="bomber|varsity|denim")`, `wear("cardigan|vest|cape|apron")` |
 | Kimono, yukata, shrine maiden | `wear("kimono", trim=, puff=)`, then `wear("skirt", hem=0.09)` for the wide red skirt; leave `picture clothes` out |
 | Hat, headband, headphones, hair flower, hairpins | `wear("hat", kind=)`, `wear("headband", kind=)`, `wear("headphones|flower|hairpins")` |
+| Pointed ears of an elf | `head(elf=1)` |
 | Animal ears, horns, halo, wings, tail | `wear("ears|horns|wings|tail", kind=)`, `wear("halo")` |
 | Gloves, choker, necklace, earrings, glasses, eyepatch | the same words |
 

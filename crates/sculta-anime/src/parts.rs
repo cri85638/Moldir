@@ -34,7 +34,7 @@ pub struct Part {
 /// Parts, the words they start with and their keywords.
 pub const KINDS: [(&str, &[&str], &[&str]); 21] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
-    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "blush"]),
+    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
     ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
@@ -318,6 +318,7 @@ impl Character {
                 ("chin", &mut f.chin, 0.6, 1.5),
                 ("point", &mut f.point, 0.0, 1.0),
                 ("ears", &mut f.ears, 0.5, 1.6),
+                ("elf", &mut f.elf, 0.0, 1.5),
                 ("blush", &mut f.blush, 0.0, 1.0),
             ])
             }

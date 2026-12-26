@@ -2160,3 +2160,13 @@ fn layers_and_trims_are_sound() {
     let c = design("girl", &["wear kimono", "wear shirt"]);
     assert_eq!(c.outfit.bottom, sculta_anime::cloth::Bottom::Skirt);
 }
+
+#[test]
+fn elves_have_pointed_ears() {
+    let far = |c: &Character| { let m = c.build(); piece(&m, "face").pos.iter().map(|p| p.x).fold(f64::MIN, f64::max) / Figure::new(c.shape).head };
+    let (plain, elf) = (far(&design("girl", &["hair short"])), far(&design("girl", &["hair short", "head elf=1"])));
+    assert!(elf > plain + 0.10, "{plain:.3} and {elf:.3}");
+    // Nothing else of the face moves.
+    let [a, b] = [design("girl", &[]).build(), design("girl", &["head elf=1"]).build()];
+    assert!(alike(&a, &b, "iris") && alike(&a, &b, "mouth") && alike(&a, &b, "lash"));
+}
