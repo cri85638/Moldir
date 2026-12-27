@@ -17,6 +17,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 ## 1. Proyecto
 
 - Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`claude/zen-darwin-hyude6`** (la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- **Cambio de nombre pedido por el dueño:** «cambia el nombre del repo a god». Desde la sesión no se puede (el acceso a GitHub no permite tocar los ajustes): lo hace el dueño en Settings → General → Repository name. Cuando esté hecho, la dirección será `lucasliconaguilar-hash/god`; la vieja redirige. El paquete de Rust se sigue llamando `sculta-anime`.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
 - El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
 
