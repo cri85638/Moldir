@@ -1236,7 +1236,7 @@ impl Hair {
         let lean = few || l.with.is_some() || l.layer == 0 || l.width < 0.030;
         let section: &[[f64; 2]] = match &l.made { Some(m) => m.section.edge(lean), None if lean => &LEAN, None => &FULL };
         let n = l.path.len();
-        let l = &Lock { path: l.path.iter().map(|p| clear(*p, l.in_front())).collect(), ..l.clone() };
+        let l = &Lock { path: free::lain(l, clear), ..l.clone() };
         let along_lock = |i: usize| l.steps.get(i).copied().unwrap_or(i as f64 / (n - 1) as f64);
         let mut rings: Vec<Vec<Vec3>> = Vec::new();
         for i in 0..n {
@@ -1387,7 +1387,7 @@ impl Hair {
         let mut lead: Vec<(i64, usize)> = Vec::new();
         let mut fine: Vec<Vec<Vec3>> = Vec::new();
         for l in locks.iter().filter(|l| l.with.is_none() && l.zone != Zone::Fixed && !(l.layer == 0 && matches!(l.zone, Zone::Back | Zone::Fringe))) {
-            let path: Vec<Vec3> = l.path.iter().map(|p| clear(*p, l.in_front())).collect();
+            let path: Vec<Vec3> = free::lain(l, clear);
             // It lies on the head down to here.
             let start = match l.zone {
                 Zone::Fringe => path.iter().position(|p| p.y < 0.82 && p.z > 0.0),

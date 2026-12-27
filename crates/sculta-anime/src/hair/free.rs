@@ -350,6 +350,36 @@ pub fn retouched(points: &[[f64; 4]], stroke: &[Vec3], reach: f64) -> Vec<[f64; 
     fresh
 }
 
+/// The path of a lock as it lies on the body. One made by hand gives way little by little before it
+/// comes to a shoulder instead of breaking there; those of a style have their own fall for that.
+pub(super) fn lain(l: &Lock, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Vec<Vec3> {
+    let hard = |path: &[Vec3]| -> Vec<Vec3> { path.iter().map(|p| clear(*p, l.in_front())).collect() };
+    if l.made.is_none() {
+        return hard(&l.path);
+    }
+    let mut path = l.path.clone();
+    for reach in [0.18, 0.09, 0.05] {
+        let push: Vec<Vec3> = hard(&path).iter().zip(&path).map(|(a, b)| *a - *b).collect();
+        if push.iter().all(|p| p.len() < 5e-4) {
+            break;
+        }
+        let mut far = 0.0;
+        let at: Vec<f64> = path.iter().enumerate().map(|(i, p)| { if i > 0 { far += (*p - path[i - 1]).len() } far }).collect();
+        // The most that is asked for near a point already counts there, evened out along the lock.
+        let most: Vec<Vec3> = at.iter().map(|s| push.iter().zip(&at).filter(|(_, t)| (**t - s).abs() < reach).fold(Vec3::ZERO, |m, (d, _)| if d.len() > m.len() { *d } else { m })).collect();
+        path = path
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let (sum, all) = most.iter().zip(&at).fold((Vec3::ZERO, 0.0), |(sum, all), (d, s)| { let w = (-((s - at[i]) / (0.7 * reach)).powi(2)).exp(); (sum + *d * w, all + w) });
+                // The root stays in the hair.
+                *p + sum * (smooth(ramp(0.05, 0.35, at[i])) / all)
+            })
+            .collect();
+    }
+    hard(&path)
+}
+
 impl Hair {
     /// The colours that locks made by hand have of their own.
     pub fn palette(&self) -> Vec<[Rgb; 2]> {
@@ -577,7 +607,7 @@ impl Hair {
         locks.iter().for_each(|l| one.add(&mut parts, l, None, clear));
         let mut out = parts.hair;
         parts.dyed.iter().for_each(|d| out.append(&d.0));
-        (out, locks.iter().map(|l| l.path.iter().map(|p| clear(*p, l.in_front())).collect()).collect())
+        (out, locks.iter().map(|l| lain(l, clear)).collect())
     }
 
     /// The middle lines of everything made by hand.
@@ -588,7 +618,7 @@ impl Hair {
                 group: l.id >= 9000,
                 number: if l.id >= 9000 { (l.id - 9000) / 200 } else { (l.id - 5000) / 2 } as usize,
                 twin: l.id % 2 == 1,
-                path: l.path.iter().map(|p| clear(*p, l.in_front())).collect(),
+                path: lain(&l, clear),
                 wide: l.wide.clone(),
             })
             .collect()
@@ -702,6 +732,24 @@ mod tests {
             }
             assert!(sum / n < 0.004, "moved {} on the whole", sum / n);
         }
+    }
+
+    /// Where a shoulder stands in the way a lock bends before it comes there, and stays outside of it.
+    #[test]
+    fn a_lock_gives_way_little_by_little() {
+        let line: Vec<[f64; 4]> = (0..12).map(|i| [0.42, 0.9 - 0.13 * f64::from(i), 0.0, 0.04]).collect();
+        let hair = Hair { free: vec![Tress { points: line, ..tress(Form::default()) }], ..Hair::default() };
+        // A shelf that comes forward below the chin.
+        let shelf = |p: Vec3, _: bool| if p.y < -0.05 { v(p.x, p.y, p.z.max(0.16)) } else { p };
+        let l = &hair.by_hand()[0];
+        let bend = |path: &[Vec3]| path.windows(3).map(|w| (w[1] - w[0]).normalized().dot((w[2] - w[1]).normalized()).clamp(-1.0, 1.0).acos().to_degrees()).fold(0.0, f64::max);
+        let (hard, soft): (Vec<Vec3>, _) = (l.path.iter().map(|p| shelf(*p, true)).collect(), lain(l, &shelf));
+        assert!(bend(&hard) > 60.0 && bend(&soft) < 30.0, "{} degrees, {} without", bend(&soft), bend(&hard));
+        assert!(soft.iter().all(|p| (shelf(*p, true) - *p).len() < 1e-9), "it lies in the shoulder");
+        assert!((soft[0] - l.path[0]).len() < 1e-9, "the root has moved");
+        // One of a style, or one that meets nothing, stays as it is.
+        assert_eq!(lain(&Lock { made: None, ..l.clone() }, &shelf), hard);
+        assert_eq!(lain(l, &|p, _| p), l.path);
     }
 
     #[test]
