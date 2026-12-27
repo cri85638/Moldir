@@ -3,6 +3,8 @@
 `bash handoff/setup.sh S` las deja en `S/tools/taller`, con las rutas puestas. Todas escriben en `S/e`.
 
 1. `pagina.sh` compila el motor deprisa y monta la página de prueba (`S/e/editor.html`). `pagina.sh solo` la monta sin compilar.
+`todas.sh` pasa las principales sobre la página que haya.
+
 2. Las pruebas usan esa página como una persona, en Chromium:
 
 | Prueba | Qué toca |
@@ -13,9 +15,13 @@
 | `node foto.mjs` | postura con agarres, estudio, viento, foto, `.vrma`, `.vrm`, clóset y proyecto |
 | `node plano.mjs` | la pieza extendida con dos dedos, y cada cambio de capas contra la receta |
 | `node archivos.mjs` | baja seis clases de archivo y los abre en una página aparte con three-vrm |
+| `node mal.mjs` | archivos rotos, proyectos ajenos, un motor que se detiene |
 | `node movil.mjs` | lo mismo con los dedos, en un teléfono |
 | `node todo.mjs` | un personaje con algo de todo; deja la receta (`S/e/todo.sculta`) y el `.vrm` |
 | `node resto.mjs` | video, abrir un movimiento, un proyecto del editor viejo, ropa del clóset en otra base, gestos |
+| `node asoma.mjs woman 0,3` | piel que se ve a través de la ropa, en cada vista de la página. Solo números, sin imágenes |
+| `node empuje.mjs` | pantalón y prenda de arriba en movimiento: cuál tapa a cuál |
+| `node moves.mjs` | todos los movimientos en las cuatro bases, y el rubor de «Vergüenza» |
 | `node mono.mjs cara girl` | toca cada control de cada página de un área y avisa si el motor se queja |
 | `node nada.mjs cara girl` | mueve cada control y dice cuáles no cambian nada del personaje |
 | `node grosor.mjs` | grosor, raíz y punta de los mechones sacados de un peinado |

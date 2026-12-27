@@ -31,9 +31,9 @@ export class Live {
     stage.shown(); this.watch();
   }
   home() { const g = this.vrm.scene; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); }
-  /** Stands as in its file, arms straight out and nothing moving, so that tools meet it where the engine has it. */
+  /** Stands as in its file, arms straight out and nothing moving, so that tools meet it where the engine has it. Skin under clothes is not drawn here either. */
   rest() {
-    const { vrm } = this; if (!vrm) return; this.cloth?.drop(); if (this.made) covered(vrm, false); this.made = false; this.cloth = null; vrm.humanoid.resetNormalizedPose(); this.home();
+    const { vrm } = this; if (!vrm) return; this.cloth?.drop(); covered(vrm); this.made = false; this.cloth = null; vrm.humanoid.resetNormalizedPose(); this.home();
     const e = vrm.expressionManager; for (const x of e?.expressions ?? []) x.weight = 0; e?.update(); if (vrm.lookAt) { vrm.lookAt.target = null; vrm.lookAt.reset(); } vrm.springBoneManager?.reset(); vrm.update(0); vrm.springBoneManager?.reset(); vrm.scene.updateMatrixWorld(true); this.stage.shown();
   }
   freeze(on) { if (on === this.still) return; this.still = on; this.rig.freeze = on; if (on) this.rest(); else this.wake(); }

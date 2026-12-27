@@ -119,17 +119,21 @@ export class Details {
     const at = (x, y) => { let best = null; for (let i = 0; i < tri.length; i += 3) { const [a, b, c] = [P[tri[i]], P[tri[i + 1]], P[tri[i + 2]]]; const d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y); if (Math.abs(d) < 1e-12) continue; const w1 = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d, w2 = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d, w0 = 1 - w1 - w2; if (Math.min(w0, w1, w2) < -1e-4) continue; const z = w0 * a.z + w1 * b.z + w2 * c.z; if (!best || z > best.z) { const U = g.attributes.uv, f = (n) => w0 * U[n](tri[i]) + w1 * U[n](tri[i + 1]) + w2 * U[n](tri[i + 2]); best = { z, u: f('getX'), v: f('getY') }; } } return best; };
     const cx = 0.050 * F.k, cy = F.eye - 0.033 * F.k, spot = (x, y, wx, wy) => { const c = at(x, y), r = at(x + 0.012 * F.k, y), u = at(x, y + 0.006 * F.k); return c && r && u ? { c, rx: [(r.u - c.u) * wx / 12, (r.v - c.v) * wx / 12], ry: [(u.u - c.u) * wy / 6, (u.v - c.v) * wy / 6] } : null; };
     this.cheeks = [1, -1].map((s) => spot(s * cx, cy, 27, 15)).filter(Boolean); this.bridge = [spot(0, F.eye - 0.026 * F.k, 60, 17)].filter(Boolean);
-    const m = mats[0].map; this.img = m?.image;
-    if (this.img) {
-      this.cv = Object.assign(document.createElement('canvas'), { width: this.img.width, height: this.img.height }); this.tex = new THREE.CanvasTexture(this.cv); this.tex.flipY = m.flipY; this.tex.colorSpace = m.colorSpace; this.tex.wrapS = m.wrapS; this.tex.wrapT = m.wrapT;
-      for (const x of mats) { for (const k of Object.keys(x)) if (x[k] === m) x[k] = this.tex; for (const u of Object.values(x.uniforms ?? {})) if (u?.value === m) u.value = this.tex; }
-    }
+    this.mats = mats; this.take();
     // Puffs of steam, as drawn as the rest of her.
     const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), q = c.getContext('2d'); for (const [col, grow] of [['#9fb0cc', 5], ['#ffffff', 0]]) { q.fillStyle = col; for (const [x, y, r] of [[44, 72, 24], [70, 54, 28], [90, 76, 21], [64, 82, 24]]) { q.beginPath(); q.arc(x, y, r + grow, 0, 7); q.fill(); } }
     const puff = new THREE.CanvasTexture(c); puff.colorSpace = THREE.SRGBColorSpace; this.puffs = Array.from({ length: 14 }, () => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false })); o.visible = false; o.userData = { v: new V(), age: 9, life: 1 }; vrm.scene.add(o); return o; }); this.due = 0; this.top = F.eye + 0.13 * F.k;
     // Strokes that fly off a head that starts.
     const lc = Object.assign(document.createElement('canvas'), { width: 32, height: 128 }), lq = lc.getContext('2d'); lq.fillStyle = '#3a3f58'; lq.beginPath(); lq.moveTo(16, 4); lq.quadraticCurveTo(27, 70, 16, 124); lq.quadraticCurveTo(5, 70, 16, 4); lq.fill(); const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace;
     this.strokes = [-62, -38, -14, 14, 38, 62].map((d) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, depthWrite: false, rotation: -d * rad })); o.visible = false; o.userData.d = d * rad; vrm.scene.add(o); return o; }); this.draw(NONE, 0);
+  }
+  /** Takes over the picture the face wears now, and puts one in its place that can be drawn on. */
+  take() {
+    const m = this.mats[0].map, i = m?.image; if (!i || m === this.tex) return; const sheet = () => Object.assign(document.createElement('canvas'), { width: i.width, height: i.height });
+    // The page's own pictures are bare numbers.
+    if (i.data) { this.img = sheet(); this.img.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(i.data.buffer, i.data.byteOffset, i.data.length), i.width, i.height), 0, 0); } else this.img = i;
+    this.tex?.dispose(); this.cv = sheet(); this.k = [-1, -1]; const t = this.tex = new THREE.CanvasTexture(this.cv); t.flipY = m.flipY; t.colorSpace = m.colorSpace; t.wrapS = m.wrapS; t.wrapT = m.wrapT;
+    for (const x of this.mats) { for (const k of Object.keys(x)) if (x[k] === m) x[k] = t; for (const u of Object.values(x.uniforms ?? {})) if (u?.value === m) u.value = t; }
   }
   /** After vrm.update; `far` is the way from the camera to the head. */
   draw(f, time, far = 5) {

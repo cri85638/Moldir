@@ -72,7 +72,7 @@ class App {
     const run = async () => {
       const all = await this.stage.apply(r), v = values(this.doc), h = v.body.height, s = this.stage; s.size = { top: h, chin: h - h / v.body.heads };
       if (all) { this.hair.dispose(); this.live.wear(s.vrm); if (!s.framed) s.frame(this.area.view); this.hair.comb(); }
-      if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.sorry ?? this.advice(r.said.warn ?? []), Boolean(this.sorry)); this.sorry = null; this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); this.isReady();
+      else if (r.said.kind !== 'same') this.live.details?.take(); if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.sorry ?? this.advice(r.said.warn ?? []), Boolean(this.sorry)); this.sorry = null; this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); this.isReady();
     };
     this.chain = this.chain.then(run, run); return this.chain;
   }

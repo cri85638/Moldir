@@ -26,12 +26,19 @@ export class Cloth {
     for (const n of ['lapel', 'flaps', 'buttons']) { const top = this.nets.find((c) => c.name === 'top'); if (parts[n] && top) this.ride(n, parts[n], top); }
     // Two balls stand for the seat, as far back as the trousers reach there.
     const low = parts.trousers?.geometry.attributes.position; if (low) { const y = R.leftUpperLeg.y - 0.012 * k, q = 0.082 * k; let back = 9; for (let i = 0; i < low.count; i++) if (Math.abs(low.getY(i) - y) < 0.05 * k && low.getX(i) > 0.03 * k && low.getX(i) < 0.10 * k) back = Math.min(back, low.getZ(i)); if (back < 9) this.seat = [1, -1].map((s) => [s * 0.062 * k - R.hips.x, y - R.hips.y, back + q - R.hips.z, q]); }
-    // Seen from outside the garment on top wins where two lie close.
-    for (const m of [parts.trousers?.material].flat()) if (m) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 0; this.below = [...(this.below ?? []), m]; }
+    this.back = 0; this.below = []; this.tuck(this.nets.find((c) => c.name === 'trousers'), parts.top?.geometry.attributes.position);
     this.reset();
   }
+  /** Seen from outside the garment on top wins where two lie close: trousers are drawn a little further back, but only as far down as it reaches, or stockings and legs would show through them. */
+  tuck(legs, over) {
+    if (!legs || !over) return; let hem = 9; for (let i = 0; i < over.count; i++) hem = Math.min(hem, over.getY(i)); hem -= 0.05 * this.k;
+    const g = legs.mesh.geometry, I = g.index.array, y = legs.src.geometry.attributes.position, high = [], low = []; for (let t = 0; t < I.length; t += 3) { const q = [I[t], I[t + 1], I[t + 2]]; (q.some((i) => y.getY(i) > hem) ? high : low).push(...q); }
+    const kinds = g.groups.map((q) => q.materialIndex); g.setIndex(new THREE.BufferAttribute(I.constructor.from([...high, ...low]), 1)); g.clearGroups(); for (const m of kinds) { g.addGroup(0, high.length, m); if (low.length) g.addGroup(high.length, low.length, m); }
+    for (const m of [legs.mesh.material].flat()) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 0; this.below.push(m); }
+    legs.mesh.onBeforeRender = (r, s, c, geo, m, group) => { m.polygonOffsetUnits = group?.start === 0 ? this.back : 0; };
+  }
   /** How far away the figure is seen from. */
-  seen(far) { for (const m of this.below ?? []) m.polygonOffsetUnits = 0.013 * 0.05 / (far * far) * 2 ** 24; }
+  seen(far) { this.back = 0.013 * 0.05 / (far * far) * 2 ** 24; }
   /** One garment: its points without the seams of its picture, the threads between them and how free each is. */
   net(name, src, room, parts) {
     const g = src.geometry, pos = g.attributes.position, idx = g.index.array, n = pos.count, first = new Map(), of = new Uint32Array(n), ids = [];
@@ -234,5 +241,8 @@ export class Cloth {
   /** Lies as it is cut, at rest. */
   reset() { this.vrm.scene.updateMatrixWorld(true); for (const c of this.nets) { this.carry(c); c.x.set(c.s); c.p.set(c.s); c.was = Float32Array.from(c.s); this.show(c); } for (const r of this.riders) this.sit(r); }
   /** The garments as part of the figure again. */
-  drop() { this.group.removeFromParent(); for (const c of [...this.nets, ...this.riders]) { c.src.visible = true; c.mesh.geometry.dispose(); } }
+  drop() {
+    // Trousers stand where they are again: they were only pushed back under the top.
+    for (const m of this.below) { m.polygonOffset = false; m.polygonOffsetUnits = 0; } this.below = [];
+    this.group.removeFromParent(); for (const c of [...this.nets, ...this.riders]) { c.src.visible = true; c.mesh.geometry.dispose(); } }
 }
