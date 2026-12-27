@@ -85,6 +85,30 @@ fn garments_have_the_chest_where_the_help_says() {
 }
 
 #[test]
+fn paint_lands_where_a_place_in_metres_says() {
+    let mut d = Desk::default();
+    let colour = |d: &mut Desk, from: [f64; 3], way: [f64; 3]| ask(d, json!({ "do": "colour", "ray": [from[0], from[1], from[2], way[0], way[1], way[2]] })).0["colour"].as_str().unwrap_or("").to_string();
+    let red = |c: &str| { let p = |i: usize| i64::from_str_radix(&c[i..i + 2], 16).unwrap_or(0); c.len() == 7 && p(1) > 150 && p(3) < 90 && p(5) < 110 };
+    // Places as the language has them: x to the left, -y in front, z up.
+    let on = |who: &str, piece: &str, more: &[Value]| { let mut all = vec![json!(["wear", "sweater", { "color": "#ffffff" }]), json!(["wear", "skirt", { "color": "#203050" }]), json!(["layer", piece, {}])]; all.extend_from_slice(more); json!({ "do": "make", "base": who, "parts": all }) };
+    let spot = |p: [f64; 3]| json!(["sticker", "circle", { "near": p, "size": 0.07, "color": "#d02040" }]);
+    for (who, k) in [("woman", 1.0), ("girl", 1.58 / 1.68)] {
+        // The front, over the pleats, and the side of a skirt; the chest, the back and a sleeve from above.
+        for (piece, p, from, way) in [("skirt", [0.05, -0.4, 0.88], [0.05, 0.88, 2.0], [0.0, 0.0, -1.0]), ("skirt", [0.4, 0.0, 0.86], [2.0, 0.86, 0.0], [-1.0, 0.0, 0.0]), ("top", [0.07, -0.3, 1.12], [0.07, 1.12, 2.0], [0.0, 0.0, -1.0]), ("top", [0.0, 0.4, 1.20], [0.0, 1.20, -2.0], [0.0, 0.0, 1.0]), ("top", [0.36, 0.02, 1.7], [0.36, 2.2, -0.02], [0.0, -1.0, 0.0])] {
+            let (p, from) = (p.map(|c| c * k), from.map(|c| c * k));
+            ask(&mut d, on(who, piece, &[spot(p)]));
+            let there = colour(&mut d, from, way);
+            assert!(red(&there), "{who}: {piece} at {p:?} is {there}");
+        }
+        // A line stays at its height all the way over the pleats.
+        ask(&mut d, on(who, "skirt", &[json!(["brush", null, { "near": [[-0.15 * k, -0.4, 0.88 * k], [0.15 * k, -0.4, 0.88 * k]], "size": 0.02, "color": "#d02040", "soft": 0 }])]));
+        let hit = (-13..=13).filter(|i| red(&colour(&mut d, [f64::from(*i) * 0.01 * k, 0.88 * k, 2.0], [0.0, 0.0, -1.0]))).count();
+        assert!(hit >= 25, "{who}: the line has gaps, {hit} of 27 places");
+        assert!(!red(&colour(&mut d, [0.0, 0.92 * k, 2.0], [0.0, 0.0, -1.0])));
+    }
+}
+
+#[test]
 fn only_what_changed_is_sent() {
     let mut d = Desk::default();
     let of = |c: &str, back: f64, waist: f64| vec![json!(["body", null, { "waist": waist }]), json!(["hair", "long", { "color": c }]), json!(["hairback", null, { "length": back }]), json!(["wear", "hoodie", {}])];

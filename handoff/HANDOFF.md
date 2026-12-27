@@ -61,11 +61,30 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 
 **Fallos encontrados de paso y corregidos:** «entrecerrar» estaba declarado desde la ronda 24 y el motor nunca lo usaba: ahora el párpado de abajo sube en `smile`, `laugh`, `grin`, `smug` y en cuatro gestos del seguimiento facial (lo demás del archivo sale idéntico al de `92379ea`; se ve con `iguales.sh` y `formas.py`). `wink` y `joy` por sí solos no cerraban los ojos.
 
+**Fallos míos que aparecieron al probar y ya no están, por si vuelven:**
+
+- El short se veía abierto por delante al entrar a pintar: `cloth.js` empuja el pantalón hacia atrás en profundidad para que la prenda de arriba lo tape. Ahora solo lo hace en la cintura (`tuck`), y la piel tapada no se dibuja en ninguna vista (`covered` también en `rest`). Lo vigila `asoma.mjs`, en números. **Si se toca la tela o el modo de pintar, correrla.**
+- «Vergüenza» se rompía: las imágenes de la página son ahora números sueltos (`DataTexture`), no imágenes del navegador (`Details.take` en `shy.js`).
+- Con «Pelo fino» se veía también el pelo anime debajo (`stage.under`).
+- Una prueba que apaga el reloj de la página (`setAnimationLoop(null)`) no ve lo que falla al animar: para eso están `moves.mjs` y `antes.mjs`.
+
 **Decisiones de seguridad, no quitarlas:** el archivo declara siempre que no se permite uso sexual; `cut` no abre la ropa ni la piel de Chica y Chico, y el editor no lo ofrece; «ver solo esta pieza» no existe para la piel.
 
 **No está, y se le dijo:** abrir o guardar `.vroid` y XWear (formatos cerrados) y mover al personaje con la cámara web (eso es de otro programa, VRoid Hub).
 
-**Pruebas:** `handoff/tools/taller/LEEME.md`. Las `editor_*.mjs` de antes son del editor viejo y ya no sirven con este.
+**Pruebas:** `handoff/tools/taller/LEEME.md`; `todas.sh` pasa las principales. Las `editor_*.mjs` de antes son del editor viejo y ya no sirven con este.
+
+**Comprobado al entregar (27 de diciembre):**
+
+- Motor de personajes: 118 de 118 grupos de pruebas. Los demás crates: las 6 que ya fallaban antes de esta rama (sección 3) y `test_seeded_extreme_argument_chains…`, que es un tope de tiempo y también falla en `92379ea` en esta máquina. `npm test`, bien, también la lectura de imágenes con Python.
+- 27 personajes: el `.vrm` solo cambia, respecto a `92379ea`, en los ocho gestos del párpado de abajo; las imágenes, en los tres que salen con uno de esos gestos.
+- La página, en Chromium sin tarjeta gráfica, en tamaño de computadora y de teléfono: 35 páginas, todos los controles, todos los movimientos, sin errores en consola. Archivos VRM 1.0 y 0.0 abiertos en una página aparte con `three-vrm`.
+- Memoria del motor: 126 MB al empezar, 395 MB tras 400 cambios, sin crecer más.
+
+**Sin comprobar:** un teléfono, una tableta con lápiz o una computadora reales; Safari y Firefox; Unity, Blender, VRoid Studio, VRoid Hub y VRChat con los archivos nuevos.
+
+- **Tamaños:** `wasm/sculta.wasm` pesa 4,8 MB (el chico, para la skill y npm); el editor se construye con un motor aparte hecho para velocidad (`build.mjs` lo compila solo) y la página pesa 5,7 MB. El límite de `check_budgets.py` sigue en 3,2 MB: decidirlo con el dueño antes de unir la rama.
+- **La skill** (`skills/sculta-anime`) ya explica las herramientas nuevas (`references/parts.md`, «By hand»). El zip no está en el repo: `PAGE_DEPS=S/deps node scripts/pack_anime_skill.mjs CARPETA`.
 
 **Otras ramas, sin unir:** `claude/practical-dirac…` tiene 2 cambios que aquí no están (Caro, un corte de traje de baño y su editor) y `claude/serene-lamport-epbfnw`, 1 (un estudio de animación). Preguntar antes de traerlos.
 

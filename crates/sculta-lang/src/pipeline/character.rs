@@ -81,7 +81,7 @@ fn argument(v: &Val, key: &str, ctx: &str) -> Result<Arg, String> {
             if wide { Arg::Path(rows) } else { Arg::Points(rows.iter().map(|r| [r[0], r[1], r[2]]).collect()) }
         }
         // A place, a way or a turn; everything else in one row of numbers is a colour.
-        Val::List(r) if matches!(key, "at" | "move" | "turn" | "wind" | "light") && matches!(r.len(), 2 | 3) => {
+        Val::List(r) if matches!(key, "at" | "near" | "move" | "turn" | "wind" | "light") && matches!(r.len(), 2 | 3) => {
             let mut out = [0.0; 3];
             for (o, v) in out.iter_mut().zip(r.iter()) {
                 *o = v.as_num(ctx)?;

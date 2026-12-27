@@ -118,6 +118,8 @@ pub struct Stroke {
     pub tip: Tip,
     /// Places in the picture and how hard the pen was pressed there, 0 to 1.
     pub points: Vec<[f64; 3]>,
+    /// The same as places in space, in metres on the figure at rest, in place of `points`.
+    pub near: Vec<Vec3>,
     /// How wide it is: metres on the surface, or a share of the width of the picture when `flat`.
     pub size: f64,
     pub color: Rgb,
@@ -134,6 +136,7 @@ pub struct Stroke {
 pub struct Bucket {
     /// Where it is poured out, or none for all of the piece.
     pub at: Option<[f64; 2]>,
+    pub near: Option<Vec3>,
     pub color: Rgb,
     /// How far a colour may be from the one there to be filled as well, 0 to 1.
     pub reach: f64,
@@ -144,6 +147,8 @@ pub struct Bucket {
 pub struct Sticker {
     pub shape: Shape,
     pub at: [f64; 2],
+    /// The same as a place in space, in metres on the figure at rest, in place of `at`.
+    pub near: Option<Vec3>,
     /// Its width: metres, or a share of the width of the picture when `flat`.
     pub size: f64,
     /// Degrees it is turned to the left as one looks at it.
@@ -188,7 +193,13 @@ pub struct Sheet {
     face: Vec<Vec3>,
     /// Numbers of the triangles near a place in the picture.
     cells: Vec<Vec<u32>>,
+    /// Pixels whose middle lies on the piece. Those beside it are painted as well, or its edge would
+    /// show the picture under the paint, but none is painted for a triangle it does not belong to.
+    own: Vec<bool>,
 }
+
+/// How far beside an edge still counts as on it.
+const ON: f64 = 1e-9;
 
 /// Cells of the index on each side.
 const CELLS: usize = 48;
@@ -205,7 +216,13 @@ impl Sheet {
     pub fn new(m: &Mesh, w: usize, h: usize) -> Self {
         let uv: Vec<[f64; 2]> = m.uv.iter().map(|u| u.map(f64::from)).collect();
         let tris: Vec<[u32; 3]> = m.triangles().collect();
-        let face = tris.iter().map(|t| { let p = t.map(|i| m.pos[i as usize]); (p[1] - p[0]).cross(p[2] - p[0]).normalized() }).collect();
+        let face = tris.iter().map(|t| {
+            let p = t.map(|i| m.pos[i as usize]);
+            let flat = (p[1] - p[0]).cross(p[2] - p[0]);
+            // A sliver may face anywhere: it goes with the surface it lies in.
+            let soft = t.iter().filter_map(|i| m.nrm.get(*i as usize)).fold(Vec3::ZERO, |a, n| a + *n);
+            if soft.len() > 0.5 && (flat.len() < 1e-10 || flat.dot(soft) <= 0.0) { soft.normalized() } else { flat.normalized() }
+        }).collect();
         let mut cells = vec![Vec::new(); CELLS * CELLS];
         for (n, t) in tris.iter().enumerate() {
             let q = t.map(|i| uv[i as usize]);
@@ -216,7 +233,33 @@ impl Sheet {
                 }
             }
         }
-        Self { w, h, pos: m.pos.clone(), uv, tris, face, cells }
+        let mut own = vec![false; w * h];
+        let mut out = Self { w, h, pos: m.pos.clone(), uv, tris, face, cells, own: Vec::new() };
+        for n in 0..out.tris.len() {
+            out.pixels(n, 0.0, |i, k| own[i] |= k.iter().all(|k| *k >= -ON));
+        }
+        out.own = own;
+        out
+    }
+
+    /// Calls `f` with the pixels in the frame round a triangle and `more` beside it, and the shares of
+    /// its corners there. Gives the pixels of its picture, or none if it has no room there.
+    fn pixels(&self, n: usize, more: f64, mut f: impl FnMut(usize, [f64; 3])) -> Option<([[f64; 2]; 3], f64)> {
+        let (w, h) = (self.w as f64, self.h as f64);
+        let q = self.tris[n].map(|i| { let u = self.uv[i as usize]; [u[0] * w - 0.5, (1.0 - u[1]) * h - 0.5] });
+        let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+        if area.abs() < 1e-9 {
+            return None;
+        }
+        let end = |k: usize, f: fn(f64, f64) -> f64| q.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
+        for y in (end(1, f64::min) - more).ceil().max(0.0) as usize..=(end(1, f64::max) + more).floor().clamp(0.0, h - 1.0) as usize {
+            for x in (end(0, f64::min) - more).ceil().max(0.0) as usize..=(end(0, f64::max) + more).floor().clamp(0.0, w - 1.0) as usize {
+                let s = [x as f64, y as f64];
+                let k = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); ((a[0] - s[0]) * (b[1] - s[1]) - (a[1] - s[1]) * (b[0] - s[0])) / area });
+                f(y * self.w + x, k);
+            }
+        }
+        Some((q, area))
     }
 
     /// Shares of the corners of a triangle at a place in the picture.
@@ -279,6 +322,82 @@ impl Sheet {
         if long < 2.5 * (b.at - a.at).len() + 0.004 { out } else { Vec::new() }
     }
 
+    /// The way all of the piece faces round a place: a sticker lies over pleats and folds, not in the
+    /// wall of one of them.
+    fn facing(&self, s: &Spot, r: f64) -> Vec3 {
+        let mut all = s.face * 1e-9;
+        for (n, t) in self.tris.iter().enumerate() {
+            let p = t.map(|i| self.pos[i as usize]);
+            let far = ((p[0] + p[1] + p[2]) / 3.0 - s.at).len();
+            // Not the lining, nor what lies behind.
+            if far < r && self.face[n].dot(s.face) > -0.35 {
+                all += self.face[n] * ((p[1] - p[0]).cross(p[2] - p[0]).len() * (1.0 - far / r));
+            }
+        }
+        all.normalized()
+    }
+
+    /// The place of the piece one means by a point beside it, and the way there: straight ahead, so
+    /// that a point in front of the figure keeps its height and its side, or else the nearest.
+    fn meant(&self, p: Vec3) -> Option<(Vec3, Spot)> {
+        let s = self.nearest(p)?;
+        let d = s.at - p;
+        if d.len() > 0.004 {
+            let most = d.x.abs().max(d.y.abs()).max(d.z.abs());
+            let way = if d.z.abs() == most { Vec3::Z * d.z.signum() } else if d.x.abs() == most { Vec3::X * d.x.signum() } else { Vec3::Y * d.y.signum() };
+            if let Some((_, hit)) = self.pick(p, way).filter(|h| h.0 < 2.0 * d.len() + 0.05) {
+                return Some((way, hit));
+            }
+        }
+        Some((if d.len() > 0.004 { d.normalized() } else { -s.face }, s))
+    }
+
+    /// The place of the piece nearest to one in space.
+    fn nearest(&self, p: Vec3) -> Option<Spot> {
+        let mut best: Option<(f64, usize, [f64; 3])> = None;
+        for n in 0..self.tris.len() {
+            let k = closest(p, self.tris[n].map(|i| self.pos[i as usize]));
+            let far = (self.at(n, k) - p).len();
+            if best.is_none_or(|b| far < b.0) {
+                best = Some((far, n, k));
+            }
+        }
+        best.map(|(_, n, k)| {
+            let q = self.tris[n].map(|i| self.uv[i as usize]);
+            Spot { at: self.at(n, k), face: self.face[n], uv: [0, 1].map(|c| (0..3).map(|i| q[i][c] * k[i]).sum()) }
+        })
+    }
+
+    /// A line in space thrown on the piece step by step, each from where it is: so it lies over pleats
+    /// as one that is drawn from there.
+    fn along(&self, line: &[Vec3]) -> Vec<[f64; 3]> {
+        const STEP: f64 = 0.006;
+        let ends: Vec<(Vec3, Vec3)> = line.iter().filter_map(|p| self.meant(*p).map(|(way, _)| (*p, way))).collect();
+        let mut out = Vec::new();
+        for (k, (p, way)) in ends.iter().enumerate() {
+            let (q, to) = ends.get(k + 1).unwrap_or(&ends[k]);
+            let n = ((*q - *p).len() / STEP).ceil().clamp(1.0, 400.0) as usize;
+            for i in 0..n {
+                let t = i as f64 / n as f64;
+                let from = p.lerp(*q, t);
+                let spot = self.pick(from, way.lerp(*to, t).normalized()).map(|s| s.1).or_else(|| self.nearest(from));
+                out.extend(spot.map(|s| [s.uv[0].clamp(0.0, 1.0), s.uv[1].clamp(0.0, 1.0), 0.0]));
+            }
+        }
+        out
+    }
+
+    /// A place in space that was named becomes one in the picture: only here it is known where a piece
+    /// lies in it.
+    fn placed(&self, op: &Op) -> Option<Op> {
+        match op {
+            Op::Sticker(s) => s.near.and_then(|p| self.meant(p)).map(|(_, t)| Op::Sticker(Sticker { at: t.uv, near: None, ..s.clone() })),
+            Op::Bucket(b) => b.near.and_then(|p| self.meant(p)).map(|(_, t)| Op::Bucket(Bucket { at: Some(t.uv), near: None, ..b.clone() })),
+            Op::Stroke(s) if !s.near.is_empty() => Some(Op::Stroke(Stroke { points: self.along(&s.near), near: Vec::new(), ..s.clone() })),
+            Op::Stroke(_) => None,
+        }
+    }
+
     /// What a ray meets first.
     pub fn pick(&self, from: Vec3, way: Vec3) -> Option<(f64, Spot)> {
         let mut best: Option<(f64, usize, [f64; 3])> = None;
@@ -321,24 +440,57 @@ impl Sheet {
             }
             let q = t.map(|i| { let u = self.uv[i as usize]; [u[0] * w - 0.5, (1.0 - u[1]) * h - 0.5] });
             let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
-            if area.abs() < 1e-9 {
-                continue;
-            }
             // Metres to a pixel here.
-            let grain = ((p[1] - p[0]).cross(p[2] - p[0]).len() / area.abs()).sqrt();
-            let end = |k: usize, f: fn(f64, f64) -> f64| q.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
-            let slack = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); -1.5 * (a[0] - b[0]).far(a[1] - b[1]) / area.abs() });
-            for y in (end(1, f64::min) - 1.5).ceil().max(0.0) as usize..=(end(1, f64::max) + 1.5).floor().clamp(0.0, h - 1.0) as usize {
-                for x in (end(0, f64::min) - 1.5).ceil().max(0.0) as usize..=(end(0, f64::max) + 1.5).floor().clamp(0.0, w - 1.0) as usize {
-                    let s = [x as f64, y as f64];
-                    let k = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); ((a[0] - s[0]) * (b[1] - s[1]) - (a[1] - s[1]) * (b[0] - s[0])) / area });
-                    if k.iter().zip(slack).all(|(k, s)| *k >= s) {
-                        f(y * self.w + x, p[0] * k[0] + p[1] * k[1] + p[2] * k[2], grain);
-                    }
+            let grain = ((p[1] - p[0]).cross(p[2] - p[0]).len() / area.abs().max(1e-9)).sqrt();
+            let slack = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); -1.5 * (a[0] - b[0]).far(a[1] - b[1]) / area.abs().max(1e-9) });
+            self.pixels(n, 1.5, |i, k| {
+                let beside = k.iter().any(|k| *k < -ON);
+                if beside && (self.own[i] || !k.iter().zip(slack).all(|(k, s)| *k >= s)) {
+                    return;
                 }
-            }
+                // What lies beside the piece is painted like its edge.
+                let k = k.map(|k| k.max(0.0));
+                let sum: f64 = k.iter().sum();
+                f(i, (p[0] * k[0] + p[1] * k[1] + p[2] * k[2]) / sum, grain);
+            });
         }
     }
+}
+
+/// Shares of the corners of a triangle in its place closest to `p`.
+fn closest(p: Vec3, [a, b, c]: [Vec3; 3]) -> [f64; 3] {
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return [0.0, 1.0, 0.0];
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let t = d1 / (d1 - d3);
+        return [1.0 - t, t, 0.0];
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return [0.0, 0.0, 1.0];
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let t = d2 / (d2 - d6);
+        return [1.0 - t, 0.0, t];
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && d4 >= d3 && d5 >= d6 {
+        let t = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return [0.0, 1.0 - t, t];
+    }
+    let all = va + vb + vc;
+    if all.abs() < 1e-300 { [1.0, 0.0, 0.0] } else { [va / all, vb / all, vc / all] }
 }
 
 /// Left, top, right and bottom of nothing.
@@ -572,11 +724,17 @@ impl Sticker {
     pub fn stick(&self, px: &mut [Px], sheet: &Sheet, locked: bool) -> [usize; 4] {
         let (s, c) = self.turn.to_radians().sin_cos();
         let mut area = NOWHERE;
+        // Pixels on the edge between two triangles are met twice, and laid once.
+        let mut done = vec![false; px.len()];
         let mut put = |i: usize, x: f64, y: f64, grain: f64, flip: bool| {
             let (x, y) = (x * c + y * s, y * c - x * s);
             let x = if self.flip != flip { -x } else { x };
             let half = 0.5 * self.size;
             if let Some((color, a)) = stickers::at(&self.shape, [x / half, y / half], grain / half, self.color, self.second) {
+                if done[i] || a <= 0.0 {
+                    return;
+                }
+                done[i] = true;
                 lay(&mut px[i], color, a * self.opacity, locked);
                 area = joined(area, [i % sheet.w, i / sheet.w, i % sheet.w + 1, i / sheet.w + 1]);
             }
@@ -594,6 +752,7 @@ impl Sticker {
                 continue;
             }
             let Some(mut spot) = sheet.spot(self.at, None) else { continue };
+            spot.face = sheet.facing(&spot, 0.5 * self.size);
             if flip {
                 (spot.at.x, spot.face.x) = (-spot.at.x, -spot.face.x);
             }
@@ -725,7 +884,7 @@ impl Canvas {
 
     /// One step more on a layer.
     pub fn done(&self, px: &mut [Px], op: &Op, locked: bool, seen: &dyn Fn() -> Vec<Px>) {
-        match op {
+        match self.sheet.placed(op).as_ref().unwrap_or(op) {
             Op::Stroke(s) => {
                 let mut c = Cover::new(&self.sheet);
                 c.stroke(&self.sheet, s, 0);
@@ -950,7 +1109,7 @@ mod tests {
     }
 
     fn stroke(points: Vec<[f64; 3]>, size: f64) -> Stroke {
-        Stroke { tip: Tip::Paint, points, size, color: [1.0, 0.0, 0.0], soft: 0.0, opacity: 1.0, flat: false, mirror: false }
+        Stroke { tip: Tip::Paint, points, near: Vec::new(), size, color: [1.0, 0.0, 0.0], soft: 0.0, opacity: 1.0, flat: false, mirror: false }
     }
 
     fn layer(ops: Vec<Op>) -> Layer {
@@ -1005,6 +1164,17 @@ mod tests {
     }
 
     #[test]
+    fn a_half_clear_sticker_is_laid_once_everywhere() {
+        let sheet = Sheet::new(&tube(), 256, 256);
+        let half = Sticker { shape: stickers::Shape::Drawn(stickers::SHAPES.iter().position(|s| s.0 == "square").expect("square")), at: [0.25, 0.5], near: None, size: 0.08, turn: 20.0, color: Some([0.0, 0.0, 1.0]), second: None, opacity: 0.4, flip: false, mirror: false, flat: false };
+        let mut px = vec![Px::default(); 256 * 256];
+        half.stick(&mut px, &sheet, false);
+        let all: Vec<f64> = px.iter().map(|p| f64::from(p[3]) / 255.0).filter(|a| *a > 0.0).collect();
+        assert!(all.len() > 500, "only {} pixels", all.len());
+        assert!(all.iter().all(|a| *a < 0.41), "an edge between two triangles is laid twice: {}", all.iter().copied().fold(0.0, f64::max));
+    }
+
+    #[test]
     fn layers_cover_uncover_and_keep_to_what_is_painted() {
         let m = tube();
         let c = Canvas::new(&m, &Image::flat([0.0, 0.0, 1.0]));
@@ -1012,7 +1182,7 @@ mod tests {
         let at = |px: &[Px], uv: [f64; 2]| px[((1.0 - uv[1]) * 512.0) as usize * 512 + (uv[0] * 512.0) as usize];
         let line = stroke(vec![[0.10, 0.5, 0.0], [0.40, 0.5, 0.0]], 0.08);
         let rub = Stroke { tip: Tip::Erase, ..stroke(vec![[0.25, 0.5, 0.0]], 0.04) };
-        let green = Bucket { at: None, color: [0.0, 1.0, 0.0], reach: 0.1, opacity: 1.0 };
+        let green = Bucket { at: None, near: None, color: [0.0, 1.0, 0.0], reach: 0.1, opacity: 1.0 };
         let painted = c.composed(&[&layer(vec![Op::Stroke(line.clone()), Op::Stroke(rub)])]);
         assert_eq!(at(&painted, [0.15, 0.5]), [255, 0, 0, 255]);
         assert_eq!(at(&painted, [0.25, 0.5]), [0, 0, 255, 255], "rubbed out down to the cloth");

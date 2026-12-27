@@ -230,6 +230,50 @@ fn stand<'a>(c: &'a Character, pose: &'a str, face: &'a str) -> sculta_anime::pa
 }
 
 #[test]
+fn paint_on_a_garment_is_of_one_piece() {
+    // A strayed pixel or a hole shows on the chest like a crumb.
+    let look = |who: &str, more: &[Part]| {
+        let mut all = vec![part("wear", "hoodie", &[("color", Arg::Text("#f3f0ea".into()))]), part("layer", "top", &[])];
+        all.extend_from_slice(more);
+        let m = design(who, &all).build();
+        let p = m.parts.iter().find(|p| p.name == "top").expect("top");
+        m.toons[p.toon].image.clone()
+    };
+    let text = |k: &'static str, t: &str| (k, Arg::Text(t.into()));
+    for who in ["woman", "girl"] {
+        let plain = look(who, &[]);
+        let at = ("at", Arg::Points(vec![[0.57, 0.80, 0.0]]));
+        for op in [part("sticker", "bolt", &[at.clone(), ("size", num(0.10)), text("color", "#3060c0")]), Part::new("brush", None, vec![("points".into(), Arg::Text("0.36,0.87 0.45,0.72 0.60,0.66".into())), ("size".into(), num(0.03)), ("soft".into(), num(0.0)), ("color".into(), Arg::Text("#c03030".into()))]).expect("brush")] {
+            let now = look(who, std::slice::from_ref(&op));
+            let (w, h) = (now.w, now.h);
+            let on: Vec<bool> = (0..w * h).map(|i| { let uv = [(i % w) as f64 / w as f64 + 0.5 / w as f64, 1.0 - (i / w) as f64 / h as f64 - 0.5 / h as f64]; let (a, b) = (plain.sample(uv[0], uv[1]), now.sample(uv[0], uv[1])); (0..3).map(|c| (a[c] - b[c]).abs()).sum::<f64>() > 0.05 }).collect();
+            let mut left = on.clone();
+            let mut spots = Vec::new();
+            for i in 0..w * h {
+                if !std::mem::take(&mut left[i]) {
+                    continue;
+                }
+                let (mut open, mut n) = (vec![i], 0);
+                while let Some(i) = open.pop() {
+                    n += 1;
+                    let (x, y) = ((i % w) as isize, (i / w) as isize);
+                    for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                        let (x, y) = (x + dx, y + dy);
+                        if (0..w as isize).contains(&x) && (0..h as isize).contains(&y) && std::mem::take(&mut left[y as usize * w + x as usize]) {
+                            open.push(y as usize * w + x as usize);
+                        }
+                    }
+                }
+                spots.push(n);
+            }
+            let (all, most) = (spots.iter().sum::<usize>(), spots.iter().copied().max().unwrap_or(0));
+            let holes = (w..w * (h - 1)).filter(|i| !on[*i] && [i - 1, i + 1, i - w, i + w].iter().all(|k| on[*k])).count();
+            assert!(most > 1000 && all - most <= 3 && holes <= 2, "{who}: {} spots, {} of {all} pixels apart, {holes} holes", spots.len(), all - most);
+        }
+    }
+}
+
+#[test]
 fn expressions_can_be_changed_and_made() {
     let plain = design("girl", &[]).build();
     let c = design("girl", &[part("expression", "happy", &[("eyes", num(1.0)), ("joy", num(0.0))]), part("expression", "fiu", &[("mouth", num(0.4)), ("round", num(1.0)), ("wide", num(-0.5))])]);

@@ -66,11 +66,11 @@ pub const KINDS: [(&str, &[&str], &[&str]); 36] = [
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &["at", "turn", "size"]),
     ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
-    ("brush", &[], &["points", "size", "color", "soft", "opacity", "flat", "mirror"]),
-    ("erase", &[], &["points", "size", "soft", "opacity", "flat", "mirror"]),
-    ("blur", &[], &["points", "size", "soft", "opacity", "flat", "mirror"]),
-    ("bucket", &[], &["at", "color", "reach", "opacity"]),
-    ("sticker", &STICKER_NAMES, &["at", "size", "turn", "color", "second", "opacity", "flip", "flat", "mirror", "image"]),
+    ("brush", &[], &["points", "near", "size", "color", "soft", "opacity", "flat", "mirror"]),
+    ("erase", &[], &["points", "near", "size", "soft", "opacity", "flat", "mirror"]),
+    ("blur", &[], &["points", "near", "size", "soft", "opacity", "flat", "mirror"]),
+    ("bucket", &[], &["at", "near", "color", "reach", "opacity"]),
+    ("sticker", &STICKER_NAMES, &["at", "near", "size", "turn", "color", "second", "opacity", "flip", "flat", "mirror", "image"]),
     ("tone", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["hue", "sat", "light", "contrast", "color", "mix"]),
     ("toon", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["line", "ink", "shade", "dark", "shift", "soft", "rim", "rim_color", "rim_width", "glow", "glow_color"]),
     ("expression", &["none", "happy", "angry", "sad", "relaxed", "surprised", "smile"], &["eyes", "joy", "mouth", "round", "smile", "brow", "slant", "wink", "squint", "puff", "iris", "wave", "wide", "narrow", "aside", "teeth", "tongue", "cheek", "sneer"]),
@@ -346,6 +346,15 @@ fn spot(a: Option<&Arg>) -> Result<Option<[f64; 2]>, String> {
         None => Ok(None),
         Some(Arg::Points(p)) if p.len() == 1 && p[0].iter().all(|c| (0.0..=1.0).contains(c)) => Ok(Some([p[0][0], p[0][1]])),
         Some(_) => Err("at= takes a place (u, v) in the picture of the piece, both from 0 to 1".into()),
+    }
+}
+
+/// Places in space where a piece is painted, on the figure at rest.
+fn near(a: Option<&Arg>, most: usize) -> Result<Vec<Vec3>, String> {
+    match a {
+        None => Ok(Vec::new()),
+        Some(Arg::Points(p)) if (1..=most).contains(&p.len()) && p.iter().flatten().all(|c| c.abs() <= 20.0) => Ok(p.iter().map(|p| Vec3::new(p[0], p[2], -p[1])).collect()),
+        Some(_) => Err("near= takes a place (x, y, z) in metres on the figure at rest, arms straight out: x to its left, -y in front of it, z up from the floor".into()),
     }
 }
 
@@ -1111,7 +1120,7 @@ impl Character {
         }
         let op = match part.kind {
             "bucket" => {
-                let mut b = Bucket { at: spot(get("at"))?, color: tint, reach: 0.12, opacity: 1.0 };
+                let mut b = Bucket { at: spot(get("at"))?, near: near(get("near"), 1)?.first().copied(), color: tint, reach: 0.12, opacity: 1.0 };
                 numbers(part, &mut [("reach", &mut b.reach, 0.0, 1.0), ("opacity", &mut b.opacity, 0.0, 1.0)])?;
                 Op::Bucket(b)
             }
@@ -1125,7 +1134,9 @@ impl Character {
                     _ => return Err(format!("sticker() needs a shape ({}) or image= with a PNG picture", STICKER_NAMES.join("|"))),
                 };
                 let flat = matches!(get("flat"), Some(Arg::Flag(true)));
-                let mut s = Sticker { shape, at: spot(get("at"))?.ok_or("sticker() needs at=(u, v), its place in the picture of the piece")?, size: if flat { 0.1 } else { 0.06 }, turn: 0.0, color: get("color").map(|_| tint), second: None, opacity: 1.0, flip: false, flat, mirror: false };
+                let near = near(get("near"), 1)?.first().copied();
+                let at = if near.is_some() { [0.5; 2] } else { spot(get("at"))?.ok_or("sticker() needs near=(x, y, z), a place in metres, or at=(u, v), one in the picture of the piece")? };
+                let mut s = Sticker { shape, at, near, size: if flat { 0.1 } else { 0.06 }, turn: 0.0, color: get("color").map(|_| tint), second: None, opacity: 1.0, flip: false, flat, mirror: false };
                 numbers(part, &mut [("size", &mut s.size, 0.001, 2.0), ("turn", &mut s.turn, -360.0, 360.0), ("opacity", &mut s.opacity, 0.0, 1.0)])?;
                 if let Some(a) = get("second") {
                     s.second = Some(color("second", a)?);
@@ -1136,7 +1147,8 @@ impl Character {
             kind => {
                 let tip = match kind { "erase" => Tip::Erase, "blur" => Tip::Blur, _ => Tip::Paint };
                 let flat = matches!(get("flat"), Some(Arg::Flag(true)));
-                let mut s = Stroke { tip, points: track(part, 4000)?, size: if flat { 0.03 } else { 0.02 }, color: tint, soft: 0.3, opacity: 1.0, flat, mirror: false };
+                let near = near(get("near"), 400)?;
+                let mut s = Stroke { tip, points: if near.is_empty() { track(part, 4000)? } else { Vec::new() }, near, size: if flat { 0.03 } else { 0.02 }, color: tint, soft: 0.3, opacity: 1.0, flat, mirror: false };
                 numbers(part, &mut [("size", &mut s.size, 0.0002, 1.0), ("soft", &mut s.soft, 0.0, 1.0), ("opacity", &mut s.opacity, 0.0, 1.0)])?;
                 flags(part, &mut [("flat", &mut s.flat), ("mirror", &mut s.mirror)])?;
                 Op::Stroke(s)

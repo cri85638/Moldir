@@ -51,8 +51,8 @@ A word first, then these for what makes the character unlike any other. `example
 | Hair made from nothing | `hair("bare")`, then groups for back, sides, fringe and crown, in this order. Two or three groups for each zone with other `length`, `seed` and `uneven` look better than one with many locks |
 | One lock where it should be | `strand("free", points="x,y,z,half width ...")` from root to tip, in head heights from the chin; `section=`, `twist=`, `end=` for its form |
 | Hair that moves more or less | `swing("tails", stiff=0.6, gravity=0.4)`; `zone="still"` in a strand fixes it to the head |
-| A logo, stripes, stains on cloth | `layer("top", name="badge")`, then `sticker("bolt", at=(0.57,0.81), size=0.07, color=)`, `brush(points=, size=, color=)`. Places: chest (0.5,0.79), over the heart (0.57,0.81), back (0,0.79), left sleeve (0.57,0.24), front of a skirt (0,0.36). A stripe round the body needs `"0,0.62 0.25,0.62 0.5,0.62 0.75,0.62 1,0.62"` |
-| The person's own picture on it | `sticker(image="logo.png", at=, size=)`, a PNG beside the recipe |
+| A logo, stripes, stains on cloth | `layer("top", name="badge")`, then `sticker("bolt", near=(0.06,-0.4,1.2), size=0.07)`: a point in metres beside the figure with its arms out, from where it is thrown straight on the cloth. For 1.6 m: over the heart as here, back (0,0.4,1.2), front of a skirt (0,-0.4,0.82), left sleeve from above (0.35,0,1.7). A line: `brush(near=[(-0.2,-0.4,0.8),(0.2,-0.4,0.8)], size=0.015, color="#f2c14e")`. A stripe round a top: `brush(points="0,0.62 0.25,0.62 0.5,0.62 0.75,0.62 1,0.62", size=0.02)` |
+| The person's own picture on it | `sticker(image="logo.png", near=, size=)`, a PNG beside the recipe |
 | A piece in other colours, all of it | `tone("hair", hue=40)`, `tone("clothes", sat=0.7)`, `tone("skirt", color="#305080", mix=0.6)` |
 | Softer, darker or no line, light along the edge | `toon("all", line=0.6)`, `toon("skin", soft=0.4)`, `toon("hair", rim=0.4, rim_color="#7fd9ff")`, `toon("iris", glow=0.5)` |
 | A face no word has | `expression("nova", joy=0.2, smile=1.2, mouth=0.35, wink=1)`, then `face="nova"`; mixed ones are `face="happy:0.5 aa:0.3"` |
