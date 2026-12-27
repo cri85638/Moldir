@@ -544,10 +544,11 @@ impl Character {
     }
 
     /// Keeps locks on the chest or on the back instead of sinking into the shoulders. Told whether a
-    /// lock falls in front.
-    pub(crate) fn clearing<'a>(&self, fig: &'a Figure) -> impl Fn(Vec3, bool) -> Vec3 + 'a {
+    /// lock falls in front, and whether it was made by hand: that one keeps its line where it is out
+    /// already, however often it is asked.
+    pub(crate) fn clearing<'a>(&self, fig: &'a Figure) -> impl Fn(Vec3, bool, bool) -> Vec3 + 'a {
         let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie || self.outfit.coat.is_some() { 0.016 } else { 0.0 });
-        move |p: Vec3, in_front: bool| {
+        move |p: Vec3, in_front: bool, by_hand: bool| {
             let w = fig.head_at(p);
             let share = fig.share(w.y);
             if !(0.57..1.05).contains(&share) {
@@ -559,8 +560,11 @@ impl Character {
             let wide = wide.max(fig.shoulder().x + fig.g(0.040) * ramp(0.70, 0.86, share));
             let mid = 0.5 * (front + back);
             let round = (1.0 - (w.x.abs() / wide).raised(2.6)).max(0.0).raised(1.0 / 2.6);
-            let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
-            let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
+            // Up at the neck it only begins to count.
+            let over = ramp(1.05, 0.945, share);
+            let give = if by_hand { fig.g(0.10) * (1.0 - over) } else { 0.0 };
+            let z = if in_front { w.z.max(mid + (front - mid) * round - give) } else { w.z.min(mid + (back - mid) * round + give) };
+            let z = if by_hand { z } else { w.z + (z - w.z) * over };
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
         }
     }

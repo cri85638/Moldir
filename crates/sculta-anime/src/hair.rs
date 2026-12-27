@@ -1008,7 +1008,7 @@ impl Hair {
     }
 
     /// Tied hair: bundles of locks from a knot, each bundle on a chain that can swing.
-    fn tails(&self, parts: &mut HairParts, head: &Head, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    fn tails(&self, parts: &mut HairParts, head: &Head, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         let len = self.tail_length;
         // Knot, way out of the head, sideways reach of the fall.
         let up = self.tail_y;
@@ -1100,7 +1100,7 @@ impl Hair {
             };
             let n = {
                 // Even steps along the line, more of them for a longer tail.
-                let fine: Vec<Vec3> = (10..=60).map(|i| clear(spline3(&line, f64::from(i) / 10.0), line[4].z > MID.z + 0.08)).collect();
+                let fine: Vec<Vec3> = (10..=60).map(|i| clear(spline3(&line, f64::from(i) / 10.0), line[4].z > MID.z + 0.08, false)).collect();
                 parts.chains.push(Chain { zone: Zone::Tail, joints: even(&fine, (4.0 + 1.5 * len).round().clamp(4.0, 9.0) as usize), thick: 0.085 * self.tail_width });
                 parts.chains.len() - 1
             };
@@ -1115,7 +1115,7 @@ impl Hair {
                 }
             };
             if self.braided || self.wrapped {
-                let fine: Vec<Vec3> = (6..=60).map(|i| clear(spline3(&line, f64::from(i) / 10.0), line[4].z > MID.z + 0.08)).collect();
+                let fine: Vec<Vec3> = (6..=60).map(|i| clear(spline3(&line, f64::from(i) / 10.0), line[4].z > MID.z + 0.08, false)).collect();
                 if self.braided {
                     let drawn = if self.wrapped { Self::drawn(&fine) } else { vec![] };
                     self.plait(parts, &fine, &Plaited { chain: Some(n), size: 0.98 * self.tail_width, thin: 0.66, tuft: 0.20, closed: false, drawn: &drawn, d: [1.05, 1.05 + len / DROP], id, out: &plaits::level_out });
@@ -1138,7 +1138,7 @@ impl Hair {
 
     /// Loose hair out of a tie, along a line of seven points.
     #[expect(clippy::too_many_arguments, reason = "the measures of one bundle")]
-    fn bundle(&self, parts: &mut HairParts, line: &[Vec3], n: usize, id: i64, out: Vec3, len: f64, width: f64, slim: f64, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    fn bundle(&self, parts: &mut HairParts, line: &[Vec3], n: usize, id: i64, out: Vec3, len: f64, width: f64, slim: f64, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         let across = if out.x.abs() < 0.1 { Vec3::X } else { Vec3::Z };
         // Locks of different length around a core, turning about each other a little on the way
         // down, and loose strands: turn, length, width, distance from the middle.
@@ -1177,7 +1177,7 @@ impl Hair {
     }
 
     /// The temples drawn back over the loose hair to the knot behind, and the crown with them.
-    fn half_up(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    fn half_up(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         const FROM: [[f64; 3]; 7] = [[50.0, 0.74, 0.070], [60.0, 0.84, 0.066], [72.0, 0.90, 0.070], [70.0, 0.62, 0.080], [96.0, 0.46, 0.086], [128.0, 0.34, 0.090], [160.0, 0.26, 0.090]];
         for s in [1.0, -1.0] {
             for (i, [deg, d0, w]) in FROM.into_iter().enumerate() {
@@ -1220,7 +1220,7 @@ impl Hair {
     }
 
     /// Sweep a leaf-shaped section along the lock.
-    fn add(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    fn add(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         if self.detail < 1.0 && l.path.len() > 4 {
             return Self { detail: 1.0, ..Self::default() }.add_plain(parts, &l.thinned(self.detail), chain, clear, self.detail < 0.75);
         }
@@ -1228,7 +1228,7 @@ impl Hair {
     }
 
     /// `few` takes fewer sides for all locks.
-    fn add_plain(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool) -> Vec3, few: bool) {
+    fn add_plain(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool, bool) -> Vec3, few: bool) {
         // Across and outwards, as shares of half the width; the outside is rounder.
         const FULL: [[f64; 2]; 8] = [[1.0, 0.0], [0.72, 0.62], [0.26, 0.95], [-0.26, 0.95], [-0.72, 0.62], [-1.0, 0.0], [-0.45, -0.35], [0.45, -0.35]];
         const LEAN: [[f64; 2]; 5] = [[1.0, 0.0], [0.45, 0.85], [-0.45, 0.85], [-1.0, 0.0], [0.0, -0.35]];
@@ -1299,7 +1299,7 @@ impl Hair {
 
     /// `clear` moves a point of a lock out of whatever is in its way, such as the shoulders; it is
     /// told whether the lock falls in front.
-    pub fn build(&self, head: &Head, clear: &dyn Fn(Vec3, bool) -> Vec3) -> HairParts {
+    pub fn build(&self, head: &Head, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> HairParts {
         let mut parts = HairParts::default();
         let lift = self.cap_lift() * match self.tails { Tails::None | Tails::HalfUp => 1.0, Tails::LowTwin | Tails::Low | Tails::Front | Tails::Bun | Tails::Loops => 0.30, _ => 0.25 };
         // A shorn crown is skin: the cap ends in a ring.
@@ -1382,7 +1382,7 @@ impl Hair {
 
     /// Give every leading lock a chain; its company and the locks underneath swing with it. Returns
     /// the chain of each lock.
-    fn chains(&self, locks: &[Lock], parts: &mut HairParts, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Vec<Option<usize>> {
+    fn chains(&self, locks: &[Lock], parts: &mut HairParts, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> Vec<Option<usize>> {
         let first = parts.chains.len();
         let mut lead: Vec<(i64, usize)> = Vec::new();
         let mut fine: Vec<Vec<Vec3>> = Vec::new();

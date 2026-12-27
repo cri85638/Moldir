@@ -51,7 +51,7 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 - **La receta manda.** Todo lo que se hace en el editor acaba siendo una pieza de `character(base, [...])`: lo mismo sirve en la página, en la línea de comandos y para una IA.
 - **Mesa de trabajo** (`studio.rs`, `Desk`): la página pide en JSON y recibe JSON y bytes. El mismo código pinta en vivo y desde la receta. En WebAssembly se llama por `sculta_studio`.
 - **Pelo a mano** (`hair/free.rs`): `strand("free")`, `strands(...)` que crecen de unas medidas, `swing(...)`, `own=false`, `hair("bare")`; suavizar, voltear, alargar, retocar, partir el peinado en mechones.
-- **Pintura con capas** (`canvas.rs`, `stickers.rs`): `layer`, `brush`, `erase`, `blur`, `bucket`, `sticker`; 16 modos de mezcla y `cut`, que recorta la tela.
+- **Pintura con capas** (`canvas.rs`, `stickers.rs`): `layer`, `brush`, `erase`, `blur`, `bucket`, `sticker`; 16 modos de mezcla y `cut`, que recorta la tela. El lugar se dice con `near=(x,y,z)`, en metros junto a la figura en reposo, o con `at=`/`points=` en la imagen de la pieza (así lo escribe el editor). En una falda tableada, la IA debe usar `near`: al pintarla, cada tablón recibe su propio sitio en la imagen.
 - **Aspecto** (`toon.rs`): `tone` y `toon` por pieza. **Gestos:** `expression(...)` cambia o crea. **Postura:** `joint`, `reach`, `.vrma` de ida y vuelta. **Fotos:** `photo(...)`.
 - **Accesorios:** `wear(..., move=, turn=, bone=)` y `prop(..., at=, turn=, size=)` con `.glb` propios.
 - **Archivo** (`file.rs`): VRM 1.0 y 0.0, licencia, menos polígonos y huesos, una sola imagen, tamaño de imagen.
@@ -66,6 +66,8 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 - El short se veía abierto por delante al entrar a pintar: `cloth.js` empuja el pantalón hacia atrás en profundidad para que la prenda de arriba lo tape. Ahora solo lo hace en la cintura (`tuck`), y la piel tapada no se dibuja en ninguna vista (`covered` también en `rest`). Lo vigila `asoma.mjs`, en números. **Si se toca la tela o el modo de pintar, correrla.**
 - «Vergüenza» se rompía: las imágenes de la página son ahora números sueltos (`DataTexture`), no imágenes del navegador (`Details.take` en `shy.js`).
 - Con «Pelo fino» se veía también el pelo anime debajo (`stage.under`).
+- Calcomanías semitransparentes con una rejilla, y migas junto a los trazos: cada punto de la imagen se pintaba una vez por cada triángulo vecino. Ahora pertenece a uno solo (`Sheet::own`). **Al tocar la pintura, mirar una calcomanía con `opacity=0.4` de muy cerca** (`cerca.mjs`).
+- Los mechones hechos a mano se quebraban al llegar al hombro; ceden poco a poco (`lain` en `hair/free.rs`), y lo que ya está fuera del cuerpo no se empuja otra vez (`by_hand` en `clearing`). Los de los peinados no cambian.
 - Una prueba que apaga el reloj de la página (`setAnimationLoop(null)`) no ve lo que falla al animar: para eso están `moves.mjs` y `antes.mjs`.
 
 **Decisiones de seguridad, no quitarlas:** el archivo declara siempre que no se permite uso sexual; `cut` no abre la ropa ni la piel de Chica y Chico, y el editor no lo ofrece; «ver solo esta pieza» no existe para la piel.
@@ -76,7 +78,7 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 
 **Comprobado al entregar (27 de diciembre):**
 
-- Motor de personajes: 118 de 118 grupos de pruebas. Los demás crates: las 6 que ya fallaban antes de esta rama (sección 3) y `test_seeded_extreme_argument_chains…`, que es un tope de tiempo y también falla en `92379ea` en esta máquina. `npm test`, bien, también la lectura de imágenes con Python.
+- Motor de personajes: 124 de 124 grupos de pruebas. Los demás crates: las 6 que ya fallaban antes de esta rama (sección 3) y `test_seeded_extreme_argument_chains…`, que es un tope de tiempo y también falla en `92379ea` en esta máquina. `npm test`, bien, también la lectura de imágenes con Python.
 - 27 personajes: el `.vrm` solo cambia, respecto a `92379ea`, en los ocho gestos del párpado de abajo; las imágenes, en los tres que salen con uno de esos gestos.
 - La página, en Chromium sin tarjeta gráfica, en tamaño de computadora y de teléfono: 35 páginas, todos los controles, todos los movimientos, sin errores en consola. Archivos VRM 1.0 y 0.0 abiertos en una página aparte con `three-vrm`.
 - Memoria del motor: 126 MB al empezar, 395 MB tras 400 cambios, sin crecer más.

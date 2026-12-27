@@ -157,7 +157,7 @@ impl Hair {
             let long = how.tuft * mix(0.75, 1.1, hash(k));
             let path: Vec<Vec3> = (0..9).map(|j| { let t = f64::from(j) / 8.0; p - way * 0.01 + way.lerp(-Vec3::Y, 0.5 * t).normalized() * (long * t) + off * (small * (0.018 + 0.040 * (PI * 0.75 * t).sin())) }).collect();
             let zone = if how.chain.is_some() { Zone::Tail } else { Zone::Fixed };
-            self.add(parts, &Lock { path, steps: Vec::new(), d: [mix(how.d[0], how.d[1], 0.9), how.d[1]], width: 0.040 * small, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone, with: None, wide: Vec::new(), made: None }, how.chain, &|p, _| p);
+            self.add(parts, &Lock { path, steps: Vec::new(), d: [mix(how.d[0], how.d[1], 0.9), how.d[1]], width: 0.040 * small, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone, with: None, wide: Vec::new(), made: None }, how.chain, &|p, _, _| p);
         }
     }
 
@@ -172,7 +172,7 @@ impl Hair {
     }
 
     /// The braids worn on top of the style.
-    pub(super) fn worn(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    pub(super) fn worn(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         let wide = self.plait_width;
         for (i, p) in self.plaits.iter().enumerate() {
             let id = 900 + 100 * i as i64;
@@ -199,7 +199,7 @@ impl Hair {
                         let mut line = self.on_hair(&[[44.0 * s, 0.60, 0.010], [62.0 * s, 0.74, 0.050], [95.0 * s, 0.84, 0.056], [135.0 * s, 0.86, 0.060], [172.0 * s, 0.84, 0.066]], 40);
                         let end = line[40];
                         // Side by side down the back.
-                        line.extend((1..=12).map(|i| { let t = f64::from(i) / 12.0; clear(end + v(-0.004 * s * t, -0.62 * t, -0.030 * (PI * t).sin() - 0.05 * t), false) }));
+                        line.extend((1..=12).map(|i| { let t = f64::from(i) / 12.0; clear(end + v(-0.004 * s * t, -0.62 * t, -0.030 * (PI * t).sin() - 0.05 * t), false, false) }));
                         parts.chains.push(Chain { zone: Zone::Tail, joints: even(&line[41..], 4), thick: 0.03 });
                         let chain = Some(parts.chains.len() - 1);
                         self.plait(parts, &line, &Plaited { chain, size: 0.46 * wide, thin: 0.85, tuft: 0.13, d: [0.75, 2.0], id: id + i64::from(s > 0.0) * 40, ..on });
@@ -355,7 +355,7 @@ impl Hair {
             let off = side * c + way.cross(side) * s;
             let long = 0.24 * mix(0.75, 1.1, hash(k));
             let path: Vec<Vec3> = (0..9).map(|j| { let t = f64::from(j) / 8.0; p - way * 0.01 + way * (long * t) + off * (0.018 + 0.045 * (PI * 0.75 * t).sin()) }).collect();
-            self.add(parts, &Lock { path, steps: Vec::new(), d: [1.0 + 0.9 * self.tail_length / DROP, 1.0 + self.tail_length / DROP], width: 0.042, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone: Zone::Tail, with: None, wide: Vec::new(), made: None }, Some(chain), &|p, _| p);
+            self.add(parts, &Lock { path, steps: Vec::new(), d: [1.0 + 0.9 * self.tail_length / DROP, 1.0 + self.tail_length / DROP], width: 0.042, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone: Zone::Tail, with: None, wide: Vec::new(), made: None }, Some(chain), &|p, _, _| p);
         }
     }
 

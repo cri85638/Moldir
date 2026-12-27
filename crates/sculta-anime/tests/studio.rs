@@ -85,6 +85,29 @@ fn garments_have_the_chest_where_the_help_says() {
 }
 
 #[test]
+fn points_of_a_loosened_lock_lie_on_it() {
+    let mut d = Desk::default();
+    // Long hair and a group that both fall over the shoulders.
+    let group = json!(["strands", "side", { "length": 1.6, "count": 3, "lift": 0.06 }]);
+    make(&mut d, &[json!(["hair", "long", {}]), json!(["wear", "hoodie", {}]), group], true);
+    for ask_for in [json!({ "do": "loosen" }), json!({ "do": "loosen", "group": 0 })] {
+        let (all, _) = ask(&mut d, ask_for);
+        let all = all["strands"].as_array().expect("strands").clone();
+        assert!(all.len() >= 3);
+        let mut worst: f64 = 0.0;
+        for t in &all {
+            let (s, data) = ask(&mut d, json!({ "do": "lock", "part": ["strand", "free", t] }));
+            let line: Vec<Vec3> = floats(&s["lines"][0], &data).chunks_exact(3).map(|c| Vec3::new(f64::from(c[0]), f64::from(c[1]), f64::from(c[2]))).collect();
+            for h in s["handles"].as_array().expect("handles") {
+                let p = place(h);
+                worst = worst.max(line.windows(2).map(|w| { let d = w[1] - w[0]; let t = ((p - w[0]).dot(d) / d.dot(d).max(1e-12)).clamp(0.0, 1.0); (w[0] + d * t - p).len() }).fold(f64::MAX, f64::min));
+            }
+        }
+        assert!(worst < 0.004, "a point stands {} mm beside its lock", worst * 1000.0);
+    }
+}
+
+#[test]
 fn paint_lands_where_a_place_in_metres_says() {
     let mut d = Desk::default();
     let colour = |d: &mut Desk, from: [f64; 3], way: [f64; 3]| ask(d, json!({ "do": "colour", "ray": [from[0], from[1], from[2], way[0], way[1], way[2]] })).0["colour"].as_str().unwrap_or("").to_string();

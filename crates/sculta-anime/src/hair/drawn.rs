@@ -317,7 +317,7 @@ impl Hair {
     }
 
     /// Tied bundles of the picture, each on a chain of its own.
-    pub(super) fn bundles(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+    pub(super) fn bundles(&self, parts: &mut HairParts, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
         let plain = Drawn::default();
         let e = self.drawn.as_ref().unwrap_or(&plain).view();
         for (i, s) in self.strands.iter().enumerate() {
@@ -345,7 +345,7 @@ impl Hair {
             for side in if s.mirror { &[1.0, -1.0][..] } else { &[1.0] } {
                 let seven: Vec<Vec3> = even(&fine, 7).iter().map(|p| v(p.x * side, p.y, p.z)).collect();
                 let long: f64 = fine.windows(2).map(|w| (w[1] - w[0]).len()).sum();
-                let joints: Vec<Vec3> = (0..=50).map(|k| clear(spline3(&seven, f64::from(k) / 50.0 * 6.0), z > MID.z + 0.08)).collect();
+                let joints: Vec<Vec3> = (0..=50).map(|k| clear(spline3(&seven, f64::from(k) / 50.0 * 6.0), z > MID.z + 0.08, false)).collect();
                 parts.chains.push(Chain { zone: Zone::Tail, joints: even(&joints, (4.0 + 1.5 * long).round().clamp(4.0, 9.0) as usize), thick: half });
                 let tie = v(tie.x * side, tie.y, tie.z);
                 let out = (tie - seven[0]).normalized();

@@ -352,8 +352,8 @@ pub fn retouched(points: &[[f64; 4]], stroke: &[Vec3], reach: f64) -> Vec<[f64; 
 
 /// The path of a lock as it lies on the body. One made by hand gives way little by little before it
 /// comes to a shoulder instead of breaking there; those of a style have their own fall for that.
-pub(super) fn lain(l: &Lock, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Vec<Vec3> {
-    let hard = |path: &[Vec3]| -> Vec<Vec3> { path.iter().map(|p| clear(*p, l.in_front())).collect() };
+pub(super) fn lain(l: &Lock, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> Vec<Vec3> {
+    let hard = |path: &[Vec3]| -> Vec<Vec3> { path.iter().map(|p| clear(*p, l.in_front(), l.made.is_some())).collect() };
     if l.made.is_none() {
         return hard(&l.path);
     }
@@ -600,7 +600,7 @@ impl Hair {
 
     /// The form of one lock made by hand as the finished hair has it, both of them where it has a twin,
     /// and their middle lines.
-    pub fn formed(&self, t: &Tress, clear: &dyn Fn(Vec3, bool) -> Vec3) -> (crate::mesh::Mesh, Vec<Vec<Vec3>>) {
+    pub fn formed(&self, t: &Tress, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> (crate::mesh::Mesh, Vec<Vec<Vec3>>) {
         let one = Self { free: vec![t.clone()], combs: Vec::new(), detail: 1.0, ..self.clone() };
         let mut parts = super::HairParts::default();
         let locks = one.by_hand();
@@ -611,7 +611,7 @@ impl Hair {
     }
 
     /// The middle lines of everything made by hand.
-    pub fn lines(&self, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Vec<Line> {
+    pub fn lines(&self, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> Vec<Line> {
         self.by_hand()
             .into_iter()
             .map(|l| Line {
@@ -651,14 +651,14 @@ impl Hair {
     }
 
     /// The loose locks of the style and of all groups as locks drawn by hand, to change one by one.
-    pub fn loosened(&self, head: &crate::head::Head) -> Vec<Tress> {
-        self.locks(head).iter().map(|l| self.as_drawn(l)).collect()
+    pub fn loosened(&self, head: &crate::head::Head, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> Vec<Tress> {
+        self.locks(head).iter().map(|l| self.as_drawn(&Lock { path: lain(l, clear), ..l.clone() })).collect()
     }
 
     /// The locks of one group in the same way.
-    pub fn untangled(&self, c: &Comb) -> Vec<Tress> {
+    pub fn untangled(&self, c: &Comb, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) -> Vec<Tress> {
         let palette = self.palette();
-        self.group(9000, c, &palette).iter().map(|l| self.as_drawn(l)).collect()
+        self.group(9000, c, &palette).iter().map(|l| self.as_drawn(&Lock { path: lain(l, clear), ..l.clone() })).collect()
     }
 }
 
@@ -702,7 +702,7 @@ mod tests {
                 let h = hair(vec![tress(Form { section, twist, ..Form::default() })]);
                 let mut parts = super::super::HairParts::default();
                 for l in h.by_hand() {
-                    h.add(&mut parts, &l, None, &|p, _| p);
+                    h.add(&mut parts, &l, None, &|p, _, _| p);
                 }
                 let g = &parts.hair;
                 let volume: f64 = g.triangles().map(|t| t.map(|i| g.pos[i as usize] - MID)).map(|[a, b, c]| a.dot(b.cross(c)) / 6.0).sum();
@@ -718,7 +718,7 @@ mod tests {
         for back in [0.66, 2.0] {
             let h = Hair { back, wave: 0.3, ..Hair::default() };
             let before = h.locks(&head);
-            let loose = h.loosened(&head);
+            let loose = h.loosened(&head, &|p, _, _| p);
             assert_eq!(loose.len(), before.len());
             let after = Hair { own: false, wave: 0.0, free: loose, ..h }.by_hand();
             let (mut sum, mut n) = (0.0, 0.0);
@@ -740,16 +740,16 @@ mod tests {
         let line: Vec<[f64; 4]> = (0..12).map(|i| [0.42, 0.9 - 0.13 * f64::from(i), 0.0, 0.04]).collect();
         let hair = Hair { free: vec![Tress { points: line, ..tress(Form::default()) }], ..Hair::default() };
         // A shelf that comes forward below the chin.
-        let shelf = |p: Vec3, _: bool| if p.y < -0.05 { v(p.x, p.y, p.z.max(0.16)) } else { p };
+        let shelf = |p: Vec3, _: bool, _: bool| if p.y < -0.05 { v(p.x, p.y, p.z.max(0.16)) } else { p };
         let l = &hair.by_hand()[0];
         let bend = |path: &[Vec3]| path.windows(3).map(|w| (w[1] - w[0]).normalized().dot((w[2] - w[1]).normalized()).clamp(-1.0, 1.0).acos().to_degrees()).fold(0.0, f64::max);
-        let (hard, soft): (Vec<Vec3>, _) = (l.path.iter().map(|p| shelf(*p, true)).collect(), lain(l, &shelf));
+        let (hard, soft): (Vec<Vec3>, _) = (l.path.iter().map(|p| shelf(*p, true, true)).collect(), lain(l, &shelf));
         assert!(bend(&hard) > 60.0 && bend(&soft) < 30.0, "{} degrees, {} without", bend(&soft), bend(&hard));
-        assert!(soft.iter().all(|p| (shelf(*p, true) - *p).len() < 1e-9), "it lies in the shoulder");
+        assert!(soft.iter().all(|p| (shelf(*p, true, true) - *p).len() < 1e-9), "it lies in the shoulder");
         assert!((soft[0] - l.path[0]).len() < 1e-9, "the root has moved");
         // One of a style, or one that meets nothing, stays as it is.
         assert_eq!(lain(&Lock { made: None, ..l.clone() }, &shelf), hard);
-        assert_eq!(lain(l, &|p, _| p), l.path);
+        assert_eq!(lain(l, &|p, _, _| p), l.path);
     }
 
     #[test]
@@ -759,7 +759,7 @@ mod tests {
             let c = Comb { count: 7, ..Comb::new(name) };
             let locks = h.group(9000, &c, &[]);
             assert_eq!(locks.len(), if c.mirror { 14 } else { 7 }, "{name}");
-            assert_eq!(h.untangled(&c).len(), locks.len());
+            assert_eq!(h.untangled(&c, &|p, _, _| p).len(), locks.len());
             assert!(locks.iter().all(|l| l.zone == c.zone && l.path.iter().all(|p| (*p - MID).len() > 0.34)), "{name} grows into the head");
         }
         let far = |c: &Comb| h.group(9000, c, &[])[3].path.last().map_or(0.0, |p| p.y);

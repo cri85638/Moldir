@@ -1181,11 +1181,14 @@ impl Desk {
     /// The style, or one group, as locks that can be changed one by one.
     fn loosen(&self, r: &Value) -> Result<Answer, String> {
         let c = self.set.as_ref().ok_or("there is no character on the desk yet")?;
+        // As they lie on the body, so that their points are where the locks are seen.
+        let (way, _) = self.head()?;
+        let clear = c.clearing(&way.fig);
         let all = match r["group"].as_u64() {
-            Some(i) => c.hair.untangled(c.hair.combs.get(i as usize).ok_or("there is no such group")?),
+            Some(i) => c.hair.untangled(c.hair.combs.get(i as usize).ok_or("there is no such group")?, &clear),
             None => {
                 let own = Hair { free: Vec::new(), combs: Vec::new(), ..c.hair.clone() };
-                own.loosened(&crate::head::Head { neck: Figure::new(c.shape).neck(), tuck: own.over_ears(), ..crate::head::Head::plain(&c.face) })
+                own.loosened(&crate::head::Head { neck: Figure::new(c.shape).neck(), tuck: own.over_ears(), ..crate::head::Head::plain(&c.face) }, &clear)
             }
         };
         let still = |t: &&Tress| t.points.len() > 1 && free::long(&t.points) > 0.011 && t.zone != Some(Zone::Fixed) || t.points.len() > 1;

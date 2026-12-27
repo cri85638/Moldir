@@ -26,6 +26,8 @@
 | `node moves.mjs` | todos los movimientos en las cuatro bases, y el rubor de «Vergüenza» |
 | `node mono.mjs cara girl` | toca cada control de cada página de un área y avisa si el motor se queja |
 | `node nada.mjs cara girl` | mueve cada control y dice cuáles no cambian nada del personaje |
+| `node cerca.mjs`, `node fotos.mjs` | primeros planos de pintura sobre mangas y tablones; capturas del editor para enseñar |
+| `node separado.mjs` | un peinado separado en mechones se ve como antes de separarlo (en % de la imagen) |
 | `node grosor.mjs` | grosor, raíz y punta de los mechones sacados de un peinado |
 | `node nova.mjs` | el ejemplo Nova en el editor, su receta y la imagen que da en la línea de comandos |
 | `node tiempo.mjs` | cuánto tarda un cambio, del control a la pantalla |
