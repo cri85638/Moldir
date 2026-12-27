@@ -64,6 +64,13 @@ Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con
 - **Falta:** armaduras y bolsos siguen siendo `prop()`; los lazos en las mangas y los flequillos de encaje no existen; ojos y bocas más grandes que los nuestros se quedan en nuestro límite.
 - **Hojas para mirar la ropa:** receta por prenda, de frente y de espalda. Nunca `show="body"`.
 
+#### Siguiente paso, propuesto y SIN RESPUESTA del dueño
+
+- Preguntó si convenía pasar el programa a C++. Le dije que no: no mejora la calidad y obliga a reescribirlo todo.
+- Orden propuesto: (1) más margen para ojos y bocas al leer una imagen, sin cambiar los ojos aprobados; (2) encaje, lazos en las mangas, bolsos y armaduras; (3) que la skill reconozca sola volantes, moños y capas; (4) mejores luces y fondos en las imágenes.
+- **(1) necesita su permiso**: se le pidió y solo contestó «Guarda todo». Preguntar antes de tocar los límites de `bend.rs`.
+- El zip no está en el repo; se rehace con `node scripts/pack_anime_skill.mjs CARPETA` (`PAGE_DEPS` apunta a la carpeta con las dependencias del visor).
+
 ### Ronda 23: pelo mejor y ropa desde una imagen (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
 > «Mejora la calidad del pelo y que también genere la ropa»
