@@ -3,7 +3,7 @@
 Encargo del 2026-12-27: «Crea una nueva rama y copia todas las herramientas de Vroid en rust».
 
 - **Interfaz elegida por el dueño:** el editor web, con todo el cálculo en Rust compilado a WebAssembly.
-- **Base:** `claude/laughing-clarke-5csyn1` (`92379ea`), la rama más avanzada. Trabajo en `claude/zen-darwin-hyude6`.
+- **Base:** `claude/laughing-clarke-5csyn1` (`92379ea`), la rama más avanzada. Trabajo en `god`.
 - **Tamaño del motor:** «Ignora el tamaño de momento».
 
 ## Qué tiene VRoid y qué falta aquí

@@ -16,8 +16,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 1. Proyecto
 
-- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`claude/zen-darwin-hyude6`** (la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
-- **Cambio de nombre pedido por el dueño:** «cambia el nombre del repo a god». Desde la sesión no se puede (el acceso a GitHub no permite tocar los ajustes): lo hace el dueño en Settings → General → Repository name. Cuando esté hecho, la dirección será `lucasliconaguilar-hash/god`; la vieja redirige. El paquete de Rust se sigue llamando `sculta-anime`.
+- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
 - El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
 
@@ -40,7 +39,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `claude/zen-darwin-hyude6`). SIN REVISAR por el dueño
+### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `god`). SIN REVISAR por el dueño
 
 > «Mejora los mechoñes de pelo, la ropa y sus texturas, son deficientes investiga cómo hacer que la calidad sea muy buena»
 
@@ -71,7 +70,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 **Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
 
-### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `claude/zen-darwin-hyude6`). SIN REVISAR por el dueño
+### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `god`). SIN REVISAR por el dueño
 
 > «Crea una nueva rama y copia todas las herramientas de de Vroid en rust»
 > «Ignora el tamaño de momento»
@@ -675,4 +674,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/zen-darwin-hyude6`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto sculta-anime en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
