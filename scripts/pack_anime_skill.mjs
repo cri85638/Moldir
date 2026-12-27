@@ -18,7 +18,7 @@ for (const f of ['SKILL.md', 'references', 'scripts']) cpSync(join(from, f), joi
 cpSync(join(root, 'wasm/sculta.wasm'), join(to, 'engine/sculta.wasm'));
 cpSync(join(root, 'LICENSE'), join(to, 'LICENSE.txt'));
 mkdirSync(join(to, 'examples'));
-for (const f of ['yuki', 'kai', 'vera', 'rudeus']) cpSync(join(root, `examples/anime/${f}.sculta`), join(to, `examples/${f}.sculta`));
+for (const f of ['yuki', 'kai', 'vera', 'rudeus', 'nova']) cpSync(join(root, `examples/anime/${f}.sculta`), join(to, `examples/${f}.sculta`));
 
 // The page to turn a model round, in one file.
 const deps = process.env.PAGE_DEPS ?? root;

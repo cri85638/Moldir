@@ -35,7 +35,7 @@ esta sesión no deja abrir `vroid.pixiv.help` ni `vroid.com`.
 
 - Reglas del dueño: cuerpos, cabezas, ojos y pelo aprobados no cambian; una sola cara; Chica y Chico siempre
   vestidos; ninguna imagen del cuerpo sin ropa en el chat.
-- Quien no use las herramientas nuevas obtiene el mismo archivo de antes, byte a byte.
+- Quien no use las herramientas nuevas obtiene el mismo archivo de antes, byte a byte. Hay una excepción a propósito: el párpado de abajo, que estaba declarado y nunca se movía, sube ahora en `smile`, `laugh`, `grin`, `smug` y en cuatro gestos del seguimiento facial.
 - Rust sin dependencias nuevas; 4 herramientas MCP.
 - Todo cambio hecho con el ratón queda escrito en la receta, así que la IA y la línea de comandos hacen lo mismo.
 
@@ -55,18 +55,18 @@ texto de la pieza para la receta. La misma función pinta en vivo y al rehacer, 
 
 | Pieza | Para qué |
 |---|---|
-| `strand("free", points=[(x,y,z,ancho)…], section=, twist=, taper=, color=…)` | Un mechón dibujado a mano, en alturas de cabeza |
+| `strand("free", points="x,y,z,ancho x,y,z …", section=, twist=, taper=, color=…)` | Un mechón dibujado a mano, en alturas de cabeza |
 | `strands("fringe\|side\|back\|crown", count=, from=, to=, length=, uneven=, twist=, curl=…)` | Grupo procedural |
 | `hair("bare")`, `hair(own=false)` | Solo el pelo base, para dibujar encima |
-| `swing("fringe\|sides\|back\|tails\|all", stiff=, drag=, gravity=, limit=, bones=)` | Rebote |
+| `swing("all\|fringe\|sides\|back\|tails\|spikes\|strays\|still", stiff=, drag=, gravity=, limit=, bones=, fixed=, room=)` | Rebote |
 | `layer("top", blend=, opacity=, locked=, hidden=)` y, después, `brush`, `erase`, `bucket`, `blur`, `sticker` | Capas de textura; los puntos van en UV, así siguen a la prenda si cambia el cuerpo |
 | `tone("hair", hue=, sat=, light=, contrast=)` | Calibración de color |
 | `toon("all\|skin\|hair\|clothes\|eyes", line=, ink=, shade=, soft=, rim=, glow=…)` | Look |
 | `expression("happy", eyes=, mouth=, brow=…)` | Editar o crear una expresión |
-| `bend("leftUpperArm", x=, y=, z=)`, `reach("hand_l", at=)` | Postura a mano |
-| `photo(background=, light=, bloom=, wind=…)` | Imagen; no cambia el archivo |
+| `joint("leftUpperArm", x=, y=, z=)`, `reach("hand_l", at=)` | Postura a mano |
+| `photo(background=, light=, light_color=, strength=, fill=, bloom=, lens=…)` | Imagen; no cambia el archivo. El viento, solo en la página |
 | `file(version=, title=, author=, license=, hair=, atlas=, bones=…)` | Exportación |
-| `move=`, `turn=` en los accesorios; `prop(hueso, malla, at=, rot=, size=)` | Colocación |
+| `move=`, `turn=`, `bone=` en los accesorios; `prop(hueso, malla, at=, turn=, size=)` | Colocación |
 
 ## Editor
 

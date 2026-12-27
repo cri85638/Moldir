@@ -96,7 +96,7 @@ class App {
   block({ part: p, title }) {
     const { v } = this, own = this.state[p] ?? {}, last = p === 'body' && this.base();
     const rows = PARTS[p].map((r) => {
-      const [k, label, low] = r, limits = v.limits[p]?.[k], way = limits !== undefined ? limits : room(v, p, k); if (way === null) return '';
+      const [k, label, low] = r, limits = v.limits[p]?.[k], free = room(v, p, k), way = free === null || limits === undefined ? free : limits; if (way === null) return '';
       if (k === 'word') return this.words(p, label, low);
       const set = (x) => this.edit((s) => { const o = (s[p] ??= {}); if (x === undefined || (x === null && k !== 'shadow' && k !== 'lips')) delete o[k]; else o[k] = x === null ? 'none' : x; });
       return measure(r, { value: p === 'eyes' && k === 'shadow' ? own[k] ?? 'none' : v[p][k], own: k in own, room: way, input: set, done: () => { this.commit(); if (['pattern', 'height', 'bare'].includes(k) || low === 'maybe') this.draw(); }, reset: () => { set(undefined); this.commit(); this.draw(); } });

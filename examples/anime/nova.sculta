@@ -1,0 +1,29 @@
+# What no word covers, made by hand: bright locks and a tuft at the crown, a hoodie painted in
+# layers, glasses pushed up into the hair, a wink of her own, a pose and the light of a studio.
+_hair = [
+  hair("bob", color="#2c3050", tips="#4d5fb0", layers=0.5, seed=4),
+  strands("side", from=52, to=74, count=2, length=1.15, start=0.30, uneven=0.15, width=0.055, thick=0.5, lift=0.085, layer=2, color="#4fd8c4", tips="#c9fff2", seed=2, mirror=true),
+  strands("crown", from=-50, to=60, count=5, length=0.30, uneven=0.4, lift=0.05, width=0.05, curl=0.4, seed=3),
+  swing("sides", stiff=0.7, gravity=0.3),
+]
+_hoodie = [
+  wear("hoodie", color="#f3f0ea", trim="#2c3050"),
+  layer("top", name="stripes", blend="multiply"),
+  brush(points="0,0.62 0.25,0.62 0.5,0.62 0.75,0.62 1,0.62", size=0.030, color="#4fd8c4", soft=0.1),
+  brush(points="0,0.655 0.25,0.655 0.5,0.655 0.75,0.655 1,0.655", size=0.012, color="#ff8fa3", soft=0.1),
+  layer("top", name="badge"),
+  sticker("bolt", at=(0.575,0.80), size=0.075, color="#ffcf4a"),
+  sticker("cat", at=(0,0.80), size=0.16),
+]
+nova = character("woman", _hair + [
+  body(height=1.66), head(width=0.98, cheeks=1.03, blush=0.5),
+  eyes("fox"), iris("aurora", light="double"), brows("leaf"), mark("star", color="#4fd8c4"),
+] + _hoodie + [
+  wear("shorts", color="#2c3050"), wear("socks", height="tights", color="#3a3f63"), wear("sneakers", color="#f3f0ea"),
+  wear("glasses", color="#4fd8c4", size=1.12, move=(0,-0.012,0.098), turn=(-24,0,0)),
+  toon("clothes", soft=0.25), toon("hair", rim=0.3, rim_color="#7fd9ff"),
+  expression("nova", joy=0.2, smile=1.2, mouth=0.35, wink=1, brow=0.3, cheek=0.5),
+  joint("head", x=4, y=-6, z=8),
+  photo(background="#dff5f2 #8fb4e8", light=(35,30), bloom=0.3),
+  file(title="Nova", thumbnail=true),
+], pose="peace", face="nova")

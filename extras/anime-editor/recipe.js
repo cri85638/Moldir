@@ -1,5 +1,5 @@
 // What was chosen, and the recipe it makes: a list of parts for the engine and the same as text.
-import { FORM, SWING, THINGS, TONE, TOON } from './catalog.js';
+import { FORM, LIGHT, SWING, THINGS, TONE, TOON } from './catalog.js';
 
 /** A copy that shares its texts, so that long strokes are kept only once however many steps back there are. */
 export const copy = (x) => Array.isArray(x) ? x.map(copy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, copy(v)])) : x;
@@ -26,9 +26,25 @@ export function moved(old) {
 
 const garment = (p, w) => w === 'none' ? `no_${p}` : w;
 const SKIRTED = ['tunic', 'gown', 'tabard', 'kimono'];
+/** Measures that do nothing for these words: they are not offered there. handoff/tools/taller/sirven.mjs asks the engine for them. */
+const words = (t) => t.split(' '), TIED = words('temple_braids ram_horns long_braids crespine coazzone loop_braids'), CUT = words('bare tonsure bowl norman'), ROUND = words('buns crown temples horns nets bun loops');
+const IDLE = {
+  lashes: { band: ['natural'], wing: ['natural'], lower: ['natural'], long: words('natural wing liner line hook') },
+  brows: { slit: words('natural soft straight flat arched high angled round thin thick bushy sharp fierce stern gentle worried long short tapered'), peak: words('flat dot slash'), corner: words('flat dot slash') },
+  hair: { part: words('hime page'), layers: words('undercut slick shieldmaiden').concat(CUT), curl: words('undercut bare viking').concat(TIED), blunt: words('slick bare shieldmaiden viking suebian').concat(TIED), wave: words('bare viking').concat(TIED), curls: words('bare viking suebian').concat(TIED), ahoge: CUT, spiky: ['viking'] },
+  tails: { length: ['none'], width: words('none crown'), y: words('none crown loops'), braided: ['none', ...ROUND], wrapped: ['none', ...ROUND], knotted: ['none', ...ROUND] },
+  bangs: { length: ['none'], width: ['none'], sweep: ['none'] },
+  top: { trim: words('shirt top dress') }, bottom: { flare: ['shorts'] },
+};
 /** How far a measure goes for what is worn, or null where it has none. */
 export function room(v, p, k) {
-  const w = v[p]?.word;
+  const w = v[p]?.word; if (IDLE[p]?.[k]?.includes(w ?? (p === 'brows' ? 'natural' : ''))) return null;
+  // Hair that is tied up, cut short or without a fringe has nothing of some measures.
+  const style = v.hair?.word, up = !['none', 'half_up'].includes(v.tails?.word);
+  if (p === 'hair') { if (k === 'layers' && up) return null; if (k === 'part' && v.bangs.word === 'none') return null; if (k === 'metal' && !v.hair.fillet && v.tails.word !== 'nets') return null; if (k === 'pearls' && v.braids.word !== 'thin') return null; }
+  if (p === 'sidelocks' && (['undercut', 'slick', 'shieldmaiden', 'viking', ...CUT].includes(style) || (k === 'width' && !(v.sidelocks.length > 0)))) return null;
+  if (p === 'hairback' && k === 'width' && (up || CUT.includes(style))) return null;
+  if (p === 'braids' && k === 'width' && w === 'none' && v.tails.word !== 'crown') return null;
   if (p === 'top') {
     const plain = ['top', 'dress'].includes(w), old = ['tunic', 'gown', 'tabard'].includes(w);
     if (w === 'none') return k === 'word' ? undefined : null;
@@ -111,10 +127,16 @@ export function calls(doc, lifted) {
 }
 
 const lit = (x) => typeof x === 'string' ? `"${near(x)}"` : Array.isArray(x) ? `(${x.map(lit).join(', ')})` : typeof x === 'number' ? String(+x.toFixed(5)) : String(x);
-/** The recipe in Sculta's language, with the pose if it is asked for. */
+/** The studio as the language has it. A picture behind the figure, the wind and the frame stay on the page. */
+function studio({ behind, a, b, light = {}, glow = {}, lens }) {
+  const out = {}, l = { ...LIGHT, ...light }; if (behind === 'clear') out.background = 'clear'; if (behind === 'plain') out.background = a; if (behind === 'two') out.background = `${a} ${b}`;
+  if (l.side !== LIGHT.side || l.high !== LIGHT.high) out.light = [l.side, l.high]; if (l.color !== LIGHT.color) out.light_color = l.color; for (const k of ['strength', 'fill']) if (l[k] !== 1) out[k] = l[k];
+  if (glow.strength) Object.assign(out, { bloom: glow.strength, bloom_from: glow.from }); if (lens && lens !== 22) out.lens = lens; return out;
+}
+/** The recipe in Sculta's language, with the pose and the studio if they are asked for. */
 export function recipe(doc, { pose = false, turned = [] } = {}) {
   const say = ([kind, word, keys]) => kind === 'prop' ? `prop(${lit(word)}, load(${lit(keys.file)})${Object.entries(keys).filter(([k]) => k !== 'file').map(([k, v]) => `, ${k}=${lit(v)}`).join('')})` : `${kind}(${[...(word ? [lit(word)] : []), ...Object.entries(keys).map(([k, v]) => `${k}=${lit(v)}`)].join(', ')})`;
   const parts = calls(doc).map(say); let end = '';
-  if (pose) { for (const [bone, [x, y, z]] of turned) parts.push(`joint(${lit(bone)}, x=${lit(x)}, y=${lit(y)}, z=${lit(z)})`); const f = Object.entries(doc.pose.faces).filter(([, k]) => k > 0.01).map(([n, k]) => k < 0.99 ? `${n}:${+k.toFixed(2)}` : n).join(' '); end = `, pose="t"${f ? `, face="${f}"` : ''}`; }
+  if (pose) { const p = studio(doc.shot ?? {}); if (Object.keys(p).length) parts.push(say(['photo', null, p])); for (const [bone, [x, y, z]] of turned) parts.push(`joint(${lit(bone)}, x=${lit(x)}, y=${lit(y)}, z=${lit(z)})`); const f = Object.entries(doc.pose.faces).filter(([, k]) => k > 0.01).map(([n, k]) => k < 0.99 ? `${n}:${+k.toFixed(2)}` : n).join(' '); end = `, pose="t"${f ? `, face="${f}"` : ''}`; }
   return `personaje = character("${doc.base}", [${parts.length ? `\n  ${parts.join(',\n  ')}\n` : ''}]${end})`;
 }

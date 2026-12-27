@@ -6,12 +6,12 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { bytes, floats, whole } from './engine.js';
-import { pieceName, UNPAINTED } from './catalog.js';
+import { LIGHT, pieceName, UNPAINTED } from './catalog.js';
 
 const FOV = 22;
 export const HAIRY = (n) => /^hair(_ties|_gold|_pearls|_\d)?$/.test(n);
 /** The usual light: a key light over the viewer's right shoulder, and enough in the shade. */
-export const LIGHT = { side: 24, high: 40, color: '#ffffff', strength: 1, fill: 1 };
+export { LIGHT };
 
 export class Stage {
   constructor(canvas) {
@@ -135,10 +135,11 @@ export class Stage {
   glow(o) {
     const b = this.bloom; if (!o?.strength) { if (b) { b.sharp.dispose(); b.spare.dispose(); b.pass.dispose(); b.quad.material.dispose(); b.quad.dispose(); } this.bloom = null; return; }
     if (!b) {
-      const [w, h] = this.fitted, sharp = new THREE.WebGLRenderTarget(w / 2, h / 2, { type: THREE.HalfFloatType }), quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { map: { value: null }, solid: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D map; uniform float solid; void main() { vec3 c = pow(clamp(texture2D(map, v).rgb, 0.0, 1.0), vec3(1.0 / 2.2)); gl_FragColor = vec4(c, solid * max(c.r, max(c.g, c.b))); }', blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneMinusDstAlphaFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, transparent: true }));
+      const [w, h] = this.fitted, sharp = new THREE.WebGLRenderTarget(w / 2, h / 2, { type: THREE.HalfFloatType }), quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { map: { value: null }, solid: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D map; uniform float solid; void main() { vec3 c = clamp(texture2D(map, v).rgb, 0.0, 1.0); gl_FragColor = vec4(c, solid * max(c.r, max(c.g, c.b))); }', blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneMinusDstAlphaFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, transparent: true }));
       this.bloom = { sharp, spare: sharp.clone(), pass: new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 1, 0.6, 0.8), quad, size(w, h) { sharp.setSize(w / 2, h / 2); this.spare.setSize(w / 2, h / 2); this.pass.setSize(w / 2, h / 2); } };
     }
-    Object.assign(this.bloom.pass, { strength: 0.7 * o.strength, radius: 0.35, threshold: (o.from ?? 0.8) ** 2.2 });
+    // Its five blurs add up to three times the light; so it is as strong as in the pictures of the engine.
+    Object.assign(this.bloom.pass, { strength: 0.42 * o.strength, radius: 0, threshold: (o.from ?? 0.8) ** 2.2 });
   }
   render(clear) {
     this.lamp(); const r = this.renderer, b = this.bloom; if (!b) { r.render(this.scene, this.cam); return; } const back = this.scene.background, on = this.over.visible;

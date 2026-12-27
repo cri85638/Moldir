@@ -80,6 +80,8 @@ export const MOVES = { '': 'Quieta', girar: 'Girar', cabeza: 'Cabeza', caminar: 
 export const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 'Casual', walk: 'Paso', wave: 'Saludo', hips: 'Manos en la cadera', peace: 'Paz', strong: 'Fuerza' };
 export const HANDS = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
 export const GRIPS = { hand_l: 'Mano izquierda', hand_r: 'Mano derecha', elbow_l: 'Codo izquierdo', elbow_r: 'Codo derecho', foot_l: 'Pie izquierdo', foot_r: 'Pie derecho', knee_l: 'Rodilla izquierda', knee_r: 'Rodilla derecha', head: 'Cabeza', chest: 'Pecho', hips: 'Cadera' };
+/** The light of the studio as it stands: degrees to the side and up. */
+export const LIGHT = { side: 24, high: 40, color: '#ffffff', strength: 1, fill: 1 };
 /** Bones something can be fixed to. */
 export const HOLDS = { head: 'Cabeza', neck: 'Cuello', upperChest: 'Pecho', spine: 'Cintura', hips: 'Cadera', leftUpperArm: 'Brazo izquierdo', rightUpperArm: 'Brazo derecho', leftLowerArm: 'Antebrazo izquierdo', rightLowerArm: 'Antebrazo derecho', leftHand: 'Mano izquierda', rightHand: 'Mano derecha', leftUpperLeg: 'Muslo izquierdo', rightUpperLeg: 'Muslo derecho', leftLowerLeg: 'Pierna izquierda', rightLowerLeg: 'Pierna derecha', leftFoot: 'Pie izquierdo', rightFoot: 'Pie derecho' };
 

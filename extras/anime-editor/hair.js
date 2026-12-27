@@ -119,8 +119,15 @@ export class HairDesk {
 
   // Measures.
   args() { return own(this.form); }
-  now(k) { const i = [...this.chosen][0]; return (i === undefined ? this.form : { ...START, ...this.all[i] })[k]; }
-  change(k, x, done) { if (!this.chosen.size) { if (x === undefined || x === null) delete this.form[k]; else this.form[k] = x; return; } this.app.edit(() => { for (const i of this.chosen) if (x === undefined || x === null || x === '' || (x === START[k])) delete this.all[i][k]; else this.all[i][k] = x; }, { done }); }
+  now(k) { const i = [...this.chosen][0]; return i !== undefined && k === 'width' && widths(this.all[i]) || (i === undefined ? this.form : { ...START, ...this.all[i] })[k]; }
+  change(k, x, done) { if (!this.chosen.size) { if (x === undefined || x === null) delete this.form[k]; else this.form[k] = x; return; } this.app.edit(() => { for (const i of this.chosen) { if (['width', 'root', 'taper', 'end'].includes(k)) this.outline(this.all[i], i, k, x ?? START[k]); if (x === undefined || x === null || x === '' || (x === START[k])) delete this.all[i][k]; else this.all[i][k] = x; } }, { done }); }
+  /** A lock that has a width of its own at every point keeps its outline as it grows wider; where that narrows is a matter of the measures again as soon as somebody changes them. */
+  outline(t, i, k, x) {
+    const most = widths(t); if (!most) return; const bare = (q) => q.split(',').slice(0, 3).join(',');
+    if (k !== 'width') { t.width = most; t.points = t.points.split(' ').map(bare).join(' '); return; }
+    // While somebody pulls at it the first outline counts, so that nothing is lost on the way.
+    let r = (this.first ??= new Map()).get(i); if (r?.now !== t.points) this.first.set(i, r = { from: t.points.split(' ').map((q) => [bare(q), +(q.split(',')[3] ?? most)]), most }); t.points = r.now = r.from.map(([p, w]) => `${p},${+(w * x / r.most).toFixed(5)}`).join(' ');
+  }
   /** Does something to every chosen lock: a change the engine knows, one after the other. */
   async each(change, more) { const list = [...this.chosen], got = await Promise.all(list.map((i) => this.app.engine.ask({ do: 'lock', part: this.part(this.all[i]), change }))); this.app.edit(() => list.forEach((i, n) => { this.all[i].points = got[n].said.points; more?.(this.all[i]); }), { done: true }); this.app.draw(); }
   async twin(flip) {
@@ -139,6 +146,8 @@ export class HairDesk {
   dispose() { this.strands?.dispose(); this.strands = null; }
 }
 
+/** The widest place of a lock with widths of its own, or 0. */
+const widths = (t) => Math.max(0, ...(t?.points ?? '').split(' ').map((q) => +(q.split(',')[3] ?? 0)));
 const forms = (app, h, rows) => rows.map((r) => { const [k] = r, value = h.now(k), base = START[k]; if (k === 'zone' && !h.chosen.size) return ''; return measure(r, { value: value ?? base ?? (k === 'zone' ? '' : undefined), own: value !== undefined && value !== base, input: (x) => h.change(k, k === 'layer' ? +x : x), done: () => { app.commit(); if (['color', 'tips', 'section', 'layer', 'zone', 'mirror'].includes(k)) { app.draw(); app.foot(); } }, reset: base === undefined ? undefined : () => { h.change(k, base, true); app.draw(); } }); });
 const listed = (app, h, all, on, name, chosen) => el('div', { className: `list${all.length > 7 ? ' long' : ''}` }, all.map((t, i) => el('div', { className: `item${on(i) ? ' on' : ''}${t.off ? ' off' : ''}` }, el('span', { className: 'dot', style: `background:${t.color ?? app.v.hair.color}` }), el('button', { type: 'button', className: 'name', textContent: name(t, i), onclick: (e) => chosen(i, e) }), mini(t.off ? 'hidden' : 'eye', t.off ? 'Mostrar' : 'Ocultar', () => { app.edit(() => { if (t.off) delete t.off; else t.off = true; }, { done: true }); app.draw(); }), mini('trash', 'Eliminar', () => { app.edit(() => all.splice(i, 1), { done: true }); h.chosen.clear(); h.group = 0; h.held = -1; app.draw(); }))));
 

@@ -2,7 +2,7 @@
 
 `anime parts` prints every part, word and key straight from the engine. This page says which one to choose.
 
-Contents: [eyes](#eyes-shape-colour-and-brows-are-separate-layers) · [clothes](#clothes-in-layers) · [measures](#what-professional-anime-figures-share) · [wishes](#which-key-for-which-wish) · [props](#props) · [mistakes](#mistakes-to-avoid)
+Contents: [eyes](#eyes-shape-colour-and-brows-are-separate-layers) · [clothes](#clothes-in-layers) · [by hand](#by-hand-what-no-word-covers) · [measures](#what-professional-anime-figures-share) · [wishes](#which-key-for-which-wish) · [props](#props) · [mistakes](#mistakes-to-avoid)
 
 Parts apply in order and a later one changes only the keys it names. A finished character can stand in place of the base, so an adjustment is one short line and everything else stays exactly as it was: `mio = character(mio, [eyes(gap=1.03), bangs(length=0.8)])`.
 
@@ -41,6 +41,26 @@ One or two pieces from the lower rows say more than five. Hats press the hair do
 
 Looks that work: maid `dress` (`sleeves="puff"`) + `ruffles` + `apron` + `headband` maid; witch `dress` (`puff=0.8`) + `cape` + `hat` witch; shrine maiden `kimono` in white + `skirt` in red with `hem=0.09`; idol `dress` + `ruffles` tiers + `sash` + small crown; street `tshirt` + `jacket` + `shorts` + `headphones`; butler `shirt` + `tie` + `vest` + `pants` + `gloves`; knight errant `tunic` + `cape` + `riding_boots` + a sword.
 
+## By hand: what no word covers
+
+A word first, then these for what makes the character unlike any other. `examples/nova.sculta` uses most of them.
+
+| Wish | Parts |
+| --- | --- |
+| Locks of one's own, in another colour | `strands("side", from=52, to=74, count=2, length=1.15, start=0.3, lift=0.085, layer=2, color="#4fd8c4", mirror=true)`; zones `fringe side back crown`. A bigger `lift` keeps them over the style, `layer=2` on top |
+| Hair made from nothing | `hair("bare")`, then groups for back, sides, fringe and crown, in this order. Two or three groups for each zone with other `length`, `seed` and `uneven` look better than one with many locks |
+| One lock where it should be | `strand("free", points="x,y,z,half width ...")` from root to tip, in head heights from the chin; `section=`, `twist=`, `end=` for its form |
+| Hair that moves more or less | `swing("tails", stiff=0.6, gravity=0.4)`; `zone="still"` in a strand fixes it to the head |
+| A logo, stripes, stains on cloth | `layer("top", name="badge")`, then `sticker("bolt", at=(0.57,0.81), size=0.07, color=)`, `brush(points=, size=, color=)`. Places: chest (0.5,0.79), over the heart (0.57,0.81), back (0,0.79), left sleeve (0.57,0.24), front of a skirt (0,0.36). A stripe round the body needs `"0,0.62 0.25,0.62 0.5,0.62 0.75,0.62 1,0.62"` |
+| The person's own picture on it | `sticker(image="logo.png", at=, size=)`, a PNG beside the recipe |
+| A piece in other colours, all of it | `tone("hair", hue=40)`, `tone("clothes", sat=0.7)`, `tone("skirt", color="#305080", mix=0.6)` |
+| Softer, darker or no line, light along the edge | `toon("all", line=0.6)`, `toon("skin", soft=0.4)`, `toon("hair", rim=0.4, rim_color="#7fd9ff")`, `toon("iris", glow=0.5)` |
+| A face no word has | `expression("nova", joy=0.2, smile=1.2, mouth=0.35, wink=1)`, then `face="nova"`; mixed ones are `face="happy:0.5 aa:0.3"` |
+| Another pose | the nearest `pose=`, then `joint("head", z=8)` or `reach("hand_l", at=(0.2,-0.25,1.3))`, metres, `-y` in front |
+| An accessory elsewhere | `wear("glasses", move=(0,-0.012,0.098), turn=(-24,0,0))` is up in the hair; `bone="leftHand"` fixes it to another bone |
+| Light and background of the picture | `photo(background="#dff5f2 #8fb4e8", light=(35,30), bloom=0.3)` |
+| A program that takes only old or light files | `file(version="0.0", atlas=2048, hair=0.5, bones=40)`; `file(title=, author=, trade="personal", credit=true)` for the terms |
+
 ## What professional anime figures share
 
 Measured on finished avatars; the bases follow it. A `WARN` in the reply names the key when a design leaves these ranges.
@@ -71,7 +91,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | An elf | `head(elf=1)`, up to 1.5 for long ears that show through loose hair |
 | Moles, freckles, scars, a beard, face paint | `mark("mole")`, `mark("freckles")`, `mark("scar")`, `mark("beard")`, `mark("star", color="#f0c550")`; `x=`, `y=`, `size=`, `both=true` |
 | Hair in several colours | `hair(tips=)` for a soft second one, `dye(y=0.2, color="#4fc6d8")` for a clear change from that height down |
-| Another expression | `face=`: `calm smile happy laugh grin wink smug relaxed angry sad surprised shy pout ...`; the `.vrm` holds all of them, the five vowels and 52 movements for face tracking |
+| Another expression | `face=` (one of its own: `expression`, [by hand](#by-hand-what-no-word-covers)): `calm smile happy laugh grin wink smug relaxed angry sad surprised shy pout ...`; the `.vrm` holds all of them, the five vowels and 52 movements for face tracking |
 | Gentle | `eyes("gentle")`, `brows("wistful")` |
 | Energetic | `hair("twin_tails", ahoge=true)` or `hair("spiky")`, warm accent, `pose="wave"` |
 | Taller look | `body(legs=1.05, heads=7.1)` |

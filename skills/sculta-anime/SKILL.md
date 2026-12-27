@@ -39,7 +39,7 @@ Themes: everyday `school casual street smart`, old times `medieval traveller kim
 
 1. Look at the sheet. For each: does the hair stand out from the clothes and the skin? Does anything cut through or float? Would you know them by their outline?
 2. Better one with an edit of the recipe, then `anime make cast/NAME.sculta`. Usually one change is enough: another `iris`, a fringe, one accent.
-3. To make a character special, give it one thing of its own: a prop, one odd eye (`iris("sky", left="amber")`), a scar or a mole (`mark(...)`), a strand (`lock(...)`), hair in two colours (`dye(...)`), a hat, a brow with a slit.
+3. To make a character special, give it one thing of its own: a prop, one odd eye (`iris("sky", left="amber")`), a scar or a mole (`mark(...)`), a strand of another colour (`strands(...)`), a sign on the cloth (`sticker(...)`), hair in two colours (`dye(...)`), a hat, a brow with a slit.
 4. Show the sheet, say who each one is in a line, and [deliver](#deliver).
 
 ## From a picture
@@ -71,6 +71,7 @@ mio = character("girl", [
 ], pose="walk", face="relaxed")
 ```
 
+   What no word covers is made by hand: locks of one's own, painted layers and stickers, other lines and light, new expressions, poses ([by hand](references/parts.md#by-hand-what-no-word-covers)).
 3. `anime make mio.sculta` writes `mio.png` (front, three-quarter, back and two close-ups) and `mio.vrm`. Other views: `--view face`, `face_side`, `portrait`, `front`, `back`, `iso`.
 4. Judge in this order and change one thing at a time: face, outline of the hair, colours (a main one, a quiet second, one accent in two or three small places), pose.
 
