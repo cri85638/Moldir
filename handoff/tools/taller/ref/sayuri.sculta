@@ -1,0 +1,16 @@
+# Sayuri: witch, dreamy
+sayuri = character("woman", [
+  body("slim", skin="#f0cdb0"),
+  head(width=1.02, chin=0.91, cheeks=1.01, point=0.58),
+  nose(size=1.19),
+  mouth(width=0.96, lips="#d37271"),
+  eyes("doll", gap=0.99, height=1.05),
+  iris("forest", light="oval"),
+  brows("thin"),
+  hair("long", color="#7cc4e0", tips="#96c8db", seed=944),
+  mark("mole", x=0.09, y=0.27),
+  wear("dress", color="#4a2a3a", neckline="v", sleeves="long", puff=0.58, hem=0.26, pattern="stars", ink="#ac5e78"),
+  wear("socks", height="tights", color="#28212e"),
+  wear("boots", color="#2a2026"),
+  wear("hat", kind="witch", color="#412837", trim="#e07a9a"),
+], pose="stand", face="calm")

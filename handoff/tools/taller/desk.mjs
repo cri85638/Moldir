@@ -1,0 +1,30 @@
+// desk.mjs engine.wasm : how long the desk takes for what a hand does
+import { readFileSync } from 'node:fs';
+const w = (await WebAssembly.instantiate(readFileSync(process.argv[2]), {})).instance.exports;
+const enc = new TextEncoder(), dec = new TextDecoder();
+const ask = (q) => { const t0 = performance.now(), b = enc.encode(JSON.stringify(q)), p = w.sculta_alloc(b.length); new Uint8Array(w.memory.buffer, p, b.length).set(b); w.sculta_studio(p, b.length); w.sculta_dealloc(p, b.length); const out = new Uint8Array(w.memory.buffer, w.sculta_result_ptr(), w.sculta_result_len()).slice(); if (w.sculta_result_is_err()) throw new Error(dec.decode(out)); const n = new DataView(out.buffer).getUint32(0, true); return [JSON.parse(dec.decode(out.subarray(4, 4 + n))), out.length - 4 - n, performance.now() - t0]; };
+const say = (n, [s, b, t]) => console.log(n.padEnd(26), t.toFixed(0).padStart(5), 'ms', (b / 1e6).toFixed(2).padStart(7), 'MB', s.kind ?? '', s.pictures ? s.pictures.length + ' dibujos' : '');
+let parts = [['hair', 'twin_tails', { color: '#5a86c0' }], ['wear', 'hoodie', { color: '#e08a3a' }], ['wear', 'skirt', { pattern: 'plaid' }]];
+const make = (x = [], hair = false) => ask({ do: 'make', base: 'girl', parts: [...parts, ...x], hair });
+say('primera vez', make()); say('lo mismo', make());
+for (const c of ['#5a8650', '#c04060', '#404040']) say('color de pelo', make([['hair', '', { color: c }]]));
+parts.push(['hair', '', { color: '#404040' }]);
+say('color de sudadera', make([['wear', 'hoodie', { color: '#304080' }]])); say('de vuelta', make());
+say('largo de pelo', make([['hairback', '', { length: 2 }]], true)); say('de vuelta', make([], true));
+say('mechon suelto', make([['strand', 'free', { points: '0.10,1.05,-0.10 0.30,0.90,0.05 0.42,0.62,0.05 0.44,0.35,0.02 0.40,0.10,0.0' }]], true)); say('de vuelta', make());
+say('iris', make([['iris', 'ruby', {}]])); say('ojos: separacion', make([['eyes', '', { gap: 1.03 }]])); say('cuerpo: cintura', make([['body', '', { waist: 0.95 }]])); say('falda: vuelo', make([['wear', 'skirt', { flare: 1.2 }]]));
+say('look: contorno', make([['toon', 'all', { line: 1.5 }]])); say('tono de ropa', make([['tone', 'clothes', { hue: 40 }]]));
+parts.push(['layer', 'top', { name: 'a' }]); say('capa nueva', make());
+const ray = (x, y) => [x, y, 5, 0, 0, -1];
+say('preparar pintura', ask({ do: 'paint', phase: 'ready', layer: 0 }));
+const brush = ['brush', '', { size: 0.02, color: '#c02030' }];
+let all = [], t = [];
+for (let k = 0; k < 40; k++) { const r = ask({ do: 'paint', phase: k ? 'move' : 'start', layer: 0, part: brush, rays: [ray(0.12 * Math.sin(k / 5), 1.2 - k * 0.006)] }); t.push(r[2]); }
+console.log('pincel, por movimiento    ', (t.reduce((a, b) => a + b) / t.length).toFixed(1), 'ms de media,', Math.max(...t).toFixed(0), 'el peor');
+const end = ask({ do: 'paint', phase: 'end', layer: 0 }); say('soltar', end); for (const p of end[0].points) parts.push(['brush', '', { ...brush[2], points: p }]);
+say('receta tras el trazo', make());
+t = []; for (let k = 0; k < 30; k++) t.push(ask({ do: 'draw', start: !k, rays: [ray(0.02 + 0.004 * k, 1.5 - 0.0002 * k * k)], lift: 0.03, part: ['strand', 'free', { width: 0.05 }] })[2]);
+console.log('mechon, por movimiento    ', (t.reduce((a, b) => a + b) / t.length).toFixed(1), 'ms de media,', Math.max(...t).toFixed(0), 'el peor');
+say('mano a un sitio', ask({ do: 'reach', grip: 'hand_l', to: [0.25, 1.3, 0.2], pose: {} }));
+say('tocar', ask({ do: 'pick', ray: ray(0.02, 1.2) })); say('contar', ask({ do: 'count' })); say('archivo', ask({ do: 'file' }));
+console.log('memoria', (w.memory.buffer.byteLength / 1e6).toFixed(0), 'MB');

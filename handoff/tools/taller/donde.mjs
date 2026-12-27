@@ -1,0 +1,11 @@
+// Where on the picture of each garment some places of the figure lie: middle of the chest and of the back, belly, left sleeve, front of a skirt, thigh.
+import { readFileSync } from 'node:fs';
+const w = (await WebAssembly.instantiate(readFileSync(process.argv[2]), {})).instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
+const ask = (q) => { const b = enc.encode(JSON.stringify(q)), p = w.sculta_alloc(b.length); new Uint8Array(w.memory.buffer, p, b.length).set(b); w.sculta_studio(p, b.length); w.sculta_dealloc(p, b.length); const out = new Uint8Array(w.memory.buffer, w.sculta_result_ptr(), w.sculta_result_len()).slice(); if (w.sculta_result_is_err()) throw new Error(dec.decode(out)); const n = new DataView(out.buffer).getUint32(0, true); return JSON.parse(dec.decode(out.subarray(4, 4 + n))); };
+const say = (r) => r.on ? `${r.on} ${r.uv.map((x) => x.toFixed(2)).join(',')}` : 'nada', H = { girl: 1.58, woman: 1.68, boy: 1.65, man: 1.78 };
+for (const base of ['girl', 'woman', 'man']) for (const top of ['sailor', 'shirt', 'tshirt', 'sweater', 'hoodie', 'blazer', 'top', 'dress', 'kimono', 'tunic', 'gown', 'tabard']) {
+  ask({ do: 'make', base, parts: [['wear', top, {}], ...(top === 'dress' || top === 'gown' || top === 'kimono' ? [] : [['wear', 'skirt', {}]])] }); const h = H[base], at = (x, y, back) => say(ask({ do: 'pick', ray: back ? [x, y * h, -5, 0, 0, 1] : [x, y * h, 5, 0, 0, -1] }));
+  console.log(base.padEnd(6), top.padEnd(8), 'pecho', at(0.0, 0.745).padEnd(18), 'corazon', at(0.06, 0.755).padEnd(18), 'vientre', at(0.0, 0.655).padEnd(18), 'espalda', at(0.0, 0.745, true).padEnd(18), 'manga', at(0.3, 0.815).padEnd(18), 'falda', at(0, 0.5));
+}
+for (const [b, t] of [['girl', 'pants'], ['man', 'pants'], ['girl', 'shorts']]) { ask({ do: 'make', base: b, parts: [['wear', t, {}]] }); console.log(b, t, 'muslo', say(ask({ do: 'pick', ray: [0.09, 0.42 * H[b], 5, 0, 0, -1] })), 'rodilla', say(ask({ do: 'pick', ray: [0.09, 0.28 * H[b], 5, 0, 0, -1] }))); }
+ask({ do: 'make', base: 'girl', parts: [] }); for (const [n, x, y] of [['frente', 0, 1.475], ['mejilla', 0.045, 1.40], ['nariz', 0, 1.425]]) console.log(n, say(ask({ do: 'pick', ray: [x, y, 5, 0, 0, -1] })));

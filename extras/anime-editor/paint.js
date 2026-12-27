@@ -55,17 +55,17 @@ export class PaintDesk {
   press(e) { return this.pressure && e.pointerType === 'pen' ? Math.max(0.02, near(e.pressure, 100)) : 1; }
   hits(e) { return this.flat ? Boolean(this.uv(e)) : Boolean(this.app.stage.hit(e.clientX, e.clientY, this.on)); }
   down(e) {
-    if (this.flat && this.finger(e)) return true; const kind = this.taking || e.altKey ? 'take' : this.kind; if (kind === 'choose' || !this.on || !this.hits(e)) return false; this.now = kind; if (kind === 'take') { this.take(e); this.busy = true; return true; }
+    const kind = this.taking || e.altKey ? 'take' : this.kind; if (kind === 'choose' || !this.on || !this.hits(e)) return false; this.now = kind; if (kind === 'take') { this.take(e); this.busy = true; return true; }
     if (!this.layer) this.add(); if (this.layer.hidden) { this.app.note('La capa está oculta: muéstrala para pintar en ella', true); return false; } this.busy = true; this.soft_ = [e.clientX, e.clientY]; this.part = this.words(kind); this.layer_ = this.at;
     this.open = this.app.settled().then(() => { if (STROKES.includes(kind)) this.send({ phase: 'start', part: this.part, ...this.place(e) }); else if (kind === 'sticker') this.send({ phase: 'stick', part: this.part, ...this.place(e) }); }); if (kind === 'brush') this.used(this.color); return true;
   }
   move(list, e) {
-    if (this.flat && this.pinch(e)) return; if (!this.busy) return; if (this.now === 'take') { this.take(e); return; } const calm = this.calm, pts = list.map((p) => { const s = this.soft_; s[0] += (p.clientX - s[0]) * (1 - calm); s[1] += (p.clientY - s[1]) * (1 - calm); return { clientX: s[0], clientY: s[1], pressure: p.pressure, pointerType: p.pointerType }; });
+    if (!this.busy || this.fingers.size > 1) return; if (this.now === 'take') { this.take(e); return; } const calm = this.calm, pts = list.map((p) => { const s = this.soft_; s[0] += (p.clientX - s[0]) * (1 - calm); s[1] += (p.clientY - s[1]) * (1 - calm); return { clientX: s[0], clientY: s[1], pressure: p.pressure, pointerType: p.pointerType }; });
     const all = pts.map((p) => this.place(p)).filter(Boolean); if (!all.length) return; const key = this.flat ? 'uv' : 'rays', put = STROKES.includes(this.now) ? { phase: 'move', [key]: all.flatMap((a) => a[key]) } : this.now === 'sticker' ? { phase: 'stick', part: this.part, ...all.at(-1) } : null;
     if (put) this.open.then(() => { if (this.busy) this.send(put); }); this.hover(e);
   }
   async up(e) {
-    this.fingers.delete(e.pointerId); if (!this.busy) return; const kind = this.now, at = this.place(e), layer = this.layer_, base = this.part; if (kind === 'take') { this.busy = false; return; } await this.open; await this.stream.idle; this.busy = false;
+    if (!this.busy) return; const kind = this.now, at = this.place(e), layer = this.layer_, base = this.part; if (kind === 'take') { this.busy = false; return; } await this.open; await this.stream.idle; this.busy = false;
     try {
       const q = { do: 'paint', layer, ...(STROKES.includes(kind) ? { phase: 'end' } : { phase: kind === 'bucket' ? 'pour' : 'stuck', part: base, ...at }) }, r = await this.app.engine.ask(q); await this.app.patch(r); this.lay(); const [, word, keys] = base, { image, ...rest } = keys, ops = (r.said.points ?? []).map((points) => ({ do: kind, points, ...rest }));
       if (r.said.at) ops.push({ do: kind, ...(word ? { word } : {}), ...(image ? { image: image.slice(1) } : {}), at: r.said.at, ...rest }); if (!ops.length) return; this.app.edit((s) => { s.paint[layer].ops.push(...ops); }, { quiet: true, done: true }); this.app.soon(700); this.count();
@@ -86,11 +86,15 @@ export class PaintDesk {
 
   // The flat picture.
   flatten() {
-    const box = document.querySelector('#flat'), c = this.plain = el('canvas', { 'data-tool': '1' }); box.append(c); c.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomed(e.deltaY < 0 ? 1.15 : 0.87, e.clientX, e.clientY); }, { passive: false }); let pull = null;
-    c.addEventListener('pointerdown', (e) => { if (e.button || this.app.space || !this.uv(e)) { pull = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', (e) => { if (!pull) return; this.pan[0] += e.clientX - pull[0]; this.pan[1] += e.clientY - pull[1]; pull = [e.clientX, e.clientY]; this.redraw(); }); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { pull = null; });
+    const box = document.querySelector('#flat'), c = this.plain = el('canvas', { 'data-tool': '1' }); box.append(c); c.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomed(e.deltaY < 0 ? 1.15 : 0.87, e.clientX, e.clientY); }, { passive: false }); let pull = null; const held = this.fingers;
+    c.addEventListener('pointerdown', (e) => { if (held.size < 2 && (e.button || this.app.space || !this.uv(e))) { pull = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', (e) => { if (!pull) return; this.pan[0] += e.clientX - pull[0]; this.pan[1] += e.clientY - pull[1]; pull = [e.clientX, e.clientY]; this.redraw(); }); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { pull = null; });
+    // Two fingers move the sheet and bring it closer; the stage lets go of the stroke of the first by itself.
+    document.addEventListener('pointerdown', (e) => { if (e.target !== c || e.pointerType !== 'touch') return; held.set(e.pointerId, [e.clientX, e.clientY]); if (held.size > 1) pull = null; }, true);
+    document.addEventListener('pointermove', (e) => {
+      if (!held.has(e.pointerId)) return; const two = held.size === 2, middle = () => { const [a, b] = held.values(); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; }, was = two && middle(); held.set(e.pointerId, [e.clientX, e.clientY]);
+      if (two) { const now = middle(); this.pan[0] += now[0] - was[0]; this.pan[1] += now[1] - was[1]; this.zoomed(now[2] / Math.max(was[2], 1), now[0], now[1]); }
+    }, true); for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, (e) => held.delete(e.pointerId), true);
   }
-  finger(e) { if (e.pointerType !== 'touch') return false; this.fingers.set(e.pointerId, [e.clientX, e.clientY]); return false; }
-  pinch() { return false; }
   get scale() { return this.sheet.width * this.zoom; }
   fit() { const c = this.plain, b = c.parentElement.getBoundingClientRect(), k = Math.min(devicePixelRatio, 2); if (!b.width) return; c.width = b.width * k; c.height = b.height * k; this.redraw(); }
   zoomed(k, x, y) { const b = this.plain.getBoundingClientRect(), p = [x - b.left, y - b.top], z = Math.min(16, Math.max(0.05, this.zoom * k)), r = z / this.zoom; this.pan = [p[0] - (p[0] - this.pan[0]) * r, p[1] - (p[1] - this.pan[1]) * r]; this.zoom = z; this.redraw(); }

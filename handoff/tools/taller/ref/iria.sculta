@@ -1,0 +1,19 @@
+# Iria: angel, cheerful
+iria = character("girl", [
+  body(height=1.57, skin="#fdeadb"),
+  head(width=0.97, chin=1.07, cheeks=0.97, point=0.75, blush=0.3),
+  nose(size=1.02),
+  mouth(width=1.17),
+  eyes("round", gap=1.03, tilt=1.3),
+  iris("navy"),
+  brows("high"),
+  hair("bob", color="#e0604e", tips="#e5796a", seed=268, ahoge=true),
+  bangs("swept"),
+  wear("dress", color="#fff4ee", neckline="scoop", sleeves="puff", hem=0.22, flare=1.03),
+  wear("sash", color="#f4c8b8"),
+  wear("ruffles", at="hem", color="#f4c8b8"),
+  wear("wings", color="#fff4ee", trim="#f7d5c8", size=0.89),
+  wear("socks", height="thigh", color="#fffaf7"),
+  wear("loafers", color="#e8cdb0"),
+  wear("halo"),
+], pose="relaxed", face="happy")

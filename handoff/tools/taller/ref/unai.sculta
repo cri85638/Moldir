@@ -1,0 +1,15 @@
+# Unai: school, cheerful
+unai = character("boy", [
+  body(height=1.7, skin="#b87d56"),
+  head(width=0.96, chin=1.07, cheeks=1, jaw=1.01),
+  nose(size=0.9),
+  mouth(width=1.18),
+  eyes("round", gap=1.01),
+  iris("emerald"),
+  brows("straight"),
+  hair("wolf", color="#dfe3f0", tips="#e7dfe1", seed=230),
+  wear("blazer", color="#2f5a4e", trim="#d9a53c"),
+  wear("pants", color="#6a6258"),
+  wear("tie", color="#d9a53c"),
+  wear("loafers", color="#4b3527"),
+], pose="relaxed", face="smile")

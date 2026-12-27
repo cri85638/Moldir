@@ -1,0 +1,15 @@
+# Vera: casual, playful
+vera = character("woman", [
+  body("athletic", skin="#fdeadb"),
+  head(width=0.99, chin=0.99, cheeks=1.04, point=0.48),
+  nose(size=1.11),
+  mouth(width=1.16, lips="#de8f8f"),
+  eyes("bambi", gap=0.98, height=1.02),
+  iris("violet"),
+  brows("bow"),
+  hair("wavy", color="#f2ab5a", tips="#f3b660", seed=998),
+  mark("bandage"),
+  wear("dress", color="#b7a3d6", neckline="scoop", sleeves="none", pattern="dots", ink="#3e3b52", hem=0.31, flare=1.16),
+  wear("socks", height="ankle", color="#2a2a32"),
+  wear("sneakers", color="#f4f2f8"),
+], pose="peace", face="grin")

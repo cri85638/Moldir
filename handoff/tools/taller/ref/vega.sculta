@@ -1,0 +1,18 @@
+# Vega: fairy, gentle
+vega = character("girl", [
+  body(height=1.57, skin="#8d5a3c"),
+  head(width=1.01, chin=0.94, cheeks=1.01, blush=0.4),
+  nose(size=0.84),
+  mouth(width=0.97),
+  eyes("gentle", gap=1, height=0.98),
+  iris("mint"),
+  brows("gentle"),
+  hair("half_up", color="#3c4f8f", tips="#6b79aa", seed=823),
+  bangs("straight"),
+  wear("dress", color="#f8c8d8", neckline="boat", sleeves="none", hem=0.35, flare=1.42),
+  wear("ribbon", at="waist", color="#a8d8b0"),
+  wear("wings", kind="fairy", color="#f8c8d8", trim="#a8d8b0", size=1.02),
+  wear("sandals", color="#c88a9a", trim="#a8d8b0"),
+  wear("socks", height="none"),
+  wear("headband", kind="flowers", color="#a8d8b0", trim="#fff6ec"),
+], pose="stand", face="relaxed")

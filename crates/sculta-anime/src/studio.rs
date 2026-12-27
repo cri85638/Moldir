@@ -379,7 +379,13 @@ impl Desk {
                 // Patterns were painted for the body they were first worn on: a file has them for this one.
                 crate::paint::forget("clothes");
                 crate::cache::forget("clothes");
-                let f = self.figure(&r)?;
+                let mut f = self.figure(&r)?;
+                // It bears the name of the character and says what may be done with it.
+                if let Some(n) = r["name"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
+                    let o = &mut f.design.character.file;
+                    o.title.get_or_insert_with(|| n.chars().take(80).collect());
+                    o.terms = true;
+                }
                 Ok(Answer { said: json!({}), data: f.file() })
             }
             "count" => self.count(),

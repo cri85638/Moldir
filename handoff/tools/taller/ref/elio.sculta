@@ -1,0 +1,25 @@
+# Elio: traveller, shy
+_staff = rot(union([
+  cyl(0.013, 1.42, z0=-0.62) | mat("wood", color=(0.42,0.29,0.20)),
+  torus(0.062, 0.010) | rot(90,0,0) | move(0,0,0.862) | mat("ring", color=(0.80,0.66,0.36)),
+  sphere(0.034) | move(0,0,0.862) | mat("stone", color=(0.87,0.89,0.90)),
+]), 90, 0, 0)
+elio = character("man", [
+  body("muscular", skin="#fbe3d2"),
+  head(width=0.99, chin=1.07, cheeks=1.05, jaw=1.1),
+  nose(size=0.89),
+  mouth(width=0.85),
+  eyes("round", gap=0.98, tilt=-1.4),
+  iris("sakura"),
+  brows("worried"),
+  hair("slick", color="#7fb86a", tips="#9fca8f", seed=539, volume=1.19),
+  mark("beard"),
+  mark("mole", x=0.17, y=0.13),
+  wear("tabard", color="#23262d", trim="#d8dee2"),
+  wear("shorts", color="#23262d"),
+  wear("coat", color="#2f4a5e", trim="#1f2a35", pattern="flap", hem=0.19),
+  wear("belt", color="#33302f"),
+  wear("socks", height="thigh", color="#202229"),
+  wear("boots", height="knee", color="#33302f", trim="#d8dee2"),
+  prop("hand_r", _staff),
+], pose="stand", face="calm")

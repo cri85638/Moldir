@@ -1,0 +1,18 @@
+# Carmen: beast, shy
+carmen = character("woman", [
+  body("petite", skin="#f0cdb0"),
+  head(width=0.98, chin=1.04, cheeks=1.04, point=0.35),
+  nose(size=0.9),
+  mouth(width=0.82),
+  eyes("round", gap=1),
+  iris("hazel", light="triple"),
+  brows("comma"),
+  hair("hime", color="#5b86d6", tips="#7498dc", seed=608, volume=1.15),
+  wear("top", color="#33384a", neckline="v", sleeves="none", pattern="flowers", ink="#8a8f9c"),
+  wear("pants", color="#8a8f9c"),
+  wear("jacket", kind="denim"),
+  wear("socks", height="ankle", color="#f4f4f4"),
+  wear("boots", color="#f1f1f4"),
+  wear("ears", kind="fox"),
+  wear("tail", kind="fox"),
+], pose="stand", face="shy")

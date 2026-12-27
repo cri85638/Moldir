@@ -1,0 +1,5 @@
+// Every page of the editor, once: errors, and how high its sheet is.
+import { open } from './ed.mjs';
+const { b, p, go, shot, errors, wait } = await open(); const all = await p.evaluate(() => { const out = []; for (const t of document.querySelectorAll('.tab')) { window.editor.visit(t.dataset.area); for (const g of window.editor.area.pages) out.push([t.dataset.area, g.id]); } return out; }); await wait();
+for (const [a, g] of all) { const n = errors.length; await go(a, g); const t = await p.evaluate(() => [document.querySelector('#panel').scrollHeight, document.querySelector('#panel').textContent.length, document.querySelector('#pages').scrollWidth - document.querySelector('#pages').clientWidth, document.querySelector('#note').textContent]); console.log(`${a}/${g}`.padEnd(24), 'alto', t[0], 'texto', t[1], t[2] > 0 ? `pestañas cortadas ${t[2]}px` : '', t[3], errors.length > n ? 'CON ERRORES' : ''); if (process.argv[2]?.split(',').includes(g)) await shot(`p_${g}`); }
+console.log(all.length, 'paginas,', errors.length, 'errores'); await b.close();

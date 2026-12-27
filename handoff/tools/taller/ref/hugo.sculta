@@ -1,0 +1,20 @@
+# Hugo: casual, cool
+hugo = character("man", [
+  body("athletic", skin="#e8bd98"),
+  head(width=0.98, chin=1.03, cheeks=0.98, jaw=1, point=0.62),
+  nose(size=0.84),
+  mouth(width=0.89),
+  eyes("stern", gap=1.01, height=1, tilt=1.4),
+  iris("aqua"),
+  brows("straight"),
+  hair("short", color="#4f3427", tips="#6e503e", seed=869),
+  bangs("spiky"),
+  mark("freckles"),
+  wear("top", color="#d96f57", neckline="crew", sleeves="none"),
+  wear("shorts", color="#38434f"),
+  print("top", points=[(-181, 0.845), (181, 0.845), (181, 0.833), (-181, 0.833)], color="#38434f"),
+  print("top", points=[(-181, 0.82), (181, 0.82), (181, 0.808), (-181, 0.808)], color="#38434f"),
+  print("top", points=[(-181, 0.795), (181, 0.795), (181, 0.783), (-181, 0.783)], color="#38434f"),
+  wear("sandals", color="#f2efe8", trim="#cabaa6"),
+  wear("socks", height="none"),
+], pose="stand", face="calm")

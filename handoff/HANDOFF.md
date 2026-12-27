@@ -16,7 +16,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 1. Proyecto
 
-- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama `claude/quirky-mccarthy-d877xv`. Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`claude/zen-darwin-hyude6`** (la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
 - El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
 
@@ -38,6 +38,33 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `claude/zen-darwin-hyude6`). SIN REVISAR por el dueño
+
+> «Crea una nueva rama y copia todas las herramientas de de Vroid en rust»
+> «Ignora el tamaño de momento»
+> «En el editor web (Recomendado)» (a la pregunta de dónde usarlas)
+> «No, esa rama del repo es la equivocada y está muy poco avanzada, checa todas las ramas para. Er cuál es la más avanzada»
+
+Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md` y `docs/superpowers/plans/2026-12-27-herramientas-vroid.md`. Las funciones son equivalentes; los dibujos y modelos son nuestros, porque los de VRoid son de pixiv.
+
+- **La receta manda.** Todo lo que se hace en el editor acaba siendo una pieza de `character(base, [...])`: lo mismo sirve en la página, en la línea de comandos y para una IA.
+- **Mesa de trabajo** (`studio.rs`, `Desk`): la página pide en JSON y recibe JSON y bytes. El mismo código pinta en vivo y desde la receta. En WebAssembly se llama por `sculta_studio`.
+- **Pelo a mano** (`hair/free.rs`): `strand("free")`, `strands(...)` que crecen de unas medidas, `swing(...)`, `own=false`, `hair("bare")`; suavizar, voltear, alargar, retocar, partir el peinado en mechones.
+- **Pintura con capas** (`canvas.rs`, `stickers.rs`): `layer`, `brush`, `erase`, `blur`, `bucket`, `sticker`; 16 modos de mezcla y `cut`, que recorta la tela.
+- **Aspecto** (`toon.rs`): `tone` y `toon` por pieza. **Gestos:** `expression(...)` cambia o crea. **Postura:** `joint`, `reach`, `.vrma` de ida y vuelta. **Fotos:** `photo(...)`.
+- **Accesorios:** `wear(..., move=, turn=, bone=)` y `prop(..., at=, turn=, size=)` con `.glb` propios.
+- **Archivo** (`file.rs`): VRM 1.0 y 0.0, licencia, menos polígonos y huesos, una sola imagen, tamaño de imagen.
+- **Rápido:** `cache.rs` guarda cabeza, piel y ropa por separado. En la página, sin tarjeta gráfica: color de pelo 0,3 s, color de falda 0,3 s, ojos 0,35 s, cuerpo 0,8 s, contorno 0,06 s, pincel 2 ms por movimiento.
+- **Editor rehecho** (`extras/anime-editor`): nueve áreas (cara, pelo, cuerpo, ropa, accesorios, look, texturas, fotos, archivo) y 35 páginas, para computadora, tableta y teléfono. Abre los proyectos del editor anterior.
+
+**Decisiones de seguridad, no quitarlas:** el archivo declara siempre que no se permite uso sexual; `cut` no abre la ropa ni la piel de Chica y Chico, y el editor no lo ofrece; «ver solo esta pieza» no existe para la piel.
+
+**No está, y se le dijo:** abrir o guardar `.vroid` y XWear (formatos cerrados) y mover al personaje con la cámara web (eso es de otro programa, VRoid Hub).
+
+**Pruebas:** `handoff/tools/taller/LEEME.md`. Las `editor_*.mjs` de antes son del editor viejo y ya no sirven con este.
+
+**Otras ramas, sin unir:** `claude/practical-dirac…` tiene 2 cambios que aquí no están (Caro, un corte de traje de baño y su editor) y `claude/serene-lamport-epbfnw`, 1 (un estudio de animación). Preguntar antes de traerlos.
 
 ### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
@@ -442,6 +469,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 15 | Esqueleto de animación completo, dedo por dedo | Aprobada |
 | 17 | Cara estilizada, boca, mandíbula y maxila | **Eliminada** en la ronda 22: «está horrible» |
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
+| 25 | Las herramientas de VRoid Studio, en Rust y en el editor web | Hecha; **sin revisar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -511,8 +539,15 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `hair/plaits.rs` | Trenzas, caracoles, redes, nudo, cintas, diadema y perlas |
 | `bodies.rs`, `data/bodies.bin` | Los dos cuerpos CC0 de los que sale la piel |
 | `pose.rs`, `parts.rs` | Posturas; palabras y claves del lenguaje, tipos de cuerpo (`BUILDS`), brazos que esquivan la cadera (`into_hips`) |
-| `examples/measures.rs` | Valores iniciales y márgenes que usa el editor |
-| `extras/anime-editor/` | El editor: `app.js` (controles, receta, vestuario, sacudir), `moves.js`, `fine.js` y `groom.js` (pelo fino), `build.mjs` |
+| `studio.rs` | La mesa de trabajo (`Desk`): lo que el editor pide mientras alguien dibuja, pinta o mueve |
+| `hair/free.rs` | Pelo a mano: mechones, grupos, secciones y sus retoques |
+| `canvas.rs`, `stickers.rs`, `finish.rs` | Capas pintadas, calcomanías, y cuándo se aplican |
+| `toon.rs` | Tonos y sombreado por pieza |
+| `reach.rs`, `vrma.rs`, `photo.rs` | Manos y pies que van a un sitio; posturas y movimientos en `.vrma`; fondo, luz y lente de las imágenes |
+| `file.rs`, `slim.rs`, `vrm0.rs` | Opciones del archivo; menos polígonos y huesos y una sola imagen; VRM 0.0 |
+| `cache.rs` | Lo que se guarda entre un cambio y otro |
+| `examples/measures.rs` | Valores iniciales, márgenes y listas de palabras que usa el editor |
+| `extras/anime-editor/` | El editor; qué hace cada archivo, en su `README.md` |
 
 - Medidas de cabeza en alturas de cabeza: barbilla `y=0`, coronilla 1, cara hacia +Z. Las del cuerpo son proporciones de `girth` y alturas de `MARKS`.
 - En las posturas, el giro X de `UpperArm` solo tuerce el brazo; para adelantarlo o atrasarlo se usa Y.
@@ -576,4 +611,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/laughing-clarke-5csyn1`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 22, 23 y 24 (skill autosuficiente, pelo, cara y ropa desde una imagen, prendas y accesorios nuevos, 17 temas al azar) están hechas y sin revisar: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, para y crea un handoff nuevo para cambiar de chat.
+> Continúa el proyecto sculta-anime en la rama `claude/zen-darwin-hyude6`. Lee entero `handoff/HANDOFF.md` y síguelo. La ronda 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) está hecha y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

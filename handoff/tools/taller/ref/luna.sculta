@@ -1,0 +1,18 @@
+# Luna: fancy, gentle
+luna = character("girl", [
+  body(height=1.58, skin="#f8ddc6"),
+  head(width=0.96, chin=1.04, cheeks=1.03, point=0.34, blush=0.54),
+  nose(size=1),
+  mouth(width=0.95),
+  eyes("smiling", gap=1.02, height=0.93),
+  iris("galaxy", left="olive", light="double"),
+  brows("wistful"),
+  hair("low_twin", color="#c93f58", tips="#d45359", seed=112, volume=0.93),
+  wear("dress", color="#fbe9a8", sleeves="puff", neckline="square", hem=0.4, flare=1.3, ink="#fdf6dc"),
+  wear("ruffles", at="hem", color="#ffffff", size=1.35),
+  wear("sash", color="#f08a5a", at="back"),
+  wear("ribbon", at="chest", color="#f08a5a"),
+  wear("socks", height="thigh", color="#ffffff"),
+  wear("boots", color="#d9844a"),
+  wear("headband", kind="bow", color="#f08a5a", trim="#f08a5a"),
+], pose="relaxed", face="calm")

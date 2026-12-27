@@ -1,0 +1,13 @@
+# Iker: kimono, shy
+iker = character("man", [
+  body(height=1.86, skin="#e8bd98"),
+  head(width=1.04, chin=0.94, cheeks=1.02, jaw=1.09),
+  nose(size=1.14),
+  mouth(width=0.85),
+  eyes("droopy", gap=0.99, height=0.96, tilt=1),
+  iris("teal"),
+  brows("soft"),
+  hair("spiky", color="#8a5a36", tips="#a37651", seed=571, volume=0.85),
+  wear("kimono", color="#2a2a32", trim="#c23a44", puff=0.37, pattern="stripes", ink="#575761"),
+  wear("sandals", color="#3a3034", trim="#24242b"),
+], pose="stand", face="calm")

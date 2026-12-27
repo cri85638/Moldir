@@ -1,0 +1,34 @@
+# Pruebas del editor de la ronda 25
+
+`bash handoff/setup.sh S` las deja en `S/tools/taller`, con las rutas puestas. Todas escriben en `S/e`.
+
+1. `pagina.sh` compila el motor deprisa y monta la página de prueba (`S/e/editor.html`). `pagina.sh solo` la monta sin compilar.
+2. Las pruebas usan esa página como una persona, en Chromium:
+
+| Prueba | Qué toca |
+|---|---|
+| `node pages.mjs` | abre las 35 páginas de las nueve áreas y saca una captura de cada una |
+| `node pelo.mjs` | dibuja, retoca, arrastra puntos y deshace mechones |
+| `node pinta.mjs` | pincel, calcomanía, borrador y vista plana sobre la ropa |
+| `node foto.mjs` | postura con agarres, estudio, viento, foto, `.vrma`, `.vrm`, clóset y proyecto |
+| `node plano.mjs` | la pieza extendida con dos dedos, y cada cambio de capas contra la receta |
+| `node archivos.mjs` | baja seis clases de archivo y los abre en una página aparte con three-vrm |
+| `node movil.mjs` | lo mismo con los dedos, en un teléfono |
+| `node todo.mjs` | un personaje con algo de todo; deja la receta (`S/e/todo.sculta`) y el `.vrm` |
+| `node resto.mjs` | video, abrir un movimiento, un proyecto del editor viejo, ropa del clóset en otra base, gestos |
+| `node mono.mjs cara girl` | toca cada control de cada página de un área y avisa si el motor se queja |
+| `node tiempo.mjs` | cuánto tarda un cambio, del control a la pantalla |
+
+3. Del motor:
+
+| Prueba | Para qué |
+|---|---|
+| `iguales.sh vrm COMMIT`, `iguales.sh png COMMIT` | 25 personajes: ¿salen idénticos a los de otro commit? |
+| `una.sh crate archivo nombre…` | unas pocas pruebas de Rust, deprisa |
+| `node donde.mjs S/e/engine.wasm` | en qué punto de la imagen de cada prenda caen pecho, espalda, manga y falda |
+| `python3 dif.py a.vrm b.vrm` | en qué se distinguen dos archivos |
+| `node desk.mjs S/e/engine.wasm`, `node perfil.mjs S/e/engine.wasm ojos` | tiempos del motor en WebAssembly (con `--cpu-prof` y `perfil.py`, en qué se van) |
+
+`guardar.sh` devuelve los cambios de esta carpeta al repositorio.
+
+Los archivos de la página y de la línea de comandos se distinguen en los últimos dígitos (hasta 1e-15): la aritmética de WebAssembly no es la del procesador. Las imágenes salen iguales.

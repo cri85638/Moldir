@@ -1,0 +1,16 @@
+# Dante: medieval, fierce
+dante = character("man", [
+  body("slim", skin="#fdeadb"),
+  head(width=1.02, chin=1.03, cheeks=0.99, jaw=0.99),
+  nose(size=1.02),
+  mouth(width=1.02),
+  eyes("hero", gap=1.02, height=1.04, tilt=0.6),
+  iris("ruby"),
+  brows("thick"),
+  hair("messy", color="#3a2c2a", tips="#685348", seed=472, volume=1.14),
+  bangs("swept"),
+  mark("scar"),
+  wear("tunic", color="#8f4b2e", trim="#e8d3a0", hem=0.4),
+  wear("hose", color="#3f4438"),
+  wear("riding_boots", color="#46301f"),
+], pose="stand", face="calm")

@@ -47,6 +47,44 @@ fn the_desk_and_the_recipe_make_the_same_file() {
 }
 
 #[test]
+fn a_file_bears_the_name_of_the_character() {
+    let mut d = Desk::default();
+    let meta = |d: &mut Desk, parts: &[Value], name: &str| {
+        make(d, parts, false);
+        let (_, b) = ask(d, json!({ "do": "file", "name": name }));
+        let n = u32::from_le_bytes(b[12..16].try_into().expect("four")) as usize;
+        let doc: Value = serde_json::from_slice(&b[20..20 + n]).expect("json");
+        doc["extensions"]["VRMC_vrm"]["meta"].as_object().or(doc["extensions"]["VRM"]["meta"].as_object()).expect("meta").clone()
+    };
+    let m = meta(&mut d, &[], " Mina ");
+    assert_eq!((m["name"].as_str(), m["allowExcessivelySexualUsage"].as_bool(), m["avatarPermission"].as_str()), (Some("Mina"), Some(false), Some("everyone")));
+    assert_eq!(meta(&mut d, &[json!(["file", null, { "title": "Otra" }])], "Mina")["name"], "Otra");
+    // In the old format it is as free as it was, until somebody asks for less.
+    let m = meta(&mut d, &[json!(["file", null, { "version": "0.0" }])], "Mina");
+    assert_eq!((m["title"].as_str(), m["licenseName"].as_str(), m["sexualUssageName"].as_str()), (Some("Mina"), Some("CC0"), Some("Disallow")));
+    assert_eq!(meta(&mut d, &[json!(["file", null, { "version": "0.0", "credit": true }])], "Mina")["licenseName"], "CC_BY");
+}
+
+#[test]
+fn garments_have_the_chest_where_the_help_says() {
+    let mut d = Desk::default();
+    for (who, tall) in [("girl", 1.58), ("woman", 1.68), ("man", 1.78)] {
+        for top in ["shirt", "sweater", "top", "dress"] {
+            ask(&mut d, json!({ "do": "make", "base": who, "parts": [["wear", top, {}]] }));
+            let mut lies = |x: f64, y: f64, on: &str, at: [f64; 2]| {
+                let (s, _) = ask(&mut d, json!({ "do": "pick", "ray": [x, y * tall, 5.0, 0.0, 0.0, -1.0] }));
+                let (u, v) = (s["uv"][0].as_f64().unwrap_or(9.0), s["uv"][1].as_f64().unwrap_or(9.0));
+                assert!(s["on"] == on && (u - at[0]).abs() < 0.04 && (v - at[1]).abs() < 0.04, "{who} in {top}: {s} instead of {on} {at:?}");
+            };
+            lies(0.0, 0.745, "top", [0.5, 0.79]);
+            lies(0.06, 0.755, "top", [0.57, 0.81]);
+            lies(0.0, 0.655, "top", [0.5, 0.65]);
+            if top != "top" && top != "dress" { lies(0.3, 0.815, "top", [0.57, 0.24]) }
+        }
+    }
+}
+
+#[test]
 fn only_what_changed_is_sent() {
     let mut d = Desk::default();
     let of = |c: &str, back: f64, waist: f64| vec![json!(["body", null, { "waist": waist }]), json!(["hair", "long", { "color": c }]), json!(["hairback", null, { "length": back }]), json!(["wear", "hoodie", {}])];

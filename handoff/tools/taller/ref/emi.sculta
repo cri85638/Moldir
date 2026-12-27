@@ -1,0 +1,16 @@
+# Emi: shrine, cool
+emi = character("girl", [
+  body(height=1.54, skin="#f8ddc6"),
+  head(width=1, chin=0.99, cheeks=0.95, blush=0.49),
+  nose(size=1.08),
+  mouth(width=0.95),
+  eyes("sharp", gap=1),
+  iris("copper", light="oval"),
+  brows("tapered"),
+  hair("twin_braids", color="#b07a45", tips="#bc8855", seed=736),
+  wear("kimono", color="#fbfaf8", trim="#f1ece2", puff=0.98),
+  wear("skirt", color="#c8283a", hem=0.12, flare=0.9),
+  wear("choker", kind="bell", color="#c8283a"),
+  wear("ears", kind="fox"),
+  wear("tail", kind="fox"),
+], pose="stand", face="relaxed")

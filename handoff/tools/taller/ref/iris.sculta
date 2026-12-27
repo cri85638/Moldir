@@ -1,0 +1,18 @@
+# Iris: smart, dreamy
+iris = character("woman", [
+  body(height=1.68, skin="#fbe3d2"),
+  head(width=0.98, chin=1.04, cheeks=1.01, point=0.28),
+  nose(size=1.08),
+  mouth(width=0.86, lips="#ba6a70"),
+  eyes("sleepy", gap=0.99),
+  iris("jade"),
+  brows("high"),
+  hair("buns", color="#7f6bd0", tips="#a799df", seed=326, volume=0.96, ahoge=true),
+  wear("blazer", color="#dfe5ea", trim="#4d7ea8"),
+  wear("skirt", color="#3b4a5c", hem=0.39, flare=0.85),
+  wear("socks", height="tights", color="#2a2730"),
+  wear("no_neckwear"),
+  wear("loafers", color="#3a2f2c"),
+  wear("glasses"),
+  wear("earrings", kind="studs", trim="#4d7ea8"),
+], pose="relaxed", face="relaxed")

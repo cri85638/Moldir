@@ -1,0 +1,18 @@
+# Noa: street, cheerful
+noa = character("woman", [
+  body(height=1.71, skin="#d9a57c"),
+  head(width=1.03, chin=0.97, cheeks=1.04, point=0.39),
+  nose(size=1.2),
+  mouth(width=1.12, lips="#b05757"),
+  eyes("smiling", gap=1.02, height=0.95, tilt=-0.2),
+  iris("coral", left="honey", light="double"),
+  brows("arched"),
+  hair("ponytail", color="#dfe3f0", tips="#e3e1e9", seed=595, ahoge=true),
+  wear("tshirt", color="#f9dab1", trim="#f0a33c", pattern="stripes", ink="#f0a33c"),
+  wear("shorts", color="#2c2f33"),
+  wear("jacket", kind="bomber", color="#4b5a45", trim="#f0a33c", fit=1.22),
+  wear("socks", height="knee", color="#23232b"),
+  wear("sneakers", color="#3a3230"),
+  wear("choker"),
+  wear("headphones", kind="cat", color="#2c2f3a", trim="#f0a33c"),
+], pose="peace", face="laugh")

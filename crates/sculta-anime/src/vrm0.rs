@@ -74,7 +74,7 @@ pub fn extension(m: &Model, o: &FileOptions, face: Option<usize>, materials: Vec
         // Never, whatever is asked: characters may be of any age.
         "sexualUssageName": "Disallow",
         "violentUssageName": allow(o.violence), "commercialUssageName": allow(o.trade > 0), "otherPermissionUrl": none(&o.license),
-        "licenseName": if !o.terms { "CC0" } else if o.license.is_some() { "Other" } else if !o.share { "Redistribution_Prohibited" } else {
+        "licenseName": if !o.terms || o.license.is_none() && !o.credit && o.share && (o.avatar, o.trade, o.change) == (2, 2, 2) { "CC0" } else if o.license.is_some() { "Other" } else if !o.share { "Redistribution_Prohibited" } else {
             match (o.trade > 0, o.change) { (true, 0) => "CC_BY_ND", (true, _) => "CC_BY", (false, 0) => "CC_BY_NC_ND", (false, _) => "CC_BY_NC" }
         },
         "otherLicenseUrl": none(&o.license)

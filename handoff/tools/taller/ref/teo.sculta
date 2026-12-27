@@ -1,0 +1,19 @@
+# Teo: demon, cool
+teo = character("boy", [
+  body(height=1.61, skin="#b87d56"),
+  head(width=0.99, chin=0.95, cheeks=1.04, jaw=1.12, point=0.41),
+  nose(size=1.05),
+  mouth(width=0.93),
+  eyes("blade", gap=0.98),
+  iris("brown"),
+  brows("slash"),
+  hair("curly", color="#b98be0", tips="#b567ad", seed=622, volume=1.07),
+  wear("shirt", color="#4c263c", puff=0.29),
+  wear("pants", color="#5a2a44"),
+  wear("vest", color="#422336", trim="#b03060"),
+  wear("choker", color="#5b213b"),
+  wear("wings", kind="bat", trim="#7a2748", color="#3e2234", size=0.89),
+  wear("tail", kind="devil", color="#3e2234"),
+  wear("boots", color="#3a2230"),
+  wear("horns", kind="dragon"),
+], pose="casual", face="calm")

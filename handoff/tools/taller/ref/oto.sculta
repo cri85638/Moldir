@@ -1,0 +1,19 @@
+# Oto: gothic, playful
+oto = character("man", [
+  body("stout", skin="#d9a57c"),
+  head(width=1.02, chin=1, cheeks=0.96, jaw=1.04, point=0.57),
+  nose(size=0.91),
+  mouth(width=1.16),
+  eyes("fox", gap=0.99),
+  iris("olive", light="triple"),
+  brows("arched"),
+  hair("undercut", color="#a8512f", tips="#b96e4a", seed=570),
+  wear("shirt", color="#302f37", puff=0.67),
+  wear("ruffles", at="front", color="#ffffff", size=0.8),
+  wear("pants", color="#3b3a42"),
+  wear("vest", color="#2b2b30", trim="#c8465a"),
+  wear("cape", color="#2b2b30", trim="#c8465a", hem=0.29),
+  wear("gloves", color="#f6f4f2"),
+  wear("loafers", color="#1f1e22"),
+  wear("hat", kind="top", color="#2b2b30", trim="#c8465a"),
+], pose="casual", face="wink")
