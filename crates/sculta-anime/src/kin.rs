@@ -38,6 +38,13 @@ pub struct Shape {
     pub tris: Vec<[u32; 3]>,
 }
 
+impl Shape {
+    /// Mean height of its points.
+    pub fn middle(&self) -> f64 {
+        self.at.iter().map(|p| p[1]).sum::<f64>() / self.at.len() as f64
+    }
+}
+
 pub struct Kin {
     fit: Vec<Vec3>,
     /// Middle and half size of the opening of the left eye, and its lids from the inner to the
@@ -56,7 +63,7 @@ pub struct Kin {
     pub skin: Pic,
 }
 
-struct Reader(&'static [u8]);
+pub(crate) struct Reader(pub(crate) &'static [u8]);
 
 impl Reader {
     fn take(&mut self, n: usize) -> &'static [u8] {
@@ -65,20 +72,30 @@ impl Reader {
         a
     }
 
-    fn u16(&mut self) -> usize {
+    pub(crate) fn u16(&mut self) -> usize {
         let b = self.take(2);
         usize::from(u16::from_le_bytes([b[0], b[1]]))
     }
 
-    fn nums<const N: usize>(&mut self) -> Vec<[f64; N]> {
+    pub(crate) fn nums<const N: usize>(&mut self) -> Vec<[f64; N]> {
         let (n, wide) = (self.u16(), self.u16());
-        assert_eq!(wide, N, "heads.bin");
+        assert_eq!(wide, N, "wrong row in a file of heads");
+        self.rows(n)
+    }
+
+    /// So many rows of numbers.
+    pub(crate) fn rows<const N: usize>(&mut self, n: usize) -> Vec<[f64; N]> {
         (0..n).map(|_| [(); N].map(|()| { let b = self.take(2); f64::from(i16::from_le_bytes([b[0], b[1]])) / 20_000.0 })).collect()
     }
 
     fn tris(&mut self) -> Vec<[u32; 3]> {
         let (n, _) = (self.u16(), self.u16());
         (0..n / 3).map(|_| [(); 3].map(|()| self.u16() as u32)).collect()
+    }
+
+    /// A drawn shape: its points, then its triangles.
+    pub(crate) fn shape(&mut self) -> Shape {
+        Shape { at: self.nums(), tris: self.tris() }
     }
 
     fn pic(&mut self) -> Pic {
@@ -96,8 +113,8 @@ impl Reader {
             eye: [eye[0], eye[1]],
             upper: twice(self.nums()),
             lower: twice(self.nums()),
-            lash: Shape { at: self.nums(), tris: self.tris() },
-            brow: Shape { at: self.nums(), tris: self.tris() },
+            lash: self.shape(),
+            brow: self.shape(),
             ear: points(self.nums()),
             ear_tris: self.tris(),
             ear_uv: self.nums(),
@@ -129,7 +146,7 @@ pub fn blend<const N: usize>(k: f64, f: impl Fn(&Kin) -> [f64; N]) -> [f64; N] {
 
 /// How high the brows lie, in head heights.
 pub fn level(k: f64) -> f64 {
-    blend(k, |k| [k.brow.at.iter().map(|p| p[1]).sum::<f64>() / k.brow.at.len() as f64])[0]
+    blend(k, |k| [k.brow.middle()])[0]
 }
 
 /// How far the plain surface moves at column `col` (0 front to 22 back) of loop `r`.

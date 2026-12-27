@@ -1,0 +1,24 @@
+w_soft woman face=calm | head soft | hair long color=#5a3d34 | bangs swept | wear shirt | wear skirt
+w_plain woman face=smile | head plain | hair bob color=#2c3350 | wear sweater | wear skirt
+w_sharp woman face=smug | head sharp | hair hime color=#d8d4e8 | iris color=#c03a5a | wear shirt | wear skirt
+w_lively woman face=grin | head lively | hair short color=#8fb8d8 | iris color=#3aa88a | wear hoodie | wear pants
+w_doll woman face=happy | head doll | hair twin_tails color=#f0d78a | wear shirt | wear skirt
+w_little girl face=surprised | head little | hair buns color=#8a5a3c | iris color=#4a9a6a | wear sweater | wear skirt
+w_keen woman face=angry | head keen | hair ponytail color=#a33b3b | wear jacket | wear pants
+w_mature woman face=relaxed | head mature | hair wavy color=#4a2f2a | wear glasses | wear shirt | wear skirt
+w_elegant woman face=calm | head elegant | hair long color=#1f1f2e | bangs parted | wear shirt | wear skirt
+w_feline woman face=wink | head feline | hair wolf color=#e08a4a | wear hoodie | wear pants
+w_merry woman face=laugh | head merry | hair braid color=#c9824a | wear tshirt | wear pants
+w_gentle woman face=sad | head gentle | hair half_up color=#e8b8c0 | wear sweater | wear skirt
+m_soft man face=calm | head soft | wear shirt | wear pants
+m_plain man face=smile | head plain | hair short color=#2c3350 | wear sweater | wear pants
+m_sharp man face=smug | head sharp | hair spiky color=#d8d4e8 | iris color=#c03a5a | wear shirt | wear pants
+m_lively man face=grin | head lively | hair messy color=#8fb8d8 | iris color=#3aa88a | wear hoodie | wear pants
+m_doll man face=happy | head doll | hair curly color=#f0d78a | wear shirt | wear pants
+m_little boy face=surprised | head little | hair bowl color=#8a5a3c | iris color=#4a9a6a | wear sweater | wear pants
+m_keen man face=angry | head keen | hair undercut color=#a33b3b | wear jacket | wear pants
+m_mature man face=relaxed | head mature | hair slick color=#4a4a52 | wear glasses | wear shirt | wear pants
+m_elegant man face=calm | head elegant | hair long color=#1f1f2e | bangs parted | wear shirt | wear pants
+m_feline man face=wink | head feline | hair wolf color=#e08a4a | wear hoodie | wear pants
+m_merry man face=laugh | head merry | hair messy color=#c9824a | wear tshirt | wear pants
+m_gentle man face=sad | head gentle | hair wavy color=#e8b8c0 | wear sweater | wear pants

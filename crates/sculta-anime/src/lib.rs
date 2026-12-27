@@ -22,6 +22,7 @@ pub mod garment;
 pub mod head;
 pub mod kin;
 pub mod lashes;
+pub mod looks;
 pub mod marks;
 pub mod mesh;
 pub mod model;

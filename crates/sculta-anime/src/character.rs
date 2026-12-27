@@ -167,6 +167,9 @@ impl Character {
         // Whatever was asked for in whatever order: nobody but a grown-up goes without clothes.
         let mut outfit = self.outfit.clone();
         let mut tan = self.tan;
+        if shape.adult && crate::looks::LOOKS[face.look].young {
+            face.look = 0;
+        }
         if !Figure::new(shape).whole() {
             (outfit.swim, tan) = (None, None);
             if outfit.top == Top::None {
@@ -401,7 +404,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             // Each picture is painted again only when something it shows has changed.
             let kept = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {of:?}"), paint);
-            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
+            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {} {} {of:?}", f.gaze, f.look, f.much), paint);
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
                 "face" => {

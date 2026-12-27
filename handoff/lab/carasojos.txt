@@ -1,0 +1,12 @@
+a0 girl | head little | wear shirt
+a1 girl | head little | eyes magical | wear shirt
+a2 girl | head little | eyes button | wear shirt
+a3 girl | head doll | eyes owl | wear shirt
+a4 girl | head merry | eyes doll | brows thick | wear shirt
+a5 girl | head mature | eyes narrow | wear shirt
+b0 man | head doll | eyes bright | wear shirt
+b1 man | head lively | eyes hero | brows bushy | wear shirt
+b2 man | head mature | eyes narrow | wear shirt
+b3 man | head elegant | eyes phoenix | wear shirt
+b4 boy | head little | eyes magical | wear shirt
+b5 man | head sharp | eyes stern | wear shirt

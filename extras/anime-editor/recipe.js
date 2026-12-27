@@ -10,6 +10,8 @@ export const adult = (doc) => MEASURES[doc.base].adult;
 export const GROWN = ['none', 'swimsuit'];
 /** Only grown-ups take their clothes off, down to a body of one plain colour, smooth as a doll's. */
 export function decent(doc) {
+  // The face of a child is for the bases that are not grown up.
+  if (doc.state.head?.word && !MEASURES[doc.base].head[doc.state.head.word]) { delete doc.state.head.word; delete doc.state.head.much; }
   if (adult(doc)) return doc;
   doc.bare = false; for (const p of ['top', 'bottom']) if (GROWN.includes(doc.state[p]?.word)) delete doc.state[p]; delete doc.state.tan_lines;
   return doc;
@@ -18,9 +20,9 @@ export function decent(doc) {
 export function moved(old) {
   const doc = Object.assign(fresh(), copy(old)); if (!(doc.base in MEASURES) || doc.base === 'all') doc.base = 'girl'; doc.v = 2;
   const s = doc.state ??= {};
-  // The colour of the eyes has had a part of its own since the third editor, and there is one type of face.
+  // The colour of the eyes has had a part of its own since the third editor, and the stylized face is gone.
   if (s.eyes?.color) { (s.iris ??= {}).color ??= s.eyes.color; delete s.eyes.color; }
-  for (const k of ['word', 'sleek', 'forward', 'maxilla']) delete s.head?.[k];
+  for (const k of ['sleek', 'forward', 'maxilla']) delete s.head?.[k];
   if (s.extras) { for (const [k, on] of Object.entries(s.extras)) if (on) (s.worn ??= {})[k] ??= {}; delete s.extras; }
   // Words of other editors, or of none, are left out.
   for (const [p, rows] of Object.entries(PARTS)) if (s[p]?.word !== undefined && !rows.some(([k, , list]) => k === 'word' && s[p].word in list)) delete s[p].word;

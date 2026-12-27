@@ -61,11 +61,11 @@ They write `_face`, `_hair` and `_clothes`; the recipe is the three files and `h
 ## From an idea
 
 1. Say who it is in one sentence, and one thing to know them by as a black shadow.
-2. Write a recipe. Start from the base, name only what makes this person different; [references/parts.md](references/parts.md) says which part does what, `anime parts` lists every word and key.
+2. Write a recipe. Start from the base, choose a face (`head("doll")`, `"keen"`, `"elegant"` and nine more), name only what makes this person different; [references/parts.md](references/parts.md) says which part does what, `anime parts` lists every word and key.
 
 ```sculta
 mio = character("girl", [
-  head("soft", chin=0.96), eyes("doll"), iris("honey", light="triple"), brows("comma"),
+  head("gentle", chin=0.96), eyes("doll"), iris("honey", light="triple"), brows("comma"),
   hair("ponytail", color="#3d6b5c", tips="#78b89c"), bangs("swept"),
   wear("sailor", trim="#2f6b57"), wear("skirt", color="#2f6b57", pattern="hem"), wear("bow", color="#d8a838"),
 ], pose="walk", face="relaxed")

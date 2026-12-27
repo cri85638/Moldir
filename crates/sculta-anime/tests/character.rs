@@ -88,9 +88,11 @@ fn every_word_gives_sound_meshes() {
             (name, w) => format!("{name} {w}"),
         };
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "strands" | "print")).map(call).collect();
-        let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
+        let mut calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
         let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom" | "wear swimsuit" | "tan_lines bikini")) { "woman" } else { BASES[i % BASES.len()] };
+        // And one face is that of a child.
+        calls.retain(|c| *c != "head little" || matches!(who, "girl" | "boy"));
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     };
     std::thread::scope(|s| {
@@ -1417,7 +1419,7 @@ fn medieval_clothes_hang_together() {
 #[test]
 fn the_neck_grows_out_of_the_body() {
     for who in BASES {
-        for face in ["head soft", "head chin=1.2 jaw=1.1"] {
+        for face in ["head soft", "head chin=1.2 jaw=1.1", "head doll", "head mature", "head elegant chin=1.15"] {
             let c = design(who, &[face]);
             let (m, f) = (c.build(), Figure::new(c.settled().shape));
             // How far the outline reaches back and forward at a height over the chin, in heads.
@@ -1450,9 +1452,10 @@ fn the_neck_grows_out_of_the_body() {
     }
 }
 
-/// There is one type of face, for everybody. The owner had the second one taken out.
+/// The owner had the stylized face taken out. Other looks came later, from finished heads; this one
+/// does not come back.
 #[test]
-fn there_is_one_type_of_face() {
+fn the_face_that_was_taken_out_stays_out() {
     assert!(Part::new("head", Some("soft".into()), Vec::new()).is_ok());
     assert!(Part::new("head", Some("sleek".into()), Vec::new()).is_err());
     for key in ["sleek", "forward", "maxilla"] {
@@ -2239,4 +2242,99 @@ fn elves_have_pointed_ears() {
     // Nothing else of the face moves.
     let [a, b] = [design("girl", &[]).build(), design("girl", &["head elf=1"]).build()];
     assert!(alike(&a, &b, "iris") && alike(&a, &b, "mouth") && alike(&a, &b, "lash"));
+}
+
+/// Every look is a face of its own: far enough from any other in the form of the face or in its
+/// lashes and brows, on a woman and on a man.
+#[test]
+fn no_two_looks_are_alike() {
+    for (who, least) in [("girl", 0.0032), ("boy", 0.0024)] {
+        let all: Vec<_> = words("head").iter().map(|w| { let c = design(who, &[&format!("head {w}")]); (w, head(who, &[&format!("head {w}")]), c.shape.height / c.shape.heads) }).collect();
+        for (i, (v, a, unit)) in all.iter().enumerate() {
+            for (w, b, _) in &all[..i] {
+                // The front of the face, from the chin to the brows.
+                let low = piece(a, "face").pos.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+                let d: Vec<f64> = piece(a, "face").pos.iter().zip(&piece(b, "face").pos).filter(|(p, _)| p.y < low + 0.56 * unit && p.z > 0.0).map(|(p, q)| (*p - *q).len() / unit).collect();
+                let mean = d.iter().sum::<f64>() / d.len() as f64;
+                assert!(mean > least, "{who}: {v} and {w} are only {:.1} thousandths apart", 1000.0 * mean);
+            }
+        }
+    }
+}
+
+/// Whatever a look does to the lids, the iris between them stands upright, round or a little higher
+/// than wide as in the finished heads, and alike on both sides.
+#[test]
+fn an_iris_stays_round_in_every_look() {
+    let ratio = |m: &Model, left: bool| {
+        let l: Vec<_> = piece(m, "iris").pos.iter().filter(|p| (p.x > 0.0) == left).collect();
+        let span = |f: &dyn Fn(&sculta_core::math::Vec3) -> f64| l.iter().map(|p| f(p)).fold(f64::MIN, f64::max) - l.iter().map(|p| f(p)).fold(f64::MAX, f64::min);
+        // Of an upright oval the highest place lies over the middle.
+        let top = l.iter().max_by(|a, b| a.y.total_cmp(&b.y)).expect("iris").x;
+        let mid = l.iter().map(|p| p.x).sum::<f64>() / l.len() as f64;
+        [span(&|p| p.y) / span(&|p| p.x), (top - mid) / span(&|p| p.x)]
+    };
+    for who in ["girl", "boy"] {
+        for w in words("head") {
+            let m = head(who, &[&format!("head {w}")]);
+            let [a, b] = [true, false].map(|left| ratio(&m, left));
+            assert!((0.97..1.50).contains(&a[0]), "{who}, {w}: {:.2} times as high as wide", a[0]);
+            assert!(a[1].abs() < 0.13 && (a[0] - b[0]).abs() < 1e-6, "{who}, {w}: leans {:.2}", a[1]);
+        }
+    }
+}
+
+/// The eyes of every look open, shut and turn like those of our heads.
+#[test]
+fn eyes_work_in_every_look() {
+    for who in ["girl", "boy"] {
+        for w in words("head") {
+            let m = head(who, &[&format!("head {w}")]);
+            let seen = |m: &Model| {
+                let (face, iris) = (piece(m, "face"), &piece(m, "iris").pos);
+                iris.iter().filter(|p| p.x > 0.0 && !hidden(face, **p)).count() as f64 / iris.iter().filter(|p| p.x > 0.0).count() as f64
+            };
+            assert!(seen(&m) > 0.40, "{who}, {w}: only {:.2} of the iris shows", seen(&m));
+            for face in ["blink", "happy"] {
+                let shut = seen(&m.posed(&Vec::new(), &[(face, 1.0)]));
+                assert!(shut < 0.08, "{who}, {w}: {shut:.2} of the iris shows with {face}");
+            }
+            for to in [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
+                let p = looking(&m, "t", "calm", &[], to).expect("look");
+                let face = piece(&p, "face");
+                for part in ["eye_white", "iris"] {
+                    let g = piece(&p, part);
+                    for q in &g.quads {
+                        let c = q.iter().fold(sculta_core::math::Vec3::ZERO, |a, i| a + g.pos[*i as usize]) * 0.25;
+                        assert!(hidden(face, c) || !hidden(face, c - sculta_core::math::Vec3::Z * 0.012), "{who}, {w}, {to:?}: the {part} comes through the skin at {c:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `much` goes from our head to all of a look, colours and measures stay what they were, and the
+/// face of a child is not put on a grown-up.
+#[test]
+fn a_look_can_be_taken_in_part() {
+    let of = |s: &str| head("girl", &[s]);
+    assert!(alike(&of("head doll much=0"), &of("head soft"), "face"));
+    let (none, half, all) = (of("head soft"), of("head doll much=0.5"), of("head doll"));
+    for ((a, b), c) in piece(&none, "face").pos.iter().zip(&piece(&half, "face").pos).zip(&piece(&all, "face").pos) {
+        // Halfway, but for the rounding of the lids.
+        assert!((a.lerp(*c, 0.5) - *b).len() < 2e-3, "{a:?} {b:?} {c:?}");
+    }
+    assert_eq!(unlike(&none, &all, "face"), 0.0, "a look paints nothing");
+    let mut c = design("girl", &["head jaw=1.1", "eyes gap=1.05", "head keen"]);
+    assert!((c.face.jaw - 1.1).abs() < 1e-9 && (c.face.eye_gap - 1.05).abs() < 1e-9);
+    assert!(c.apply(&part("head little")).is_ok());
+    for who in ["woman", "man"] {
+        let e = design(who, &[]).apply(&part("head little")).expect_err("not for grown-ups");
+        assert!(e.contains("girl"), "{e}");
+        // Not even when it comes some other way.
+        let mut c = design(who, &[]);
+        c.face.look = sculta_anime::looks::named("little").expect("a look");
+        assert_eq!(c.settled().face.look, 0);
+    }
 }

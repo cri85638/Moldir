@@ -1,0 +1,12 @@
+w_soft girl | head soft | hair short color=#5a3d34 | wear shirt | wear skirt
+w_plain girl | head plain | hair undercut color=#2c3350 | wear shirt | wear skirt
+w_sharp girl | head sharp elf=1 | hair slick color=#d8d4e8 | wear shirt | wear skirt
+w_lively girl | head lively | hair buns color=#8fb8d8 | wear shirt | wear skirt
+w_doll girl | head doll | hair short color=#f0d78a | wear shirt | wear skirt
+w_little girl | head little | hair short color=#8a5a3c | wear shirt | wear skirt
+w_keen girl | head keen | hair crown_braid color=#a33b3b | wear shirt | wear skirt
+w_mature girl | head mature | hair short color=#4a2f2a | wear hat | wear shirt | wear skirt
+w_elegant girl | head elegant | hair slick color=#1f1f2e | wear shirt | wear skirt
+w_feline girl | head feline | hair wolf color=#e08a4a | wear ears | wear shirt | wear skirt
+w_merry girl | head merry | hair twin_braids color=#c9824a | wear headphones | wear shirt | wear skirt
+w_gentle girl | head gentle | hair half_up color=#e8b8c0 | wear headband | wear shirt | wear skirt

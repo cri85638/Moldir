@@ -183,6 +183,9 @@ pub struct Face {
     pub skin: Rgb,
     /// 0 the head of a woman, 1 that of a man; between them something of both.
     pub kin: f64,
+    /// Which of the [`crate::looks::LOOKS`] it has, and how much of it.
+    pub look: usize,
+    pub much: f64,
     // The head.
     pub width: f64,
     pub depth: f64,
@@ -250,6 +253,8 @@ impl Default for Face {
         Self {
             skin: hex(0xfdeadb),
             kin: 0.0,
+            look: 0,
+            much: 1.0,
             width: 1.0,
             depth: 1.0,
             crown: 1.0,
@@ -349,7 +354,7 @@ pub struct HeadParts {
 
 impl<'a> Head<'a> {
     /// The head on the neck it was drawn with, which is all that its pictures ask for.
-    pub(crate) fn plain(face: &'a Face) -> Self {
+    pub fn plain(face: &'a Face) -> Self {
         Self { face, neck: [NECK; 3], tuck: 0.0, relief: None }
     }
 }
