@@ -19,6 +19,9 @@ pub struct Colours {
     pub warmth: f64,
     /// The top of the plain layer has straps; without them it does not show in an open neck.
     pub straps: bool,
+    /// The lighter skin that a bikini top and shorts kept from the sun.
+    pub tan: Option<Rgb>,
+    pub nails: Option<Rgb>,
 }
 
 /// Edge of the plain layer around the neck and along the arm, by height: how far from the middle
@@ -63,7 +66,11 @@ pub fn under(at: Vec3, male: bool, straps: bool) -> [f64; 2] {
 /// The picture of the skin. It shows a body as it was made, so most measures of a figure leave it as
 /// it is: only `male`, `muscle` and what moves its points in the picture change it.
 pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
-    let Colours { skin, under: layer, warmth, straps } = c;
+    let Colours { skin: brown, under: layer, warmth, straps, tan, nails } = c;
+    let skin = brown;
+    // On brown skin what is warm in the finished one would burn.
+    let warmth = warmth * if tan.is_some() { 0.6 } else { 1.0 };
+    let pale = Pale::new(&plain_figure(fig));
     let cloth = layer.unwrap_or(skin);
     let marks = Marks::new(fig);
     let plain_body = Figure::model(fig.male > 0.5);
@@ -71,15 +78,22 @@ pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
     let uv: Vec<[[f32; 2]; 3]> = patches.iter().map(|p| p.uv).collect();
     let (dark, light) = (tint(cloth, [0.80, 0.77, 0.88]), mix3(cloth, [1.0; 3], 0.35));
     let male = fig.male > 0.5;
-    Image::cover(2048, 1024, skin, &uv, |n, k, [u, w]| {
+    // The ends of the bow need more of it than plain skin.
+    let fine = if tan.is_some() { 2 } else { 1 };
+    Image::cover(2048 * fine, 1024 * fine, skin, &uv, |n, k, [u, w]| {
         let p = &patches[n];
         let tone = [0, 1, 2].map(|i| (0..3).map(|j| k[j] * f64::from(p.tone[j][i])).sum::<f64>());
         let at = p.at[0] * k[0] + p.at[1] * k[1] + p.at[2] * k[2];
         let warmth = if layer.is_none() { warmth * plain(at, male) } else { warmth };
         let tone = tone.map(|t| 1.0 + (t - 1.0) * warmth);
+        let skin = tan.map_or(brown, |light| mix3(brown, light, pale.on(at)));
         let mut bare = tint(marks.on(skin, spot(u, w)), tone);
         if let Some(above) = hand_side(u, w).filter(|_| at.x.abs() > 0.3 && at.y > 0.8) {
             bare = hand.on(bare, skin, at, above);
+        }
+        if let Some(c) = nails.filter(|_| p.nail) {
+            // One clean colour with a light along it.
+            return mix3(c, [1.0; 3], 0.10 * tone[1].clamp(0.0, 1.0));
         }
         if at.z > 0.0 && at.x.abs() < 0.03 && (0.71..0.78).contains(&at.y) {
             // The navel: a short stroke in a soft dimple.
@@ -101,6 +115,61 @@ pub fn paint(c: Colours, fig: &Figure, patches: &[Patch]) -> Image {
         worn = mix3(worn, dark, 0.75 * edge((far + 0.0042).abs() - 0.0004, 0.0009) * (1.0 - held));
         mix3(beside, worn, edge(far, 0.0012))
     })
+}
+
+fn plain_figure(fig: &Figure) -> Figure {
+    Figure::model(fig.male > 0.5)
+}
+
+/// Where a bikini top and shorts kept the sun off, in the measures of the finished body. The straps
+/// are pieces of their own, see [`crate::cloth::Tailor::strap_marks`].
+struct Pale {
+    /// Shoulder joint sideways; heights of the band of the top and of the shorts.
+    joint: f64,
+    band: [f64; 2],
+    shorts: [f64; 2],
+    bow: [Curve; 3],
+}
+
+impl Pale {
+    fn new(fig: &Figure) -> Self {
+        let up = |share: f64| (fig.y(share) - fig.sole()) / fig.reach();
+        let j = fig.shoulder().x / fig.reach();
+        Self {
+            joint: j,
+            band: [up(0.812), up(0.885)],
+            shorts: [up(0.554), up(0.700)],
+            // The tied ends of the top: a loop to the side and two ends that hang.
+            bow: [
+                Curve::new(&[[0.000, up(0.811), 0.0010], [0.007, up(0.8135), 0.0011], [0.0135, up(0.8080), 0.0011], [0.0110, up(0.8015), 0.0010], [0.0050, up(0.8045), 0.0010], [0.000, up(0.8090), 0.0012]]),
+                Curve::new(&[[0.000, up(0.810), 0.0013], [0.0030, up(0.798), 0.0014], [0.0062, up(0.785), 0.0012]]),
+                Curve::new(&[[0.000, up(0.810), 0.0012], [0.0012, up(0.797), 0.0013], [0.0015, up(0.788), 0.0011]]),
+            ],
+        }
+    }
+
+    /// 1 on the light skin, 0 on the brown.
+    fn on(&self, at: Vec3) -> f64 {
+        const SOFT: f64 = 0.0022;
+        let (x, y) = (at.x.abs(), at.y);
+        if x > 0.95 * self.joint && y > self.band[0] - 0.02 && y > self.band[1] - 0.05 {
+            return 0.0;
+        }
+        let front = at.z > -0.01;
+        // Shorts, a little longer outside than inside.
+        let hem = self.shorts[0] + 0.010 * (0.5 - x / 0.09);
+        let mut far = (hem - y).max(y - self.shorts[1]);
+        // The top: across the chest in front, tied so narrow behind that nothing shows of it.
+        let top = self.band[1] - 0.020 * ramp(0.45 * self.joint, 0.95 * self.joint, x) - 0.012 * ramp(0.30 * self.joint, 0.0, x);
+        if front {
+            far = far.min((self.band[0] - y).max(y - top));
+        }
+        let mut k = edge(far, SOFT);
+        if front && x < 0.03 && (self.band[0] - 0.05..self.band[0] + 0.01).contains(&y) {
+            k = self.bow.iter().map(|c| c.at([x, y], 0.0014)).fold(k, f64::max);
+        }
+        k
+    }
 }
 
 /// How much of the warm and dark places of the finished body a grown-up keeps there: nothing on the

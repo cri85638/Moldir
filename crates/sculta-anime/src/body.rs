@@ -256,6 +256,7 @@ pub struct Patch {
     pub uv: [[f32; 2]; 3],
     pub tone: [[f32; 3]; 3],
     pub at: [Vec3; 3],
+    pub nail: bool,
 }
 
 /// The toes from the big one to the little one, as their bones are called.
@@ -1160,6 +1161,7 @@ impl Figure {
                     // The neck of the head goes on in the plain colour.
                     tone: t.map(|i| { let (c, k) = (src.points[q[i] as usize].tone, (ramp(0.950, 0.990, on(i).y) * ramp(0.086, 0.060, on(i).x)) as f32); if kind == 4 { c.map(|c| c + (1.0 - c) * k) } else { c } }),
                     at: t.map(on),
+                    nail: piece.nail(),
                 });
             }
             if !piece.foot() || bare {

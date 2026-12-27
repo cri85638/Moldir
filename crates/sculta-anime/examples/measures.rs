@@ -3,7 +3,7 @@
 
 use sculta_anime::body::{Figure, Shape};
 use sculta_anime::character::Character;
-use sculta_anime::cloth::{Pattern, Shoes, Top, Weave, WEAVES};
+use sculta_anime::cloth::{Pattern, Shoes, SwimCut, Top, Weave, WEAVES};
 use sculta_anime::hair::free::{Comb, Form, COMBS, SECTIONS, ZONES};
 use sculta_anime::parts::{base, kind, Arg, Part, BASES};
 use serde_json::{json, Map, Value};
@@ -73,9 +73,10 @@ fn values(c: &Character) -> Value {
     let (s, f, h, o) = (&c.shape, &c.face, &c.hair, &c.outfit);
     let hex = |c: [f64; 3]| format!("#{}", c.map(|v| format!("{:02x}", (v * 255.0).round() as u8)).concat());
     let [night, _, light] = f.gaze.tones(false);
-    json!({
-        "body": { "word": "", "sway": s.sway, "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin), "under": hex(o.under) },
-        "head": { "word": "soft", "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush, "elf": f.elf },
+    let mut out = json!({
+        "body": { "word": "", "sway": s.sway, "height": s.height, "heads": s.heads, "male": s.male, "legs": s.legs, "shoulders": s.shoulders, "chest": s.chest, "bust": s.bust, "glutes": s.glutes, "muscle": s.muscle, "waist": s.waist, "hips": s.hips, "arms": s.arms, "arm_width": s.arm_width, "leg_width": s.leg_width, "hands": s.hands, "feet": s.feet, "neck": s.neck, "skin": hex(f.skin), "under": hex(o.under), "nails": c.nails.map_or("none".into(), hex) },
+        "tan_lines": { "word": if c.tan.is_some() { "bikini" } else { "none" } },
+        "head": { "word": "soft", "width": f.width, "depth": f.depth, "crown": f.crown, "cheeks": f.cheeks, "jaw": f.jaw, "chin": f.chin, "point": f.point, "ears": f.ears, "blush": f.blush, "elf": f.elf, "hatch": f.hatch },
         "eyes": { "width": f.eye_width, "height": f.eye_height, "gap": f.eye_gap, "y": f.eye_y, "tilt": f.eye_tilt, "lid": f.lid, "peak": f.cut.peak, "top": f.cut.top, "bottom": f.cut.bottom, "inner": f.cut.inner, "outer": f.cut.outer, "iris": f.iris_size, "pupil": f.pupil, "shine": f.shine, "fold": f.fold, "shadow": f.shadow.map_or("#ffffff".into(), hex) },
         "lashes": { "word": f.ink.map_or("natural", |i| i.name), "size": f.lash_size, "flick": f.flick, "band": f.lash_cut[0], "wing": f.lash_cut[1], "long": f.lash_cut[2], "lower": f.lash_cut[3], "color": hex(f.lash) },
         "iris": { "color": hex(f.gaze.main), "second": hex(light), "night": hex(night), "left": hex(f.gaze.left.map_or(f.gaze.main, |l| l.0)), "style": format!("{:?}", f.gaze.style).to_lowercase(), "pupil": format!("{:?}", f.gaze.pupil).to_lowercase(), "light": format!("{:?}", f.gaze.light).to_lowercase() },
@@ -86,14 +87,26 @@ fn values(c: &Character) -> Value {
         "bangs": { "word": format!("{:?}", h.bangs).to_lowercase(), "length": h.bang_length, "width": h.bang_width, "sweep": h.bang_sweep },
         "sidelocks": { "length": h.sides, "width": h.side_width },
         "hairback": { "length": h.back, "width": h.back_width },
-        "tails": { "word": match format!("{:?}", h.tails).as_str() { "LowTwin" => "low_twin".to_string(), "HalfUp" => "half_up".to_string(), t => t.to_lowercase() }, "length": h.tail_length, "width": h.tail_width, "y": h.tail_y, "braided": h.braided, "wrapped": h.wrapped, "knotted": h.knotted },
+        "tails": { "word": match format!("{:?}", h.tails).as_str() { "LowTwin" => "low_twin".to_string(), "HalfUp" => "half_up".to_string(), t => t.to_lowercase() }, "length": h.tail_length, "width": h.tail_width, "y": h.tail_y, "braided": h.braided, "wrapped": h.wrapped, "knotted": h.knotted, "back": h.tail_back, "mirror": h.mirrored, "tie": h.tie.map_or("none".into(), hex) },
         "braids": { "word": h.plaits.first().map_or("none".to_string(), |p| format!("{p:?}").to_lowercase()), "width": h.plait_width },
         "top": { "word": if o.top == Top::Plain { if o.dress { "dress".into() } else { "top".into() } } else { format!("{:?}", o.top).to_lowercase() }, "color": hex(o.top_color), "trim": hex(o.trim), "sleeves": o.sleeve, "fit": o.fit, "hem": if o.top_hem > 0.0 { o.top_hem } else { match o.top { Top::Tunic => 0.43, Top::Gown => 0.04, Top::Kimono => 0.085, Top::Tabard => 0.42, _ => 0.66 } }, "puff": o.puff, "pattern": weave(o.weave), "ink": hex(o.ink[0].unwrap_or(o.trim)), "neckline": "crew" },
         "bottom": { "word": format!("{:?}", o.bottom).to_lowercase(), "color": hex(o.bottom_color), "pattern": match o.pattern { Pattern::Woven(w) => weave(w).to_string(), p => format!("{p:?}").to_lowercase() }, "hem": o.hem, "flare": o.flare, "pleats": !o.smooth, "ink": hex(o.ink[1].unwrap_or([1.0; 3])) },
         "socks": { "height": o.socks, "color": hex(o.sock_color) },
-        "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color), "trim": hex(o.boot_straps.unwrap_or([0.81, 0.66, 0.47])), "height": if o.boot_straps.is_some() { "knee" } else { "usual" } },
+        "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else if o.shoes == Shoes::Rubber { "rubber_boots".to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color), "trim": hex(if o.shoes == Shoes::Rubber { o.sole_color } else { o.boot_straps.unwrap_or([0.81, 0.66, 0.47]) }), "height": if o.boot_straps.is_some() { "knee" } else { "usual" } },
         "neckwear": { "word": format!("{:?}", o.neck).to_lowercase(), "color": hex(o.neck_color), "size": o.neck_size }
-    })
+    });
+    // A swimsuit comes in place of a top and has measures of its own.
+    let mut cut = o.swim.map_or(SwimCut::default(), |s| s.cut);
+    for (slot, (k, ..)) in cut.slots().into_iter().zip(SwimCut::ENDS) {
+        out["top"][k] = json!(*slot);
+    }
+    out["top"]["window"] = json!(o.swim.is_some_and(|s| s.window));
+    if let Some(s) = o.swim {
+        for (k, x) in [("word", "swimsuit".to_string()), ("color", hex(s.color)), ("trim", hex(s.trim))] {
+            out["top"][k] = json!(x);
+        }
+    }
+    out
 }
 
 /// How far the measures of these parts may go for this character: the engine keeps them there. A

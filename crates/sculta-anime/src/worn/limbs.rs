@@ -20,6 +20,7 @@ impl Character {
     pub(super) fn on_body(&self, m: &mut Model, fig: &Figure, line_: f64, e: &Worn, [c, trim]: [Rgb; 2]) {
         match e.what {
             Thing::Choker | Thing::BellChoker | Thing::BowChoker => self.choker(m, fig, line_, e, [c, trim]),
+            Thing::WideChoker => self.wide_choker(m, fig, line_, c),
             Thing::Pendant | Thing::Pearls => self.necklace(m, fig, line_, e, [c, trim]),
             Thing::Angel | Thing::Bat | Thing::Fairy => self.wings(m, fig, line_, e, [c, trim]),
             Thing::CatTail | Thing::FoxTail | Thing::DevilTail | Thing::DragonTail => self.tail(m, fig, line_, e, [c, trim]),
@@ -54,6 +55,47 @@ impl Character {
         g.skin = vec![skin; g.pos.len()];
         let image = if bell { Image::paint(64, 64, |u, w| mix3(mix3(trim, times(trim, 0.55), edge((w - 0.52).abs() - 0.03, 0.03)), times(trim, 0.25), edge(((u - 0.0).abs().min((u - 1.0).abs()) - 0.05).max((w - 0.24).abs() - 0.16), 0.03))) } else { Image::flat(if e.what == Thing::BowChoker { c } else { trim }) };
         self.sewn(m, "pendant", g, image, line);
+    }
+
+    /// A band of cloth round the neck, from the foot of it to below the jaw. It bends as the neck does.
+    fn wide_choker(&self, m: &mut Model, fig: &Figure, line: f64, c: Rgb) {
+        let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
+        let bones = m.bones.clone();
+        let h = Head { neck: fig.neck(), ..Head::plain(&self.face) };
+        let around = Head::columns();
+        // Up the neck, and how far off the skin: turned in at both ends, a little fuller between.
+        const ROWS: [[f64; 2]; 10] = [[1.40, 0.0004], [1.28, 0.0030], [1.30, 0.0062], [1.50, 0.0058], [1.85, 0.0054], [2.20, 0.0052], [2.55, 0.0054], [2.80, 0.0056], [2.88, 0.0040], [2.80, 0.0004]];
+        let mut g = Mesh::default();
+        let mut low: Option<Vec<u32>> = None;
+        for (j, [r, off]) in ROWS.into_iter().enumerate() {
+            let row: Vec<u32> = around
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    // In front it reaches down to the pit of the neck.
+                    let r = r - 0.60 * ramp(1.60, 1.28, r) * ramp(0.45, 1.00, a.cos());
+                    let at = |a: f64, r: f64| fig.head_at(h.at(a, r));
+                    let n = around.len();
+                    let side = at(around[(i + 1) % n], r) - at(around[(i + n - 1) % n], r);
+                    let up = at(*a, r + 0.15) - at(*a, r - 0.15);
+                    let out = side.cross(up).normalized();
+                    let p = at(*a, r);
+                    let out = if out.dot(p - v(0.0, p.y, at(0.0, r).z.min(0.0) - 0.05)) < 0.0 { out * -1.0 } else { out };
+                    let own = ramp(0.40, 0.62, 0.01 + 0.98 * r / crate::head::JAW);
+                    let mut w: Vec<(u8, f64)> = fig.skin_at(&bones, p).iter().map(|e| (e.0, f64::from(e.1) * (1.0 - own))).collect();
+                    match w.iter_mut().find(|e| e.0 == bone) { Some(e) => e.1 += own, None => w.push((bone, own)) }
+                    g.skin.push(crate::body::pack(w));
+                    g.vert(p + out * off, [0.5, (j as f64 / 9.0) as f32])
+                })
+                .collect();
+            if let Some(l) = low {
+                g.stitch(&l, &row, true);
+            }
+            low = Some(row);
+        }
+        let dark = times(c, 0.62);
+        let image = Image::paint(8, 256, |_, w| mix3(c, dark, 0.7 * edge(((w - 0.5).abs() - 0.215).abs() - 0.004, 0.008)));
+        self.sewn(m, "choker", g, image, line);
     }
 
     fn necklace(&self, m: &mut Model, fig: &Figure, line_: f64, e: &Worn, [c, trim]: [Rgb; 2]) {

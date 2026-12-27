@@ -1,6 +1,6 @@
 // The editor page: nine areas of tools round one figure. What is chosen goes into a recipe, the engine makes the figure from it.
 import { AREAS, BASES, FACES, MOVES, PARTS } from './catalog.js';
-import { adult, calls, copy, decent, fresh, moved, room, values } from './recipe.js';
+import { adult, calls, copy, decent, fresh, GROWN, moved, room, values } from './recipe.js';
 import { $, act, colour, el, flag, hint, icon, link, measure, menu, part, pick, picks, tool } from './ui.js';
 import { Engine } from './engine.js';
 import { Stage } from './stage.js';
@@ -104,12 +104,13 @@ class App {
   }
   /** All measures of a part. */
   block({ part: p, title }) {
+    if (p === 'tan_lines' && !adult(this.doc)) return '';
     const { v } = this, own = this.state[p] ?? {}, last = p === 'body' && this.base();
     const rows = PARTS[p].map((r) => {
       const [k, label, low] = r, limits = v.limits[p]?.[k], free = room(v, p, k), way = free === null || limits === undefined ? free : limits; if (way === null) return '';
       if (k === 'word') return this.words(p, label, low);
       const set = (x) => this.edit((s) => { const o = (s[p] ??= {}); if (x === undefined || (x === null && k !== 'shadow' && k !== 'lips')) delete o[k]; else o[k] = x === null ? 'none' : x; });
-      return measure(r, { value: p === 'eyes' && k === 'shadow' ? own[k] ?? 'none' : v[p][k], own: k in own, room: way, input: set, done: () => { this.commit(); if (['pattern', 'height', 'bare'].includes(k) || low === 'maybe') this.draw(); }, reset: () => { set(undefined); this.commit(); this.draw(); } });
+      return measure(r, { value: p === 'eyes' && k === 'shadow' ? own[k] ?? 'none' : v[p][k], own: k in own, room: way, input: set, done: () => { this.commit(); if (['pattern', 'height', 'bare', 'window'].includes(k) || low === 'maybe') this.draw(); }, reset: () => { set(undefined); this.commit(); this.draw(); } });
     });
     return [last || '', part(title, Object.keys(own).length ? [link('Restablecer', () => { this.edit((s) => { delete s[p]; }, { done: true }); this.draw(); })] : null, rows)];
   }
@@ -118,14 +119,14 @@ class App {
   /** Shapes, styles and garments to choose from. */
   words(p, label, options) {
     const { v, doc } = this, M = MEASURES[doc.base], now = ['eyes', 'iris', 'brows', 'body'].includes(p) ? this.state[p]?.word ?? '' : p === 'hair' ? this.state.hair?.word ?? (['girl', 'woman'].includes(doc.base) ? 'bob' : 'short') : v[p].word;
-    const there = Object.fromEntries(Object.entries(options).filter(([w]) => p === 'body' ? !w || M.body[w] : w !== 'none' || !['top', 'bottom'].includes(p) || adult(doc)));
+    const there = Object.fromEntries(Object.entries(options).filter(([w]) => p === 'body' ? !w || M.body[w] : !GROWN.includes(w) || !['top', 'bottom'].includes(p) || adult(doc))); if (!Object.keys(there).length) return '';
     // A colour is shown as it lies in the iris: dark above, light below.
     const look = p === 'iris' ? (w) => ({ className: 'dyed', style: `border-bottom-color:${M.iris[w].iris.color}` }) : undefined;
     return picks(label, there, now, (w) => { if (['bangs', 'tails', 'braids', 'neckwear'].includes(p)) this.edit((s) => { (s[p] ??= {}).word = w; }, { done: true }); else this.choose(p, w); this.draw(); }, look);
   }
   /** A new shape, style or garment brings its own measures: single changes to them are dropped. */
   choose(p, w) {
-    const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'dye', 'locks'], top: ['neckwear'], eyes: ['lashes'] }[p] ?? [], kept = { body: ['skin'], hair: ['color', 'tips', 'metal', 'ahoge', 'seed'], eyes: ['gap', 'y'], lashes: ['color'], brows: ['color'], iris: ['left', 'pupil', 'light'] }[p] ?? [];
+    const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'dye', 'locks'], top: w === 'swimsuit' ? ['neckwear', 'bottom', 'socks'] : ['neckwear'], eyes: ['lashes'] }[p] ?? [], kept = { body: ['skin'], hair: ['color', 'tips', 'metal', 'ahoge', 'seed'], eyes: ['gap', 'y'], lashes: ['color'], brows: ['color'], iris: ['left', 'pupil', 'light'] }[p] ?? [];
     this.edit((s) => { const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
   }
   /** Everything off or on at once; what was chosen is kept. */

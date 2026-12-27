@@ -14,7 +14,7 @@ pub const GROUPS: [&str; 8] = ["all", "skin", "hair", "eyes", "lashes", "brows",
 /// Whether a piece belongs to a group, or is the one that is named.
 pub fn belongs(piece: &str, group: &str) -> bool {
     let of = match piece {
-        "body" | "face" | "neck" | "lid_line" => "skin",
+        "body" | "tan_lines" | "face" | "neck" | "lid_line" => "skin",
         "hair" | "hair_cut" => "hair",
         n if DYED.contains(&n) => "hair",
         "iris" | "eye_white" | "eye_shine" => "eyes",

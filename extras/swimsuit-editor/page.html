@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Editor del traje de baño</title>
+<style>
+  :root { color-scheme: light; --ink: #23283a; --soft: #5b6480; --line: #c9d1e2; --on: #35499a; --paper: #fbfcff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6ebf5; color: var(--ink); font: 15px/1.35 system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: minmax(0, 1fr) 350px; }
+  #stage { position: relative; min-width: 0; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #note { position: absolute; left: 12px; top: 12px; padding: 6px 12px; border-radius: 8px; background: #ffffffe6; }
+  #note:empty { display: none; }
+  #views { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px; display: flex; gap: 8px; overflow-x: auto; }
+  aside { background: var(--paper); border-left: 1px solid var(--line); overflow-y: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 20px 0 4px; }
+  p { margin: 0; color: var(--soft); font-size: 13px; }
+  label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; padding: 6px 0; }
+  label output { color: var(--soft); font-variant-numeric: tabular-nums; }
+  input[type=range] { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: var(--on); }
+  input[type=color] { width: 56px; height: 40px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  input[type=checkbox] { width: 24px; height: 24px; margin: 8px 0; accent-color: var(--on); }
+  button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #ffffffe6; color: inherit; font: inherit; }
+  button[aria-pressed=true], button.main { background: var(--on); border-color: var(--on); color: #fff; }
+  #end { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+  #end .main { grid-column: 1 / -1; }
+  :focus-visible { outline: 3px solid #7ea2f0; outline-offset: 2px; }
+  .off { opacity: 0.45; }
+  @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 54% 46%; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+<div id="stage"><canvas></canvas><div id="note" role="status">Cargando…</div><div id="views"></div></div>
+<aside><h1>Traje de baño</h1><p>Mueve un control y suéltalo: el modelo se rehace en unos segundos.</p><div id="controls"></div>
+<div id="end"><button class="main" id="save">Descargar .vrm</button><button id="copy">Copiar receta</button><button id="reset">Restablecer</button></div></aside>
+<script>/*DATA*/</script>
+<script>/*APP*/</script>
+</html>

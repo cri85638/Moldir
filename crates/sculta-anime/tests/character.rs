@@ -90,7 +90,7 @@ fn every_word_gives_sound_meshes() {
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "strands" | "print")).map(call).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
-        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom")) { "woman" } else { BASES[i % BASES.len()] };
+        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom" | "wear swimsuit" | "tan_lines bikini")) { "woman" } else { BASES[i % BASES.len()] };
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     };
     std::thread::scope(|s| {
@@ -98,6 +98,64 @@ fn every_word_gives_sound_meshes() {
             s.spawn(move || (k..longest).step_by(4).for_each(one));
         }
     });
+}
+
+/// A swimsuit and the light skin under one are for grown-ups alone, in whatever order it is asked.
+#[test]
+fn swimwear_is_for_grown_ups() {
+    let parts = ["wear swimsuit pattern=window", "tan_lines bikini", "wear choker", "wear rubber_boots"];
+    let m = design("woman", &parts).build();
+    check(&m, "swimsuit");
+    for name in ["swimsuit", "tan_lines", "choker", "shoe_tops"] {
+        assert!(!piece(&m, name).pos.is_empty(), "no {name}");
+    }
+    assert!(!m.parts.iter().any(|p| matches!(p.name, "top" | "skirt")), "a swimsuit comes in place of top and skirt");
+    for who in ["girl", "boy"] {
+        for call in &parts[..2] {
+            assert!(base(who).expect("base").apply(&part(call)).is_err(), "{who}: {call}");
+        }
+        // Put on a grown-up who is then made younger, it goes.
+        let mut c = design("woman", &parts);
+        c.shape = base(who).expect("base").shape;
+        let m = c.build();
+        assert!(!m.parts.iter().any(|p| matches!(p.name, "swimsuit" | "tan_lines")) && m.parts.iter().any(|p| p.name == "top"), "{who} stays dressed");
+    }
+}
+
+/// Whatever cut is asked for, the suit is sound and goes on covering bust, seat and crotch.
+#[test]
+fn every_cut_of_a_swimsuit_covers() {
+    const LOW: &str = "wear swimsuit pattern=window neck=0 back=0 straps=0.6 legs=0 window_width=0.4 window_height=0.4 window_drop=1 seam=0.5";
+    const HIGH: &str = "wear swimsuit pattern=window neck=1 back=1 straps=1.6 legs=1 window_width=1.15 window_height=1.15 window_drop=0 seam=2.5";
+    for call in [LOW, HIGH] {
+        let c = design("woman", &[call]);
+        let (f, m) = (Figure::new(c.shape), c.build());
+        check(&m, call);
+        let suit = piece(&m, "swimsuit");
+        let near = |x: f64, share: f64, front: bool| suit.pos.iter().any(|p| (p.x - x).abs() < 0.012 && (p.y - f.y(share)).abs() < 0.012 && (p.z > 0.0) == front);
+        let joint = f.shoulder().x;
+        for (x, share) in [(0.0, 0.850), (0.45 * joint, 0.845), (0.75 * joint, 0.845)] {
+            assert!(near(x, share, true), "{call}: bare at {x:.3}, {share} in front");
+        }
+        for x in [0.0, 0.35 * joint, 0.60 * joint] {
+            assert!(near(x, 0.620, false), "{call}: bare at {x:.3} behind");
+        }
+    }
+    for bad in ["legs=1.2", "window_height=1.5", "window_drop=-1", "straps=0.1"] {
+        assert!(base("woman").expect("base").apply(&part(&format!("wear swimsuit {bad}"))).is_err(), "{bad}");
+    }
+}
+
+/// A pose can be written out bone by bone.
+#[test]
+fn poses_take_single_bones() {
+    let m = design("woman", &[]).build();
+    let (rest, up) = (shown(&m, "t", "calm", &[]).expect("t"), shown(&m, "t; leftUpperArm 0 0 60", "calm", &[]).expect("bones"));
+    assert!(bone(&up, "leftHand")[1] > bone(&rest, "leftHand")[1] + 0.2);
+    assert_eq!(bone(&up, "rightHand"), bone(&rest, "rightHand"));
+    for bad in ["nowhere", "t; leftWing 0 0 1", "t; head 0 0", "t; head 0 0 x", "t; head 0 0 999"] {
+        assert!(shown(&m, bad, "calm", &[]).is_err(), "{bad}");
+    }
 }
 
 #[test]

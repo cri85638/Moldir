@@ -6,10 +6,12 @@ export const copy = (x) => Array.isArray(x) ? x.map(copy) : x && typeof x === 'o
 export const fresh = (base = 'girl') => ({ v: 2, name: '', base, state: {}, bare: false, assets: {}, pose: { turns: {}, faces: {} }, shot: {} });
 export const adult = (doc) => MEASURES[doc.base].adult;
 
+/** What only grown-ups wear, or go without. */
+export const GROWN = ['none', 'swimsuit'];
 /** Only grown-ups take their clothes off, down to a body of one plain colour, smooth as a doll's. */
 export function decent(doc) {
   if (adult(doc)) return doc;
-  doc.bare = false; for (const p of ['top', 'bottom']) if (doc.state[p]?.word === 'none') delete doc.state[p];
+  doc.bare = false; for (const p of ['top', 'bottom']) if (GROWN.includes(doc.state[p]?.word)) delete doc.state[p]; delete doc.state.tan_lines;
   return doc;
 }
 /** Brings what earlier editors saved to the present form. */
@@ -28,6 +30,7 @@ export function moved(old) {
 }
 
 const garment = (p, w) => w === 'none' ? `no_${p}` : w;
+const SUIT = ['neck', 'back', 'straps', 'legs', 'window', 'window_width', 'window_height', 'window_drop', 'seam'];
 const SKIRTED = ['tunic', 'gown', 'tabard', 'kimono'];
 /** Measures that do nothing for these words: they are not offered there. handoff/tools/taller/sirven.mjs asks the engine for them. */
 const words = (t) => t.split(' '), TIED = words('temple_braids ram_horns long_braids crespine coazzone loop_braids'), CUT = words('bare tonsure bowl norman'), ROUND = words('buns crown temples horns nets bun loops');
@@ -51,6 +54,7 @@ export function room(v, p, k) {
   if (p === 'top') {
     const plain = ['top', 'dress'].includes(w), old = ['tunic', 'gown', 'tabard'].includes(w);
     if (w === 'none') return k === 'word' ? undefined : null;
+    if (SUIT.includes(k)) return w === 'swimsuit' && (v.top.window || !/^window_/.test(k)) ? undefined : null; if (w === 'swimsuit') return ['word', 'color', 'trim'].includes(k) ? undefined : null;
     if (k === 'neckline') return plain ? undefined : null; if (k === 'bare') return plain || ['shirt', 'tshirt'].includes(w) ? undefined : null; if (['flare', 'pleats'].includes(k)) return w === 'dress' ? undefined : null;
     if (['pattern', 'ink'].includes(k)) return old || (k === 'ink' && v.top.pattern === 'plain') ? null : undefined; if (k === 'puff') return old || v.top.bare ? null : undefined; if (k === 'sleeves' && v.top.bare) return null;
     if (k === 'hem') return w === 'dress' ? [0.04, 0.51] : SKIRTED.includes(w) ? [0.03, 0.55] : [0.58, 0.74];
@@ -59,11 +63,15 @@ export function room(v, p, k) {
     if (['none', 'hose', 'wrap'].includes(w)) return k === 'word' || (k === 'color' && w === 'hose') ? undefined : null;
     if (k === 'pleats') return w === 'skirt' ? undefined : null; if (k === 'hem' && w === 'pants') return null; if (k === 'ink' && ['plain', 'plaid'].includes(v.bottom.pattern)) return null;
   }
-  if (p === 'shoes') { if (k === 'height') return w === 'boots' ? undefined : null; if (k === 'trim') return w === 'sandals' || (w === 'boots' && v.shoes.height === 'knee') ? undefined : null; if (k === 'color' && w === 'barefoot') return null; }
+  if (p === 'shoes') { if (k === 'height') return w === 'boots' ? undefined : null; if (k === 'trim') return ['sandals', 'rubber_boots'].includes(w) || (w === 'boots' && v.shoes.height === 'knee') ? undefined : null; if (k === 'color' && w === 'barefoot') return null; }
   if (p === 'neckwear') { if (k === 'size' && w !== 'bow') return null; if (k === 'color' && w === 'none') return null; }
+  if (p === 'tan_lines' && k === 'color' && w === 'none') return null;
+  if (p === 'tails') { if (['back', 'mirror'].includes(k) && w !== 'side') return null; if (k === 'tie' && ['none', 'crown'].includes(w)) return null; }
   if (p === 'mouth' && k === 'full' && v.mouth.lips === 'none') return null;
   return undefined;
 }
+/** Skin that saw no sun, as the engine has it when no colour is asked for. */
+const pale = (skin) => `#${[1, 0.95, 0.88].map((l, i) => Math.round(255 * (0.38 * parseInt(skin.slice(1 + 2 * i, 3 + 2 * i), 16) / 255 + 0.62 * l)).toString(16).padStart(2, '0')).join('')}`;
 /** The measures in force: base, then shape of the eyes, style and garments, then single changes. */
 export function values(doc) {
   const m = MEASURES[doc.base], v = copy(m.start), s = doc.state; v.limits = copy(m.limits); v.top.bare = false; v.top.flare = 1; v.top.pleats = false;
@@ -72,10 +80,11 @@ export function values(doc) {
   for (const p of ['top', 'bottom', 'shoes']) {
     const w = s[p]?.word; if (!w || w === v[p].word) continue;
     const g = m.wear[w === 'barefoot' ? w : garment(p, w)]; if (!g) continue; Object.assign(v[p], g[p], { word: w });
-    if (p === 'top') { Object.assign(v.neckwear, g.neckwear); if (['tunic', 'gown', 'kimono', 'dress'].includes(w)) for (const q of ['bottom', 'socks', 'shoes']) Object.assign(v[q], g[q]); if (w === 'dress') v.top.hem = 0.4; }
+    if (p === 'top') { Object.assign(v.neckwear, g.neckwear); if (['tunic', 'gown', 'kimono', 'dress', 'swimsuit'].includes(w)) for (const q of ['bottom', 'socks', 'shoes']) Object.assign(v[q], g[q]); if (w === 'dress') v.top.hem = 0.4; }
   }
   if (v.shoes.word === 'none') v.shoes.word = 'barefoot';
   for (const [p, keys] of Object.entries(s)) if (v[p] && !Array.isArray(keys)) Object.assign(v[p], keys);
+  if (!s.tan_lines?.color) v.tan_lines.color = pale(v.body.skin);
   return v;
 }
 
@@ -88,7 +97,7 @@ const near = (x) => typeof x === 'number' ? +x.toFixed(5) : typeof x === 'string
 export function calls(doc, lifted) {
   const { state: s } = doc, v = values(doc), out = [], put = (kind, word, keys = {}) => out.push([kind, word || null, Object.fromEntries(Object.entries(set(keys)).map(([k, x]) => [k, near(x)]))]);
   // Hair first: its colour also tints brows and lashes, which may have their own.
-  for (const p of ['body', 'head', 'nose', 'mouth', 'hair', 'bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'eyes', 'lashes', 'iris', 'brows']) {
+  for (const p of ['body', 'tan_lines', 'head', 'nose', 'mouth', 'hair', 'bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'eyes', 'lashes', 'iris', 'brows']) {
     const { word, ...keys } = s[p] ?? {}; if (word || Object.keys(keys).length) put(p, word, keys);
   }
   for (const m of s.marks ?? []) put('mark', m.word, only(m, ['x', 'y', 'size', 'turn', 'color', 'both']));
@@ -103,7 +112,7 @@ export function calls(doc, lifted) {
     const w = word ?? v[p].word, keys = Object.fromEntries(Object.entries(own).filter(([k]) => room(v, p, k) !== null));
     if (w === 'none' || w === 'barefoot') { put('wear', p === 'neckwear' ? 'no_neckwear' : w === 'barefoot' ? w : garment(p, w)); continue; }
     if (p === 'bottom' && w === 'wrap') continue;
-    if (p === 'top') { if (keys.bare) keys.sleeves = 'none'; delete keys.bare; }
+    if (p === 'top') { if (keys.bare) keys.sleeves = 'none'; delete keys.bare; if (w === 'swimsuit') { if ('window' in keys) keys.pattern = keys.window ? 'window' : 'plain'; delete keys.window; } }
     put('wear', w, keys);
   }
   if (Object.keys(s.socks ?? {}).length) put('wear', 'socks', s.socks);

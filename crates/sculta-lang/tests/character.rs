@@ -109,7 +109,7 @@ fn the_examples_work() {
         assert!(s.avatar(None).is_some(), "{}", f.display());
         seen += 1;
     }
-    assert_eq!(seen, 11);
+    assert_eq!(seen, 12);
 }
 
 /// The help names every word and key there is, or nobody finds them.

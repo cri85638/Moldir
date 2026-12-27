@@ -4,7 +4,8 @@
 //   node anime.mjs random [--count 6] [--seed WORD] [--theme T] [--who W] [--mood M] [--out DIR] [--files]
 //   node anime.mjs make RECIPE.sculta [--out DIR] [--view V] [--size 900] [--no-file]
 //   node anime.mjs parts                      every part, word and key the engine knows
-//   node anime.mjs page HERO.vrm [--out F]    one HTML file to turn the model round in a browser
+//   node anime.mjs page HERO.vrm [--out F] [--poses P.json]   one HTML file to turn the model round in a
+//                                             browser; poses are {"name": {"leftUpperArm": [x, y, z]}}
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -250,7 +251,7 @@ function page(o) {
   if (!existsSync(shell)) throw new Error('the page is not built here: use the packed skill, or run scripts/pack_anime_skill.mjs in the repository');
   const name = basename(from).replace(/\.[^.]+$/, '');
   const out = o.out ?? from.replace(/\.[^.]+$/, '.html');
-  writeFileSync(out, readFileSync(shell, 'utf8').replace('/*NAME*/', () => name.replace(/[<&]/g, '')).replace('/*MODEL*/', () => readFileSync(from).toString('base64')));
+  writeFileSync(out, readFileSync(shell, 'utf8').replace('/*NAME*/', () => name.replace(/[<&]/g, '')).replace('/*POSES*/', () => (o.poses ? JSON.stringify(JSON.parse(readFileSync(o.poses, 'utf8'))).replace(/[\\"]/g, '\\$&').replaceAll('<', '\\u003c') : '')).replace('/*MODEL*/', () => readFileSync(from).toString('base64')));
   console.log(`-> ${out}`);
 }
 

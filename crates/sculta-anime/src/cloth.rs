@@ -15,10 +15,12 @@ mod drawn;
 mod kimono;
 mod layers;
 mod medieval;
+mod swim;
 mod trims;
 mod weave;
 pub use drawn::{Cloth as On, Neckline, Print};
 pub use layers::{Apron, Cape, Layer, Over};
+pub use swim::{Swim, SwimCut};
 pub use trims::{beside, Kind, Place, Trim, PLACES};
 pub(crate) use trims::{frilled, ruffle};
 pub use weave::{Weave, WEAVES};
@@ -64,6 +66,8 @@ pub enum Shoes {
     Loafers,
     Sneakers,
     Boots,
+    /// Short wide boots of rubber with a thick sole.
+    Rubber,
     /// Low pointed shoes of soft leather.
     Turnshoes,
     /// Tall boots with a turned-down cuff.
@@ -138,6 +142,8 @@ pub struct Outfit {
     pub sock_color: Rgb,
     pub shoes: Shoes,
     pub shoe_color: Rgb,
+    /// The sole of rubber boots.
+    pub sole_color: Rgb,
     pub neck: Neck,
     pub neck_color: Rgb,
     pub neck_size: f64,
@@ -156,6 +162,8 @@ pub struct Outfit {
     pub layer: Option<Layer>,
     pub apron: Option<Apron>,
     pub cape: Option<Cape>,
+    /// A swimsuit on the skin, under everything else.
+    pub swim: Option<Swim>,
 }
 
 impl Outfit {
@@ -175,6 +183,8 @@ impl Outfit {
             boot_straps: self.boot_straps.map(|_| NO),
             coat: self.coat.map(|c| Coat { color: NO, trim: NO, ..c }),
             belt: self.belt.map(|_| NO),
+            sole_color: NO,
+            swim: self.swim.map(|s| Swim { color: NO, trim: NO, ..s }),
             trims: self.trims.iter().map(|t| Trim { color: NO, ..*t }).collect(),
             layer: self.layer.map(|l| Layer { color: NO, trim: NO, ..l }),
             apron: self.apron.map(|a| Apron { color: NO, trim: NO, ..a }),
@@ -684,10 +694,11 @@ impl Tailor<'_> {
         let (o, form) = (self.outfit, format!("{:?}", self.outfit.in_form()));
         let mut out = Vec::new();
         let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {form}"), || sew(&mut out));
+        step("swimsuit", format!("{:?}", o.swim), &|out| self.swimsuit(out));
         step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
         step("lower", format!("{:?}", (o.bottom_color, o.ink[1])), &|out| self.lower(out));
         step("upper", format!("{:?}", (o.top_color, o.trim, o.neck_color, o.ink[0], o.bottom_color, o.belt)), &|out| self.upper(out));
-        step("feet", format!("{:?}", (o.shoe_color, o.sock_color, o.bottom_color, o.boot_straps, self.skin)), &|out| self.feet(out));
+        step("feet", format!("{:?}", (o.shoe_color, o.sole_color, o.sock_color, o.bottom_color, o.boot_straps, self.skin)), &|out| self.feet(out));
         // What is drawn or sewn on them, and worn over them, looks at all that lies below.
         let all = format!("{o:?}");
         if !o.prints.is_empty() {
@@ -1551,9 +1562,10 @@ impl Tailor<'_> {
         }
         let c = o.shoe_color;
         let (riding, pointed) = (o.shoes == Shoes::Riding, matches!(o.shoes, Shoes::Turnshoes | Shoes::Riding));
-        let boots = o.shoes == Shoes::Boots || riding;
+        let rubber = o.shoes == Shoes::Rubber;
+        let boots = o.shoes == Shoes::Boots || riding || rubber;
         let sneakers = o.shoes == Shoes::Sneakers;
-        let fat = f.g(if sneakers { 0.0025 } else { 0.0 });
+        let fat = f.g(if rubber { 0.0040 } else if sneakers { 0.0025 } else { 0.0 });
         let cx = self.foot_x();
         let k = f.shape.feet;
         let sole = self.sole();
@@ -1658,6 +1670,11 @@ impl Tailor<'_> {
                     }
                 }
                 Shoes::None | Shoes::Sandals => {}
+                Shoes::Rubber => {
+                    // The rim above the sole and the cap over the heel.
+                    p = mix3(p, ink, 0.85 * edge((top + 0.50).abs() - 0.012, 0.022));
+                    p = mix3(p, ink, 0.7 * edge((u - 0.17 - 0.03 * top).abs() - 0.003, 0.005) * ramp(-0.52, -0.48, top));
+                }
                 Shoes::Turnshoes => {
                     // Seams of the leather, a strap over the instep with a button.
                     p = mix3(p, ink, 0.7 * edge((u - 0.30 - 0.05 * top).abs() - 0.003, 0.005));
@@ -1687,7 +1704,7 @@ impl Tailor<'_> {
         });
         out.push(Piece { name: "shoes", mesh: upper, image, double_sided: false });
         let slab = build(f.g(0.0022), Some([0.0, sole]), false);
-        let sole_color = if strapped { hex(0x7d5538) } else if sneakers { white } else { times(c, 0.42) };
+        let sole_color = if rubber { o.sole_color } else if strapped { hex(0x7d5538) } else if sneakers { white } else { times(c, 0.42) };
         out.push(Piece { name: "soles", mesh: slab, image: Image::flat(sole_color), double_sided: false });
         if loafers {
             return;
@@ -1695,11 +1712,14 @@ impl Tailor<'_> {
         // The opening: a collar round the ankle, or the shaft of a boot.
         // Boots with straps rise to a point in front.
         let peak = |k: f64| if strapped { 0.030 * (1.0 - ((k * 360.0 / LIMB as f64 - 54.0 + 180.0).rem_euclid(360.0) - 180.0).abs() / 62.0).max(0.0) } else { 0.0 };
-        let high = if riding { 0.318 } else if strapped { 0.280 } else if boots { 0.255 } else { 0.0 };
+        let high = if riding { 0.318 } else if strapped { 0.280 } else if rubber { 0.138 } else if boots { 0.255 } else { 0.0 };
         let mut m = Mesh::default();
         let shares: Vec<(f64, f64)> = if riding {
             // Soft leather that gathers a little at the ankle, with its top turned down.
             vec![(0.030, 0.006), (0.055, 0.0060), (0.070, 0.0078), (0.084, 0.0056), (0.098, 0.0074), (0.114, 0.0056), (0.150, 0.0062), (0.195, 0.0066), (0.235, 0.0070), (high - 0.056, 0.0076), (high - 0.055, 0.0124), (high - 0.030, 0.0136), (high, 0.0120), (high + 0.001, 0.0090), (high - 0.03, 0.0048)]
+        } else if rubber {
+            // Stiff and wide: it stands off the leg and ends in a thick rim.
+            vec![(0.030, 0.0080), (0.048, 0.0105), (0.062, 0.0095), (0.095, 0.0105), (0.120, 0.0125), (high - 0.011, 0.0140), (high - 0.0095, 0.0165), (high - 0.001, 0.0165), (high, 0.0150), (high - 0.001, 0.0110), (high - 0.030, 0.0070)]
         } else if boots {
             vec![(0.030, 0.006), (0.055, 0.0050), (0.080, 0.0045), (0.120, 0.0050), (0.170, 0.0052), (0.215, 0.0056), (high - 0.018, 0.0060), (high - 0.016, 0.0090), (high, 0.0095), (high - 0.001, 0.0050), (high - 0.03, 0.0035)]
         } else {
@@ -1725,7 +1745,7 @@ impl Tailor<'_> {
         }
         let mut m = m.both_sides();
         self.weigh(&mut m);
-        let shaft = Image::paint(if strapped { 1024 } else { 128 }, if strapped { 1024 } else { 256 }, |u, w| {
+        let shaft = Image::paint(if strapped { 1024 } else if rubber { 512 } else { 128 }, if strapped || rubber { 1024 } else { 256 }, |u, w| {
             let s = w * 0.34;
             let front = (u.min(1.0 - u) * 2.0 - 0.15).abs();
             let mut p = c;
@@ -1742,6 +1762,17 @@ impl Tailor<'_> {
                 for k in [0.077, 0.106] {
                     p = mix3(p, times(c, 0.72), 0.8 * edge((s - k - 0.004 * (u * 19.0).sin()).abs() - 0.0016, 0.003));
                 }
+            } else if rubber {
+                // Stitches below the rim, and the seam of the side panel.
+                p = mix3(p, ink, 0.8 * edge((s - high + 0.0165).abs() - 0.0005, 0.0009) * edge(((u * 44.0).fract() - 0.5).abs() - 0.30, 0.1));
+                // on both sides, and a strip up the back between two more.
+                let k = u.min(1.0 - u) * 2.0;
+                for side in [0.40, 0.90] {
+                    let d = (k - side + 0.5).rem_euclid(1.0) - 0.5;
+                    let far = (d / 0.105).hypot((s - 0.062).max(0.0) / 0.042);
+                    p = mix3(p, ink, 0.75 * edge((far - 1.0).abs() - 0.020, 0.040));
+                }
+                p = mix3(p, ink, 0.75 * edge(((k - 0.65).abs() - 0.035).abs() - 0.002, 0.004) * edge(s - high + 0.018, 0.001));
             } else if boots {
                 if s > high - 0.017 { return times(c, 0.84); }
                 if front < 0.05 {
@@ -1762,7 +1793,7 @@ impl Tailor<'_> {
     }
 
     fn sole(&self) -> f64 {
-        self.fig.g(match self.outfit.shoes { Shoes::Sneakers => 0.0145, Shoes::Sandals => 0.0130, _ => 0.0085 })
+        self.fig.g(match self.outfit.shoes { Shoes::Sneakers | Shoes::Rubber => 0.0145, Shoes::Sandals => 0.0130, _ => 0.0085 })
     }
 
     /// Puts the bare feet of a body into the shoes or the socks: as long, as wide and as high as
@@ -1811,6 +1842,12 @@ impl Tailor<'_> {
             *w = crate::body::pack(one);
         }
         body.smooth_normals();
+        if self.outfit.shoes == Shoes::Rubber {
+            // Rubber is stiff: the ankle stays clear of it.
+            for (p, n) in body.pos.iter_mut().zip(&body.nrm) {
+                *p = *p - *n * (0.0055 * ramp(f.y(0.135), f.y(0.100), p.y));
+            }
+        }
     }
 
     /// The hem goes with the shin: a foot that turns does not wring it. And each leg of the trousers,

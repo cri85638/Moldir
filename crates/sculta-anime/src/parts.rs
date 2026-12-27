@@ -7,7 +7,7 @@ use crate::finish::{Finish, Tone};
 use crate::stickers::{self, Shape, SHAPES};
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::worn::{Place, Worn, OLDER, THINGS};
-use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Top, Trim, PLACES};
+use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top, Trim, PLACES};
 use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
 use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
 use crate::lashes;
@@ -41,9 +41,10 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 36] = [
-    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
-    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
+pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
+    ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under", "nails"]),
+    ("tan_lines", &["bikini", "none"], &["color"]),
+    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush", "hatch"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
     ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
@@ -56,13 +57,13 @@ pub const KINDS: [(&str, &[&str], &[&str]); 36] = [
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
     ("hairback", &[], &["length", "width"]),
-    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted"]),
+    ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted", "mirror", "back", "tie"]),
     ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
     ("strand", &["lock", "tail", "free"], &["points", "width", "lift", "layer", "mirror", "behind", "depth", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"]),
     ("strands", &COMBS, &["from", "to", "count", "start", "length", "uneven", "sweep", "spread", "lift", "full", "curl", "seed", "mirror", "layer", "width", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips"]),
     ("swing", &ZONE_NAMES, &["stiff", "drag", "gravity", "limit", "bones", "fixed", "room"]),
-    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone"]),
+    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &["at", "turn", "size"]),
     ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
@@ -150,9 +151,10 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 64] = [
+const GARMENTS: [&str; 67] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
+    "swimsuit", "no_swimsuit", "rubber_boots",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -465,7 +467,20 @@ impl Character {
                     ("male", &mut s.male, 0.0, 1.0),
                 ])?;
                 paint("skin", &mut f.skin)?;
+                if get("nails").is_some() {
+                    paint("nails", self.nails.get_or_insert(hex(0xd8344a)))?;
+                }
                 paint("under", &mut self.outfit.under)
+            }
+            "tan_lines" => {
+                if name == Some("none") {
+                    self.tan = None;
+                    return Ok(());
+                }
+                if !crate::body::Figure::new(s.settled()).whole() {
+                    return Err("tan lines are for the bases \"woman\" and \"man\" with grown-up measures".into());
+                }
+                paint("color", self.tan.get_or_insert(mix3(f.skin, [1.0, 0.95, 0.88], 0.62)))
             }
             "head" => {
                 numbers(part, &mut [
@@ -479,6 +494,7 @@ impl Character {
                 ("ears", &mut f.ears, 0.5, 1.6),
                 ("elf", &mut f.elf, 0.0, 1.5),
                 ("blush", &mut f.blush, 0.0, 1.0),
+                ("hatch", &mut f.hatch, 0.0, 1.0),
             ])
             }
             "eyes" => {
@@ -870,8 +886,11 @@ impl Character {
                         _ => Tails::Buns,
                     };
                 }
-                flags(part, &mut [("braided", &mut h.braided), ("wrapped", &mut h.wrapped), ("knotted", &mut h.knotted)])?;
-                numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2)])
+                flags(part, &mut [("braided", &mut h.braided), ("wrapped", &mut h.wrapped), ("knotted", &mut h.knotted), ("mirror", &mut h.mirrored)])?;
+                if let Some(a) = get("tie") {
+                    h.tie = Some(color("tie", a)?);
+                }
+                numbers(part, &mut [("length", &mut h.tail_length, 0.4, 4.5), ("width", &mut h.tail_width, 0.4, 2.5), ("y", &mut h.tail_y, -0.5, 0.2), ("back", &mut h.tail_back, 0.0, 1.0)])
             }
             "braids" => {
                 if let Some(w) = name {
@@ -1452,6 +1471,47 @@ impl Character {
                 }
                 paint("color", &mut o.sock_color)
             }
+            // In place of top and bottom, and like going without them for grown-ups alone.
+            "swimsuit" => {
+                only(&["color", "trim", "pattern", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"])?;
+                if !crate::body::Figure::new(self.shape.settled()).whole() {
+                    return Err("\"swimsuit\" is for the bases \"woman\" and \"man\" with grown-up measures".into());
+                }
+                if o.swim.is_none() {
+                    (o.top, o.neck, o.bottom, o.socks) = (Top::None, Neck::None, Bottom::None, 0.0);
+                }
+                let s = o.swim.get_or_insert(Swim { color: hex(0x35498f), trim: hex(0x35498f), window: false, cut: SwimCut::default() });
+                if let Some(a) = get("color") {
+                    s.color = color("color", a)?;
+                    s.trim = s.color;
+                }
+                if let Some(a) = get("pattern") {
+                    s.window = word("pattern", a, &[("plain", false), ("window", true)])?;
+                }
+                // Each ends where the suit would no longer cover what it has to.
+                for (slot, (k, low, high)) in s.cut.slots().into_iter().zip(SwimCut::ENDS) {
+                    if let Some(a) = get(k) {
+                        *slot = number(k, a, low, high)?;
+                    }
+                }
+                paint("trim", &mut s.trim)
+            }
+            "no_swimsuit" => {
+                only(&[])?;
+                if o.swim.take().is_some() {
+                    (o.top, o.top_color) = (Top::Shirt, hex(0xfbfbfd));
+                    (o.bottom, o.hem) = (Bottom::Shorts, 0.50);
+                }
+                Ok(())
+            }
+            "rubber_boots" => {
+                only(&["color", "trim"])?;
+                if o.shoes != Shoes::Rubber {
+                    (o.shoes, o.shoe_color, o.sole_color, o.socks) = (Shoes::Rubber, hex(0xe0c040), hex(0x26262c), 0.0);
+                }
+                paint("trim", &mut o.sole_color)?;
+                paint("color", &mut o.shoe_color)
+            }
             "loafers" | "sneakers" | "boots" | "turnshoes" | "riding_boots" | "sandals" => {
                 only(match name { "boots" => &["color", "trim", "height"], "sandals" => &["color", "trim"], _ => &["color"] })?;
                 let (shoes, c) = match name {
@@ -1623,7 +1683,7 @@ pub struct Stand<'a> {
 
 /// The model as it is asked to stand, and the pose that makes it do so.
 pub fn standing(m: &Model, s: &Stand) -> Result<(Model, pose::Pose), String> {
-    let mut p = pose::named(s.pose).ok_or_else(|| format!("pose=\"{}\" is not one of {}", s.pose, pose::POSES.join("|")))?;
+    let (pose, mut p) = pose::read(m, s.pose)?;
     let looks = crate::faces::mix(s.face)?;
     if let Some((n, _)) = looks.iter().find(|(n, _)| n != "calm" && !m.shapes.iter().any(|s| s.name == n)) {
         return Err(format!("face=\"{n}\" is not one of {}", FACES.join("|")));
@@ -1654,8 +1714,8 @@ pub fn standing(m: &Model, s: &Stand) -> Result<(Model, pose::Pose), String> {
         }
     }
     // Arms that hang beside wide hips or a wide skirt swing out until the hands are clear of them.
-    let own = s.joints.iter().any(|j| j.0.contains("Arm") || j.0.contains("Shoulder")) || !s.taken.is_empty();
-    if matches!(s.pose, "stand" | "relaxed" | "walk" | "casual") && !own {
+    let own = s.joints.iter().any(|j| j.0.contains("Arm") || j.0.contains("Shoulder")) || s.pose.contains("Arm") || !s.taken.is_empty();
+    if matches!(pose, "stand" | "relaxed" | "walk" | "casual") && !own {
         for _ in 0..3 {
             let turn = ["left", "right"].map(|side| into_hips(&out, side));
             if turn == [0.0; 2] {
@@ -1705,10 +1765,10 @@ pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
     let of_hair = |n: &str| hair.contains(&n) || crate::character::DYED.contains(&n);
     let wanted = |n: &str| match show {
         "all" => true,
-        "body" => n == "body" || head.contains(&n),
+        "body" => matches!(n, "body" | "tan_lines") || head.contains(&n),
         "bald" => head.contains(&n),
         "head" => n == "glasses" || head.contains(&n) || of_hair(n),
-        _ => !of_hair(n) && !head.contains(&n) && n != "body",
+        _ => !of_hair(n) && !head.contains(&n) && !matches!(n, "body" | "tan_lines"),
     };
     if !SHOWS.contains(&show) {
         return Err(format!("show=\"{show}\" is not one of {}", SHOWS.join("|")));

@@ -61,6 +61,21 @@ async function start() {
     b.setAttribute('aria-pressed', String(k === move));
     bar.append(b);
   }
+  // Poses that came along with the model: degrees about X, Y and Z for every bone they name.
+  const poses = POSES.startsWith('{') ? JSON.parse(POSES) : {};
+  for (const name of Object.keys(poses)) {
+    const b = Object.assign(document.createElement('button'), { textContent: name, type: 'button' });
+    b.onclick = () => { move = `pose:${name}`; for (const x of bar.querySelectorAll('[data-move]')) x.setAttribute('aria-pressed', String(x === b)); };
+    b.dataset.move = `pose:${name}`;
+    b.setAttribute('aria-pressed', 'false');
+    bar.append(b);
+  }
+  const turn = new THREE.Euler();
+  const strike = (pose) => {
+    vrm.humanoid.resetNormalizedPose();
+    for (const [bone, [x, y, z]] of Object.entries(pose)) vrm.humanoid.getNormalizedBoneNode(bone)?.quaternion.setFromEuler(turn.set(x * Math.PI / 180, y * Math.PI / 180, z * Math.PI / 180, 'ZYX'));
+  };
+  bar.querySelector('[data-move^="pose:"]')?.click();
   const zoom = Object.assign(document.createElement('button'), { textContent: 'Ver la cara', type: 'button' });
   zoom.onclick = () => { look((close = !close)); zoom.textContent = close ? 'Cuerpo entero' : 'Ver la cara'; };
   const pick = document.createElement('select');
@@ -76,7 +91,9 @@ async function start() {
   draw.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 1 / 20);
     t += dt;
-    blow(vrm, act(vrm, t, move, arms), t);
+    const still = move.startsWith('pose:');
+    blow(vrm, act(vrm, t, still ? 'quieto' : move, arms), t);
+    if (still) strike(poses[move.slice(5)]);
     const e = vrm.expressionManager;
     if (e) {
       for (const k of known) e.setValue(k, 0);

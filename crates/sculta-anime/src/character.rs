@@ -51,6 +51,10 @@ pub struct Character {
     pub places: Vec<(&'static str, Place)>,
     /// What its file is like.
     pub file: FileOptions,
+    /// Lighter skin where a bikini top and shorts kept the sun off; only on grown-ups.
+    pub tan: Option<Rgb>,
+    /// Varnish on the nails.
+    pub nails: Option<Rgb>,
 }
 
 /// Pieces of hair with colours of their own, as many as one character has.
@@ -113,6 +117,7 @@ impl Default for Character {
                 sock_color: hex(0x2d3350),
                 shoes: Shoes::Loafers,
                 shoe_color: hex(0x6b3a2a),
+                sole_color: hex(0x26262c),
                 neck: Neck::Bow,
                 neck_color: hex(0xd8344a),
                 under: hex(0x4a5168),
@@ -124,6 +129,7 @@ impl Default for Character {
                 layer: None,
                 apron: None,
                 cape: None,
+                swim: None,
             },
             glasses: None,
             cat_ears: false,
@@ -140,6 +146,8 @@ impl Default for Character {
             photo: Photo::default(),
             places: Vec::new(),
             file: FileOptions::default(),
+            tan: None,
+            nails: None,
         }
     }
 }
@@ -158,7 +166,9 @@ impl Character {
         face.jaw += 0.24 * more + 0.05 * firm * shape.male;
         // Whatever was asked for in whatever order: nobody but a grown-up goes without clothes.
         let mut outfit = self.outfit.clone();
+        let mut tan = self.tan;
         if !Figure::new(shape).whole() {
+            (outfit.swim, tan) = (None, None);
             if outfit.top == Top::None {
                 outfit.top = Top::Shirt;
             }
@@ -166,7 +176,7 @@ impl Character {
                 (outfit.bottom, outfit.hem) = (Bottom::Shorts, 0.50);
             }
         }
-        Self { shape, face: face.settled(), outfit, ..self.clone() }
+        Self { shape, face: face.settled(), outfit, tan, ..self.clone() }
     }
 
     pub fn build(&self) -> Model {
@@ -269,10 +279,13 @@ impl Character {
             }
             (body, patches)
         });
-        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none() };
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none(), tan: self.tan, nails: self.nails };
         let s = &self.shape;
         let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
+        if let Some(light) = self.tan {
+            self.add(&mut m, "tan_lines", tailor.strap_marks(), Toon { name: "tan_lines", image: Image::flat(light), shade: skin_shade, line: 0.0, ink, line_mask: None, double_sided: false });
+        }
 
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, ink);
@@ -300,7 +313,7 @@ impl Character {
         let line = 0.0042 * fig.head.min(0.30);
         let (mut body, patches) = fig.skin(&m.bones, true, &self.collar(&fig), |_| true);
         body.smooth_normals();
-        let colours = Colours { skin: hex(0xd5dae6), under: (!fig.whole()).then_some(hex(0xaab3c8)), warmth: 0.0, straps: true };
+        let colours = Colours { skin: hex(0xd5dae6), under: (!fig.whole()).then_some(hex(0xaab3c8)), warmth: 0.0, straps: true, tan: None, nails: None };
         self.add(&mut m, "body", body, Toon { name: "body", image: skin::paint(colours, &fig, &patches), shade: [0.80, 0.82, 0.90], line, ink: hex(0x3a4560), line_mask: None, double_sided: false });
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, hex(0x3a4560));
@@ -680,7 +693,7 @@ impl Character {
             let image = painted_once(&own.in_paint(self.face.skin), || paint_hair(&own, self.face.skin));
             self.add(m, name, g, Toon { name, image, shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false });
         }
-        let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
+        let color = self.hair.tie.or(self.hair_bow).unwrap_or(self.outfit.neck_color);
         for ((mut g, at), (name, color, shade)) in h.trims.into_iter().zip([("hair_ties", color, [0.74, 0.67, 0.80]), ("hair_gold", self.hair.metal, [0.62, 0.50, 0.46]), ("hair_pearls", hex(0xf4ece0), [0.80, 0.74, 0.80])]) {
             if g.pos.is_empty() {
                 continue;

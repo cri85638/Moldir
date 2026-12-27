@@ -239,6 +239,8 @@ pub struct Face {
     pub full: f64,
     /// Colour in the cheeks, 0 to 1.
     pub blush: f64,
+    /// Fine upright strokes drawn over the blush.
+    pub hatch: f64,
     /// Where eyes and brows rest: single measures go only so far from there.
     pub home: crate::bend::Home,
 }
@@ -287,6 +289,7 @@ impl Default for Face {
             lips: None,
             full: 1.0,
             blush: 0.35,
+            hatch: 0.0,
             home: Default::default(),
         }
         .at_home()
@@ -1143,6 +1146,18 @@ fn skin_colours(f: &Face) -> impl Fn(f64, f64) -> Rgb + '_ {
         let worn = 1.0 - spot.near(x.abs(), y) * if f.ink.is_some() { 0.55 } else { mix(0.10, 0.25, f.kin) };
         let mut c = tint(f.skin, mix3(crate::kin::skin(f.kin, at[0], at[1] - 0.10), crate::kin::skin(f.kin, q[0].clamp(0.0, 0.5), q[1]), worn));
         c = mix3(c, blush, 0.55 * f.blush * edge(cheek(at, x.abs(), y), 0.100));
+        if f.hatch > 0.0 {
+            // Eight strokes of uneven length on each cheek, leaning a little outwards.
+            let far = (0..8)
+                .map(|k| {
+                    let (t, long) = (f64::from(k) - 3.5, 0.013 + 0.007 * crate::paint::hash(i64::from(k) + 5));
+                    let foot = at[0] + 0.024 + 0.0125 * t;
+                    let y0 = at[1] - 0.112 + 0.004 * crate::paint::hash(i64::from(k) + 40);
+                    stroke([x.abs(), y], &[[foot + 0.0015, y0 + long, 0.0004], [foot, y0, 0.0013], [foot - 0.0015, y0 - long, 0.0002]])
+                })
+                .fold(f64::MAX, f64::min);
+            c = mix3(c, tint(f.skin, [0.66, 0.36, 0.34]), 0.8 * f.hatch * edge(far, 0.0018));
+        }
         if let Some(tone) = f.shadow {
             c = mix3(c, tint(mix3(tone, [1.0; 3], 0.12), mix3(f.skin, [1.0; 3], 0.4)), spot.lid(x.abs(), y));
         }

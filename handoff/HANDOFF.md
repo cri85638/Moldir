@@ -85,10 +85,17 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 
 **Sin comprobar:** un teléfono, una tableta con lápiz o una computadora reales; Safari y Firefox; Unity, Blender, VRoid Studio, VRoid Hub y VRChat con los archivos nuevos.
 
-- **Tamaños:** `wasm/sculta.wasm` pesa 4,8 MB (el chico, para la skill y npm); el editor se construye con un motor aparte hecho para velocidad (`build.mjs` lo compila solo) y la página pesa 5,7 MB. El límite de `check_budgets.py` sigue en 3,2 MB: decidirlo con el dueño antes de unir la rama.
+- **Tamaños:** `wasm/sculta.wasm` pesa 4,9 MB (el chico, para la skill y npm); el editor se construye con un motor aparte hecho para velocidad (`build.mjs` lo compila solo) y la página pesa 5,8 MB. El límite de `check_budgets.py` sigue en 3,2 MB: decidirlo con el dueño antes de unir la rama.
 - **La skill** (`skills/sculta-anime`) ya explica las herramientas nuevas (`references/parts.md`, «By hand»). El zip no está en el repo: `PAGE_DEPS=S/deps node scripts/pack_anime_skill.mjs CARPETA`.
 
-**Otras ramas, sin unir:** `claude/practical-dirac…` tiene 2 cambios que aquí no están (Caro, un corte de traje de baño y su editor) y `claude/serene-lamport-epbfnw`, 1 (un estudio de animación). Preguntar antes de traerlos.
+**La rama de Caro (`claude/practical-dirac-7vqbsz`), unida.** El dueño: «Explícame mejor que es serene, y si incluye a practical que es para hacer de imagen a modelo 3D». Se entendió como «sí, inclúyela», y se le aclaró que **practical no es la herramienta de imagen a 3D**: esa (`picture.py` cara, pelo y ropa) ya estaba aquí, más completa. Lo que trajo: Caro (`examples/anime/caro.sculta`, hecha a partir de un dibujo), `wear("swimsuit")` con sus medidas, `tan_lines`, `wear("rubber_boots")`, `body(nails=)`, `head(hatch=)`, `tails(back=, mirror=, tie=)`, posturas escritas hueso por hueso (`pose="t; leftUpperArm 0 0 -70"`) y la página `extras/swimsuit-editor`.
+
+- Todo eso está también en el editor. El traje de baño y la marca del sol solo se ofrecen a Mujer y Hombre; el motor los rechaza en Chica y Chico, y si un proyecto los trae, salen vestidos (`playa.mjs`, `swimwear_is_for_grown_ups`).
+- La gargantilla estaba en las dos ramas: quedó una sola pieza, y la de Caro es `kind="wide"`. `no_choker` ya no existe.
+- Caro sale como en su rama (cambia el 0,018 % de los píxeles) y los otros 28 personajes, idénticos.
+- La piel bajo el traje **no** se oculta en la página (`covered` en `solid.js`): al probarlo quedaban huecos en los bordes. El traje se corta de la propia piel y se dobla con ella (`huecos.mjs`, `traje.mjs`).
+
+**Sin unir:** en `claude/serene-lamport-epbfnw` empezó «personaje de una imagen» (ronda 17b); todo eso ya está aquí. Le queda 1 cambio propio, solo un documento: el estudio de por qué «Vergüenza» se ve robótica (`handoff/animacion/ESTUDIO.md`), con medidas y una propuesta. No cambia ninguna animación. Falta que el dueño diga si se rehace, con video de referencia o con poses a mano.
 
 ### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 

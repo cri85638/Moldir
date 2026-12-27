@@ -33,7 +33,7 @@ Write them from the inside out; each line needs the one above it.
 | 3 Sleeves | `sleeves="short|long|puff"`, `puff=0.4` to `1.6` for full ones |
 | 4 Sewn on | `ruffles` (`at="hem|tiers|neck|cuffs|front"`), `sash`, `ribbon`, `buttons`, `pockets`; as many as you like, each with `color=`, `size=` |
 | 5 Over it | `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `apron`, `cape`, `coat` |
-| 6 Neck | `bow tie scarf`, `choker` (`kind="plain|bell|bow"`), `necklace` (`kind="pendant|pearls"`) |
+| 6 Neck | `bow tie scarf`, `choker` (`kind="plain|bell|bow|wide"`), `necklace` (`kind="pendant|pearls"`) |
 | 7 Head | `hat` (`kind="cap|witch|beret|beanie|straw|top|crown|santa"`), `headband` (`kind="plain|maid|flowers|bow"`), `headphones`, `flower`, `hairpins`, `hair_bow`, `glasses`, `eyepatch`, `earrings` |
 | 8 Not of this world | `ears` (`kind="fox|cat|bunny|bear"`), `horns` (`kind="demon|oni|ram|dragon|unicorn"`), `halo`, `wings` (`kind="angel|bat|fairy"`), `tail` (`kind="cat|fox|devil|dragon"`), `gloves` (`height="wrist|elbow|long"`) |
 
@@ -111,6 +111,9 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Medieval clothes | `wear("tunic")`, `wear("gown")` with `color=`, `trim=` (embroidery), `hem=`; they bring linen, belt, `hose` and `turnshoes`; `riding_boots` for travellers. They go with the medieval hair styles |
 | Traveller or mage | `wear("tabard")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")`, `pose="hip"` |
 | Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
+| Swimsuit, diver, beach | `wear("swimsuit", color=, pattern="window")` for `"woman"` and `"man"`, with `tan_lines("bikini", color="#f9dab5")` for the skin that saw no sun, `wear("choker", kind="wide")`, `wear("rubber_boots")` |
+| Another cut of the swimsuit | `wear("swimsuit", neck=0.4, back=0.5, straps=1.3, legs=0.3, window_width=0.8, window_height=0.7, window_drop=0.5, seam=1.5, trim="#ffffff")`; every measure ends where the suit would stop covering. With a page: [`extras/swimsuit-editor`](../../../extras/swimsuit-editor/README.md) |
+| A pose of its own | `pose="t; leftUpperArm 0 0 -70; leftLowerArm 0 -20 0"`: a ready pose, then bones with degrees about X, Y and Z |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |
 | Top without a collar, tank top | `wear("top", neckline="scoop|v|boat|square|sweetheart|straps|crew")`, `sleeves="none"`, `"short"`, `"long"` or a share of the arm |
 | Dress | `wear("dress", neckline="v", sleeves="none", hem=0.36, flare=1.2)`, `pleats=true` for a pleated one; smooth skirt alone: `wear("skirt", pleats=false)` |
