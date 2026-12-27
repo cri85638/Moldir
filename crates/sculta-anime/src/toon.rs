@@ -237,6 +237,13 @@ pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> 
     png_in(m, &Photo::default(), view, size, single)
 }
 
+/// The face as a square picture.
+pub fn portrait(m: &Model, photo: &Photo, size: usize) -> crate::paint::Image {
+    let s = shot(m, "face", 1.0).unwrap_or(Shot { around: 0.0, up: 0.0, at: Vec3::ZERO, tall: 1.0 });
+    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    crate::paint::Image::from_rgba(size, size, draw_in(m, photo, &s, size, size).iter().map(|(c, a)| [byte(c[0]), byte(c[1]), byte(c[2]), byte(*a)]).collect())
+}
+
 /// The same picture taken in a studio.
 pub fn png_in(m: &Model, photo: &Photo, view: &str, size: usize, single: bool) -> Option<Vec<u8>> {
     let to_png = |w: usize, h: usize, px: Vec<(Rgb, f64)>| {

@@ -256,6 +256,11 @@ impl Image {
         f64::from(a[y.min(self.h - 1) * self.w + x.min(self.w - 1)]) / 255.0
     }
 
+    /// Whether both are one and the same picture.
+    pub fn is(&self, o: &Self) -> bool {
+        Arc::ptr_eq(&self.data, &o.data)
+    }
+
     /// A number for what is on it.
     pub fn digest(&self) -> u64 {
         use std::hash::{DefaultHasher, Hash, Hasher};

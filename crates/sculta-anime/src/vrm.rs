@@ -2,8 +2,9 @@
 //! bytes named `.glb` open in any glTF viewer.
 
 use crate::faces;
+use crate::file::FileOptions;
 use crate::model::Model;
-use crate::paint::Rgb;
+use crate::paint::{Image, Rgb};
 use sculta_core::math::Vec3;
 use serde_json::{json, Map, Value};
 
@@ -75,11 +76,31 @@ fn vec3(p: &Vec3) -> [f32; 3] {
     [p.x as f32, p.y as f32, p.z as f32]
 }
 
-fn linear(c: Rgb) -> Rgb {
+pub(crate) fn linear(c: Rgb) -> Rgb {
     c.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
 }
 
 pub fn write(m: &Model) -> Vec<u8> {
+    write_as(m, &FileOptions::default(), None)
+}
+
+/// The figure as VRM 0.x has it: it looks the other way.
+fn about_face(m: &Model) -> Model {
+    let turn = |p: &mut Vec3| (p.x, p.z) = (-p.x, -p.z);
+    let mut m = m.clone();
+    for p in &mut m.parts {
+        p.mesh.pos.iter_mut().chain(&mut p.mesh.nrm).for_each(turn);
+    }
+    m.bones.iter_mut().for_each(|b| turn(&mut b.at));
+    m.shapes.iter_mut().flat_map(|s| &mut s.moves).flat_map(|x| &mut x.1).for_each(turn);
+    m.balls.iter_mut().for_each(|b| { turn(&mut b.a); turn(&mut b.b) });
+    m
+}
+
+/// The file as it is asked for; `face` is a small picture of the character.
+pub fn write_as(m: &Model, o: &FileOptions, face: Option<&Image>) -> Vec<u8> {
+    let turned;
+    let m = if o.old { turned = about_face(m); &turned } else { m };
     let mut b = Buffer::default();
     let bones = m.bones.len();
     // Nodes: bones first, then one node per part.
@@ -94,7 +115,7 @@ pub fn write(m: &Model) -> Vec<u8> {
             if !kids.is_empty() {
                 n["children"] = json!(kids);
             }
-            if let Some(from) = bone.follows.as_ref().and_then(|(name, share)| Some((m.bones.iter().position(|b| b.name == *name)?, share))) {
+            if let Some(from) = bone.follows.as_ref().filter(|_| !o.old).and_then(|(name, share)| Some((m.bones.iter().position(|b| b.name == *name)?, share))) {
                 n["extensions"] = json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": { "roll": { "source": from.0, "rollAxis": "X", "weight": from.1 } } } });
             }
             n
@@ -153,15 +174,24 @@ pub fn write(m: &Model) -> Vec<u8> {
 
     let mut images = Vec::new();
     let mut materials = Vec::new();
+    let mut older = Vec::new();
+    let mut shared = Vec::new();
     for (n, t) in m.toons.iter().enumerate() {
-        let view = b.view(t.image.png(), None);
-        images.push(json!({ "name": t.name, "mimeType": "image/png", "bufferView": view }));
-        let tex = json!({ "index": images.len() - 1 });
-        let mask = t.line_mask.as_ref().map(|i| {
+        // Pieces laid together share their pictures.
+        let mut put = |i: &Image, name: String, b: &mut Buffer, images: &mut Vec<Value>| {
+            if let Some((_, k)) = shared.iter().find(|s: &&(Image, usize)| s.0.is(i)) {
+                return json!({ "index": k });
+            }
             let view = b.view(i.png(), None);
-            images.push(json!({ "name": format!("{}_line", t.name), "mimeType": "image/png", "bufferView": view }));
+            images.push(json!({ "name": name, "mimeType": "image/png", "bufferView": view }));
+            if !m.shades.is_empty() {
+                shared.push((i.clone(), images.len() - 1));
+            }
             json!({ "index": images.len() - 1 })
-        });
+        };
+        let tex = put(&t.image, t.name.into(), &mut b, &mut images);
+        let mask = t.line_mask.as_ref().map(|i| put(i, format!("{}_line", t.name), &mut b, &mut images));
+        let shade = m.shades.get(n).map_or_else(|| tex.clone(), |i| put(i, format!("{}_shade", t.name), &mut b, &mut images));
         let mut mat = json!({
             "name": t.name,
             "doubleSided": t.double_sided,
@@ -171,14 +201,14 @@ pub fn write(m: &Model) -> Vec<u8> {
                 "VRMC_materials_mtoon": {
                     "specVersion": "1.0",
                     "shadeColorFactor": linear(t.shade),
-                    "shadeMultiplyTexture": tex,
+                    "shadeMultiplyTexture": shade,
                     "shadingShiftFactor": -0.05,
                     "shadingToonyFactor": 0.95,
                     "giEqualizationFactor": 0.9,
                     "outlineWidthMode": if t.line > 0.0 { "worldCoordinates" } else { "none" },
                     "outlineWidthFactor": t.line,
                     "outlineColorFactor": linear(t.ink),
-                    "outlineLightingMixFactor": 0.0
+                    "outlineLightingMixFactor": if m.shades.is_empty() { 0.0 } else { 1.0 }
                 }
             }
         });
@@ -203,8 +233,17 @@ pub fn write(m: &Model) -> Vec<u8> {
                 mat["emissiveFactor"] = json!(linear(l.glow.map(|c| c.min(1.0))));
             }
         }
+        if o.old {
+            older.push(crate::vrm0::material(t, &m.light(n), &mat, !m.shades.is_empty()));
+            mat["extensions"] = json!({ "KHR_materials_unlit": {} });
+        }
         materials.push(mat);
     }
+    let face = face.map(|i| {
+        let view = b.view(i.png(), None);
+        images.push(json!({ "name": "thumbnail", "mimeType": "image/png", "bufferView": view }));
+        images.len() - 1
+    });
 
     let human: Map<String, Value> =
         m.bones.iter().enumerate().filter(|(_, n)| n.human).map(|(i, n)| (n.name.clone(), json!({ "node": i }))).collect();
@@ -253,17 +292,7 @@ pub fn write(m: &Model) -> Vec<u8> {
     let mut ext = json!({
         "VRMC_vrm": {
             "specVersion": "1.0",
-            "meta": {
-                "name": m.name,
-                "version": "1",
-                "authors": ["Sculta"],
-                "licenseUrl": "https://vrm.dev/licenses/1.0/",
-                "avatarPermission": "everyone",
-                "commercialUsage": "corporation",
-                "creditNotation": "unnecessary",
-                "allowRedistribution": true,
-                "modification": "allowModificationRedistribution"
-            },
+            "meta": meta(m, o, face),
             "humanoid": { "humanBones": human },
             "lookAt": {
                 "offsetFromHeadBone": [0.0, 0.06, 0.0],
@@ -286,6 +315,10 @@ pub fn write(m: &Model) -> Vec<u8> {
     while b.bytes.len() % 4 != 0 {
         b.bytes.push(0);
     }
+    if o.old {
+        used = vec!["KHR_materials_unlit", "VRM"];
+        ext = json!({ "VRM": crate::vrm0::extension(m, o, face, older) });
+    }
     let textures: Vec<Value> = (0..images.len()).map(|i| json!({ "source": i, "sampler": 0 })).collect();
     let doc = json!({
         "asset": { "version": "2.0", "generator": "Sculta" },
@@ -305,6 +338,45 @@ pub fn write(m: &Model) -> Vec<u8> {
         "buffers": [{ "byteLength": b.bytes.len() }]
     });
     packed(&doc, b.bytes)
+}
+
+/// Who made it and what others may do with it. Whoever says nothing about it gives it to everybody.
+fn meta(m: &Model, o: &FileOptions, face: Option<usize>) -> Value {
+    let mut out = json!({
+        "name": m.name,
+        "version": "1",
+        "authors": ["Sculta"],
+        "licenseUrl": "https://vrm.dev/licenses/1.0/",
+        "avatarPermission": "everyone",
+        "commercialUsage": "corporation",
+        "creditNotation": "unnecessary",
+        "allowRedistribution": true,
+        "modification": "allowModificationRedistribution"
+    });
+    if let Some(i) = face {
+        out["thumbnailImage"] = json!(i);
+    }
+    if !o.terms {
+        return out;
+    }
+    out["name"] = json!(o.title.as_ref().unwrap_or(&m.name));
+    out["version"] = json!(o.edition.as_deref().unwrap_or("1"));
+    if !o.authors.is_empty() { out["authors"] = json!(o.authors) }
+    if let Some(t) = &o.contact { out["contactInformation"] = json!(t) }
+    if let Some(t) = &o.rights { out["copyrightInformation"] = json!(t) }
+    if !o.references.is_empty() { out["references"] = json!(o.references) }
+    if let Some(t) = &o.license { out["otherLicenseUrl"] = json!(t) }
+    out["avatarPermission"] = json!(["onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"][o.avatar]);
+    out["commercialUsage"] = json!(["personalNonProfit", "personalProfit", "corporation"][o.trade]);
+    out["modification"] = json!(["prohibited", "allowModification", "allowModificationRedistribution"][o.change]);
+    out["creditNotation"] = json!(if o.credit { "required" } else { "unnecessary" });
+    out["allowRedistribution"] = json!(o.share);
+    out["allowExcessivelyViolentUsage"] = json!(o.violence);
+    out["allowPoliticalOrReligiousUsage"] = json!(o.politics);
+    // Never, whatever is asked: characters may be of any age.
+    out["allowExcessivelySexualUsage"] = json!(false);
+    out["allowAntisocialOrHateUsage"] = json!(false);
+    out
 }
 
 /// A description and its bytes as one binary file.

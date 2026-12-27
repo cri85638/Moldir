@@ -80,6 +80,25 @@ pub const THINGS: [(&str, &[(&str, Thing)]); 15] = [
     ("tail", &[("cat", Thing::CatTail), ("fox", Thing::FoxTail), ("devil", Thing::DevilTail), ("dragon", Thing::DragonTail)]),
 ];
 
+/// Things worn on the head that are older than [`THINGS`].
+pub const OLDER: [&str; 3] = ["glasses", "cat_ears", "hair_bow"];
+
+/// Where something worn was moved to by hand: metres, degrees about X, Y and Z, its size, and the bone
+/// it goes with instead of the usual one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub shift: Vec3,
+    pub turn: [f64; 3],
+    pub size: f64,
+    pub bone: Option<String>,
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Self { shift: Vec3::ZERO, turn: [0.0; 3], size: 1.0, bone: None }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Worn {
     pub what: Thing,
@@ -548,6 +567,7 @@ impl Character {
         let bone = |m: &Model, n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
         let head_bone = bone(m, "head") as u8;
         for e in &self.extras {
+            let from = (m.parts.len(), m.bones.len());
             let [c, trim] = e.colors(self.hair.color);
             let side = if e.right { -1.0 } else { 1.0 };
             // What goes along with the hair when a head is changed, and what has its place already.
@@ -745,6 +765,43 @@ impl Character {
                 g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
                 g.skin = vec![[(head_bone, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]; g.pos.len()];
                 self.sewn(m, name, g, image, line);
+            }
+            self.shift(m, THINGS[e.slot()].0, from);
+        }
+    }
+
+    /// Puts what was added since `from` (pieces, bones) where it was moved to by hand.
+    pub(crate) fn shift(&self, m: &mut Model, name: &str, from: (usize, usize)) {
+        let Some((_, p)) = self.places.iter().find(|p| p.0 == name) else { return };
+        let new = from.0..m.parts.len();
+        let all = || m.parts[from.0..].iter().flat_map(|p| &p.mesh.pos);
+        let end = |f: fn(f64, f64) -> f64, first: f64| all().fold([first; 3], |a, p| [f(a[0], p.x), f(a[1], p.y), f(a[2], p.z)]);
+        let (low, high) = (end(f64::min, f64::MAX), end(f64::max, f64::MIN));
+        if new.is_empty() || low[0] > high[0] {
+            return;
+        }
+        // About its middle, or about its root where it swings on bones of its own.
+        let mid = m.bones.get(from.1).map_or(v(0.5 * (low[0] + high[0]), 0.5 * (low[1] + high[1]), 0.5 * (low[2] + high[2])), |b| b.at);
+        let turn = crate::pose::turn(p.turn);
+        let put = |q: Vec3| mid + crate::pose::apply(&turn, (q - mid) * p.size) + p.shift;
+        let to = p.bone.as_ref().and_then(|n| m.bones.iter().position(|b| b.name == *n));
+        for k in new {
+            let g = &mut m.parts[k].mesh;
+            g.pos.iter_mut().for_each(|q| *q = put(*q));
+            g.nrm.iter_mut().for_each(|n| *n = crate::pose::apply(&turn, *n));
+            if let Some(to) = to {
+                // What hung on the body hangs on the new bone; its own bones stay.
+                for w in g.skin.iter_mut().flatten().filter(|w| (w.0 as usize) < from.1 && w.1 > 0.0) {
+                    w.0 = to as u8;
+                }
+            }
+        }
+        for b in &mut m.bones[from.1..] {
+            b.at = put(b.at);
+            if let (Some(to), Some(up)) = (to, b.parent) {
+                if up < from.1 {
+                    b.parent = Some(to);
+                }
             }
         }
     }

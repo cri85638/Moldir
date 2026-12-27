@@ -5,6 +5,7 @@ use crate::body::{Figure, Shape as Build};
 use crate::cache::made_once;
 use crate::canvas::{Blend, Layer};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top, Weave};
+use crate::file::FileOptions;
 use crate::finish::{Finish, Tone};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
 use crate::head::{self, Expression, Face, Head, Relief};
@@ -14,7 +15,7 @@ use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
 use crate::photo::Photo;
 use crate::skin::{self, Colours};
-use crate::worn::{Press, Worn};
+use crate::worn::{Place, Press, Worn};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -45,6 +46,10 @@ pub struct Character {
     pub joints: Vec<(String, [f64; 3])>,
     pub grips: Vec<(String, Vec3)>,
     pub photo: Photo,
+    /// Things worn that were moved by hand.
+    pub places: Vec<(&'static str, Place)>,
+    /// What its file is like.
+    pub file: FileOptions,
 }
 
 /// Pieces of hair with colours of their own, as many as one character has.
@@ -121,6 +126,8 @@ impl Default for Character {
             joints: Vec::new(),
             grips: Vec::new(),
             photo: Photo::default(),
+            places: Vec::new(),
+            file: FileOptions::default(),
         }
     }
 }
@@ -708,6 +715,7 @@ impl Character {
             g.pos.iter_mut().for_each(|p| *p = bend.worn(*p));
             fix("glasses", g, Image::flat(c), false);
         }
+        let mut added = vec!["glasses"; usize::from(self.glasses.is_some())];
         if self.cat_ears {
             let mut g = Mesh::default();
             let one = {
@@ -737,6 +745,7 @@ impl Character {
             });
             g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("cat_ears", g, image, false);
+            added.push("cat_ears");
         }
         if let Some(c) = self.hair_bow {
             // On the ties of tied hair, otherwise on the side of the head.
@@ -757,6 +766,14 @@ impl Character {
             }
             g.pos.iter_mut().for_each(|p| *p = bend.hair(*p));
             fix("hair_bow", g, Image::flat(c), true);
+            added.push("hair_bow");
+        }
+        // Each of them is one piece: the last ones, in this order.
+        let first = m.parts.len() - added.len();
+        for (i, name) in added.into_iter().enumerate().filter(|_| !self.places.is_empty()) {
+            let after = m.parts.split_off(first + i + 1);
+            self.shift(m, name, (first + i, m.bones.len()));
+            m.parts.extend(after);
         }
     }
 }

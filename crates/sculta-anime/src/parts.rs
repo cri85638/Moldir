@@ -6,7 +6,7 @@ use crate::character::Character;
 use crate::finish::{Finish, Tone};
 use crate::stickers::{self, Shape, SHAPES};
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
-use crate::worn::{Worn, THINGS};
+use crate::worn::{Place, Worn, OLDER, THINGS};
 use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Top, Trim, PLACES};
 use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
 use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
@@ -41,7 +41,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 35] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 36] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -62,9 +62,9 @@ pub const KINDS: [(&str, &[&str], &[&str]); 35] = [
     ("strand", &["lock", "tail", "free"], &["points", "width", "lift", "layer", "mirror", "behind", "depth", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"]),
     ("strands", &COMBS, &["from", "to", "count", "start", "length", "uneven", "sweep", "spread", "lift", "full", "curl", "seed", "mirror", "layer", "width", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips"]),
     ("swing", &ZONE_NAMES, &["stiff", "drag", "gravity", "limit", "bones", "fixed", "room"]),
-    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind"]),
+    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
-    ("prop", &[], &[]),
+    ("prop", &[], &["at", "turn", "size"]),
     ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
     ("brush", &[], &["points", "size", "color", "soft", "opacity", "flat", "mirror"]),
     ("erase", &[], &["points", "size", "soft", "opacity", "flat", "mirror"]),
@@ -77,6 +77,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 35] = [
     ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
     ("reach", &crate::reach::GRIPS, &["at"]),
     ("photo", &[], &["background", "light", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("file", &[], &crate::file::KEYS),
 ];
 
 /// Parts whose word may also be another name: a piece, an expression of its own, or a bone.
@@ -907,7 +908,41 @@ impl Character {
                 o.prints.push(Print { on, outline: points, color: c });
                 Ok(())
             }
-            "wear" => self.dress(name.unwrap_or_default(), part),
+            "wear" => {
+                let (own, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| matches!(a.0.as_str(), "move" | "turn" | "bone"));
+                let name = name.unwrap_or_default();
+                let older = OLDER.contains(&name);
+                let rest = if older { rest.into_iter().filter(|a| a.0 != "size").collect() } else { rest };
+                if !own.is_empty() || (older && get("size").is_some()) {
+                    let Some(name) = THINGS.iter().map(|t| t.0).chain(OLDER).find(|n| *n == name && *n != "gloves") else {
+                        return Err(format!("\"{name}\" cannot be moved: move=, turn= and bone= are for {}", THINGS.iter().map(|t| t.0).chain(OLDER).filter(|n| *n != "gloves").collect::<Vec<_>>().join(", ")));
+                    };
+                    let i = self.places.iter().position(|p| p.0 == name).unwrap_or_else(|| { self.places.push((name, Place::default())); self.places.len() - 1 });
+                    let p = &mut self.places[i].1;
+                    if older {
+                        numbers(part, &mut [("size", &mut p.size, 0.2, 5.0)])?;
+                    }
+                    for (k, a) in &own {
+                        match (k.as_str(), a) {
+                            ("move", Arg::Points(q)) if q.len() == 1 && q[0].iter().all(|c| c.abs() <= 3.0) => p.shift = Vec3::new(q[0][0], q[0][2], -q[0][1]),
+                            ("move", _) => return Err("move= takes (x, y, z) in metres, up to 3: x to the character's left, -y to the front, z up".into()),
+                            ("turn", Arg::Points(q)) if q.len() == 1 && q[0].iter().all(|c| c.abs() <= 360.0) => p.turn = [q[0][0], q[0][2], -q[0][1]],
+                            ("turn", _) => return Err("turn= takes degrees about (x, y, z)".into()),
+                            (_, Arg::Text(b)) => p.bone = (b != "usual").then(|| b.clone()),
+                            _ => return Err("bone= takes the name of a bone, such as \"head\" or \"leftHand\"".into()),
+                        }
+                    }
+                }
+                self.dress(name, &Part { args: rest, ..part.clone() })
+            }
+            "file" => {
+                self.file.apply(part)?;
+                self.hair.detail = self.file.hair;
+                if let Some(n) = self.file.bones {
+                    self.hair.most_joints = n;
+                }
+                Ok(())
+            }
             "expression" => {
                 let on = name.ok_or("expression() needs its name: one of those there are, to change it, or a new one")?;
                 if on == "none" {
@@ -1112,6 +1147,7 @@ impl Character {
         let named = self.layers.iter().map(|l| ("layer", &l.on)).chain(self.tones.iter().map(|t| ("tone", &t.on))).chain(self.looks.iter().map(|t| ("toon", &t.on)));
         let mut out: Vec<String> = named.filter(|n| !have(n.1)).map(|(k, on)| format!("{k}(\"{on}\"): this character has no such piece, only {}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>().join(", "))).collect();
         out.extend(self.joints.iter().filter(|j| !m.bones.iter().any(|b| b.name == j.0)).map(|j| format!("joint(\"{}\"): this character has no such bone; they are called as in VRM, such as leftUpperArm, rightHand, leftIndexProximal", j.0)));
+        out.extend(self.places.iter().filter_map(|p| p.1.bone.as_ref().map(|b| (p.0, b))).filter(|p| !m.bones.iter().any(|b| b.name == *p.1)).map(|(n, b)| format!("wear(\"{n}\", bone=\"{b}\"): this character has no such bone")));
         out.extend(self.layers.iter().filter(|l| self.uncovers(l)).map(|l| format!("layer(\"{}\", blend=\"cut\") is left out: clothes are cut open only on \"woman\" and \"man\" with the measures of grown-ups", l.on)));
         out.dedup();
         out

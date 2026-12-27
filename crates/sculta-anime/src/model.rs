@@ -61,6 +61,8 @@ pub struct Model {
     pub balls: Vec<Ball>,
     /// How light falls on each of `toons`, where it is not the usual way.
     pub lights: Vec<Light>,
+    /// A picture of its own for the shade of each of `toons`, where they have one.
+    pub shades: Vec<Image>,
 }
 
 /// A chain of bones that swings back into its shape.

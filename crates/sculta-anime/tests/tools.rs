@@ -318,3 +318,92 @@ fn a_studio_changes_only_the_picture() {
     assert!(half(&l, true) > half(&r, true) && half(&l, false) < half(&r, false));
     assert!(Part::new("photo", None, vec![("background".into(), text("green"))]).and_then(|p| design("girl", &[]).apply(&p)).expect_err("colour").contains("clear"));
 }
+
+#[test]
+fn accessories_go_where_they_are_put() {
+    let hat = |more: &[(&str, Arg)]| design("girl", &[part("wear", "hat", &[&[("kind", text("witch"))], more].concat()), part("wear", "glasses", &[]), part("wear", "cat_ears", &[]), part("wear", "wings", &[])]).build();
+    let (a, b) = (hat(&[]), hat(&[("move", Arg::Points(vec![[0.10, -0.05, 0.20]])), ("turn", Arg::Points(vec![[0.0, 0.0, 90.0]])), ("bone", text("chest"))]));
+    let middle = |m: &Model, n: &str| { let p = &piece(m, n).pos; p.iter().fold(sculta_core::math::Vec3::ZERO, |a, p| a + *p) / p.len() as f64 };
+    let d = middle(&b, "hat") - middle(&a, "hat");
+    assert!((d.x - 0.10).abs() < 0.06 && (d.y - 0.20).abs() < 0.02 && (d.z - 0.05).abs() < 0.06, "{d:?}");
+    let chest = b.bones.iter().position(|b| b.name == "chest").expect("chest") as u8;
+    assert!(piece(&b, "hat").skin.iter().all(|s| s[0].0 == chest));
+    for p in a.parts.iter().filter(|p| !p.name.starts_with("hat")) {
+        assert_eq!(p.mesh.pos, piece(&b, p.name).pos, "{} moved too", p.name);
+    }
+    // What swings takes its bones along, and the older things can be moved as well.
+    let c = design("girl", &[part("wear", "tail", &[("move", Arg::Points(vec![[0.0, 0.0, 0.3]]))]), part("wear", "glasses", &[("size", num(1.5)), ("move", Arg::Points(vec![[0.0, -0.02, 0.0]]))])]).build();
+    let plain = design("girl", &[part("wear", "tail", &[]), part("wear", "glasses", &[])]).build();
+    let own = plain.springs.last().expect("a tail swings").bones[1];
+    assert!((c.bones[own].at.y - plain.bones[own].at.y - 0.3).abs() < 1e-9);
+    let wide = |m: &Model| piece(m, "glasses").pos.iter().map(|p| p.x).fold(0.0, f64::max);
+    assert!((wide(&c) / wide(&plain) - 1.5).abs() < 0.01);
+    let bad = design("girl", &[]).apply(&part("wear", "hoodie", &[("bone", text("head"))])).expect_err("not a hoodie");
+    assert!(bad.contains("cannot be moved") && bad.contains("wings"), "{bad}");
+}
+
+fn count(j: &serde_json::Value, what: &str) -> usize {
+    j[what].as_array().map_or(0, Vec::len)
+}
+
+#[test]
+fn files_say_who_made_them_and_are_as_light_as_asked() {
+    use sculta_anime::{slim, vrm};
+    let look = [part("hair", "long", &[]), part("wear", "hoodie", &[]), part("wear", "skirt", &[]), part("wear", "ruffles", &[]), part("wear", "boots", &[])];
+    let of = |args: &[(&str, Arg)]| { let c = design("woman", &[&look[..], &[part("file", "", args)]].concat()); let m = c.build(); (slim::slimmed(m, &c.file), c.file) };
+    let (full, plain) = of(&[]);
+    assert_eq!(vrm::write_as(&full, &plain, None), vrm::write(&full), "nothing asked for, nothing changed");
+    // Who made it.
+    let (m, o) = of(&[("title", text("Luna")), ("author", text("Ana; Leo")), ("avatar", text("me")), ("trade", text("personal")), ("change", text("no")), ("credit", Arg::Flag(true)), ("share", Arg::Flag(false))]);
+    let meta = json(&vrm::write_as(&m, &o, None))["extensions"]["VRMC_vrm"]["meta"].clone();
+    assert_eq!((meta["name"].as_str(), meta["authors"][1].as_str(), meta["avatarPermission"].as_str(), meta["commercialUsage"].as_str()), (Some("Luna"), Some("Leo"), Some("onlyAuthor"), Some("personalNonProfit")));
+    assert!(meta["modification"] == "prohibited" && meta["creditNotation"] == "required" && meta["allowRedistribution"] == false && meta["allowExcessivelySexualUsage"] == false);
+    // Fewer triangles and joints in the hair, nothing else touched.
+    let (light, _) = of(&[("hair", num(0.5)), ("bones", num(40.0))]);
+    let of_hair = |m: &Model| piece(m, "hair").triangles().count();
+    assert!(of_hair(&light) * 10 < of_hair(&full) * 6, "{} of {}", of_hair(&light), of_hair(&full));
+    assert!(light.bones.iter().filter(|b| b.name.starts_with("hair")).count() <= 40 && piece(&light, "top").pos == piece(&full, "top").pos);
+    // Skin no one sees.
+    let (dressed, _) = of(&[("hidden", Arg::Flag(true))]);
+    sound(&dressed);
+    assert!(piece(&dressed, "body").triangles().count() * 10 < piece(&full, "body").triangles().count() * 8);
+    // One picture: few materials, all faces and looks still there.
+    let (one, o) = of(&[("atlas", num(1024.0))]);
+    sound(&one);
+    assert!(one.parts.len() <= 3 && one.triangles() == full.triangles() && one.shapes.len() == full.shapes.len());
+    let j = json(&vrm::write_as(&one, &o, None));
+    assert!(count(&j, "materials") <= 3 && count(&j, "images") <= 9 && full.parts.len() > 12);
+    let moved = |m: &Model, n: &str| -> f64 { m.shapes.iter().find(|s| s.name == n).expect(n).moves.iter().flat_map(|x| &x.1).map(|d| d.len()).sum() };
+    assert!(["happy", "blink", "aa"].iter().all(|n| (moved(&one, n) / moved(&full, n) - 1.0).abs() < 0.02), "faces move as before");
+    // It still looks the same.
+    let shot = sculta_anime::toon::Shot { around: 20.0, up: 0.0, at: sculta_core::math::Vec3::new(0.0, 0.85, 0.0), tall: 1.8 };
+    let (a, b) = (sculta_anime::toon::draw(&full, &shot, 90, 180), sculta_anime::toon::draw(&one, &shot, 90, 180));
+    let off = a.iter().zip(&b).map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0).sum::<f64>() / a.len() as f64;
+    assert!(off < 0.02, "off by {off}");
+    let (small, _) = of(&[("texture", num(256.0))]);
+    assert!(small.toons.iter().all(|t| t.image.w.max(t.image.h) <= 256));
+    let bad = |a: &[(&str, Arg)]| design("girl", &[]).apply(&part("file", "", a)).expect_err("should fail");
+    assert!(bad(&[("version", text("2"))]).contains("0.0") && bad(&[("atlas", num(1000.0))]).contains("1024") && bad(&[("trade", text("all"))]).contains("company"));
+}
+
+#[test]
+fn the_older_format_holds_the_same_figure() {
+    let c = design("girl", &[part("hair", "twin_tails", &[]), part("file", "", &[("version", text("0.0")), ("title", text("Mina"))]), part("expression", "fiu", &[("mouth", num(0.5))])]);
+    let m = c.build();
+    let j = json(&vrm::write_as(&m, &c.file, None));
+    let v = &j["extensions"]["VRM"];
+    assert!(v["meta"]["title"] == "Mina" && v["meta"]["sexualUssageName"] == "Disallow" && j["extensions"]["VRMC_vrm"].is_null());
+    let human: Vec<&str> = v["humanoid"]["humanBones"].as_array().expect("bones").iter().filter_map(|b| b["bone"].as_str()).collect();
+    for b in ["hips", "head", "leftHand", "rightFoot", "leftThumbProximal", "leftThumbIntermediate", "leftThumbDistal", "leftEye", "upperChest"] {
+        assert!(human.contains(&b), "no {b}");
+    }
+    assert!(!human.iter().any(|b| b.contains("Metacarpal")));
+    // It looks the other way: the left hand lies on the other side.
+    let hand = v["humanoid"]["humanBones"].as_array().expect("bones").iter().find(|b| b["bone"] == "leftUpperArm").expect("arm")["node"].as_u64().expect("node") as usize;
+    assert!(j["nodes"][hand]["translation"][0].as_f64().expect("x") < 0.0);
+    let faces = v["blendShapeMaster"]["blendShapeGroups"].as_array().expect("faces");
+    let preset = |n: &str| faces.iter().find(|f| f["presetName"] == n).is_some_and(|f| !f["binds"].as_array().expect("binds").is_empty());
+    assert!(["joy", "angry", "sorrow", "fun", "a", "i", "u", "e", "o", "blink", "blink_l", "blink_r"].iter().all(|n| preset(n)) && faces.iter().any(|f| f["name"] == "fiu"));
+    assert_eq!(v["materialProperties"].as_array().map(Vec::len), Some(m.toons.len()));
+    assert_eq!(v["secondaryAnimation"]["boneGroups"].as_array().map(Vec::len), Some(m.springs.len()));
+}

@@ -156,6 +156,9 @@ pub struct Hair {
     pub free: Vec<Tress>,
     pub combs: Vec<Comb>,
     pub bounce: Vec<Bounce>,
+    /// Rings and sides of every lock against the usual, and most joints to swing on, for light files.
+    pub detail: f64,
+    pub most_joints: usize,
 }
 
 impl Default for Hair {
@@ -203,6 +206,8 @@ impl Default for Hair {
             free: Vec::new(),
             combs: Vec::new(),
             bounce: Vec::new(),
+            detail: 1.0,
+            most_joints: MOST_JOINTS,
         }
     }
 }
@@ -1215,11 +1220,19 @@ impl Hair {
 
     /// Sweep a leaf-shaped section along the lock.
     fn add(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool) -> Vec3) {
+        if self.detail < 1.0 && l.path.len() > 4 {
+            return Self { detail: 1.0, ..Self::default() }.add_plain(parts, &l.thinned(self.detail), chain, clear, self.detail < 0.75);
+        }
+        self.add_plain(parts, l, chain, clear, false);
+    }
+
+    /// `few` takes fewer sides for all locks.
+    fn add_plain(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool) -> Vec3, few: bool) {
         // Across and outwards, as shares of half the width; the outside is rounder.
         const FULL: [[f64; 2]; 8] = [[1.0, 0.0], [0.72, 0.62], [0.26, 0.95], [-0.26, 0.95], [-0.72, 0.62], [-1.0, 0.0], [-0.45, -0.35], [0.45, -0.35]];
         const LEAN: [[f64; 2]; 5] = [[1.0, 0.0], [0.45, 0.85], [-0.45, 0.85], [-1.0, 0.0], [0.0, -0.35]];
         // What lies under others or is slim needs fewer sides.
-        let lean = l.with.is_some() || l.layer == 0 || l.width < 0.030;
+        let lean = few || l.with.is_some() || l.layer == 0 || l.width < 0.030;
         let section: &[[f64; 2]] = match &l.made { Some(m) => m.section.edge(lean), None if lean => &LEAN, None => &FULL };
         let n = l.path.len();
         let l = &Lock { path: l.path.iter().map(|p| clear(*p, l.in_front())).collect(), ..l.clone() };
@@ -1406,7 +1419,7 @@ impl Hair {
         // Within the bones a file can have: the longest chains give up joints first, then the last
         // locks added go without.
         let mut total: usize = parts.chains.iter().map(|c| c.joints.len()).sum();
-        while total > MOST_JOINTS {
+        while total > self.most_joints {
             let i = (first..parts.chains.len()).max_by_key(|i| (parts.chains[*i].joints.len(), *i)).unwrap_or(0);
             if i < first || parts.chains[i].joints.len() <= 2 {
                 break;
@@ -1414,7 +1427,7 @@ impl Hair {
             parts.chains[i].joints.pop();
             total -= 1;
         }
-        while total > MOST_JOINTS && parts.chains.len() > first {
+        while total > self.most_joints && parts.chains.len() > first {
             total -= parts.chains.pop().map_or(0, |c| c.joints.len());
             lead.pop();
             fine.pop();
@@ -1442,6 +1455,15 @@ impl Hair {
 }
 
 impl Lock {
+    /// The same lock with fewer points.
+    fn thinned(&self, share: f64) -> Self {
+        let n = self.path.len();
+        let m = ((n as f64 * share).round() as usize).clamp(4, n);
+        let pick: Vec<usize> = (0..m).map(|i| (i * (n - 1) + (m - 1) / 2) / (m - 1)).collect();
+        let steps = pick.iter().map(|i| self.steps.get(*i).copied().unwrap_or(*i as f64 / (n - 1) as f64)).collect();
+        Self { path: pick.iter().map(|i| self.path[*i]).collect(), steps, wide: if self.wide.is_empty() { Vec::new() } else { pick.iter().map(|i| self.wide[*i]).collect() }, ..self.clone() }
+    }
+
     /// A whole lock falls in front of the shoulder or behind it, whatever its waves do.
     fn in_front(&self) -> bool {
         // One from a picture is told by where it ends.

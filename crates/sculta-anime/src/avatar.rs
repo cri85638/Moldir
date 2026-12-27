@@ -95,6 +95,26 @@ impl Figure {
         &self.rest
     }
 
+    /// The character as its file has it.
+    pub fn packed(&self) -> Model {
+        let o = &self.design.character.file;
+        let mut m = self.rest.clone();
+        if o.track {
+            self.design.character.track(&mut m);
+        }
+        crate::slim::slimmed(m, o)
+    }
+
+    /// What a page needs to show it: no face tracking, a picture for every piece, VRM 1.0.
+    pub fn view_file(&self) -> Vec<u8> {
+        vrm::write(&self.rest)
+    }
+
+    /// Its face as a small square picture.
+    pub fn portrait(&self, size: usize) -> Image {
+        toon::portrait(&self.shown, &self.design.character.photo, size)
+    }
+
     /// The pose it is shown in: every bone that is turned, in degrees about X, Y and Z.
     pub fn stand(&self) -> &crate::pose::Pose {
         &self.stand
@@ -169,7 +189,8 @@ fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
         "hips" => ("hips", m.bones[bone("hips")].at),
         "hand_l" => ("leftHand", hand("left")),
         "hand_r" => ("rightHand", hand("right")),
-        other => return Err(format!("wear: \"{other}\" is not one of {}", ANCHORS.join("|"))),
+        other if m.bones.iter().any(|b| b.name == other) => (other, m.bones[bone(other)].at),
+        other => return Err(format!("prop: \"{other}\" is not one of {}, nor a bone such as leftFoot", ANCHORS.join("|"))),
     };
     let bone = bone(name) as u8;
     let (mut g, toon) = inked(mesh, at, m.toons.iter().filter(|t| t.name != "hair_cut").map(|t| t.line).fold(0.0, f64::max));
@@ -227,9 +248,10 @@ fn inked(src: &PolyMesh, at: Vec3, line: f64) -> (Mesh, Toon) {
 
 impl Avatar for Figure {
     fn file(&self) -> Vec<u8> {
-        let mut m = self.rest.clone();
-        self.design.character.track(&mut m);
-        vrm::write(&m)
+        let o = &self.design.character.file;
+        let m = self.packed();
+        let face = o.thumbnail.then(|| self.portrait(512));
+        vrm::write_as(&m, o, face.as_ref())
     }
 
     fn motion(&self) -> Vec<u8> {

@@ -103,10 +103,27 @@ impl Parser<'_> {
             let [Val::Str(at), Val::Mesh(m)] = pos else {
                 return Err(format!("{ctx}: takes a place and a mesh: prop(\"{}\", mesh)", ANCHORS.join("|")));
             };
-            if !ANCHORS.contains(&at.as_str()) {
-                return Err(format!("{ctx}: \"{at}\" is not one of {}", ANCHORS.join("|")));
+            // A bone goes as well as one of the places with a name.
+            let bone = at.starts_with("left") || at.starts_with("right") || ["hips", "spine", "chest", "upperChest", "neck"].contains(&at.as_str());
+            if !ANCHORS.contains(&at.as_str()) && !bone {
+                return Err(format!("{ctx}: \"{at}\" is not one of {}, nor a bone such as leftFoot", ANCHORS.join("|")));
             }
-            return Ok(Val::Piece(Arc::new(Piece::Prop(at.clone(), Arc::clone(m)))));
+            let three = |k: &str| kw.get(k).map_or(Ok(Vec3::ZERO), |v| v.as_vec3(ctx));
+            let (shift, turn, size) = (three("at")?, three("turn")?, kw.get("size").map_or(Ok(1.0), |v| v.as_num(ctx))?);
+            if !(0.001..=1000.0).contains(&size) {
+                return Err(format!("{ctx}: size={size} is outside 0.001..1000"));
+            }
+            let mut mesh = Arc::clone(m);
+            if !kw.is_empty() {
+                let [(sx, cx), (sy, cy), (sz, cz)] = [turn.x, turn.y, turn.z].map(|a| a.to_radians().sin_cos());
+                for p in &mut Arc::make_mut(&mut mesh).verts {
+                    let q = *p * size;
+                    let q = Vec3::new(q.x, q.y * cx - q.z * sx, q.y * sx + q.z * cx);
+                    let q = Vec3::new(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy);
+                    *p = Vec3::new(q.x * cz - q.y * sz, q.x * sz + q.y * cz, q.z) + shift;
+                }
+            }
+            return Ok(Val::Piece(Arc::new(Piece::Prop(at.clone(), mesh))));
         }
         if name != NAME {
             let word = pos.first().map(|v| v.as_str(ctx).map(str::to_string)).transpose()?;
