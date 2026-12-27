@@ -25,6 +25,8 @@
 | `node playa.mjs` | las piezas que vinieron con Caro: a quién se ofrecen, qué hacen, y que Chica y Chico siguen vestidos. Solo números |
 | `node traje.mjs`, `node huecos.mjs [ropa]` | piel que asoma por el traje de baño en movimiento; piel que falta en los bordes. Solo números |
 | `python compara.py a.vrm b.vrm` | si dos archivos llevan las mismas imágenes y los mismos números (salvo redondeo) |
+| `python comp.py` | hojas de antes y ahora, con las fotos de `e/cal/antes` y `e/cal/ahora` |
+| `node mirar.mjs salida.png` | una foto de la página real con un personaje vestido |
 | `node borrador.mjs` | al arrastrar un control la ropa se pinta a media resolución y al soltar, entera |
 | `z.sh hoja columnas "personaje vista"…`, `pelo.sh hoja personajes…` | hojas de primeros planos de personajes vestidos |
 | `node ver.mjs prefijo a.vrm…`, `python tex.py a.vrm…` (en `ref_vrm/`) | un `.vrm` en three-vrm desde cinco lados; las texturas que lleva dentro |
