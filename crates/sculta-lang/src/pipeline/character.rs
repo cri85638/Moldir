@@ -80,6 +80,14 @@ fn argument(v: &Val, key: &str, ctx: &str) -> Result<Arg, String> {
             let rows = rows.iter().map(&mut row).collect::<Result<Vec<_>, String>>()?;
             if wide { Arg::Path(rows) } else { Arg::Points(rows.iter().map(|r| [r[0], r[1], r[2]]).collect()) }
         }
+        // A place, a way or a turn; everything else in one row of numbers is a colour.
+        Val::List(r) if matches!(key, "at" | "move" | "turn" | "wind" | "light") && matches!(r.len(), 2 | 3) => {
+            let mut out = [0.0; 3];
+            for (o, v) in out.iter_mut().zip(r.iter()) {
+                *o = v.as_num(ctx)?;
+            }
+            Arg::Points(vec![out])
+        }
         Val::List(_) => {
             let c = v.as_rgba(&format!("{ctx}: {key}="))?;
             Arg::Color([c[0], c[1], c[2]].map(f64::from))
@@ -104,6 +112,14 @@ impl Parser<'_> {
             let word = pos.first().map(|v| v.as_str(ctx).map(str::to_string)).transpose()?;
             let mut args = kw.iter().map(|(k, v)| Ok((k.clone(), argument(v, k, ctx)?))).collect::<Result<Vec<_>, String>>()?;
             args.sort_by(|a, b| a.0.cmp(&b.0));
+            // A picture may be written out in the script or lie in a file.
+            for (_, a) in args.iter_mut().filter(|a| a.0 == "image") {
+                if let Arg::Text(t) = a {
+                    if !t.starts_with("data:") {
+                        *a = Arg::Bytes(self.scene.read_asset(t).map_err(tell)?.into());
+                    }
+                }
+            }
             return Ok(Val::Piece(Arc::new(Piece::Part(Part::new(name, word, args).map_err(tell)?))));
         }
 
@@ -180,6 +196,9 @@ impl Parser<'_> {
             Some(v) => [v.as_str(ctx)?.to_string(), v.as_str(ctx)?.to_string()],
         };
         let figure = Figure::new(design, &Look { show: &text("show", SHOWS[0])?, at, turn }).map_err(tell)?;
+        for w in figure.missing() {
+            self.scene.push_warning(tell(w));
+        }
         let mesh = Arc::new(figure.mesh());
         self.avatars.push((Arc::clone(&mesh), Arc::new(figure)));
         Ok(Val::Mesh(mesh))

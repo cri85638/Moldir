@@ -95,3 +95,110 @@ fn mistakes_with_hair_by_hand_are_answered() {
     assert!(bad(part("strands", "", &[])).contains("crown"));
     assert!(bad(part("strands", "back", &[("count", num(0.0))])).contains("1..60"));
 }
+
+fn image<'a>(m: &'a Model, name: &str) -> &'a sculta_anime::paint::Image {
+    &m.toons[m.parts.iter().find(|p| p.name == name).expect("piece").toon].image
+}
+
+/// Middle of what has a colour in the picture of a piece, and how much of the picture that is.
+fn found(m: &Model, name: &str, is: impl Fn([u8; 4]) -> bool) -> ([f64; 2], f64) {
+    let i = image(m, name);
+    let (mut sum, mut n) = ([0.0; 2], 0.0);
+    for (k, _) in i.pixels().iter().enumerate().filter(|p| is(*p.1)) {
+        sum = [sum[0] + (k % i.w) as f64, sum[1] + (k / i.w) as f64];
+        n += 1.0;
+    }
+    ([sum[0] / n / i.w as f64, 1.0 - sum[1] / n / i.h as f64], n / (i.w * i.h) as f64)
+}
+
+const RED: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] < 40;
+
+#[test]
+fn what_is_painted_stays_on_the_cloth() {
+    let paint = [part("wear", "tshirt", &[]), part("layer", "top", &[]), part("brush", "", &[("points", text("0.50,0.78 0.52,0.80 0.54,0.78")), ("size", num(0.03)), ("color", text("#ff0000"))])];
+    let of = |h: f64| design("woman", &[&paint[..], &[part("body", "", &[("height", num(h))])]].concat()).build();
+    let (a, b) = (of(1.55), of(1.80));
+    let ((pa, na), (pb, nb)) = (found(&a, "top", RED), found(&b, "top", RED));
+    assert!(na > 1e-4 && nb > 1e-4 && (pa[0] - pb[0]).abs() < 0.01 && (pa[1] - pb[1]).abs() < 0.01, "{pa:?} {pb:?}");
+    // A taller body has more cloth, so the same brush covers less of it.
+    assert!(nb < na && nb > 0.6 * na, "{na} {nb}");
+    // Nothing else changed, and the file carries the picture.
+    let plain = design("woman", &[part("wear", "tshirt", &[]), part("body", "", &[("height", num(1.55))])]).build();
+    assert!(a.parts.iter().zip(&plain.parts).all(|(p, q)| p.name == q.name && p.mesh.pos.len() == q.mesh.pos.len()));
+    assert_ne!(vrm::write(&a), vrm::write(&plain));
+}
+
+#[test]
+fn a_sticker_on_a_pleated_skirt_is_there_once() {
+    let m = design("girl", &[part("wear", "skirt", &[]), part("layer", "skirt", &[]), part("sticker", "star", &[("at", Arg::Points(vec![[0.10, 0.80, 0.0]])), ("size", num(0.05)), ("color", text("#ff0000"))])]).build();
+    sound(&m);
+    let (g, i) = (piece(&m, "skirt"), image(&m, "skirt"));
+    let red: Vec<_> = g
+        .triangles()
+        .filter_map(|t| {
+            let mid = |f: &dyn Fn(usize) -> f64| t.iter().map(|k| f(*k as usize)).sum::<f64>() / 3.0;
+            let c = i.at(mid(&|k| f64::from(g.uv[k][0])), mid(&|k| f64::from(g.uv[k][1])));
+            RED(c).then(|| [mid(&|k| g.pos[k].x), mid(&|k| g.pos[k].y), mid(&|k| g.pos[k].z)])
+        })
+        .collect();
+    assert!(!red.is_empty());
+    assert!(red.iter().all(|p| (0..3).all(|k| (p[k] - red[0][k]).abs() < 0.06)), "it is in several places: {red:?}");
+}
+
+#[test]
+fn holes_reach_the_file_and_the_picture() {
+    let cut = [part("wear", "tshirt", &[]), part("wear", "skirt", &[]), part("layer", "top", &[("blend", text("cut"))]), part("brush", "", &[("points", text("0.5,0.7 0.55,0.7")), ("size", num(0.05)), ("soft", num(0.0))])];
+    let m = design("woman", &cut).build();
+    assert_eq!(image(&m, "top").holes(), Some(false));
+    // Teenagers stay dressed, whatever is painted.
+    for who in ["girl", "boy"] {
+        let c = design(who, &cut);
+        let m = c.build();
+        assert!(image(&m, "top").holes().is_none() && c.missing(&m).iter().any(|w| w.contains("grown-ups")), "{who}");
+    }
+    let j = json(&vrm::write(&m));
+    let of = |n: &str| j["materials"].as_array().expect("materials").iter().find(|m| m["name"] == n).expect("material").clone();
+    assert_eq!((of("top")["alphaMode"].as_str(), of("skirt")["alphaMode"].as_str()), (Some("MASK"), None));
+}
+
+#[test]
+fn colours_are_turned_and_lines_drawn_as_told() {
+    let m = design("girl", &[
+        part("hair", "", &[("color", text("#b03030"))]),
+        part("tone", "hair", &[("hue", num(120.0))]),
+        part("tone", "clothes", &[("sat", num(0.0))]),
+        part("toon", "hair", &[("line", num(0.0)), ("rim", num(0.8)), ("rim_color", text("#80c0ff"))]),
+        part("toon", "skin", &[("dark", num(0.0))]),
+        part("toon", "all", &[("soft", num(0.4))]),
+        part("toon", "iris", &[("glow", num(0.5))]),
+    ])
+    .build();
+    let plain = design("girl", &[part("hair", "", &[("color", text("#b03030"))])]).build();
+    let c = image(&m, "hair").average();
+    assert!(c[1] > 1.5 * c[0], "red hair turned green: {c:?}");
+    let t = image(&m, "top").average();
+    assert!((t[0] - t[2]).abs() < 0.01, "clothes without colour: {t:?}");
+    assert_eq!(image(&m, "face").digest(), image(&plain, "face").digest());
+    let toon = |m: &Model, n: &str| m.toons.iter().find(|t| t.name == n).expect("toon").clone();
+    assert!(toon(&m, "hair").line == 0.0 && toon(&m, "top").line == toon(&plain, "top").line && toon(&m, "body").shade == [1.0; 3]);
+    let j = json(&vrm::write(&m));
+    let of = |n: &str| j["materials"].as_array().expect("materials").iter().find(|m| m["name"] == n).expect("material").clone();
+    let hair = &of("hair")["extensions"]["VRMC_materials_mtoon"];
+    assert!(hair["parametricRimColorFactor"][2].as_f64() > hair["parametricRimColorFactor"][0].as_f64() && (hair["shadingToonyFactor"].as_f64().expect("number") - 0.6).abs() < 1e-9);
+    assert!(of("iris")["emissiveFactor"].is_array() && of("top")["emissiveFactor"].is_null());
+}
+
+#[test]
+fn mistakes_with_paint_are_answered() {
+    let bad = |parts: &[Part]| { let mut c = design("girl", &[]); parts.iter().map(|p| c.apply(p)).find_map(Result::err).expect("should fail") };
+    let layer = part("layer", "top", &[]);
+    assert!(bad(&[part("brush", "", &[("points", text("0.5,0.5"))])]).contains("no layer yet"));
+    assert!(bad(&[layer.clone(), part("brush", "", &[("points", text("0.5"))])]).contains("(u, v)"));
+    assert!(bad(&[layer.clone(), part("brush", "", &[("points", text("0.5,1.5"))])]).contains("0 to 1"));
+    assert!(bad(&[layer.clone(), part("sticker", "", &[("at", Arg::Points(vec![[0.5, 0.5, 0.0]])), ("image", text("data:image/png;base64,AAAA"))])]).contains("not a PNG"));
+    assert!(bad(&[layer.clone(), part("sticker", "star", &[])]).contains("at=(u, v)"));
+    assert!(bad(&[part("layer", "top", &[("blend", text("mix"))])]).contains("multiply"));
+    let c = design("girl", &[part("layer", "coat", &[]), part("tone", "wings", &[("hue", num(9.0))])]);
+    let said = c.missing(&c.build());
+    assert!(said.len() == 2 && said[0].contains("coat") && said[1].contains("skirt"), "{said:?}");
+}

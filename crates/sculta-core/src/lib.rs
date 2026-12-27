@@ -20,6 +20,7 @@ pub mod bridge;
 pub mod bvh4;
 mod cdt;
 pub(crate) mod codecs;
+pub mod picture;
 pub mod convert;
 pub mod curves;
 pub mod deform;

@@ -1,5 +1,6 @@
 //! A finished character: parts with toon materials, a humanoid skeleton and face shapes.
 
+use crate::finish::Light;
 use crate::mesh::Mesh;
 use crate::paint::{Image, Rgb};
 use sculta_core::math::Vec3;
@@ -56,6 +57,8 @@ pub struct Model {
     pub springs: Vec<Spring>,
     /// What they must not swing into.
     pub balls: Vec<Ball>,
+    /// How light falls on each of `toons`, where it is not the usual way.
+    pub lights: Vec<Light>,
 }
 
 /// A chain of bones that swings back into its shape.
@@ -95,6 +98,10 @@ impl Ball {
 }
 
 impl Model {
+    pub fn light(&self, toon: usize) -> Light {
+        self.lights.get(toon).copied().unwrap_or_default()
+    }
+
     pub fn triangles(&self) -> usize {
         self.parts.iter().map(|p| p.mesh.triangles().count()).sum()
     }

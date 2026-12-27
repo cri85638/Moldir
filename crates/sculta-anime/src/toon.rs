@@ -1,5 +1,6 @@
 //! Pictures of a model in two flat tones with ink lines, the way an anime viewer shows it.
 
+use crate::finish::Light;
 use crate::mesh::{ramp, v};
 use crate::model::{Model, Toon};
 use crate::paint::{mix3, tint, Rgb};
@@ -36,7 +37,7 @@ struct Dot {
 }
 
 impl Canvas {
-    fn triangle(&mut self, t: [Dot; 3], mut color: impl FnMut(Vec3, [f64; 2]) -> Rgb) {
+    fn triangle(&mut self, t: [Dot; 3], mut color: impl FnMut(Vec3, [f64; 2]) -> (Rgb, f64)) {
         let area = (t[1].x - t[0].x) * (t[2].y - t[0].y) - (t[2].x - t[0].x) * (t[1].y - t[0].y);
         if area.abs() < 1e-12 {
             return;
@@ -60,18 +61,34 @@ impl Canvas {
                 if z <= self.z[i] {
                     continue;
                 }
-                self.z[i] = z;
                 let n = t[0].n * w[0] + t[1].n * w[1] + t[2].n * w[2];
-                self.px[i] = color(n, [mix(&|d| d.uv[0]), mix(&|d| d.uv[1])]).map(|c| c as f32);
+                let (c, solid) = color(n, [mix(&|d| d.uv[0]), mix(&|d| d.uv[1])]);
+                let c = c.map(|c| c as f32);
+                if solid >= 1.0 {
+                    (self.z[i], self.px[i]) = (z, c);
+                } else if solid > 0.02 {
+                    // What lets light through hides nothing that is drawn after it.
+                    let k = solid as f32;
+                    (0..3).for_each(|j| self.px[i][j] += (c[j] - self.px[i][j]) * k);
+                    if solid > 0.5 {
+                        self.z[i] = z;
+                    }
+                }
             }
         }
     }
 }
 
-fn shade(t: &Toon, n: Vec3, uv: [f64; 2], light: Vec3) -> Rgb {
+/// Colour of a point and how solid it is; `eye` is the way to the viewer.
+fn shade(t: &Toon, by: Option<&Light>, n: Vec3, uv: [f64; 2], light: Vec3, eye: Vec3) -> (Rgb, f64) {
     let c = t.image.sample(uv[0], uv[1]);
-    let lit = ramp(-0.04, 0.05, n.normalized().dot(light) - 0.05);
-    mix3(tint(c, t.shade), c, lit)
+    let n = n.normalized();
+    let to = n.dot(light);
+    let solid = if t.image.holes().is_some() { t.image.solid(uv[0], uv[1]) } else { 1.0 };
+    let Some(by) = by else { return (mix3(tint(c, t.shade), c, ramp(-0.04, 0.05, to - 0.05)), solid) };
+    let (mid, half) = (-by.shift, by.soft.max(0.045));
+    let lit = mix3(tint(c, t.shade), c, ramp(mid - half, mid + half, to));
+    (crate::finish::lit(by, lit, n.dot(eye)), solid)
 }
 
 /// Top-row-first RGB pixels of one shot.
@@ -94,8 +111,11 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
         let d = p - s.at;
         (fw as f64 / 2.0 + d.dot(right) * k, fh as f64 / 2.0 - d.dot(up) * k, d.dot(back))
     };
-    for part in &m.parts {
+    // What lets light through is drawn over the rest.
+    let clear = |p: &&crate::model::Part| m.toons[p.toon].image.holes() == Some(true);
+    for part in m.parts.iter().filter(|p| !clear(p)).chain(m.parts.iter().filter(clear)) {
         let (g, t) = (&part.mesh, &m.toons[part.toon]);
+        let (by, holes) = (m.lights.get(part.toon), t.image.holes().is_some());
         let dots: Vec<Dot> = (0..g.pos.len())
             .map(|i| {
                 let (x, y, z) = place(g.pos[i]);
@@ -121,12 +141,12 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
             let front = (d[1].x - d[0].x) * (d[2].y - d[0].y) - (d[2].x - d[0].x) * (d[1].y - d[0].y) < 0.0;
             if front || t.double_sided {
                 let turn = if front { 1.0 } else { -1.0 };
-                c.triangle(d, |n, uv| shade(t, n * turn, uv, light));
+                c.triangle(d, |n, uv| shade(t, by, n * turn, uv, light, back));
             }
             if !hull.is_empty() {
                 let o = tri.map(|i| hull[i as usize]);
                 if (o[1].x - o[0].x) * (o[2].y - o[0].y) - (o[2].x - o[0].x) * (o[1].y - o[0].y) > 0.0 {
-                    c.triangle(o, |_, _| t.ink);
+                    c.triangle(o, |_, uv| (t.ink, if holes { f64::from(u8::from(t.image.solid(uv[0], uv[1]) > 0.5)) } else { 1.0 }));
                 }
             }
         }

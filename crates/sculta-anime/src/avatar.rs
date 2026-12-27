@@ -2,6 +2,7 @@
 //! own file format.
 
 use crate::character::Character;
+use crate::finish::Light;
 use crate::mesh::{v, Mesh};
 use crate::model::{Model, Part, Toon};
 use crate::paint::{times, Image, Rgb};
@@ -84,6 +85,16 @@ impl Figure {
 
     pub fn triangles(&self) -> usize {
         self.rest.triangles()
+    }
+
+    /// The character at rest, arms straight out.
+    pub fn rest(&self) -> &Model {
+        &self.rest
+    }
+
+    /// Pieces that are to be painted but that it does not have.
+    pub fn missing(&self) -> Vec<String> {
+        self.design.character.missing(&self.rest)
     }
 
     /// The posed character as an ordinary mesh, one material and picture per piece.
@@ -218,20 +229,22 @@ impl Avatar for Figure {
             return toon::png(&self.shown, view, size, true);
         }
         let mut all = self.shown.clone();
-        let mut add = |parts: Vec<(Part, Toon)>| {
-            for (mut p, t) in parts {
+        all.lights.resize(all.toons.len(), Light::default());
+        let mut add = |parts: Vec<(Part, Toon, Light)>| {
+            for (mut p, t, l) in parts {
                 p.toon = all.toons.len();
                 all.toons.push(t);
+                all.lights.push(l);
                 all.parts.push(p);
             }
         };
         for o in others {
             let o = &o.as_any().downcast_ref::<Self>()?.shown;
-            add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone())).collect());
+            add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone(), o.light(p.toon))).collect());
         }
         for p in props {
             let (mesh, toon) = inked(p, Vec3::ZERO, 0.001);
-            add(vec![(Part { name: "prop", mesh, toon: 0 }, toon)]);
+            add(vec![(Part { name: "prop", mesh, toon: 0 }, toon, Light::default())]);
         }
         toon::png(&all, view, size, false)
     }

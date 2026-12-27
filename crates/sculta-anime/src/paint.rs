@@ -57,6 +57,8 @@ pub struct Image {
 struct Pixels {
     /// Rows from the top.
     px: Vec<[u8; 3]>,
+    /// How solid each pixel is, or none when all are.
+    alpha: Option<Vec<u8>>,
     png: OnceLock<Vec<u8>>,
 }
 
@@ -96,7 +98,7 @@ pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
 
 impl Image {
     fn new(w: usize, h: usize, px: Vec<[u8; 3]>) -> Self {
-        Self { w, h, data: Arc::new(Pixels { px, png: OnceLock::new() }) }
+        Self { w, h, data: Arc::new(Pixels { px, alpha: None, png: OnceLock::new() }) }
     }
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
@@ -215,7 +217,55 @@ impl Image {
     }
 
     pub fn png(&self) -> &[u8] {
-        self.data.png.get_or_init(|| sculta_core::render::png_from_rgb(self.w, self.h, self.data.px.concat()))
+        self.data.png.get_or_init(|| match &self.data.alpha {
+            None => sculta_core::render::png_from_rgb(self.w, self.h, self.data.px.concat()),
+            Some(_) => sculta_core::render::png_from_rgba(self.w, self.h, &self.pixels()),
+        })
+    }
+
+    /// A picture that may have holes, rows from the top.
+    pub fn from_rgba(w: usize, h: usize, px: Vec<[u8; 4]>) -> Self {
+        let alpha = px.iter().any(|p| p[3] < 255).then(|| px.iter().map(|p| p[3]).collect());
+        Self { w, h, data: Arc::new(Pixels { px: px.into_iter().map(|p| [p[0], p[1], p[2]]).collect(), alpha, png: OnceLock::new() }) }
+    }
+
+    pub fn pixels(&self) -> Vec<[u8; 4]> {
+        let d = &self.data;
+        d.px.iter().enumerate().map(|(i, c)| [c[0], c[1], c[2], d.alpha.as_ref().map_or(255, |a| a[i])]).collect()
+    }
+
+    /// Whether some of it is not solid, and whether any of that lets a little through instead of all.
+    pub fn holes(&self) -> Option<bool> {
+        self.data.alpha.as_ref().map(|a| {
+            let (all, half) = a.iter().fold((0usize, 0usize), |n, a| (n.0 + usize::from(*a < 255), n.1 + usize::from((40..216).contains(a))));
+            half * 4 > all
+        })
+    }
+
+    /// Colour and solidity at `(u, v)`, as [`Image::sample`] takes them.
+    pub fn at(&self, u: f64, v: f64) -> [u8; 4] {
+        let c = bytes(self.sample(u, v));
+        [c[0], c[1], c[2], (self.solid(u, v) * 255.0).round() as u8]
+    }
+
+    /// How solid it is at `(u, v)`.
+    pub fn solid(&self, u: f64, v: f64) -> f64 {
+        let Some(a) = &self.data.alpha else { return 1.0 };
+        let x = (u.rem_euclid(1.0) * self.w as f64) as usize;
+        let y = ((1.0 - v).rem_euclid(1.0) * self.h as f64) as usize;
+        f64::from(a[y.min(self.h - 1) * self.w + x.min(self.w - 1)]) / 255.0
+    }
+
+    /// A number for what is on it.
+    pub fn digest(&self) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        (self.w, self.h).hash(&mut h);
+        h.write(self.data.px.as_flattened());
+        if let Some(a) = &self.data.alpha {
+            h.write(a);
+        }
+        h.finish()
     }
 }
 

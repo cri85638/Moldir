@@ -596,6 +596,15 @@ impl Scene {
         self.assets.insert(key, bytes);
     }
 
+    /// The bytes of a file that a script names: an attached asset, or a file it is allowed to read.
+    pub fn read_asset(&self, path_or_key: &str) -> Result<Vec<u8>, String> {
+        if let Some(b) = self.assets.get(path_or_key) {
+            return Ok(b.clone());
+        }
+        let path = self.resolve_import_path(path_or_key)?;
+        std::fs::read(&path).map_err(|e| format!("read {}: {e}", path.display()))
+    }
+
     /// Load a mesh from attached in-memory assets or (if `allow_fs_import`) from disk,
     /// with an optional explicit `yup` override for `.glb` imports.
     pub fn load_asset_mesh_with_opts(

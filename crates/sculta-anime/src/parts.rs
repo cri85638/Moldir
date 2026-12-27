@@ -1,7 +1,10 @@
 //! A character put together from parts. Every part has its own measures, a later part changes only
 //! what it names, and each can be looked at on its own.
 
+use crate::canvas::{Bucket, Layer as Painted, Op, Sticker, Stroke, Tip, BLENDS, Blend};
 use crate::character::Character;
+use crate::finish::{Finish, Tone};
+use crate::stickers::{self, Shape, SHAPES};
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::worn::{Worn, THINGS};
 use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Top, Trim, PLACES};
@@ -24,6 +27,8 @@ pub enum Arg {
     Points(Vec<[f64; 3]>),
     /// Rows of four numbers: a line in space with a width at every place.
     Path(Vec<[f64; 4]>),
+    /// What is in a file.
+    Bytes(std::sync::Arc<[u8]>),
 }
 
 /// One call such as `eyes("cat", gap=1.05)`: its name, the word in front and the keywords.
@@ -35,7 +40,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 23] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 31] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -59,7 +64,28 @@ pub const KINDS: [(&str, &[&str], &[&str]); 23] = [
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &[]),
+    ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
+    ("brush", &[], &["points", "size", "color", "soft", "opacity", "flat", "mirror"]),
+    ("erase", &[], &["points", "size", "soft", "opacity", "flat", "mirror"]),
+    ("blur", &[], &["points", "size", "soft", "opacity", "flat", "mirror"]),
+    ("bucket", &[], &["at", "color", "reach", "opacity"]),
+    ("sticker", &STICKER_NAMES, &["at", "size", "turn", "color", "second", "opacity", "flip", "flat", "mirror", "image"]),
+    ("tone", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["hue", "sat", "light", "contrast", "color", "mix"]),
+    ("toon", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["line", "ink", "shade", "dark", "shift", "soft", "rim", "rim_color", "rim_width", "glow", "glow_color"]),
 ];
+
+/// Parts whose word may also be the name of any piece of the character.
+const OPEN: [&str; 3] = ["layer", "tone", "toon"];
+
+const STICKER_NAMES: [&str; SHAPES.len()] = {
+    let mut out = [""; SHAPES.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = SHAPES[i].0;
+        i += 1;
+    }
+    out
+};
 
 const SHAPE_NAMES: [&str; eyes::SHAPES.len()] = {
     let mut out = [""; eyes::SHAPES.len()];
@@ -167,7 +193,7 @@ impl Part {
     pub fn new(name: &str, word: Option<String>, args: Vec<(String, Arg)>) -> Result<Self, String> {
         let (kind, words, keys) = kind(name).ok_or_else(|| format!("unknown part {name}"))?;
         if let Some(w) = &word {
-            if !words.contains(&w.as_str()) {
+            if !words.contains(&w.as_str()) && !OPEN.contains(kind) {
                 return Err(if words.is_empty() { format!("{kind}() takes only keywords: {}", keys.join(", ")) } else { format!("\"{w}\" is not one of {}", words.join("|")) });
             }
         }
@@ -282,6 +308,44 @@ fn form(part: &Part, f: &mut Form) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Places in a picture, `(u, v)` with how hard the pen was pressed, as rows or as text.
+fn track(part: &Part, most: usize) -> Result<Vec<[f64; 3]>, String> {
+    let bad = || format!("points= takes 1 to {most} places (u, v) or (u, v, pressure) in the picture of the piece, all from 0 to 1");
+    let rows: Vec<[f64; 3]> = match part.args.iter().find(|a| a.0 == "points").map(|a| &a.1) {
+        Some(Arg::Points(p)) => p.clone(),
+        Some(Arg::Text(t)) => t
+            .split_whitespace()
+            .map(|r| {
+                let mut out = [0.0; 3];
+                let mut n = 0;
+                for x in r.split(',') {
+                    *out.get_mut(n).ok_or_else(bad)? = x.parse().map_err(|_| bad())?;
+                    n += 1;
+                }
+                if n < 2 { Err(bad()) } else { Ok(out) }
+            })
+            .collect::<Result<_, String>>()?,
+        _ => return Err(bad()),
+    };
+    if !(1..=most).contains(&rows.len()) || rows.iter().any(|p| p.iter().any(|c| !(0.0..=1.0).contains(c))) {
+        return Err(bad());
+    }
+    Ok(rows)
+}
+
+/// One place `(u, v)`.
+fn spot(a: Option<&Arg>) -> Result<Option<[f64; 2]>, String> {
+    match a {
+        None => Ok(None),
+        Some(Arg::Points(p)) if p.len() == 1 && p[0].iter().all(|c| (0.0..=1.0).contains(c)) => Ok(Some([p[0][0], p[0][1]])),
+        Some(_) => Err("at= takes a place (u, v) in the picture of the piece, both from 0 to 1".into()),
+    }
+}
+
+/// Most layers, and most strokes on all of them together.
+const MOST_LAYERS: usize = 64;
+const MOST_OPS: usize = 5000;
 
 /// Most locks drawn by hand and most groups of locks.
 const MOST_FREE: usize = 600;
@@ -839,8 +903,134 @@ impl Character {
                 Ok(())
             }
             "wear" => self.dress(name.unwrap_or_default(), part),
+            "layer" | "brush" | "erase" | "blur" | "bucket" | "sticker" => self.painted(part),
+            "tone" => {
+                let on = name.ok_or("tone() needs what to turn: all, skin, hair, eyes, clothes or the name of a piece")?;
+                if on == "none" {
+                    self.tones.clear();
+                    return Ok(());
+                }
+                // Said again about the same thing it changes only what it names.
+                let i = self.tones.iter().position(|t| t.on == on).unwrap_or_else(|| { self.tones.push(Tone::new(on)); self.tones.len() - 1 });
+                let t = &mut self.tones[i];
+                numbers(part, &mut [("hue", &mut t.hue, -180.0, 180.0), ("sat", &mut t.sat, 0.0, 4.0), ("light", &mut t.light, -1.0, 1.0), ("contrast", &mut t.contrast, 0.0, 4.0), ("mix", &mut t.mix, 0.0, 1.0)])?;
+                if let Some(a) = get("color") {
+                    t.color = Some(color("color", a)?);
+                }
+                Ok(())
+            }
+            "toon" => {
+                let on = name.ok_or("toon() needs what it is about: all, skin, hair, eyes, clothes or the name of a piece")?;
+                if on == "none" {
+                    self.looks.clear();
+                    return Ok(());
+                }
+                let i = self.looks.iter().position(|t| t.on == on).unwrap_or_else(|| { self.looks.push(Finish::new(on)); self.looks.len() - 1 });
+                let l = &mut self.looks[i];
+                for (k, slot, low, high) in [
+                    ("line", &mut l.line, 0.0, 6.0),
+                    ("dark", &mut l.dark, 0.0, 4.0),
+                    ("shift", &mut l.shift, -1.0, 1.0),
+                    ("soft", &mut l.soft, 0.0, 1.0),
+                    ("rim", &mut l.rim, 0.0, 3.0),
+                    ("rim_width", &mut l.rim_width, 0.0, 1.0),
+                    ("glow", &mut l.glow, 0.0, 2.0),
+                ] {
+                    if let Some(a) = get(k) {
+                        *slot = Some(number(k, a, low, high)?);
+                    }
+                }
+                for (k, slot) in [("ink", &mut l.ink), ("shade", &mut l.shade), ("rim_color", &mut l.rim_color), ("glow_color", &mut l.glow_color)] {
+                    if let Some(a) = get(k) {
+                        *slot = Some(color(k, a)?);
+                    }
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
+    }
+
+    /// Layers over the pictures, and what is painted on the one named last.
+    fn painted(&mut self, part: &Part) -> Result<(), String> {
+        let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
+        if part.kind == "layer" {
+            let on = part.word.as_deref().ok_or("layer() needs the piece it lies on, such as \"top\" or \"face\"")?;
+            if on == "none" {
+                self.layers.clear();
+                return Ok(());
+            }
+            let title = match get("name") { None => String::new(), Some(Arg::Text(t)) => t.clone(), Some(_) => return Err("name= takes a text".into()) };
+            // Named again it is the same layer, to go on with it.
+            let old = (!title.is_empty()).then(|| self.layers.iter().position(|l| l.on == on && l.name == title)).flatten();
+            let i = match old {
+                Some(i) => i,
+                None if self.layers.len() >= MOST_LAYERS => return Err(format!("at most {MOST_LAYERS} layers")),
+                None => {
+                    self.layers.push(Painted { on: on.into(), name: title, blend: Blend::Normal, opacity: 1.0, locked: false, hidden: false, ops: Vec::new() });
+                    self.layers.len() - 1
+                }
+            };
+            self.at_layer = i;
+            let l = &mut self.layers[i];
+            if let Some(a) = get("blend") {
+                l.blend = word("blend", a, &BLENDS)?;
+            }
+            numbers(part, &mut [("opacity", &mut l.opacity, 0.0, 1.0)])?;
+            return flags(part, &mut [("locked", &mut l.locked), ("hidden", &mut l.hidden)]);
+        }
+        if self.layers.iter().map(|l| l.ops.len()).sum::<usize>() >= MOST_OPS {
+            return Err(format!("at most {MOST_OPS} strokes and stickers"));
+        }
+        let mut tint = [0.1, 0.08, 0.12];
+        if let Some(a) = get("color") {
+            tint = color("color", a)?;
+        }
+        let op = match part.kind {
+            "bucket" => {
+                let mut b = Bucket { at: spot(get("at"))?, color: tint, reach: 0.12, opacity: 1.0 };
+                numbers(part, &mut [("reach", &mut b.reach, 0.0, 1.0), ("opacity", &mut b.opacity, 0.0, 1.0)])?;
+                Op::Bucket(b)
+            }
+            "sticker" => {
+                let shape = match (part.word.as_deref(), get("image")) {
+                    (Some(w), None) => Shape::Drawn(stickers::named(w).unwrap_or(0)),
+                    (None, Some(Arg::Text(t))) => Shape::glued(&sculta_core::picture::from_base64(t)?)?,
+                    (None, Some(Arg::Bytes(b))) => Shape::glued(b)?,
+                    (Some(_), Some(_)) => return Err("a sticker is a shape or an image=, not both".into()),
+                    _ => return Err(format!("sticker() needs a shape ({}) or image= with a PNG picture", STICKER_NAMES.join("|"))),
+                };
+                let flat = matches!(get("flat"), Some(Arg::Flag(true)));
+                let mut s = Sticker { shape, at: spot(get("at"))?.ok_or("sticker() needs at=(u, v), its place in the picture of the piece")?, size: if flat { 0.1 } else { 0.06 }, turn: 0.0, color: get("color").map(|_| tint), second: None, opacity: 1.0, flip: false, flat, mirror: false };
+                numbers(part, &mut [("size", &mut s.size, 0.001, 2.0), ("turn", &mut s.turn, -360.0, 360.0), ("opacity", &mut s.opacity, 0.0, 1.0)])?;
+                if let Some(a) = get("second") {
+                    s.second = Some(color("second", a)?);
+                }
+                flags(part, &mut [("flip", &mut s.flip), ("flat", &mut s.flat), ("mirror", &mut s.mirror)])?;
+                Op::Sticker(s)
+            }
+            kind => {
+                let tip = match kind { "erase" => Tip::Erase, "blur" => Tip::Blur, _ => Tip::Paint };
+                let flat = matches!(get("flat"), Some(Arg::Flag(true)));
+                let mut s = Stroke { tip, points: track(part, 4000)?, size: if flat { 0.03 } else { 0.02 }, color: tint, soft: 0.3, opacity: 1.0, flat, mirror: false };
+                numbers(part, &mut [("size", &mut s.size, 0.0002, 1.0), ("soft", &mut s.soft, 0.0, 1.0), ("opacity", &mut s.opacity, 0.0, 1.0)])?;
+                flags(part, &mut [("flat", &mut s.flat), ("mirror", &mut s.mirror)])?;
+                Op::Stroke(s)
+            }
+        };
+        let i = self.at_layer;
+        self.layers.get_mut(i).ok_or("there is no layer yet: put layer(\"top\") or that of another piece before it")?.ops.push(op);
+        Ok(())
+    }
+
+    /// Pieces that are named but that this character does not have.
+    pub fn missing(&self, m: &Model) -> Vec<String> {
+        let have = |on: &str| crate::finish::GROUPS.contains(&on) || m.parts.iter().any(|p| p.name == on);
+        let named = self.layers.iter().map(|l| ("layer", &l.on)).chain(self.tones.iter().map(|t| ("tone", &t.on))).chain(self.looks.iter().map(|t| ("toon", &t.on)));
+        let mut out: Vec<String> = named.filter(|n| !have(n.1)).map(|(k, on)| format!("{k}(\"{on}\"): this character has no such piece, only {}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>().join(", "))).collect();
+        out.extend(self.layers.iter().filter(|l| self.uncovers(l)).map(|l| format!("layer(\"{}\", blend=\"cut\") is left out: clothes are cut open only on \"woman\" and \"man\" with the measures of grown-ups", l.on)));
+        out.dedup();
+        out
     }
 
     fn dress(&mut self, name: &str, part: &Part) -> Result<(), String> {

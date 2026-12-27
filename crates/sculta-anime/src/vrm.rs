@@ -153,7 +153,7 @@ pub fn write(m: &Model) -> Vec<u8> {
 
     let mut images = Vec::new();
     let mut materials = Vec::new();
-    for t in &m.toons {
+    for (n, t) in m.toons.iter().enumerate() {
         let view = b.view(t.image.png(), None);
         images.push(json!({ "name": t.name, "mimeType": "image/png", "bufferView": view }));
         let tex = json!({ "index": images.len() - 1 });
@@ -184,6 +184,24 @@ pub fn write(m: &Model) -> Vec<u8> {
         });
         if let Some(i) = mask {
             mat["extensions"]["VRMC_materials_mtoon"]["outlineWidthMultiplyTexture"] = i;
+        }
+        if let Some(half) = t.image.holes() {
+            mat["alphaMode"] = json!(if half { "BLEND" } else { "MASK" });
+            if half {
+                mat["extensions"]["VRMC_materials_mtoon"]["transparentWithZWrite"] = json!(true);
+            } else {
+                mat["alphaCutoff"] = json!(0.5);
+            }
+        }
+        if let Some(l) = m.lights.get(n) {
+            let toon = &mut mat["extensions"]["VRMC_materials_mtoon"];
+            (toon["shadingShiftFactor"], toon["shadingToonyFactor"]) = (json!(l.shift), json!(1.0 - l.soft));
+            if l.rim != [0.0; 3] {
+                (toon["parametricRimColorFactor"], toon["parametricRimFresnelPowerFactor"], toon["rimLightingMixFactor"]) = (json!(linear(l.rim)), json!(l.narrow), json!(0.5));
+            }
+            if l.glow != [0.0; 3] {
+                mat["emissiveFactor"] = json!(linear(l.glow.map(|c| c.min(1.0))));
+            }
         }
         materials.push(mat);
     }

@@ -3,7 +3,9 @@
 use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
 use crate::cache::made_once;
+use crate::canvas::{Blend, Layer};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top, Weave};
+use crate::finish::{Finish, Tone};
 use crate::hair::{ball_normal, paint_hair, Hair, Tails, Zone};
 use crate::head::{self, Expression, Face, Head, Relief};
 use crate::marks::Mark;
@@ -29,6 +31,12 @@ pub struct Character {
     pub marks: Vec<Mark>,
     /// Hats, ears, jewellery, gloves, wings and the like.
     pub extras: Vec<Worn>,
+    /// The last hand: colours turned, layers painted by hand, and how it is drawn.
+    pub tones: Vec<Tone>,
+    pub layers: Vec<Layer>,
+    pub looks: Vec<Finish>,
+    /// The layer that is painted on.
+    pub at_layer: usize,
 }
 
 /// Pieces of hair with colours of their own, as many as one character has.
@@ -97,6 +105,10 @@ impl Default for Character {
             hair_bow: None,
             marks: Vec::new(),
             extras: Vec::new(),
+            tones: Vec::new(),
+            layers: Vec::new(),
+            looks: Vec::new(),
+            at_layer: 0,
         }
     }
 }
@@ -127,6 +139,23 @@ impl Character {
     }
 
     pub fn build(&self) -> Model {
+        let mut m = self.plain();
+        if self.layers.iter().any(|l| self.uncovers(l)) {
+            let decent: Vec<Layer> = self.layers.iter().filter(|l| !self.uncovers(l)).cloned().collect();
+            crate::finish::apply(&mut m, &self.tones, &decent, &self.looks);
+        } else {
+            crate::finish::apply(&mut m, &self.tones, &self.layers, &self.looks);
+        }
+        m
+    }
+
+    /// Whether a layer would cut holes in what a teenager wears: only grown-ups go without clothes.
+    pub fn uncovers(&self, l: &Layer) -> bool {
+        l.blend == Blend::Cut && (l.on == "body" || crate::finish::belongs(&l.on, "clothes")) && !Figure::new(self.shape.settled()).whole()
+    }
+
+    /// The character before the last hand is laid on it.
+    pub fn plain(&self) -> Model {
         self.settled().built()
     }
 

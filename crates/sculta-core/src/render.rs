@@ -2566,6 +2566,13 @@ pub fn png_from_rgb(width: usize, height: usize, rgb: Vec<u8>) -> Vec<u8> {
     encode_png(&Framebuffer { w: width, h: height, rgb, alpha: Vec::new(), zbuf: Vec::new() })
 }
 
+/// Encode pixels with opacity, top row first, as a PNG file.
+#[must_use]
+pub fn png_from_rgba(width: usize, height: usize, px: &[[u8; 4]]) -> Vec<u8> {
+    let rgb = px.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    encode_png(&Framebuffer { w: width, h: height, rgb, alpha: px.iter().map(|p| p[3]).collect(), zbuf: Vec::new() })
+}
+
 /// Zero-dependency pure-Rust L1-streaming PNG encoder (2-row ring buffer = ~3 KB instead of 786 KB!).
 /// Combines PNG Sub-filter + RFC 1951 Fixed-Huffman LZ77/RLE + incremental Adler-32 in one L1-hot pass.
 fn encode_png(fb: &Framebuffer) -> Vec<u8> {
