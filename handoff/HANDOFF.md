@@ -78,7 +78,7 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 
 **Comprobado al entregar (27 de diciembre):**
 
-- Motor de personajes: 124 de 124 grupos de pruebas. Los demás crates: las 6 que ya fallaban antes de esta rama (sección 3) y `test_seeded_extreme_argument_chains…`, que es un tope de tiempo y también falla en `92379ea` en esta máquina. `npm test`, bien, también la lectura de imágenes con Python.
+- Motor de personajes: 123 de 123 grupos de pruebas. Los demás crates: las 6 que ya fallaban antes de esta rama (sección 3) y `test_seeded_extreme_argument_chains…`, que es un tope de tiempo y también falla en `92379ea` en esta máquina. `npm test`, bien, también la lectura de imágenes con Python.
 - 27 personajes: el `.vrm` solo cambia, respecto a `92379ea`, en los ocho gestos del párpado de abajo; las imágenes, en los tres que salen con uno de esos gestos.
 - La página, en Chromium sin tarjeta gráfica, en tamaño de computadora y de teléfono: 35 páginas, todos los controles, todos los movimientos, sin errores en consola. Archivos VRM 1.0 y 0.0 abiertos en una página aparte con `three-vrm`.
 - Memoria del motor: 126 MB al empezar, 395 MB tras 400 cambios, sin crecer más.
