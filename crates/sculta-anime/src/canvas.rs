@@ -980,17 +980,17 @@ mod tests {
         c.stroke(&sheet, &stroke(line, 0.03), 0);
         // Every place of the tube within reach of the line round it is covered, nothing further off.
         let (mut seen, mut both) = (0, [0, 0]);
-        for i in 0..256 * 256 {
+        for (i, on) in c.on.iter().enumerate() {
             let uv = [(i % 256) as f64 / 256.0 + 1.0 / 512.0, 1.0 - (i / 256) as f64 / 256.0 - 1.0 / 512.0];
             let Some(s) = sheet.spot(uv, None).filter(|_| (0.06..0.44).contains(&uv[0]) || (0.56..0.94).contains(&uv[0])) else { continue };
             let behind = (s.at.x.atan2(-s.at.z)).abs();
             let up = (s.at.y - 0.2).abs();
             if behind < 0.55 && up < 0.012 {
-                assert!(c.on[i] > 0.9, "a gap at {uv:?}, {behind} from the seam: {}", c.on[i]);
+                assert!(*on > 0.9, "a gap at {uv:?}, {behind} from the seam: {}", *on);
                 both[usize::from(uv[0] > 0.5)] += 1;
             }
             if up > 0.018 || behind > 1.1 {
-                assert!(c.on[i] < 0.1, "too wide at {uv:?}");
+                assert!(*on < 0.1, "too wide at {uv:?}");
             }
             seen += 1;
         }

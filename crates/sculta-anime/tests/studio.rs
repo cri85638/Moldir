@@ -142,13 +142,13 @@ fn what_is_painted_live_is_what_the_recipe_paints() {
         assert!(!ask(&mut d, go("stick", &star, p)).1.is_empty());
     }
     let (s, _) = ask(&mut d, go("stuck", &star, [0.06, 1.08]));
-    let mut new = star.clone();
+    let mut new = star;
     new[2]["at"] = s["at"].clone();
     let i = at(&parts);
     parts.insert(i, new);
     let pour = json!(["bucket", null, { "color": "#f0e0a0", "reach": 0.2 }]);
     let (s, _) = ask(&mut d, go("pour", &pour, [-0.10, 1.0]));
-    let mut new = pour.clone();
+    let mut new = pour;
     new[2]["at"] = s["at"].clone();
     parts.insert(i + 1, new);
     assert_eq!(make(&mut d, &parts, false).0["kind"], "same");
@@ -209,7 +209,7 @@ fn a_lock_is_drawn_under_the_pointer_and_changed_by_hand() {
         assert!(near(p[0], p[1], &middle) < 0.012, "{p:?} is {:.3} m off", near(p[0], p[1], &middle));
     }
     // The recipe takes it as it is, and it is there to be touched.
-    let mut own = part.clone();
+    let mut own = part;
     own[2]["points"] = s["points"].clone();
     let parts = vec![json!(["hair", "bare", {}]), json!(["head", null, { "width": 1.06, "crown": 1.05 }]), own.clone()];
     make(&mut d, &parts, true);

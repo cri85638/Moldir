@@ -17,6 +17,9 @@
 | `node todo.mjs` | un personaje con algo de todo; deja la receta (`S/e/todo.sculta`) y el `.vrm` |
 | `node resto.mjs` | video, abrir un movimiento, un proyecto del editor viejo, ropa del clóset en otra base, gestos |
 | `node mono.mjs cara girl` | toca cada control de cada página de un área y avisa si el motor se queja |
+| `node nada.mjs cara girl` | mueve cada control y dice cuáles no cambian nada del personaje |
+| `node grosor.mjs` | grosor, raíz y punta de los mechones sacados de un peinado |
+| `node nova.mjs` | el ejemplo Nova en el editor, su receta y la imagen que da en la línea de comandos |
 | `node tiempo.mjs` | cuánto tarda un cambio, del control a la pantalla |
 
 3. Del motor:
@@ -26,7 +29,9 @@
 | `iguales.sh vrm COMMIT`, `iguales.sh png COMMIT` | 25 personajes: ¿salen idénticos a los de otro commit? |
 | `una.sh crate archivo nombre…` | unas pocas pruebas de Rust, deprisa |
 | `node donde.mjs S/e/engine.wasm` | en qué punto de la imagen de cada prenda caen pecho, espalda, manga y falda |
-| `python3 dif.py a.vrm b.vrm` | en qué se distinguen dos archivos |
+| `python3 dif.py a.vrm b.vrm`, `python3 formas.py a.vrm b.vrm …` | en qué se distinguen dos archivos; qué gestos cambian |
+| `node sirven.mjs S/e/engine.wasm lashes girl` | qué medidas de una pieza no hacen nada, estilo por estilo |
+| `python3 guia.py` | corre cada llamada escrita en las guías |
 | `node desk.mjs S/e/engine.wasm`, `node perfil.mjs S/e/engine.wasm ojos` | tiempos del motor en WebAssembly (con `--cpu-prof` y `perfil.py`, en qué se van) |
 
 `guardar.sh` devuelve los cambios de esta carpeta al repositorio.

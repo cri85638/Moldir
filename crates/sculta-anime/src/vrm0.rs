@@ -96,7 +96,7 @@ pub fn extension(m: &Model, o: &FileOptions, face: Option<usize>, materials: Vec
                     json!({ "mesh": part, "index": index, "weight": 100.0 })
                 })
                 .collect();
-            let (name, preset) = FACES.iter().find(|f| f.0 == s.name).map_or_else(|| (if faces::TRACKED.iter().any(|t| t.0 == s.name) { s.name[..1].to_uppercase() + &s.name[1..] } else { s.name.to_string() }, "unknown"), |f| (f.1.to_string(), f.2));
+            let (name, preset) = FACES.iter().find(|f| f.0 == s.name).map_or_else(|| (if faces::TRACKED.iter().any(|t| t.0 == s.name) { format!("{}{}", s.name[..1].to_uppercase(), &s.name[1..]) } else { s.name.to_string() }, "unknown"), |f| (f.1.to_string(), f.2));
             json!({ "name": name, "presetName": preset, "binds": binds, "materialValues": [], "isBinary": false })
         })
         .collect();

@@ -3,7 +3,7 @@
 One HTML file that makes anime characters by hand, with Sculta's engine inside it as WebAssembly. It has the tools people know from VRoid Studio, over bodies, hair, clothes and drawings of its own. The page is in Spanish, works with mouse, pen and fingers, and needs no server or network once built.
 
 ```bash
-npm run build:wasm
+rustup target add wasm32-unknown-unknown
 mkdir -p /tmp/editor-deps && npm --prefix /tmp/editor-deps i three@0.170 @pixiv/three-vrm@3 esbuild
 EDITOR_DEPS=/tmp/editor-deps node extras/anime-editor/build.mjs editor.html
 ```

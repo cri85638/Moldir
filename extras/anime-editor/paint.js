@@ -116,7 +116,7 @@ export class PaintDesk {
 
   // Pictures in and out.
   async bring(whole) {
-    const f = await ask('image/png,image/jpeg,image/webp'); if (!f) return; const i = await createImageBitmap(f), most = whole ? 1024 : 512, k = Math.min(1, most / Math.max(i.width, i.height)), c = el('canvas', { width: Math.max(1, Math.round(i.width * k)), height: Math.max(1, Math.round(i.height * k)) }); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    const f = await ask('image/png,image/jpeg,image/webp'); if (!f) return; let i; try { i = await createImageBitmap(f); } catch { this.app.note('Ese archivo no es una imagen que se pueda abrir', true); return; } const most = whole ? 1024 : 512, k = Math.min(1, most / Math.max(i.width, i.height)), c = el('canvas', { width: Math.max(1, Math.round(i.width * k)), height: Math.max(1, Math.round(i.height * k)) }); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
     const id = `img${Date.now().toString(36)}`; await this.app.asset(id, await base64(await new Promise((y) => c.toBlob(y, 'image/png')))); return id;
   }
   async lay_picture() { const id = await this.bring(true); if (!id) return; this.add(this.on, { name: 'Imagen', ops: [{ do: 'sticker', image: id, at: [0.5, 0.5], size: 1, flat: true }] }); }

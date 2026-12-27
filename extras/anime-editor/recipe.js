@@ -1,5 +1,5 @@
 // What was chosen, and the recipe it makes: a list of parts for the engine and the same as text.
-import { FORM, LIGHT, SWING, THINGS, TONE, TOON } from './catalog.js';
+import { FORM, LIGHT, OVER, PARTS, SWING, THINGS, TONE, TOON } from './catalog.js';
 
 /** A copy that shares its texts, so that long strokes are kept only once however many steps back there are. */
 export const copy = (x) => Array.isArray(x) ? x.map(copy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, copy(v)])) : x;
@@ -20,6 +20,9 @@ export function moved(old) {
   if (s.eyes?.color) { (s.iris ??= {}).color ??= s.eyes.color; delete s.eyes.color; }
   for (const k of ['word', 'sleek', 'forward', 'maxilla']) delete s.head?.[k];
   if (s.extras) { for (const [k, on] of Object.entries(s.extras)) if (on) (s.worn ??= {})[k] ??= {}; delete s.extras; }
+  // Words of other editors, or of none, are left out.
+  for (const [p, rows] of Object.entries(PARTS)) if (s[p]?.word !== undefined && !rows.some(([k, , list]) => k === 'word' && s[p].word in list)) delete s[p].word;
+  for (const [k, list] of [['worn', THINGS], ['over', OVER]]) for (const w of Object.keys(s[k] ?? {})) if (!(w in list)) delete s[k][w];
   doc.assets ??= {}; doc.pose = { turns: {}, faces: {}, ...doc.pose }; doc.shot ??= {};
   return decent(doc);
 }

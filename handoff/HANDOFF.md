@@ -56,7 +56,10 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 - **Accesorios:** `wear(..., move=, turn=, bone=)` y `prop(..., at=, turn=, size=)` con `.glb` propios.
 - **Archivo** (`file.rs`): VRM 1.0 y 0.0, licencia, menos polígonos y huesos, una sola imagen, tamaño de imagen.
 - **Rápido:** `cache.rs` guarda cabeza, piel y ropa por separado. En la página, sin tarjeta gráfica: color de pelo 0,3 s, color de falda 0,3 s, ojos 0,35 s, cuerpo 0,8 s, contorno 0,06 s, pincel 2 ms por movimiento.
-- **Editor rehecho** (`extras/anime-editor`): nueve áreas (cara, pelo, cuerpo, ropa, accesorios, look, texturas, fotos, archivo) y 35 páginas, para computadora, tableta y teléfono. Abre los proyectos del editor anterior.
+- **Editor rehecho** (`extras/anime-editor`): nueve áreas (cara, pelo, cuerpo, ropa, accesorios, look, texturas, fotos, archivo) y 35 páginas, para computadora, tableta y teléfono. Abre los proyectos del editor anterior. Solo ofrece las medidas que hacen algo en lo que lleva el personaje (`IDLE` y `room` en `recipe.js`; la lista la saca `sirven.mjs`).
+- **Ejemplo con todo:** Nova (`examples/anime/nova.sculta` y en el menú del editor).
+
+**Fallos encontrados de paso y corregidos:** «entrecerrar» estaba declarado desde la ronda 24 y el motor nunca lo usaba: ahora el párpado de abajo sube en `smile`, `laugh`, `grin`, `smug` y en cuatro gestos del seguimiento facial (lo demás del archivo sale idéntico al de `92379ea`; se ve con `iguales.sh` y `formas.py`). `wink` y `joy` por sí solos no cerraban los ojos.
 
 **Decisiones de seguridad, no quitarlas:** el archivo declara siempre que no se permite uso sexual; `cut` no abre la ropa ni la piel de Chica y Chico, y el editor no lo ofrece; «ver solo esta pieza» no existe para la piel.
 

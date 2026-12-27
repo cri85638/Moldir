@@ -56,15 +56,23 @@ class App {
   async rebuild() {
     clearTimeout(this.timer); if (this.busy) { this.again = true; return this.busy; } this.pending = false;
     const slow = setTimeout(() => this.note('Actualizando…'), 260);
-    this.busy = (async () => { try { await this.show(await this.engine.ask({ do: 'make', base: this.doc.base, parts: calls(this.doc, this.hair.lifted), hair: this.mode === 'hair' })); } catch (e) { this.note(e.message, true); } })();
+    this.busy = (async () => { const sent = copy(this.doc); try { await this.show(await this.engine.ask({ do: 'make', base: sent.base, parts: calls(sent, this.hair.lifted), hair: this.mode === 'hair' })); this.good = sent; this.refusals = 0; } catch (e) { this.refused(e, sent); } })();
     await this.busy; clearTimeout(slow); this.busy = null; if (this.again) { this.again = false; return this.rebuild(); }
+  }
+  /** What the engine refuses is taken back, so that nobody is left with a character that cannot be shown. */
+  refused(e, sent) {
+    this.refusals = (this.refusals ?? 0) + 1; if (this.refusals > 2) { this.note(e.message, true); return; } const first = !this.good, why = e.message.replace(/ \(usage: .*$/s, '');
+    // What was kept from the last visit is not lost: it waits in the closet.
+    if (first) { this.store.hangUp({ id: `c${Date.now()}`, kind: 'all', name: sent.name || 'Recuperado', picture: '', data: sent }); this.past = []; this.at = -1; this.doc = fresh(sent.base); }
+    else { if (!this.dirty && this.at > 0) { this.past.splice(this.at); this.at = this.past.length - 1; } this.doc = copy(this.good); }
+    this.dirty = false; this.pending = false; this.adopt(); if (first) this.commit(true); else { this.store.keep(this.doc); this.steps(); } this.draw(); this.again = true; this.sorry = first ? `Lo guardado no se pudo abrir y quedó en el clóset (${why})` : `No se pudo aplicar, así que lo deshice (${why})`;
   }
   /** Answers are shown in the order they were given. */
   show(r) {
     const run = async () => {
       const all = await this.stage.apply(r), v = values(this.doc), h = v.body.height, s = this.stage; s.size = { top: h, chin: h - h / v.body.heads };
       if (all) { this.hair.dispose(); this.live.wear(s.vrm); if (!s.framed) s.frame(this.area.view); this.hair.comb(); }
-      if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.advice(r.said.warn ?? [])); this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); this.isReady();
+      if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.sorry ?? this.advice(r.said.warn ?? []), Boolean(this.sorry)); this.sorry = null; this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); this.isReady();
     };
     this.chain = this.chain.then(run, run); return this.chain;
   }

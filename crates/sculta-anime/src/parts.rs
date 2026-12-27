@@ -991,7 +991,8 @@ impl Character {
             "joint" => {
                 let bone = name.ok_or("joint() needs the name of a bone, such as \"leftUpperArm\" or \"head\"")?;
                 if bone == "none" {
-                    (self.joints.clear(), self.grips.clear());
+                    self.joints.clear();
+                    self.grips.clear();
                     return Ok(());
                 }
                 let i = self.joints.iter().position(|j| j.0 == bone).unwrap_or_else(|| { self.joints.push((bone.into(), [0.0; 3])); self.joints.len() - 1 });

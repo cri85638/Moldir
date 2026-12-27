@@ -53,7 +53,7 @@ fn locks_by_hand_have_colours_of_their_own() {
     let red = part("strand", "free", &[("points", text(LOCK)), ("color", text("#c02030")), ("mirror", Arg::Flag(true))]);
     let blue = part("strands", "fringe", &[("count", num(5.0)), ("color", text("#2040c0")), ("section", text("diamond")), ("twist", num(90.0))]);
     let plain = part("strand", "free", &[("points", text(LOCK))]);
-    let m = design("girl", &[part("hair", "bare", &[]), red.clone(), blue, plain]).build();
+    let m = design("girl", &[part("hair", "bare", &[]), red, blue, plain]).build();
     sound(&m);
     let average = |n: &str| m.toons.iter().find(|t| t.name == n).expect("material").image.average();
     let (a, b) = (average("hair_2"), average("hair_3"));
@@ -91,7 +91,7 @@ fn groups_grow_on_every_side_of_the_head() {
 fn hair_swings_as_it_is_told() {
     let long = part("hair", "long", &[]);
     let of = |parts: &[Part]| design("girl", parts).build();
-    let (usual, told) = (of(&[long.clone()]), of(&[long, part("swing", "all", &[("gravity", num(0.3))]), part("swing", "back", &[("stiff", num(0.5)), ("bones", num(3.0)), ("limit", num(60.0))])]));
+    let (usual, told) = (of(std::slice::from_ref(&long)), of(&[long, part("swing", "all", &[("gravity", num(0.3))]), part("swing", "back", &[("stiff", num(0.5)), ("bones", num(3.0)), ("limit", num(60.0))])]));
     let back = |m: &Model| m.springs.iter().filter(|s| s.name.starts_with("back")).map(|s| (s.stiffness, s.gravity, s.limit, s.bones.len())).collect::<Vec<_>>();
     let (a, b) = (back(&usual), back(&told));
     assert!(!a.is_empty() && a.len() == b.len());
@@ -214,7 +214,7 @@ fn mistakes_with_paint_are_answered() {
     assert!(bad(&[layer.clone(), part("brush", "", &[("points", text("0.5"))])]).contains("(u, v)"));
     assert!(bad(&[layer.clone(), part("brush", "", &[("points", text("0.5,1.5"))])]).contains("0 to 1"));
     assert!(bad(&[layer.clone(), part("sticker", "", &[("at", Arg::Points(vec![[0.5, 0.5, 0.0]])), ("image", text("data:image/png;base64,AAAA"))])]).contains("not a PNG"));
-    assert!(bad(&[layer.clone(), part("sticker", "star", &[])]).contains("at=(u, v)"));
+    assert!(bad(&[layer, part("sticker", "star", &[])]).contains("at=(u, v)"));
     assert!(bad(&[part("layer", "top", &[("blend", text("mix"))])]).contains("multiply"));
     let c = design("girl", &[part("layer", "coat", &[]), part("tone", "wings", &[("hue", num(9.0))])]);
     let said = c.missing(&c.build());
