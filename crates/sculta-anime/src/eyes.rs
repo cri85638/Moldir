@@ -387,7 +387,10 @@ impl Head<'_> {
         let calm = mix(low[1] + 0.12, 0.30 * line(low[0]) - 0.40 - 0.36 * bow * self.face.eye_height.raised(-0.6), 0.75);
         let meet = mix(calm, bow * 0.75 - 0.45, e.joy);
         let gap = 0.02;
-        [[mix(up[0], low[0], shut), mix(up[1], meet + gap, shut)], [low[0], mix(low[1], meet - gap, shut)]]
+        let (top, base) = (mix(up[1], meet + gap, shut), mix(low[1], meet - gap, shut));
+        // Narrowed eyes: the lower lid comes up, close to the middle of what is open.
+        let base = mix(base, (0.5 * (top + base) - gap).max(base), 0.9 * e.squint);
+        [[mix(up[0], low[0], shut), top], [low[0], base]]
     }
 
     fn eye_point(&self, side: f64, e: [f64; 2], back: f64) -> Vec3 {

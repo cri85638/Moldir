@@ -158,7 +158,9 @@ const OPEN: Expression = Expression { mouth: 1.05, round: 0.12, smile: 0.40, jaw
 /// (`blend`) or all (`none`), as the format calls it. Eyes that are shut must not be shut again.
 pub fn leaves(name: &str, own: &[(&'static str, Expression)]) -> [&'static str; 2] {
     let Some((_, x)) = own.iter().chain(&NAMED).find(|x| x.0 == name).filter(|_| !matches!(name, "blink" | "blinkLeft" | "blinkRight" | "aa" | "ih" | "ou" | "ee" | "oh")) else { return ["none"; 2] };
-    [if x.eyes < 0.1 { "block" } else if (x.eyes - 1.0).abs() > 0.25 { "blend" } else { "none" }, if x.mouth > 0.15 { "blend" } else { "none" }]
+    // Smiling and winking shut them as well.
+    let eyes = x.open() * (1.0 - x.wink.abs());
+    [if eyes < 0.1 { "block" } else if (eyes - 1.0).abs() > 0.25 { "blend" } else { "none" }, if x.mouth > 0.15 { "blend" } else { "none" }]
 }
 
 /// What a tracked movement starts from: the calm face for all but one.

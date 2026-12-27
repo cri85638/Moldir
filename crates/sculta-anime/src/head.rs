@@ -159,13 +159,19 @@ impl Expression {
         }
         // A wink closes one eye as far as it goes, and leaves the other as much at rest.
         let w = self.wink.abs();
-        if self.wink * side < 0.0 {
+        let e = if self.wink * side < 0.0 {
             Self { eyes: mix(self.eyes, Self::CALM.eyes, w), joy: self.joy * (1.0 - w), ..*self }
         } else if w > 0.0 {
             Self { eyes: self.eyes.min(Self::CALM.eyes * (1.0 - w)), ..*self }
         } else {
             *self
-        }
+        };
+        Self { eyes: e.open(), ..e }
+    }
+
+    /// How far the eyes are open: those that smile close as they do, unless they are closer already.
+    pub(crate) fn open(&self) -> f64 {
+        self.eyes.min(self.eyes.max(1.0) * (1.0 - self.joy))
     }
 
     pub const CALM: Self = Self { eyes: 1.0, joy: 0.0, mouth: 0.0, round: 0.0, smile: 0.75, brow: 0.0, brow_slant: 0.0, wink: 0.0, wave: 0.0, iris: 1.0, puff: 0.0, squint: 0.0, only: 0.0, lips: Lips::STILL, jaw: [0.0; 3], cheek: [0.0; 2], sneer: [0.0; 2] };

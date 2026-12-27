@@ -275,6 +275,28 @@ fn a_wink_closes_one_eye_by_itself() {
 }
 
 #[test]
+fn every_measure_of_a_face_moves_something_by_itself() {
+    // Teeth and tongue need an open mouth, and so does how round it is.
+    let far = [("eyes", 0.0), ("joy", 1.0), ("squint", 1.0), ("wink", 1.0), ("iris", 0.4), ("brow", 1.0), ("slant", 1.0), ("mouth", 1.0), ("round", 1.0), ("smile", -1.0), ("wide", 1.0), ("narrow", 0.5), ("aside", 1.0), ("wave", 1.0), ("teeth", 1.0), ("tongue", 1.0), ("cheek", 1.0), ("puff", 1.0), ("sneer", 1.0)];
+    let faces: Vec<String> = far.iter().map(|(k, _)| format!("only_{k}")).collect();
+    let mut all = vec![part("expression", "still", &[("mouth", num(0.6))])];
+    all.extend(far.iter().zip(&faces).map(|((k, x), n)| part("expression", n, &if *k == "mouth" { vec![(*k, num(*x))] } else { vec![("mouth", num(0.6)), (*k, num(*x))] })));
+    let m = design("girl", &all).build();
+    let of = |n: &str| &m.shapes.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("no {n}")).moves;
+    for n in &faces {
+        let still = of("still");
+        let most = of(n).iter().map(|(k, d)| {
+            let was = still.iter().find(|s| s.0 == *k).map(|s| &s.1);
+            d.iter().enumerate().map(|(i, d)| (*d - was.map_or(sculta_core::math::Vec3::ZERO, |w| w[i])).len()).fold(0.0, f64::max)
+        }).fold(0.0, f64::max);
+        assert!(most > 0.0006, "{n} moves only {most}");
+    }
+    // Eyes that smile are shut, and must not be shut again by a blink.
+    let e = &json(&vrm::write(&m))["extensions"]["VRMC_vrm"]["expressions"]["custom"];
+    assert_eq!((e["only_joy"]["overrideBlink"].as_str(), e["only_wink"]["overrideBlink"].as_str(), e["only_brow"]["overrideBlink"].as_str()), (Some("block"), Some("block"), Some("none")));
+}
+
+#[test]
 fn hands_and_feet_go_where_they_are_taken() {
     let place = |x: f64, y: f64, z: f64| ("at", Arg::Points(vec![[x, y, z]]));
     for who in ["girl", "man"] {
