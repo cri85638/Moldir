@@ -202,6 +202,8 @@ struct Live {
     last: Option<(Ray, Option<Spot>)>,
     /// What shows below the pen, for the blur.
     seen: Option<Vec<Px>>,
+    /// The page has the picture in this size.
+    whole: bool,
 }
 
 /// The character on the desk.
@@ -354,13 +356,17 @@ impl Desk {
     /// `make` (`base`, `parts`, `hair`), `again` (everything anew), `asset` (`name`, `data`), `file`, `count`,
     /// `pick` (`ray`, `on`), `colour`, `net` (`on`), `paint` (`phase`, `on`, `layer`, `part`, `rays` or `uv`),
     /// `guide` (`lift`), `draw` (`start`, `rays`, `lift`, `part`), `lock` (`part`, `change`), `strand` (`ray`),
-    /// `strands`, `loosen` (`group`), `reach` (`grip`, `to`, `pose`), `motion` (`frames`) and `play` (`data`).
+    /// `strands`, `stamp` (`word`, `size`), `loosen` (`group`), `reach` (`grip`, `to`, `pose`), `motion` (`frames`) and `play` (`data`).
     pub fn call(&mut self, question: &str) -> Result<Answer, String> {
         let r: Value = serde_json::from_str(question).map_err(|e| format!("not a question: {e}"))?;
         match r["do"].as_str().unwrap_or_default() {
             "make" => self.make(&r),
+            // `known` says that the page still has its pictures.
             "again" => {
-                self.seen = None;
+                match &mut self.seen {
+                    Some(s) if r["known"] == true => s.body = !s.body,
+                    s => *s = None,
+                }
                 self.view(false)
             }
             "asset" => {
@@ -390,6 +396,7 @@ impl Desk {
             }
             "draw" => self.draw(&r),
             "lock" => self.lock(&r),
+            "stamp" => Self::stamp(&r),
             "strand" => self.strand(&r),
             "strands" => self.strands(),
             "loosen" => self.loosen(&r),
@@ -418,8 +425,7 @@ impl Desk {
                 props.push(self.prop(p)?);
                 continue;
             }
-            let part = part_of(p)?;
-            c.apply(&part).map_err(|e| format!("{}: {e}", part.kind))?;
+            c.apply(&self.part(p)?).map_err(|e| format!("{}: {e}", p[0].as_str().unwrap_or_default()))?;
         }
         let mut m = c.build();
         for (at, mesh) in &props {
@@ -450,6 +456,19 @@ impl Desk {
         let mut out = self.view(r["hair"] == true)?;
         out.said["warn"] = json!(warn);
         Ok(out)
+    }
+
+    /// A part whose picture may be one that the page has brought: `"image": "@name"`.
+    fn part(&self, v: &Value) -> Result<Part, String> {
+        let mut part = part_of(v)?;
+        for (_, a) in part.args.iter_mut().filter(|a| a.0 == "image") {
+            if let Arg::Text(t) = a {
+                if let Some(name) = t.strip_prefix('@') {
+                    *a = Arg::Bytes(self.assets.get(name).ok_or_else(|| format!("there is no picture \"{name}\""))?.clone().into());
+                }
+            }
+        }
+        Ok(part)
     }
 
     /// `["prop", "head", {"file": name, "at": , "turn": , "size": }]`: something the page has brought.
@@ -644,6 +663,18 @@ impl Desk {
 
 /// Painting.
 impl Desk {
+    /// A sticker on nothing, `size` pixels wide.
+    fn stamp(r: &Value) -> Result<Answer, String> {
+        let shape = crate::stickers::Shape::Drawn(r["word"].as_str().and_then(crate::stickers::named).ok_or("stamp: there is no such sticker")?);
+        let n = r["size"].as_u64().unwrap_or(64).clamp(8, 512) as usize;
+        let half = 0.5 * n as f64;
+        let px = (0..n * n).flat_map(|i| {
+            let p = [((i % n) as f64 + 0.5 - half) / half, (half - (i / n) as f64 - 0.5) / half];
+            crate::stickers::at(&shape, p, 1.0 / half, None, None).map_or([0; 4], |(c, a)| [c[0], c[1], c[2], a].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
+        });
+        Ok(Answer { said: json!({ "size": n }), data: px.collect() })
+    }
+
     /// Lays everything out for a gesture on the layer that has the number `at` among all layers.
     fn ready(&mut self, at: usize) -> Result<(), String> {
         let c = self.who()?;
@@ -662,8 +693,10 @@ impl Desk {
         let low = canvas.composed(&all[..i]);
         let px = canvas.layer(&own[i], &all[..i]).to_vec();
         let high: Vec<Pixels> = (i + 1..own.len()).map(|n| canvas.layer(&own[n], &all[..n])).collect();
-        let mut live = Live { on, layer_at: at, toon: self.model.parts[*k].toon, canvas: canvas.clone(), at: i, now: px.clone(), out: low.clone(), low, px, high, own, stroke: None, cover: Cover::new(&canvas.sheet), touched: NOWHERE, done: Vec::new(), last: None, seen: None };
+        let mut live = Live { on, layer_at: at, toon: self.model.parts[*k].toon, canvas: canvas.clone(), at: i, now: px.clone(), out: low.clone(), low, px, high, own, stroke: None, cover: Cover::new(&canvas.sheet), touched: NOWHERE, done: Vec::new(), last: None, seen: None, whole: false };
         let (w, h) = (live.canvas.sheet.w, live.canvas.sheet.h);
+        let i = &self.model.toons[live.toon].image;
+        live.whole = (i.w, i.h) == (w, h);
         live.shown([0, 0, w, h]);
         self.live = Some(live);
         Ok(())
@@ -675,6 +708,13 @@ impl Desk {
         let phase = r["phase"].as_str().unwrap_or("ready");
         self.ready(r["layer"].as_u64().ok_or("paint: takes the number of a layer")? as usize)?;
         let on = self.live.as_ref().map(|l| l.on.clone()).unwrap_or_default();
+        // What it holds: a brush without its way yet, or a bucket or sticker without its place.
+        let mut part = r["part"].clone();
+        if part.is_array() {
+            let (k, v) = if phase == "start" { ("points", json!("0,0")) } else { ("at", json!([0.5, 0.5])) };
+            part[2][k] = v;
+        }
+        let mut held = if part.is_array() && matches!(phase, "start" | "pour" | "stick" | "stuck") { Some(self.part(&part)?) } else { None };
         // Where the pen went, as rays or as places in the picture.
         let k = self.model.parts.iter().position(|p| p.name == on).ok_or("the piece is gone")?;
         let sheet = self.sheet(k);
@@ -689,9 +729,7 @@ impl Desk {
             "start" | "move" => {
                 if phase == "start" {
                     live.dropped();
-                    let mut p = r["part"].clone();
-                    p[2]["points"] = json!("0,0");
-                    live.stroke = Some(live.stroke_of(&p)?);
+                    live.stroke = Some(live.stroke_of(held.as_ref().ok_or("paint: takes a part")?)?);
                     if live.stroke.as_ref().is_some_and(|s| s.tip == Tip::Blur) {
                         live.seen = Some(live.below());
                     }
@@ -712,9 +750,9 @@ impl Desk {
                 let Some(at) = spot() else {
                     return Ok(live.told(said, old));
                 };
-                let mut p = r["part"].clone();
-                p[2]["at"] = json!(at);
-                let op = live.op_of(&p)?;
+                let part = held.as_mut().ok_or("paint: takes a part")?;
+                part.args.iter_mut().filter(|a| a.0 == "at").for_each(|a| a.1 = Arg::Points(vec![[at[0], at[1], 0.0]]));
+                let op = live.op_of(part)?;
                 said["at"] = json!(at);
                 let area = live.put(&op, phase != "stick");
                 joined(old, area)
@@ -743,16 +781,15 @@ impl Live {
         &self.own[self.at]
     }
 
-    /// A step on this layer from its words.
-    fn op_of(&self, p: &Value) -> Result<Op, String> {
-        let part = part_of(p)?;
+    /// A step on this layer.
+    fn op_of(&self, part: &Part) -> Result<Op, String> {
         let mut c = Character { layers: vec![Layer { ops: Vec::new(), ..self.layer().clone() }], ..Character::default() };
-        c.apply(&part).map_err(|e| format!("{}: {e}", part.kind))?;
+        c.apply(part).map_err(|e| format!("{}: {e}", part.kind))?;
         c.layers.remove(0).ops.pop().ok_or_else(|| format!("{} does not paint", part.kind))
     }
 
-    fn stroke_of(&self, p: &Value) -> Result<Stroke, String> {
-        match self.op_of(p)? { Op::Stroke(s) => Ok(Stroke { points: Vec::new(), ..s }), _ => Err("not a brush".into()) }
+    fn stroke_of(&self, part: &Part) -> Result<Stroke, String> {
+        match self.op_of(part)? { Op::Stroke(s) => Ok(Stroke { points: Vec::new(), ..s }), _ => Err("not a brush".into()) }
     }
 
     /// All that shows up to this layer.
@@ -781,7 +818,8 @@ impl Live {
     }
 
     /// The picture in an area, for the page.
-    fn told(&self, mut said: Value, area: [usize; 4]) -> Answer {
+    fn told(&mut self, mut said: Value, area: [usize; 4]) -> Answer {
+        let area = if std::mem::replace(&mut self.whole, true) { area } else { [0, 0, self.canvas.sheet.w, self.canvas.sheet.h] };
         let [x0, y0, x1, y1] = area;
         if x1 <= x0 || y1 <= y0 {
             return Answer::of(said);
@@ -1058,7 +1096,7 @@ impl Desk {
                 let (move_by, soft) = (to - old, c["soft"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0));
                 let places: Vec<Vec3> = t.points.iter().map(at).collect();
                 for (j, p) in t.points.iter_mut().enumerate() {
-                    let near = if j == i { 1.0 } else { soft * (-((places[j] - places[i]).len() / 0.30).powi(2)).exp() };
+                    let near = if j == i { 1.0 } else { (-((places[j] - places[i]).len() / (0.45 * soft + 1e-6)).powi(2)).exp() };
                     (p[0], p[1], p[2]) = (p[0] + move_by.x * near, p[1] + move_by.y * near, p[2] + move_by.z * near);
                 }
             }

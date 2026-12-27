@@ -1117,8 +1117,9 @@ impl Character {
             "sticker" => {
                 let shape = match (part.word.as_deref(), get("image")) {
                     (Some(w), None) => Shape::Drawn(stickers::named(w).unwrap_or(0)),
-                    (None, Some(Arg::Text(t))) => Shape::glued(&sculta_core::picture::from_base64(t)?)?,
-                    (None, Some(Arg::Bytes(b))) => Shape::glued(b)?,
+                    // Read once, however often the recipe is made.
+                    (None, Some(Arg::Text(t))) => crate::cache::made_once(format!("glued {:x}", crate::canvas::digest(t)), || Shape::glued(&sculta_core::picture::from_base64(t)?))?,
+                    (None, Some(Arg::Bytes(b))) => crate::cache::made_once(format!("glued {:x}", crate::canvas::digest(b)), || Shape::glued(b))?,
                     (Some(_), Some(_)) => return Err("a sticker is a shape or an image=, not both".into()),
                     _ => return Err(format!("sticker() needs a shape ({}) or image= with a PNG picture", STICKER_NAMES.join("|"))),
                 };

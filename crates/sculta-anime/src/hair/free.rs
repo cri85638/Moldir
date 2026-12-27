@@ -338,7 +338,8 @@ pub fn retouched(points: &[[f64; 4]], stroke: &[Vec3], reach: f64) -> Vec<[f64; 
     }
     let widths: Vec<f64> = evened(points, points.len()).iter().map(|p| p[3]).collect();
     let rows: Vec<[f64; 4]> = out.iter().map(|p| [p.x, p.y, p.z, 0.0]).collect();
-    let mut fresh = few(&smoothed(&smoothed(&rows, 0.8), 0.8), points.len().max(5), 0.006);
+    let calm = (0..4).fold(rows, |r, _| smoothed(&r, 0.8));
+    let mut fresh = few(&calm, points.len().clamp(5, 8), 0.009);
     let most = fresh.len() - 1;
     for (i, p) in fresh.iter_mut().enumerate() {
         let t = i as f64 / most as f64 * (widths.len() - 1) as f64;

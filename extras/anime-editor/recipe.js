@@ -1,0 +1,120 @@
+// What was chosen, and the recipe it makes: a list of parts for the engine and the same as text.
+import { FORM, SWING, THINGS, TONE, TOON } from './catalog.js';
+
+/** A copy that shares its texts, so that long strokes are kept only once however many steps back there are. */
+export const copy = (x) => Array.isArray(x) ? x.map(copy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, copy(v)])) : x;
+export const fresh = (base = 'girl') => ({ v: 2, name: '', base, state: {}, bare: false, assets: {}, pose: { turns: {}, faces: {} }, shot: {} });
+export const adult = (doc) => MEASURES[doc.base].adult;
+
+/** Only grown-ups take their clothes off, down to a body of one plain colour, smooth as a doll's. */
+export function decent(doc) {
+  if (adult(doc)) return doc;
+  doc.bare = false; for (const p of ['top', 'bottom']) if (doc.state[p]?.word === 'none') delete doc.state[p];
+  return doc;
+}
+/** Brings what earlier editors saved to the present form. */
+export function moved(old) {
+  const doc = Object.assign(fresh(), copy(old)); if (!(doc.base in MEASURES) || doc.base === 'all') doc.base = 'girl'; doc.v = 2;
+  const s = doc.state ??= {};
+  // The colour of the eyes has had a part of its own since the third editor, and there is one type of face.
+  if (s.eyes?.color) { (s.iris ??= {}).color ??= s.eyes.color; delete s.eyes.color; }
+  for (const k of ['word', 'sleek', 'forward', 'maxilla']) delete s.head?.[k];
+  if (s.extras) { for (const [k, on] of Object.entries(s.extras)) if (on) (s.worn ??= {})[k] ??= {}; delete s.extras; }
+  doc.assets ??= {}; doc.pose = { turns: {}, faces: {}, ...doc.pose }; doc.shot ??= {};
+  return decent(doc);
+}
+
+const garment = (p, w) => w === 'none' ? `no_${p}` : w;
+const SKIRTED = ['tunic', 'gown', 'tabard', 'kimono'];
+/** How far a measure goes for what is worn, or null where it has none. */
+export function room(v, p, k) {
+  const w = v[p]?.word;
+  if (p === 'top') {
+    const plain = ['top', 'dress'].includes(w), old = ['tunic', 'gown', 'tabard'].includes(w);
+    if (w === 'none') return k === 'word' ? undefined : null;
+    if (k === 'neckline') return plain ? undefined : null; if (k === 'bare') return plain || ['shirt', 'tshirt'].includes(w) ? undefined : null; if (['flare', 'pleats'].includes(k)) return w === 'dress' ? undefined : null;
+    if (['pattern', 'ink'].includes(k)) return old || (k === 'ink' && v.top.pattern === 'plain') ? null : undefined; if (k === 'puff') return old || v.top.bare ? null : undefined; if (k === 'sleeves' && v.top.bare) return null;
+    if (k === 'hem') return w === 'dress' ? [0.04, 0.51] : SKIRTED.includes(w) ? [0.03, 0.55] : [0.58, 0.74];
+  }
+  if (p === 'bottom') {
+    if (['none', 'hose', 'wrap'].includes(w)) return k === 'word' || (k === 'color' && w === 'hose') ? undefined : null;
+    if (k === 'pleats') return w === 'skirt' ? undefined : null; if (k === 'hem' && w === 'pants') return null; if (k === 'ink' && ['plain', 'plaid'].includes(v.bottom.pattern)) return null;
+  }
+  if (p === 'shoes') { if (k === 'height') return w === 'boots' ? undefined : null; if (k === 'trim') return w === 'sandals' || (w === 'boots' && v.shoes.height === 'knee') ? undefined : null; if (k === 'color' && w === 'barefoot') return null; }
+  if (p === 'neckwear') { if (k === 'size' && w !== 'bow') return null; if (k === 'color' && w === 'none') return null; }
+  if (p === 'mouth' && k === 'full' && v.mouth.lips === 'none') return null;
+  return undefined;
+}
+/** The measures in force: base, then shape of the eyes, style and garments, then single changes. */
+export function values(doc) {
+  const m = MEASURES[doc.base], v = copy(m.start), s = doc.state; v.limits = copy(m.limits); v.top.bare = false; v.top.flare = 1; v.top.pleats = false;
+  // Shape before lashes, which a shape brings along.
+  for (const p of ['body', 'head', 'hair', 'eyes', 'lashes', 'iris', 'brows']) for (const [part, keys] of Object.entries(m[p]?.[s[p]?.word] ?? {})) if (part === 'limits') Object.assign(v.limits, copy(keys)); else Object.assign(v[part], keys);
+  for (const p of ['top', 'bottom', 'shoes']) {
+    const w = s[p]?.word; if (!w || w === v[p].word) continue;
+    const g = m.wear[w === 'barefoot' ? w : garment(p, w)]; if (!g) continue; Object.assign(v[p], g[p], { word: w });
+    if (p === 'top') { Object.assign(v.neckwear, g.neckwear); if (['tunic', 'gown', 'kimono', 'dress'].includes(w)) for (const q of ['bottom', 'socks', 'shoes']) Object.assign(v[q], g[q]); if (w === 'dress') v.top.hem = 0.4; }
+  }
+  if (v.shoes.word === 'none') v.shoes.word = 'barefoot';
+  for (const [p, keys] of Object.entries(s)) if (v[p] && !Array.isArray(keys)) Object.assign(v[p], keys);
+  return v;
+}
+
+const only = (keys, ok) => Object.fromEntries(Object.entries(keys).filter(([k, v]) => ok.includes(k) && v !== undefined));
+const set = (keys) => Object.fromEntries(Object.entries(keys).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+/** Text for one measure of a stroke, a lock and the like: never more digits than count. */
+const near = (x) => typeof x === 'number' ? +x.toFixed(5) : x;
+
+/** The recipe as [name, word, measures], in the order the engine takes them. */
+export function calls(doc, lifted) {
+  const { state: s } = doc, v = values(doc), out = [], put = (kind, word, keys = {}) => out.push([kind, word || null, Object.fromEntries(Object.entries(set(keys)).map(([k, x]) => [k, near(x)]))]);
+  // Hair first: its colour also tints brows and lashes, which may have their own.
+  for (const p of ['body', 'head', 'nose', 'mouth', 'hair', 'bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'eyes', 'lashes', 'iris', 'brows']) {
+    const { word, ...keys } = s[p] ?? {}; if (word || Object.keys(keys).length) put(p, word, keys);
+  }
+  for (const m of s.marks ?? []) put('mark', m.word, only(m, ['x', 'y', 'size', 'turn', 'color', 'both']));
+  const l = s.locks ?? {};
+  if (l.own === false) put('hair', null, { own: false });
+  for (const d of s.dye ?? []) put('dye', null, d);
+  for (const [i, t] of (l.strands ?? []).entries()) if (!t.off && !lifted?.has(i)) put('strand', 'free', only(t, ['points', ...FORM.map((f) => f[0]), 'follow']));
+  for (const { word, off, ...keys } of l.groups ?? []) if (!off) put('strands', word, keys);
+  for (const [zone, keys] of Object.entries(l.swing ?? {})) if (Object.keys(keys).length) put('swing', zone, only(keys, SWING.map((r) => r[0])));
+  for (const p of ['top', 'bottom', 'shoes', 'neckwear']) {
+    const { word, ...own } = s[p] ?? {}; if (!word && !Object.keys(own).length) continue;
+    const w = word ?? v[p].word, keys = Object.fromEntries(Object.entries(own).filter(([k]) => room(v, p, k) !== null));
+    if (w === 'none' || w === 'barefoot') { put('wear', p === 'neckwear' ? 'no_neckwear' : w === 'barefoot' ? w : garment(p, w)); continue; }
+    if (p === 'bottom' && w === 'wrap') continue;
+    if (p === 'top') { if (keys.bare) keys.sleeves = 'none'; delete keys.bare; }
+    put('wear', w, keys);
+  }
+  if (Object.keys(s.socks ?? {}).length) put('wear', 'socks', s.socks);
+  for (const [w, keys] of Object.entries(s.over ?? {})) put('wear', w, w === 'belt' ? only(keys, ['color']) : keys);
+  for (const t of s.trims ?? []) put('wear', t.word, only(t, ['at', 'color', 'size']));
+  for (const [w, k] of Object.entries(s.worn ?? {})) {
+    if (!THINGS[w]) continue; const [, kinds, second, more] = THINGS[w], old = ['glasses', 'hair_bow', 'cat_ears'].includes(w);
+    put('wear', w, only(k, [...(kinds ? ['kind'] : []), ...(w === 'cat_ears' ? [] : ['color']), ...(second ? ['trim'] : []), 'size', ...(more === 'side' ? ['at'] : more === 'height' ? ['height'] : []), ...(w === 'gloves' ? [] : ['move', 'turn', 'bone'])].filter((x) => !(old && x === 'kind'))));
+  }
+  if (doc.bare && adult(doc)) for (const w of ['no_top', 'no_bottom', 'barefoot']) put('wear', w);
+  for (const p of s.props ?? []) if (!p.off) put('prop', p.bone, only(p, ['file', 'at', 'turn', 'size']));
+  for (const [on, k] of Object.entries(s.tones ?? {})) if (Object.keys(k).length) put('tone', on, only(k, TONE.map((r) => r[0])));
+  const names = new Set();
+  for (const p of s.paint ?? []) {
+    // A name said twice would be the same layer.
+    const name = p.name && !names.has(p.on + p.name) ? p.name.replaceAll('"', "'") : ''; names.add(p.on + p.name);
+    put('layer', p.on, { name, ...(p.blend && p.blend !== 'normal' ? { blend: p.blend } : {}), ...(p.opacity < 1 ? { opacity: p.opacity } : {}), ...(p.locked ? { locked: true } : {}), ...(p.hidden ? { hidden: true } : {}) });
+    for (const { do: kind, word, image, ...keys } of p.ops) put(kind, word, image ? { ...keys, image: doc.assets[image] } : keys);
+  }
+  for (const [on, k] of Object.entries(s.toon ?? {})) if (Object.keys(k).length) put('toon', on, only(k, TOON.map((r) => r[0])));
+  for (const [n, k] of Object.entries(s.faces ?? {})) put('expression', n, k);
+  if (Object.keys(s.file ?? {}).length) put('file', null, s.file);
+  return out;
+}
+
+const lit = (x) => typeof x === 'string' ? `"${x.replaceAll('\\', '/').replaceAll('"', "'")}"` : Array.isArray(x) ? `(${x.map(lit).join(', ')})` : typeof x === 'number' ? String(+x.toFixed(5)) : String(x);
+/** The recipe in Sculta's language, with the pose if it is asked for. */
+export function recipe(doc, { pose = false, turned = [] } = {}) {
+  const say = ([kind, word, keys]) => kind === 'prop' ? `prop(${lit(word)}, load(${lit(keys.file)})${Object.entries(keys).filter(([k]) => k !== 'file').map(([k, v]) => `, ${k}=${lit(v)}`).join('')})` : `${kind}(${[...(word ? [lit(word)] : []), ...Object.entries(keys).map(([k, v]) => `${k}=${lit(v)}`)].join(', ')})`;
+  const parts = calls(doc).map(say); let end = '';
+  if (pose) { for (const [bone, [x, y, z]] of turned) parts.push(`joint(${lit(bone)}, x=${lit(x)}, y=${lit(y)}, z=${lit(z)})`); const f = Object.entries(doc.pose.faces).filter(([, k]) => k > 0.01).map(([n, k]) => k < 0.99 ? `${n}:${+k.toFixed(2)}` : n).join(' '); end = `, pose="t"${f ? `, face="${f}"` : ''}`; }
+  return `personaje = character("${doc.base}", [${parts.length ? `\n  ${parts.join(',\n  ')}\n` : ''}]${end})`;
+}

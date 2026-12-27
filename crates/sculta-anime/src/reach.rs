@@ -89,7 +89,6 @@ fn limb(m: &Model, pose: &mut Pose, names: [&str; 3], hinge: Vec3, middle: bool,
     let rest = [a, b, c].map(|i| m.bones[i].at);
     let (long, short) = ((rest[1] - rest[0]).len(), (rest[2] - rest[1]).len());
     let root = at[a];
-    // The end keeps the way it looked.
     let kept = spin[c];
     let to = if middle { at[c] } else { goal };
     let way = to - root;
@@ -132,7 +131,10 @@ fn limb(m: &Model, pose: &mut Pose, names: [&str; 3], hinge: Vec3, middle: bool,
     let parent = m.bones[a].parent.map_or(turn([0.0; 3]), |p| spin[p]);
     set(pose, names[0], degrees(&mul(&back(&parent), &first)));
     set(pose, names[1], degrees(&mul(&back(&first), &second)));
-    set(pose, names[2], degrees(&mul(&back(&second), &kept)));
+    // A foot stays as it stands on the floor; a hand goes with the forearm.
+    if !arm {
+        set(pose, names[2], degrees(&mul(&back(&second), &kept)));
+    }
 }
 
 /// A row of joints that each turn a little until the last one is there.

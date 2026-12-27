@@ -29,7 +29,7 @@ export function hang(vrm) {
   const clear = (a) => [0, 0.08, 0.15].every((f) => { const y = s.y - (long + f) * Math.sin(a), k = Math.round(y * 50); return s.x + (long + f) * Math.cos(a) > Math.max(...[-2, -1, 0, 1, 2].map((d) => wide.get(k + d) ?? 0)) + 0.022; });
   let a = 1.2; while (a > 0.8 && !clear(a)) a -= 0.02; return a;
 }
-/** Wind for the joints of the hair: a push that comes and goes. */
-export function blow(vrm, w, t) {
-  let i = 0; for (const j of vrm.springBoneManager?.joints ?? []) { if (/Bust/.test(j.bone.name)) continue; j.settings0 ??= { p: j.settings.gravityPower, d: j.settings.gravityDir.clone() }; const g = w * (0.62 + 0.38 * Math.sin(t * 2.3 + i * 0.13)) * (0.75 + 0.25 * Math.sin(t * 5.1 + i * 0.31)); if (w) { j.settings.gravityDir.set(0.95, 0.1, -0.3).normalize(); j.settings.gravityPower = 0.55 * g; } else { j.settings.gravityDir.copy(j.settings0.d); j.settings.gravityPower = j.settings0.p; } i++; }
+/** Wind for the joints of the hair: a push that comes and goes, from the side or the way `way` says. */
+export function blow(vrm, w, t, way) {
+  let i = 0; for (const j of vrm.springBoneManager?.joints ?? []) { if (/Bust/.test(j.bone.name)) continue; j.settings0 ??= { p: j.settings.gravityPower, d: j.settings.gravityDir.clone() }; const g = w * (0.62 + 0.38 * Math.sin(t * 2.3 + i * 0.13)) * (0.75 + 0.25 * Math.sin(t * 5.1 + i * 0.31)); if (w) { j.settings.gravityDir.set(...(way ?? [0.95, 0.1, -0.3])).normalize(); j.settings.gravityPower = 0.55 * g; } else { j.settings.gravityDir.copy(j.settings0.d); j.settings.gravityPower = j.settings0.p; } i++; }
 }
