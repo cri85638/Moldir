@@ -148,7 +148,8 @@ pub fn write(m: &Model, frames: &[Frame]) -> Vec<u8> {
     crate::vrm::packed(&doc, bytes)
 }
 
-/// Reads a movement, at most `most` moments of it, with every rotation against a figure at rest.
+/// Reads a movement, at most `most` moments of it, with every rotation against a figure at rest and the way
+/// of the hips in shares of their height.
 pub fn read(data: &[u8], most: usize) -> Result<Vec<Frame>, String> {
     let bad = |w: &str| format!("the animation cannot be read: {w}");
     let word = |i: usize| data.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);

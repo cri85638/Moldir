@@ -97,7 +97,7 @@ impl FileOptions {
                 "bones" => self.bones = Some(match a { Arg::Num(n) if (0.0..=184.0).contains(n) => *n as usize, _ => return Err("bones= takes the most joints of swinging hair, 0 to 184".into()) }),
                 "hidden" => self.hidden = flag()?,
                 "atlas" => self.atlas = side(k, a)?,
-                "materials" => self.atlas = if matches!(a, Arg::Flag(true)) { 2048 } else { 0 },
+                "materials" => self.atlas = if flag()? { 2048 } else { 0 },
                 "texture" => self.texture = side(k, a)?,
                 "track" => self.track = flag()?,
                 _ => self.thumbnail = flag()?,

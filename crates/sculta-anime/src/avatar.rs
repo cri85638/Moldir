@@ -162,8 +162,19 @@ impl Figure {
     }
 }
 
+/// Sizes a mesh about its own origin, turns it by degrees about X, then Y, then Z, and moves it.
+pub fn placed(mesh: &mut PolyMesh, shift: Vec3, turn: Vec3, size: f64) {
+    let [(sx, cx), (sy, cy), (sz, cz)] = [turn.x, turn.y, turn.z].map(|a| a.to_radians().sin_cos());
+    for p in &mut mesh.verts {
+        let q = *p * size;
+        let q = Vec3::new(q.x, q.y * cx - q.z * sx, q.y * sx + q.z * cx);
+        let q = Vec3::new(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy);
+        *p = Vec3::new(q.x * cz - q.y * sz, q.x * sz + q.y * cz, q.z) + shift;
+    }
+}
+
 /// Add a Sculta mesh to the model, stiff on its bone, with its own colours in two tones.
-fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
+pub(crate) fn fix(m: &mut Model, anchor: &str, mesh: &PolyMesh) -> Result<(), String> {
     let bone = |n: &str| m.bones.iter().position(|b| b.name == n).expect("humanoid bone");
     let head = m.bones[bone("head")].at;
     let face = m.parts.iter().find(|p| p.name == "face").map(|p| {

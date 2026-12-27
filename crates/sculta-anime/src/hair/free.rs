@@ -77,6 +77,11 @@ impl Form {
         self.width * grow * tip
     }
 
+    /// Half its width there where no point says otherwise.
+    pub fn wide(&self, t: f64) -> f64 {
+        self.at(t)
+    }
+
     /// The colours it is painted with, where they are its own.
     pub fn colors(&self, hair: &Hair) -> Option<[Rgb; 2]> {
         if self.color.is_none() && self.tips.is_none() {
@@ -173,8 +178,20 @@ pub(super) struct Made {
     pub dyed: Option<usize>,
 }
 
+/// The middle line of a lock that was made by hand.
+#[derive(Debug, Clone)]
+pub struct Line {
+    /// Of a group instead of one of its own, and which one.
+    pub group: bool,
+    pub number: usize,
+    /// It is the one on the other side.
+    pub twin: bool,
+    pub path: Vec<Vec3>,
+    pub wide: Vec<f64>,
+}
+
 /// Points at even steps along a line of points with widths, `n` of them.
-fn evened(points: &[[f64; 4]], n: usize) -> Vec<[f64; 4]> {
+pub fn evened(points: &[[f64; 4]], n: usize) -> Vec<[f64; 4]> {
     let last = (points.len() - 1) as f64;
     let steps = 14 * (points.len() - 1);
     let fine: Vec<[f64; 4]> = (0..=steps).map(|k| spline(points, k as f64 / steps as f64 * last)).collect();
@@ -239,6 +256,23 @@ pub fn smoothed(points: &[[f64; 4]], amount: f64) -> Vec<[f64; 4]> {
         }
     }
     out
+}
+
+/// The lock cut off at a share of its length, or going on the way its tip points.
+pub fn longer(points: &[[f64; 4]], by: f64) -> Vec<[f64; 4]> {
+    if by <= 1.0 {
+        let fine = evened(points, 65);
+        let n = ((64.0 * by).round() as usize).clamp(2, 64);
+        return evened(&fine[..=n], points.len());
+    }
+    let last = points[points.len() - 1];
+    let fine = evened(points, 33);
+    let way = (place(&fine[32]) - place(&fine[28])).normalized();
+    // Hair that goes on hangs down more and more.
+    let end = place(&last) + (way * 0.75 - Vec3::Y * 0.25).normalized() * (long(points) * (by - 1.0));
+    let mut out = points.to_vec();
+    out.push([end.x, end.y, end.z, last[3]]);
+    evened(&out, (points.len() + 1).min(24))
 }
 
 /// The lock on the other side of the head.
@@ -431,6 +465,131 @@ impl Hair {
             }
         }
         out
+    }
+
+    /// The volume one draws over: that of long smooth hair, whatever style is worn.
+    fn over(&self) -> Self {
+        Self { volume: self.volume, back: 1.4, ..Self::default() }
+    }
+
+    /// The place of the guide beside `p`, `lift` over the hair, and how far outside of it `p` lies.
+    fn beside_guide(&self, p: Vec3, lift: f64) -> (Vec3, f64) {
+        let (a, d) = self.on_shell(p);
+        if p.y >= MID.y {
+            let on = self.shell(a, d, lift);
+            return (on, (p - MID).len() - (on - MID).len());
+        }
+        let on = self.shell(a, 1.0 + (MID.y - p.y) / DROP, lift);
+        (on, (p.x - MID.x).hypot(p.z - MID.z) - (on.x - MID.x).hypot(on.z - MID.z))
+    }
+
+    /// Where a ray meets the guide, `lift` over the hair. One that misses it stays on its outline at first,
+    /// and further out goes on in the air, as far away as `last`.
+    pub fn guided(&self, from: Vec3, way: Vec3, lift: f64, last: Option<Vec3>) -> Vec3 {
+        let (g, way) = (self.over(), way.normalized());
+        let flat = way.x.hypot(way.z);
+        let d = from - MID;
+        // Beside the upright line through the head, or beside its middle for who looks down on it.
+        let mid = if flat > 0.5 { -(d.x * way.x + d.z * way.z) / (flat * flat) } else { -d.dot(way) };
+        let (start, end) = ((mid - 1.7 / flat.max(0.7)).max(0.0), mid + 0.25);
+        let off = |t: f64| g.beside_guide(from + way * t, lift);
+        let mut near = (f64::MAX, start);
+        let mut before = start;
+        for k in 0..=56 {
+            let t = mix(start, end, f64::from(k) / 56.0);
+            let far = off(t).1;
+            if far <= 0.0 {
+                let (mut out, mut inside) = (before, t);
+                for _ in 0..14 {
+                    let half = 0.5 * (out + inside);
+                    if off(half).1 > 0.0 { out = half } else { inside = half }
+                }
+                return from + way * out;
+            }
+            if far < near.0 {
+                near = (far, t);
+            }
+            before = t;
+        }
+        let (on, gap) = off(near.1);
+        let air = from + way * last.map_or(near.1, |l| (l - from).dot(way));
+        on.lerp(air, smooth(gap / 0.10))
+    }
+
+    /// A stroke over the guide as the points of a lock whose root goes in under its neighbours.
+    pub fn stroked(&self, stroke: &[Vec3], lift: f64) -> Vec<[f64; 4]> {
+        let g = self.over();
+        let mut points = fitted(stroke);
+        let all = long(&points);
+        let mut far = 0.0;
+        for i in 0..points.len() {
+            if i > 0 {
+                far += (place(&points[i]) - place(&points[i - 1])).len();
+            }
+            let (on, off) = g.beside_guide(place(&points[i]), lift);
+            let own = (1.0 - smooth(far / all.max(1e-6) * 5.0)) * ramp(0.12, 0.03, off.abs());
+            if own > 0.0 {
+                let low = g.beside_guide(on, -0.020).0 - on;
+                let p = place(&points[i]) + low * own;
+                points[i] = [p.x, p.y, p.z, points[i][3]];
+            }
+        }
+        points
+    }
+
+    /// How far over the guide a lock lies on the whole.
+    pub fn height(&self, points: &[[f64; 4]]) -> f64 {
+        let g = self.over();
+        points.iter().map(|p| g.beside_guide(place(p), 0.0).1).sum::<f64>() / points.len().max(1) as f64
+    }
+
+    /// The lock further out from the head by `by`; its root stays.
+    pub fn lifted(&self, points: &[[f64; 4]], by: f64) -> Vec<[f64; 4]> {
+        let n = (points.len() - 1) as f64;
+        points
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let q = place(p);
+                let out = if q.y >= MID.y { (q - MID).normalized() } else { v(q.x - MID.x, 0.0, q.z - MID.z).normalized() };
+                let q = q + out * (by * smooth(i as f64 / n * 3.0));
+                [q.x, q.y, q.z, p[3]]
+            })
+            .collect()
+    }
+
+    /// The guide as a net, from the crown down to `low`.
+    pub fn guide_net(&self, lift: f64, low: f64) -> crate::mesh::Mesh {
+        let g = self.over();
+        let most = 1.0 + (MID.y - low).max(0.0) / DROP;
+        let rows: Vec<Vec<Vec3>> = (0..=20).map(|j| (0..=36).map(|i| g.shell(rad(f64::from(i) * 10.0 - 180.0), most * (f64::from(j) + 0.02) / 20.02, lift)).collect()).collect();
+        crate::mesh::Mesh::grid(&rows, |j, i| [i as f32 / 36.0, j as f32 / 20.0])
+    }
+
+    /// The form of one lock made by hand as the finished hair has it, both of them where it has a twin,
+    /// and their middle lines.
+    pub fn formed(&self, t: &Tress, clear: &dyn Fn(Vec3, bool) -> Vec3) -> (crate::mesh::Mesh, Vec<Vec<Vec3>>) {
+        let one = Self { free: vec![t.clone()], combs: Vec::new(), detail: 1.0, ..self.clone() };
+        let mut parts = super::HairParts::default();
+        let locks = one.by_hand();
+        locks.iter().for_each(|l| one.add(&mut parts, l, None, clear));
+        let mut out = parts.hair;
+        parts.dyed.iter().for_each(|d| out.append(&d.0));
+        (out, locks.iter().map(|l| l.path.iter().map(|p| clear(*p, l.in_front())).collect()).collect())
+    }
+
+    /// The middle lines of everything made by hand.
+    pub fn lines(&self, clear: &dyn Fn(Vec3, bool) -> Vec3) -> Vec<Line> {
+        self.by_hand()
+            .into_iter()
+            .map(|l| Line {
+                group: l.id >= 9000,
+                number: if l.id >= 9000 { (l.id - 9000) / 200 } else { (l.id - 5000) / 2 } as usize,
+                twin: l.id % 2 == 1,
+                path: l.path.iter().map(|p| clear(*p, l.in_front())).collect(),
+                wide: l.wide.clone(),
+            })
+            .collect()
     }
 
     /// Any lock as one drawn by hand: as few points as keep its curve.

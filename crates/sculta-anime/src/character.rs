@@ -55,6 +55,17 @@ pub struct Character {
 /// Pieces of hair with colours of their own, as many as one character has.
 pub const DYED: [&str; 8] = ["hair_2", "hair_3", "hair_4", "hair_5", "hair_6", "hair_7", "hair_8", "hair_9"];
 
+/// How light falls on hair, while it is still in the measure of the head.
+pub(crate) fn lit_hair(g: &mut Mesh) {
+    g.smooth_normals();
+    g.blend_normals(0.50, ball_normal);
+    // Long hair hangs straight down for the light, or all its locks turn dark at one height.
+    for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
+        n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
+        *n = n.normalized();
+    }
+}
+
 /// How far the points of the pieces of a face go, by the number of the piece.
 type Moves = Vec<(usize, Vec<Vec3>)>;
 
@@ -187,12 +198,12 @@ impl Character {
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
         let skin_shade = [0.965, 0.810, 0.785];
 
-        let clothes = made_once(format!("clothes {:?} {:?} {:?}", self.shape, self.outfit, self.face.skin), || painted_once(&format!("clothes {:?} {:?}", self.outfit, self.face.skin), || tailor.build()));
+        let clothes = made_once(format!("clothes {:?} {:?} {:?}", self.shape, self.outfit, self.face.skin), || tailor.build());
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
         let whole = fig.whole();
         let collar = self.collar(&fig);
-        let (body, patches) = made_once(format!("skin {:?} {:?} {:?} {collar:?}", self.shape, self.outfit, self.face.skin), || {
+        let (body, patches) = made_once(format!("skin {:?} {:?} {collar:?}", self.shape, self.outfit.in_form()), || {
             let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot() || tailor.own_feet(), &collar, |p| whole || tailor.shows_skin(p));
             if tailor.own_feet() {
                 tailor.into_shoes(&mut body);
@@ -337,7 +348,8 @@ impl Character {
         let of = f.in_paint();
         let kept_mask = |key: &str, paint: &dyn Fn() -> Image| painted_once(key, paint);
         // The face at rest and what every look moves on it, which is most of the work of a character.
-        let (base, shapes) = made_once(format!("head {f:?} {:?} {} {}", fig.neck(), h.tuck, fig.head), || {
+        let form = f.in_form();
+        let (base, shapes) = made_once(format!("head {form:?} {:?} {} {}", fig.neck(), h.tuck, fig.head), || {
             let base = build(&calm);
             let shapes: Vec<(&'static str, Moves)> = crate::faces::NAMED.iter().map(|(name, x)| (*name, moved(&build(x), &base, fig.head))).collect();
             (base, shapes)
@@ -379,7 +391,7 @@ impl Character {
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
                 "face" => {
-                    let bare = kept(&|| head::paint_skin(f));
+                    let bare = head::skin_picture(f);
                     let skin = if self.marks.is_empty() { bare } else { painted_once(&format!("{name} {of:?} {:?} {:?}", f.brow, self.marks), || crate::marks::over(&bare, f, &self.marks)) };
                     (skin, lit, line, Some(kept_mask("face mask", &head::line_mask)))
                 }
@@ -423,7 +435,7 @@ impl Character {
             let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
             crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
         }
-        let own = |x: &Expression| made_once(format!("look {f:?} {:?} {} {} {x:?}", fig.neck(), h.tuck, fig.head), || moved(&build(x), &base, fig.head));
+        let own = |x: &Expression| made_once(format!("look {form:?} {:?} {} {} {x:?}", fig.neck(), h.tuck, fig.head), || moved(&build(x), &base, fig.head));
         let mut add = |name, moves: Moves| m.shapes.push(Shape { name, leaves: crate::faces::leaves(name, &self.faces), moves: moves.into_iter().map(|(k, d)| (first + k, d)).collect() });
         for (name, moves) in shapes {
             // Some may have been made anew.
@@ -530,11 +542,11 @@ impl Character {
         out
     }
 
-    pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
-        let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
-        // Locks lie on the chest or on the back instead of sinking into the shoulders.
+    /// Keeps locks on the chest or on the back instead of sinking into the shoulders. Told whether a
+    /// lock falls in front.
+    pub(crate) fn clearing<'a>(&self, fig: &'a Figure) -> impl Fn(Vec3, bool) -> Vec3 + 'a {
         let room = fig.torso(0.031 + if self.outfit.top == Top::Hoodie || self.outfit.coat.is_some() { 0.016 } else { 0.0 });
-        let clear = |p: Vec3, in_front: bool| {
+        move |p: Vec3, in_front: bool| {
             let w = fig.head_at(p);
             let share = fig.share(w.y);
             if !(0.57..1.05).contains(&share) {
@@ -549,7 +561,12 @@ impl Character {
             let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
-        };
+        }
+    }
+
+    pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
+        let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
+        let clear = self.clearing(fig);
         let mut h = self.hair.build(&Head { neck: fig.neck(), tuck: self.hair.over_ears(), ..Head::plain(&self.face) }, &clear);
         // A mesh can name 256 bones. Where there are more, the shortest locks go with the head.
         let room = 250_usize.saturating_sub(m.bones.len() + Press::bones(&self.extras));
@@ -577,13 +594,7 @@ impl Character {
             c.joints.iter_mut().for_each(|p| *p = bend.hair(press.at(*p, tail)));
         }
         for g in std::iter::once(&mut h.hair).chain(h.dyed.iter_mut().map(|d| &mut d.0)) {
-            g.smooth_normals();
-            g.blend_normals(0.50, ball_normal);
-            // Long hair hangs straight down for the light, or all its locks turn dark at one height.
-            for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
-                n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
-                *n = n.normalized();
-            }
+            lit_hair(g);
         }
         // Every lock hangs on bones of its own.
         let mut balls = self.balls(m, fig);

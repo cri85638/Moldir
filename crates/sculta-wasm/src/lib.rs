@@ -2,6 +2,7 @@
 //! Build with:
 //!   cargo build --release --target wasm32-unknown-unknown --manifest-path crates/sculta-wasm/Cargo.toml
 
+use sculta_anime::studio::Desk;
 use sculta_core::{MeshInvariants, Scene};
 use sculta_lang::{eval_script_with_unit, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF};
 use serde_json::json;
@@ -17,6 +18,8 @@ pub extern "C" fn sculta_boolean_nudge_policy_version() -> u32 {
 struct WasmState {
     next_id: u32,
     sessions: BTreeMap<u32, Scene>,
+    /// The character an editor works on.
+    desk: Desk,
     result_buf: Vec<u8>,
     result_is_err: u32,
 }
@@ -26,6 +29,7 @@ impl WasmState {
         Self {
             next_id: 1,
             sessions: BTreeMap::new(),
+            desk: Desk::default(),
             result_buf: Vec::new(),
             result_is_err: 0,
         }
@@ -182,6 +186,25 @@ pub unsafe extern "C" fn sculta_read_face(text_ptr: *const u8, text_len: usize) 
         match found {
             Ok(text) => s.set_ok_str(text),
             Err(e) => s.set_err(e),
+        }
+    })
+}
+
+/// Asks the desk of the character editor (see `sculta_anime::studio`): JSON in, and out the length of a text
+/// as four bytes, the text as JSON, and bytes it speaks of.
+///
+/// # Safety
+///
+/// When `len > 0`, `ptr` must be valid for reads of `len` bytes for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn sculta_studio(ptr: *const u8, len: usize) -> u32 {
+    // SAFETY: Forwarded from this function's own contract.
+    let question = unsafe { read_utf8(ptr, len) };
+    STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        match question.and_then(|q| st.desk.call(&q)) {
+            Ok(a) => { let b = a.packed(); st.set_ok_bytes(b) }
+            Err(e) => st.set_err(e),
         }
     })
 }

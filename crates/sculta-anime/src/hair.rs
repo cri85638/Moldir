@@ -1600,15 +1600,23 @@ pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
     let shades = |c: Rgb| [mix3(times(c, 0.66), [0.22, 0.12, 0.26], 0.14), mix3(c.map(|k| (k * 1.40 + 0.09).min(1.0)), [1.0, 0.98, 0.96], 0.22)];
     let usual = shades(h.color);
     let reach = 1.0 + h.back.max(if h.tails == Tails::None { 0.0 } else { h.tail_length }).max(0.6) / DROP;
+    // Strands run from top to bottom: what tells them apart is the same all the way down.
+    let strands: Vec<[f64; 5]> = (0..1024)
+        .map(|i| {
+            let x = (f64::from(i) + 0.5) / 1024.0 * 1024.0;
+            [noise(x / 9.0, 17) * 0.6 + noise(x / 3.5, 23) * 0.4, noise(x / 7.0, 3) * 0.55 + noise(x / 19.0, 7) * 0.45, noise(x / 9.0, 11) * 0.6 + noise(x / 4.0, 13) * 0.4, noise(x / 6.0, 5), hash((x / 128.0) as i64 + 31)]
+        })
+        .collect();
     Image::paint(1024, 512, |u, w| {
         let d = shine_d(w);
         let x = u * 1024.0;
+        let [turn, fine, teeth, high, own] = strands[x as usize];
         let (c, [dark, glow]) = if h.dye.is_empty() {
             (h.color, usual)
         } else {
             // One strand takes the next colour a little before its neighbour.
             let y = if d < 1.0 { MID.y + 0.42 * (d * 0.5 * PI).cos() } else { MID.y - (d - 1.0) * DROP };
-            let c = h.dyed(y + 0.07 * (noise(x / 9.0, 17) * 0.6 + noise(x / 3.5, 23) * 0.4 - 0.5));
+            let c = h.dyed(y + 0.07 * (turn - 0.5));
             (c, shades(c))
         };
         if matches!(h.cut, Cut::Under | Cut::Bowl | Cut::Norman) && u < 0.125 {
@@ -1624,18 +1632,15 @@ pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
         let mut p = if h.dye.is_empty() { mix3(c, h.tips, 0.85 * ramp(reach * 0.40, reach * 0.97, d)) } else { c };
         p = mix3(p, dark, 0.42 * (1.0 - ramp(0.0, 0.55, d)));
         // Few, soft strands.
-        let fine = noise(x / 7.0, 3) * 0.55 + noise(x / 19.0, 7) * 0.45;
         p = mix3(p, dark, 0.26 * ramp(0.58, 0.82, fine));
         p = mix3(p, glow, 0.13 * ramp(0.60, 0.84, 1.0 - fine));
         // The edges of a lock are a little deeper, which keeps neighbours apart.
         let edge_of = (u * 8.0).fract();
         p = mix3(p, dark, 0.38 * (1.0 - ramp(0.0, 0.10, edge_of.min(1.0 - edge_of))));
         // One ring of light around the head: on every lock a lens with fine teeth above and below.
-        let own = (u * 8.0) as i64;
-        let teeth = noise(x / 9.0, 11) * 0.6 + noise(x / 4.0, 13) * 0.4;
         let lens = (1.0 - (2.0 * edge_of - 1.0).powi(2)).max(0.0).powf(0.6);
-        let at = 0.545 + 0.03 * hash(own + 31) - 0.015;
-        let up = 0.060 * lens * (0.45 + 0.75 * noise(x / 6.0, 5));
+        let at = 0.545 + 0.03 * own - 0.015;
+        let up = 0.060 * lens * (0.45 + 0.75 * high);
         let down = 0.125 * lens * (0.35 + 0.95 * teeth);
         let band = if u < 0.125 { 0.0 } else { edge(at - up - d, 0.020) * edge(d - at - down, 0.022) * ramp(0.10, 0.35, lens) };
         mix3(p, glow, h.shine * band)

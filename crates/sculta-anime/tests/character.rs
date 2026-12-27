@@ -18,6 +18,11 @@ fn part(call: &str) -> Part {
     let args = keys.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| {
         let arg = match v {
             "true" | "false" => Arg::Flag(v == "true"),
+            t if k == "at" && t.contains(',') => {
+                let mut place = [0.0; 3];
+                place.iter_mut().zip(t.split(',')).for_each(|(c, t)| *c = t.parse().expect("a number"));
+                Arg::Points(vec![place])
+            }
             t => t.parse().map_or_else(|_| Arg::Text(t.into()), Arg::Num),
         };
         (k.to_string(), arg)
@@ -75,7 +80,14 @@ fn every_word_gives_sound_meshes() {
     let longest = KINDS.iter().filter(|k| !FACE.contains(&k.0)).map(|k| k.1.len()).max().expect("kinds");
     // Four at a time.
     let one = |i: usize| {
-        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "print")).map(|k| format!("{} {}", k.0, k.1[i % k.1.len()])).collect();
+        let call = |k: &(&str, &[&str], &[&str])| match (k.0, k.1[i % k.1.len()]) {
+            // These need a place, and a sticker something to lie on.
+            ("sticker", w) => format!("sticker {w} at=0.5,0.5"),
+            ("reach", w) => format!("reach {w} at=0.3,-0.3,1"),
+            ("layer", "none") => "layer top".into(),
+            (name, w) => format!("{name} {w}"),
+        };
+        let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "strands" | "print")).map(call).collect();
         let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
         let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom")) { "woman" } else { BASES[i % BASES.len()] };
@@ -947,8 +959,8 @@ fn face_tracking_finds_all_its_movements() {
 fn all_hair_hangs_on_chains() {
     let many: Vec<String> = (0..64).map(|i| format!("lock angle={} length=2", i * 5)).collect();
     for style in words("hair") {
-        // Its locks come from a picture.
-        if *style == "drawn" {
+        // Its locks come from a picture, or are drawn by hand.
+        if ["drawn", "bare"].contains(style) {
             continue;
         }
         let m = design("girl", &[&format!("hair {style}")]).build();

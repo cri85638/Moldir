@@ -118,7 +118,8 @@ impl Worn {
         THINGS.iter().position(|t| t.1.iter().any(|k| k.1 == self.what)).expect("a thing")
     }
 
-    fn colors(&self, hair: Rgb) -> [Rgb; 2] {
+    /// Its two colours on somebody with this hair.
+    pub fn colors(&self, hair: Rgb) -> [Rgb; 2] {
         let usual = match self.what {
             Thing::Cap => [0x3a4a78, 0xf4f1ea],
             Thing::Witch => [0x3a2f52, 0xb0762e],

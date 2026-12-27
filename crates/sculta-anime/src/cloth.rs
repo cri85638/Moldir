@@ -157,6 +157,32 @@ pub struct Outfit {
     pub cape: Option<Cape>,
 }
 
+impl Outfit {
+    /// How the clothes are cut, without their colours.
+    pub fn in_form(&self) -> Self {
+        const NO: Rgb = [0.0; 3];
+        Self {
+            top_color: NO,
+            trim: NO,
+            bottom_color: NO,
+            ink: [None; 2],
+            prints: self.prints.iter().map(|p| Print { color: NO, ..p.clone() }).collect(),
+            sock_color: NO,
+            shoe_color: NO,
+            neck_color: NO,
+            under: NO,
+            boot_straps: self.boot_straps.map(|_| NO),
+            coat: self.coat.map(|c| Coat { color: NO, trim: NO, ..c }),
+            belt: self.belt.map(|_| NO),
+            trims: self.trims.iter().map(|t| Trim { color: NO, ..*t }).collect(),
+            layer: self.layer.map(|l| Layer { color: NO, trim: NO, ..l }),
+            apron: self.apron.map(|a| Apron { color: NO, trim: NO, ..a }),
+            cape: self.cape.map(|c| Cape { color: NO, trim: NO, ..c }),
+            ..self.clone()
+        }
+    }
+}
+
 /// A long hooded coat worn open over everything else.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coat {
@@ -653,16 +679,22 @@ impl Tailor<'_> {
 
     /// Everything worn, in drawing order.
     pub fn build(&self) -> Vec<Piece> {
+        // Each garment is painted again only when a colour of its own has changed, or the way it is cut.
+        let (o, form) = (self.outfit, format!("{:?}", self.outfit.in_form()));
         let mut out = Vec::new();
-        self.legs(&mut out);
-        self.lower(&mut out);
-        self.upper(&mut out);
-        self.feet(&mut out);
-        self.printed(&mut out);
-        self.trims(&mut out);
-        self.layered(&mut out);
-        self.coat(&mut out);
-        self.hip_belt(&mut out);
+        let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {form}"), || sew(&mut out));
+        step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
+        step("lower", format!("{:?}", (o.bottom_color, o.ink[1])), &|out| self.lower(out));
+        step("upper", format!("{:?}", (o.top_color, o.trim, o.neck_color, o.ink[0], o.bottom_color, o.belt)), &|out| self.upper(out));
+        step("feet", format!("{:?}", (o.shoe_color, o.sock_color, o.bottom_color, o.boot_straps, self.skin)), &|out| self.feet(out));
+        // What is drawn or sewn on them, and worn over them, looks at all that lies below.
+        let all = format!("{o:?}");
+        if !o.prints.is_empty() {
+            step("prints", all.clone(), &|out| self.printed(out));
+        }
+        step("trims", all, &|out| self.trims(out));
+        step("layers", format!("{:?}", (o.layer, o.apron, o.cape)), &|out| self.layered(out));
+        step("coat", format!("{:?} {:?}", o.coat, o.belt), &|out| { self.coat(out); self.hip_belt(out) });
         out
     }
 

@@ -216,6 +216,12 @@ impl Face {
         }
     }
 
+    /// What of a face its form depends on: all but its colours. Painted lips have a form of their own.
+    pub fn in_form(&self) -> Self {
+        let p = Self::default();
+        Self { skin: p.skin, lash: p.lash, brow: p.brow, blush: p.blush, shadow: p.shadow, lips: self.lips.map(|_| [0.0; 3]), gaze: crate::eyes::Gaze { light: self.gaze.light, ..p.gaze }, ..*self }
+    }
+
     /// Note the present eyes and brows as where they rest.
     pub fn at_home(mut self) -> Self {
         self.home = Home {

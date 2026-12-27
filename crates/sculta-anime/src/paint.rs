@@ -1,7 +1,6 @@
 //! Painting textures the way an illustrator does: flat fills, soft gradients and tapered strokes.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 pub type Rgb = [f64; 3];
@@ -60,12 +59,13 @@ struct Pixels {
     /// How solid each pixel is, or none when all are.
     alpha: Option<Vec<u8>>,
     png: OnceLock<Vec<u8>>,
+    digest: OnceLock<u64>,
 }
 
 thread_local! {
     /// Pictures painted earlier, by what they were painted from, and the ones being recorded or
     /// handed out again right now.
-    static KEPT: RefCell<HashMap<String, Vec<Image>>> = RefCell::new(HashMap::new());
+    static KEPT: RefCell<Vec<(String, Vec<Image>)>> = const { RefCell::new(Vec::new()) };
     static TAPE: RefCell<Option<Tape>> = const { RefCell::new(None) };
 }
 
@@ -79,26 +79,41 @@ struct Tape {
 /// painting them again. The key must hold everything the pictures depend on. Painting takes most
 /// of the time a character needs, and most changes leave most pictures as they were.
 pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
-    const MOST: usize = 48;
-    let known = KEPT.with(|k| k.borrow().get(key).cloned());
+    // A phone has no room for more: about forty large pictures.
+    const MOST: usize = 120_000_000;
+    let known = KEPT.with(|k| {
+        let mut k = k.borrow_mut();
+        let i = k.iter().position(|e| e.0 == key)?;
+        // The latest used is the last to go.
+        let e = k.remove(i);
+        k.push(e);
+        k.last().map(|e| e.1.clone())
+    });
     let next = known.as_ref().map(|_| 0);
     TAPE.with(|t| *t.borrow_mut() = Some(Tape { images: known.unwrap_or_default(), next }));
     let out = f();
     if let Some(Tape { images, next: None }) = TAPE.with(|t| t.borrow_mut().take()) {
         KEPT.with(|k| {
             let mut k = k.borrow_mut();
-            if k.len() >= MOST {
-                k.clear();
+            k.push((key.to_string(), images));
+            let size = |e: &(String, Vec<Image>)| e.1.iter().map(|i| 3 * i.w * i.h).sum::<usize>();
+            let mut all: usize = k.iter().map(size).sum();
+            while (all > MOST || k.len() > 200) && k.len() > 1 {
+                all -= size(&k.remove(0));
             }
-            k.insert(key.to_string(), images);
         });
     }
     out
 }
 
+/// Drops the pictures whose key begins like this.
+pub fn forget(start: &str) {
+    KEPT.with(|k| k.borrow_mut().retain(|e| !e.0.starts_with(start)));
+}
+
 impl Image {
     fn new(w: usize, h: usize, px: Vec<[u8; 3]>) -> Self {
-        Self { w, h, data: Arc::new(Pixels { px, alpha: None, png: OnceLock::new() }) }
+        Self { w, h, data: Arc::new(Pixels { px, alpha: None, png: OnceLock::new(), digest: OnceLock::new() }) }
     }
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
@@ -226,7 +241,7 @@ impl Image {
     /// A picture that may have holes, rows from the top.
     pub fn from_rgba(w: usize, h: usize, px: Vec<[u8; 4]>) -> Self {
         let alpha = px.iter().any(|p| p[3] < 255).then(|| px.iter().map(|p| p[3]).collect());
-        Self { w, h, data: Arc::new(Pixels { px: px.into_iter().map(|p| [p[0], p[1], p[2]]).collect(), alpha, png: OnceLock::new() }) }
+        Self { w, h, data: Arc::new(Pixels { px: px.into_iter().map(|p| [p[0], p[1], p[2]]).collect(), alpha, png: OnceLock::new(), digest: OnceLock::new() }) }
     }
 
     pub fn pixels(&self) -> Vec<[u8; 4]> {
@@ -264,13 +279,27 @@ impl Image {
     /// A number for what is on it.
     pub fn digest(&self) -> u64 {
         use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut h = DefaultHasher::new();
-        (self.w, self.h).hash(&mut h);
-        h.write(self.data.px.as_flattened());
-        if let Some(a) = &self.data.alpha {
-            h.write(a);
+        *self.data.digest.get_or_init(|| {
+            let mut h = DefaultHasher::new();
+            (self.w, self.h).hash(&mut h);
+            h.write(self.data.px.as_flattened());
+            if let Some(a) = &self.data.alpha {
+                h.write(a);
+            }
+            h.finish()
+        })
+    }
+
+    /// This picture with some of its pixels painted anew, by their numbers from the top left corner;
+    /// `f` as for [`Image::paint`].
+    pub fn anew(&self, which: &[u32], f: impl Fn(f64, f64) -> Rgb) -> Self {
+        let (w, h) = (self.w, self.h);
+        let mut px = self.data.px.clone();
+        for i in which {
+            let i = *i as usize;
+            px[i] = bytes(f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64));
         }
-        h.finish()
+        Self::new(w, h, px)
     }
 }
 

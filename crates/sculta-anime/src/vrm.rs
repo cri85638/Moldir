@@ -99,6 +99,15 @@ fn about_face(m: &Model) -> Model {
 
 /// The file as it is asked for; `face` is a small picture of the character.
 pub fn write_as(m: &Model, o: &FileOptions, face: Option<&Image>) -> Vec<u8> {
+    written(m, o, face, false)
+}
+
+/// The file with a single dot in place of every picture, for who gets them another way.
+pub fn write_blank(m: &Model) -> Vec<u8> {
+    written(m, &FileOptions::default(), None, true)
+}
+
+fn written(m: &Model, o: &FileOptions, face: Option<&Image>, blank: bool) -> Vec<u8> {
     let turned;
     let m = if o.old { turned = about_face(m); &turned } else { m };
     let mut b = Buffer::default();
@@ -176,15 +185,17 @@ pub fn write_as(m: &Model, o: &FileOptions, face: Option<&Image>) -> Vec<u8> {
     let mut materials = Vec::new();
     let mut older = Vec::new();
     let mut shared = Vec::new();
+    let dot = Image::flat([1.0; 3]);
     for (n, t) in m.toons.iter().enumerate() {
         // Pieces laid together share their pictures.
         let mut put = |i: &Image, name: String, b: &mut Buffer, images: &mut Vec<Value>| {
-            if let Some((_, k)) = shared.iter().find(|s: &&(Image, usize)| s.0.is(i)) {
+            if let Some((_, k)) = shared.iter().find(|s: &&(Image, usize)| blank || s.0.is(i)) {
                 return json!({ "index": k });
             }
+            let i = if blank { &dot } else { i };
             let view = b.view(i.png(), None);
             images.push(json!({ "name": name, "mimeType": "image/png", "bufferView": view }));
-            if !m.shades.is_empty() {
+            if blank || !m.shades.is_empty() {
                 shared.push((i.clone(), images.len() - 1));
             }
             json!({ "index": images.len() - 1 })

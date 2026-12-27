@@ -85,7 +85,7 @@ fn shade(t: &Toon, by: Option<&Light>, n: Vec3, uv: [f64; 2], light: Vec3, eye: 
     let c = t.image.sample(uv[0], uv[1]);
     let n = n.normalized();
     let to = n.dot(light);
-    let solid = if t.image.holes().is_some() { t.image.solid(uv[0], uv[1]) } else { 1.0 };
+    let solid = t.image.solid(uv[0], uv[1]);
     let (on, by) = match by {
         None => (ramp(-0.04, 0.05, to - 0.05), None),
         Some(b) => { let (mid, half) = (-b.shift, b.soft.max(0.045)); (ramp(mid - half, mid + half, to), Some(b)) }

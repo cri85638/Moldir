@@ -1,5 +1,6 @@
 //! A finished character: parts with toon materials, a humanoid skeleton and face shapes.
 
+use crate::canvas::Canvas;
 use crate::finish::Light;
 use crate::mesh::Mesh;
 use crate::paint::{Image, Rgb};
@@ -63,6 +64,8 @@ pub struct Model {
     pub lights: Vec<Light>,
     /// A picture of its own for the shade of each of `toons`, where they have one.
     pub shades: Vec<Image>,
+    /// Pieces that are painted on, by their number in `parts`, with what lies under the paint.
+    pub canvases: Vec<(usize, Canvas)>,
 }
 
 /// A chain of bones that swings back into its shape.

@@ -416,6 +416,9 @@ impl Character {
             Ok(())
         };
         let name = part.word.as_deref();
+        if name == Some("none") && !part.args.is_empty() && matches!(part.kind, "layer" | "tone" | "toon" | "expression" | "joint") {
+            return Err(format!("{}(\"none\") takes away what was said before; it has no measures", part.kind));
+        }
         let (s, f, h) = (&mut self.shape, &mut self.face, &mut self.hair);
         match part.kind {
             "body" => {
@@ -1065,6 +1068,7 @@ impl Character {
                 }
                 Ok(())
             }
+            "prop" => Err("prop() needs what it is fixed to and a mesh: prop(\"right_hand\", cyl(0.02, 1))".into()),
             _ => Ok(()),
         }
     }

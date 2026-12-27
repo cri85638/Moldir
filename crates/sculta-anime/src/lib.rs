@@ -34,6 +34,7 @@ pub mod seen;
 pub mod skin;
 pub mod slim;
 pub mod stickers;
+pub mod studio;
 pub mod toon;
 pub mod vrm;
 pub mod vrm0;

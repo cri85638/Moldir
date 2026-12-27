@@ -113,6 +113,7 @@ dependencies = [
 name = "sculta-wasm"
 version = "0.4.8-dev"
 dependencies = [
+ "sculta-anime",
  "sculta-core",
  "sculta-lang",
  "serde_json",

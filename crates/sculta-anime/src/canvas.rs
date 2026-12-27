@@ -12,10 +12,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::hash::Hasher;
-use std::rc::Rc;
 use std::sync::Arc;
 
 pub type Px = [u8; 4];
+/// The pixels of a finished layer or picture, shared by all that look at them.
+pub type Pixels = Arc<[Px]>;
 
 /// How a layer meets what lies under it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,6 +340,14 @@ impl Sheet {
     }
 }
 
+/// Left, top, right and bottom of nothing.
+pub const NOWHERE: [usize; 4] = [usize::MAX, usize::MAX, 0, 0];
+
+/// The smallest area that holds both.
+pub fn joined(a: [usize; 4], b: [usize; 4]) -> [usize; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
 /// Which pixels a stroke covers and how much, 0 to 1, and the rows and columns that changed.
 #[derive(Debug, Clone)]
 pub struct Cover {
@@ -349,7 +358,7 @@ pub struct Cover {
 
 impl Cover {
     pub fn new(sheet: &Sheet) -> Self {
-        Self { on: vec![0.0; sheet.w * sheet.h], area: [usize::MAX, usize::MAX, 0, 0] }
+        Self { on: vec![0.0; sheet.w * sheet.h], area: NOWHERE }
     }
 
     fn put(&mut self, w: usize, i: usize, k: f64) {
@@ -559,14 +568,16 @@ impl Bucket {
 
 impl Sticker {
     /// Lays it on the surface like a real one: straight on along the way the cloth faces.
-    fn stick(&self, px: &mut [Px], sheet: &Sheet, locked: bool) {
+    pub fn stick(&self, px: &mut [Px], sheet: &Sheet, locked: bool) -> [usize; 4] {
         let (s, c) = self.turn.to_radians().sin_cos();
+        let mut area = NOWHERE;
         let mut put = |i: usize, x: f64, y: f64, grain: f64, flip: bool| {
             let (x, y) = (x * c + y * s, y * c - x * s);
             let x = if self.flip != flip { -x } else { x };
             let half = 0.5 * self.size;
             if let Some((color, a)) = stickers::at(&self.shape, [x / half, y / half], grain / half, self.color, self.second) {
                 lay(&mut px[i], color, a * self.opacity, locked);
+                area = joined(area, [i % sheet.w, i / sheet.w, i % sheet.w + 1, i / sheet.w + 1]);
             }
         };
         for flip in [false, true].into_iter().take(1 + usize::from(self.mirror)) {
@@ -594,6 +605,7 @@ impl Sticker {
                 |i, p, grain| { let d = p - spot.at; put(i, d.dot(right), d.dot(up), grain, flip) },
             );
         }
+        area
     }
 }
 
@@ -622,28 +634,28 @@ pub fn of_mesh(m: &Mesh) -> u64 {
 
 thread_local! {
     /// Layers as they were painted, by what is on them: a new stroke does not paint the old ones again.
-    static PAINTED: RefCell<Vec<(u64, Rc<Vec<Px>>)>> = const { RefCell::new(Vec::new()) };
+    static PAINTED: RefCell<Vec<(u64, Pixels)>> = const { RefCell::new(Vec::new()) };
 }
 const MOST_PAINTED: usize = 6;
 
-fn painted(key: u64) -> Option<Rc<Vec<Px>>> {
+fn painted(key: u64) -> Option<Pixels> {
     PAINTED.with(|p| {
         let mut p = p.borrow_mut();
         let i = p.iter().position(|e| e.0 == key)?;
         let e = p.remove(i);
         p.push(e);
-        p.last().map(|e| Rc::clone(&e.1))
+        p.last().map(|e| Arc::clone(&e.1))
     })
 }
 
-fn keep(key: u64, px: &Rc<Vec<Px>>) {
+fn keep(key: u64, px: &Pixels) {
     PAINTED.with(|p| {
         let mut p = p.borrow_mut();
         if !p.iter().any(|e| e.0 == key) {
             if p.len() >= MOST_PAINTED {
                 p.remove(0);
             }
-            p.push((key, Rc::clone(px)));
+            p.push((key, Arc::clone(px)));
         }
     });
 }
@@ -651,8 +663,8 @@ fn keep(key: u64, px: &Rc<Vec<Px>>) {
 /// The picture of a piece with what it is painted on.
 #[derive(Debug, Clone)]
 pub struct Canvas {
-    pub sheet: Rc<Sheet>,
-    pub base: Rc<Vec<Px>>,
+    pub sheet: Arc<Sheet>,
+    pub base: Pixels,
     /// What tells this canvas from others.
     pub key: u64,
 }
@@ -662,18 +674,29 @@ impl Canvas {
         let (w, h, px) = roomy(base);
         let sheet = Sheet::new(m, w, h);
         let key = digest(&(w, h, of_mesh(m), base.digest()));
-        Self { sheet: Rc::new(sheet), base: Rc::new(px), key }
+        Self { sheet: Arc::new(sheet), base: px.into(), key }
     }
 
-    /// The pixels of one layer. `under` are the layers below it, which the bucket and the blur look at.
-    pub fn layer(&self, l: &Layer, under: &[&Layer]) -> Rc<Vec<Px>> {
+    /// Under what a layer is kept with the first `n` things that were done on it.
+    fn layer_key<'a>(&self, l: &'a Layer, under: &[&Layer]) -> impl Fn(usize) -> u64 + 'a {
         // Only the blur and the bucket look at what lies below.
         let looks = l.ops.iter().any(|o| matches!(o, Op::Bucket(b) if b.at.is_some()) || matches!(o, Op::Stroke(s) if s.tip == Tip::Blur));
         let ground = if looks { digest(&under.iter().filter(|l| !l.hidden).collect::<Vec<_>>()) } else { 0 };
-        let key = |n: usize| digest(&(self.key, ground, l.locked, looks.then_some((l.blend, l.opacity.to_bits())), &l.ops[..n]));
+        let own = self.key;
+        move |n: usize| digest(&(own, ground, l.locked, looks.then_some((l.blend, l.opacity.to_bits())), &l.ops[..n]))
+    }
+
+    /// Notes the pixels of a layer that were painted step by step.
+    pub fn remember(&self, l: &Layer, under: &[&Layer], px: Pixels) {
+        keep(self.layer_key(l, under)(l.ops.len()), &px);
+    }
+
+    /// The pixels of one layer. `under` are the layers below it, which the bucket and the blur look at.
+    pub fn layer(&self, l: &Layer, under: &[&Layer]) -> Pixels {
+        let key = self.layer_key(l, under);
         // Up to a few strokes back it may be known.
         let mut from = 0;
-        let mut px = Rc::new(vec![[0; 4]; self.base.len()]);
+        let mut px: Pixels = vec![[0; 4]; self.base.len()].into();
         for n in (l.ops.len().saturating_sub(3)..=l.ops.len()).rev() {
             if let Some(known) = painted(key(n)) {
                 (from, px) = (n, known);
@@ -684,7 +707,7 @@ impl Canvas {
             return px;
         }
         let low = std::cell::OnceCell::new();
-        let mut now = px.as_ref().clone();
+        let mut now = px.to_vec();
         for op in &l.ops[from..] {
             let before = now.clone();
             let seen = || {
@@ -694,7 +717,7 @@ impl Canvas {
             };
             self.done(&mut now, op, l.locked, &seen);
         }
-        let px = Rc::new(now);
+        let px: Pixels = now.into();
         keep(key(l.ops.len()), &px);
         px
     }
@@ -708,13 +731,13 @@ impl Canvas {
                 stroked(px, &self.sheet, s, &c, locked, seen);
             }
             Op::Bucket(b) => b.pour(px, &self.sheet, locked, seen),
-            Op::Sticker(s) => s.stick(px, &self.sheet, locked),
+            Op::Sticker(s) => { s.stick(px, &self.sheet, locked); }
         }
     }
 
     /// All layers over the picture, the lowest first.
     pub fn composed(&self, layers: &[&Layer]) -> Vec<Px> {
-        let mut out = self.base.as_ref().clone();
+        let mut out = self.base.to_vec();
         for (i, l) in layers.iter().enumerate().filter(|(_, l)| !l.hidden && l.opacity > 0.0) {
             laid(&mut out, &self.layer(l, &layers[..i]), l, None);
         }
@@ -1008,7 +1031,7 @@ mod tests {
         let hole = c.composed(&[&Layer { blend: Blend::Cut, ..layer(vec![Op::Stroke(line.clone())]) }]);
         assert_eq!((at(&hole, [0.2, 0.5])[3], at(&hole, [0.2, 0.9])[3]), (0, 255));
         assert_eq!(at(&c.composed(&[&Layer { opacity: 0.5, ..layer(vec![Op::Stroke(line.clone())]) }]), [0.2, 0.5]), [128, 0, 128, 255]);
-        assert_eq!(c.composed(&[&Layer { hidden: true, ..layer(vec![Op::Stroke(line)]) }]), *c.base);
+        assert_eq!(c.composed(&[&Layer { hidden: true, ..layer(vec![Op::Stroke(line)]) }]), c.base.to_vec());
     }
 
     #[test]

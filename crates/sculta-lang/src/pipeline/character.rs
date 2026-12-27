@@ -115,13 +115,7 @@ impl Parser<'_> {
             }
             let mut mesh = Arc::clone(m);
             if !kw.is_empty() {
-                let [(sx, cx), (sy, cy), (sz, cz)] = [turn.x, turn.y, turn.z].map(|a| a.to_radians().sin_cos());
-                for p in &mut Arc::make_mut(&mut mesh).verts {
-                    let q = *p * size;
-                    let q = Vec3::new(q.x, q.y * cx - q.z * sx, q.y * sx + q.z * cx);
-                    let q = Vec3::new(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy);
-                    *p = Vec3::new(q.x * cz - q.y * sz, q.x * sz + q.y * cz, q.z) + shift;
-                }
+                sculta_anime::avatar::placed(Arc::make_mut(&mut mesh), shift, turn, size);
             }
             return Ok(Val::Piece(Arc::new(Piece::Prop(at.clone(), mesh))));
         }

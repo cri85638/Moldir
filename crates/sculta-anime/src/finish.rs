@@ -114,6 +114,11 @@ fn dark(shade: Rgb, k: f64) -> Rgb {
     shade.map(|c| c.max(0.02).powf(k).clamp(0.0, 1.0))
 }
 
+/// Under what the picture of a piece with these layers is kept.
+pub(crate) fn layers_key(canvas: &Canvas, own: &[&Layer]) -> String {
+    format!("layers {:x} {:x}", canvas.key, digest(&own))
+}
+
 /// Everything asked for, on a finished model.
 pub fn apply(m: &mut Model, tones: &[Tone], layers: &[Layer], looks: &[Finish]) {
     for t in 0..m.toons.len() {
@@ -136,7 +141,8 @@ pub fn apply(m: &mut Model, tones: &[Tone], layers: &[Layer], looks: &[Finish]) 
             }
             let canvas = canvas_of(m, k);
             let t = m.parts[k].toon;
-            m.toons[t].image = made_once(format!("layers {:x} {:x}", canvas.key, digest(&own)), || canvas.image(&own));
+            m.toons[t].image = made_once(layers_key(&canvas, &own), || canvas.image(&own));
+            m.canvases.push((k, canvas));
         }
     }
     if looks.is_empty() {

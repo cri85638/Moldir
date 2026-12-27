@@ -8,6 +8,7 @@
 
 use crate::bend::Bend;
 use crate::kin::near;
+use crate::cache::made_once;
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
 use crate::paint::{edge, hex, mix3, oval, stroke, tint, Image, Rgb};
 use sculta_core::math::Vec3;
@@ -1004,6 +1005,37 @@ const EAR: [[f64; 2]; 2] = [[0.895, 0.205], [0.098, 0.198]];
 /// The skin of the face with the soft colour a painter gives it: light in the middle, warm towards
 /// the sides and round the eyes, a small shade for the nose and a light on the lower lip.
 pub fn paint_skin(f: &Face) -> Image {
+    Image::paint(1024, 1024, skin_colours(f))
+}
+
+/// The same picture, kept as long as nothing it shows changes. Lashes, lids and cheeks take up a small
+/// part of it: when only their colours change, only that part is painted again.
+pub fn skin_picture(f: &Face) -> Image {
+    let of = f.in_paint();
+    made_once(format!("face skin {of:?}"), || {
+        let usual = Face::default();
+        let rest = Face { lash: usual.lash, blush: usual.blush, shadow: usual.shadow, ..of };
+        let (first, spots) = made_once(format!("face ground {rest:?}"), || {
+            let spot = crate::eyes::Spot::new(f);
+            let at = eye(f.kin)[0];
+            let own = |i: &u32| {
+                let (u, y) = ((f64::from(i % 1024) + 0.5) / 1024.0, 1.0 - (f64::from(i / 1024) + 0.5) / 1024.0);
+                let x = (u - 0.5).abs();
+                (u > 0.90 && (0.25..0.42).contains(&y)) || edge(cheek(at, x, y), 0.100) > 0.0 || spot.lid(x, y) > 0.0 || spot.rim(x, y) > 0.0
+            };
+            (paint_skin(f), std::rc::Rc::new((0..1024 * 1024).filter(own).collect::<Vec<u32>>()))
+        });
+        first.anew(&spots, skin_colours(f))
+    })
+}
+
+/// How far a place lies outside of the red of a cheek.
+fn cheek(eye: [f64; 2], x: f64, y: f64) -> f64 {
+    oval([x, y], [eye[0] + 0.030, eye[1] - 0.115], [0.060, 0.034], 6.0)
+}
+
+/// The colour of every place of that picture.
+fn skin_colours(f: &Face) -> impl Fn(f64, f64) -> Rgb + '_ {
     let blush = tint(f.skin, [1.0, 0.74, 0.70]);
     let ink = tint(f.skin, [0.66, 0.40, 0.33]);
     let lip = mix(0.1345, 0.1565, f.kin);
@@ -1011,7 +1043,7 @@ pub fn paint_skin(f: &Face) -> Image {
     let [at_ear, ear_size] = EAR;
     let at = eye(f.kin)[0];
     let spot = crate::eyes::Spot::new(f);
-    Image::paint(1024, 1024, |u, y| {
+    move |u, y| {
         let q = [(u - at_ear[0]) / ear_size[0], (at_ear[1] - y) / ear_size[1]];
         if (-0.02..=1.02).contains(&q[0]) && (-0.02..=1.02).contains(&q[1]) {
             return tint(f.skin, ear.ear_pic.at(q[0], q[1]));
@@ -1024,8 +1056,7 @@ pub fn paint_skin(f: &Face) -> Image {
         // Lids of their own leave less room for the red around the eyes of the plain heads.
         let worn = 1.0 - spot.near(x.abs(), y) * if f.ink.is_some() { 0.55 } else { mix(0.10, 0.25, f.kin) };
         let mut c = tint(f.skin, mix3(crate::kin::skin(f.kin, at[0], at[1] - 0.10), crate::kin::skin(f.kin, q[0].clamp(0.0, 0.5), q[1]), worn));
-        let cheek = oval([x.abs(), y], [at[0] + 0.030, at[1] - 0.115], [0.060, 0.034], 6.0);
-        c = mix3(c, blush, 0.55 * f.blush * edge(cheek, 0.100));
+        c = mix3(c, blush, 0.55 * f.blush * edge(cheek(at, x.abs(), y), 0.100));
         if let Some(tone) = f.shadow {
             c = mix3(c, tint(mix3(tone, [1.0; 3], 0.12), mix3(f.skin, [1.0; 3], 0.4)), spot.lid(x.abs(), y));
         }
@@ -1039,7 +1070,7 @@ pub fn paint_skin(f: &Face) -> Image {
         // Light on the lower lip and a breath of shade below it.
         c = mix3(c, ink, 0.12 * edge(oval([x, y], [0.0, lip - 0.034], [0.022, 0.0035], 0.0), 0.010));
         mix3(c, [1.0; 3], 0.85 * edge(oval([x, y], [0.0, lip - 0.0175], [0.0085, 0.0028], 0.0), 0.0045))
-    })
+    }
 }
 
 /// Where the skin gets an ink line: not around the eyes.

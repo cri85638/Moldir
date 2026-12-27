@@ -69,6 +69,24 @@ fn locks_by_hand_have_colours_of_their_own() {
     assert!(many[..8].iter().all(Result::is_ok) && many[8].as_ref().is_err_and(|e| e.contains("at most 8")));
 }
 
+/// Each group on a head of its own is a piece of hair, not a heap of triangles, and it stays out of the skin.
+#[test]
+fn groups_grow_on_every_side_of_the_head() {
+    let bare = design("girl", &[part("hair", "bare", &[])]).build();
+    let faces = |m: &Model| piece(m, "hair").quads.len();
+    for (group, side) in [("fringe", 1.0), ("side", 1.0), ("back", -1.0), ("crown", 0.0)] {
+        let m = design("girl", &[part("hair", "bare", &[]), part("strands", group, &[])]).build();
+        sound(&m);
+        let more = faces(&m) - faces(&bare);
+        assert!((300..16_000).contains(&more), "{group}: {more} faces");
+        // It grows where it says.
+        let own = &piece(&m, "hair").pos;
+        let z = |p: &[sculta_core::math::Vec3]| p.iter().map(|p| p.z).sum::<f64>() / p.len() as f64;
+        let off = z(own) - z(&piece(&bare, "hair").pos);
+        assert!(off * side >= 0.0, "{group}: moved {off:.3} m to the front");
+    }
+}
+
 #[test]
 fn hair_swings_as_it_is_told() {
     let long = part("hair", "long", &[]);
@@ -406,4 +424,72 @@ fn the_older_format_holds_the_same_figure() {
     assert!(["joy", "angry", "sorrow", "fun", "a", "i", "u", "e", "o", "blink", "blink_l", "blink_r"].iter().all(|n| preset(n)) && faces.iter().any(|f| f["name"] == "fiu"));
     assert_eq!(v["materialProperties"].as_array().map(Vec::len), Some(m.toons.len()));
     assert_eq!(v["secondaryAnimation"]["boneGroups"].as_array().map(Vec::len), Some(m.springs.len()));
+}
+
+/// What is kept from one build to the next must not show: after a row of changes the character is the
+/// one that is made from nothing.
+#[test]
+fn a_change_gives_what_a_fresh_start_gives() {
+    let mut c = design("girl", &[part("hair", "long", &[]), part("wear", "hoodie", &[])]);
+    let first = vrm::write(&c.build());
+    let mut fresh = Vec::new();
+    let mut kept = vec![first.clone()];
+    for p in [
+        part("hair", "", &[("color", text("#5a86c0"))]),
+        part("lashes", "", &[("color", text("#204080"))]),
+        part("head", "", &[("blush", num(0.9))]),
+        part("eyes", "", &[("shadow", text("#a060c0"))]),
+        part("mouth", "", &[("lips", text("#c03050"))]),
+        part("iris", "ruby", &[("light", text("window"))]),
+        part("brows", "", &[("color", text("#306030"))]),
+        part("body", "", &[("skin", text("#d8a888"))]),
+        part("eyes", "cat", &[("gap", num(1.04))]),
+    ] {
+        c.apply(&p).expect("part");
+        let own = c.clone();
+        fresh.push(std::thread::spawn(move || vrm::write(&own.build())));
+        kept.push(vrm::write(&c.build()));
+    }
+    for (i, f) in fresh.into_iter().enumerate() {
+        assert!(f.join().expect("built") == kept[i + 1], "change {i} leaves something of the one before");
+        assert!(kept[i] != kept[i + 1], "change {i} does nothing");
+    }
+    assert!(first == vrm::write(&design("girl", &[part("hair", "long", &[]), part("wear", "hoodie", &[])]).build()));
+}
+
+/// The same for clothes, garment by garment and colour by colour.
+#[test]
+fn a_new_colour_leaves_nothing_of_the_old_one() {
+    use sculta_anime::{body::Figure, cloth::Tailor};
+    let look = |c: &Character| {
+        let c = c.settled();
+        let fig = Figure::new(c.shape);
+        let bones = fig.bones();
+        let all = Tailor { fig: &fig, skin: c.face.skin, bones: &bones, outfit: &c.outfit, seams: Default::default() }.build();
+        all.iter().map(|p| (p.name, p.mesh.pos.len(), p.image.digest())).collect::<Vec<_>>()
+    };
+    let c = |k: &'static str, v: &str| (k, text(v));
+    let sets: Vec<Vec<Part>> = vec![
+        vec![part("wear", "sailor", &[]), part("wear", "sailor", &[c("color", "#406080")]), part("wear", "sailor", &[c("trim", "#a02040")]), part("wear", "bow", &[c("color", "#20a060")]), part("wear", "skirt", &[c("color", "#805020"), ("pattern", text("plaid"))]), part("wear", "skirt", &[c("ink", "#f0f0a0")]), part("wear", "socks", &[c("color", "#f0f0f0")]), part("wear", "loafers", &[c("color", "#202020")]), part("body", "", &[c("skin", "#c89070")])],
+        vec![part("wear", "hoodie", &[]), part("wear", "hoodie", &[c("trim", "#a02040")]), part("wear", "hoodie", &[c("ink", "#2040a0"), ("pattern", text("stripes"))]), part("wear", "pants", &[c("color", "#506070")]), part("wear", "sneakers", &[]), part("wear", "sneakers", &[c("color", "#3060c0")]), part("wear", "scarf", &[c("color", "#308060")])],
+        vec![part("wear", "dress", &[("pattern", text("dots"))]), part("wear", "dress", &[c("color", "#8060a0")]), part("wear", "dress", &[c("ink", "#fff0a0")]), part("wear", "ruffles", &[]), part("wear", "ruffles", &[c("color", "#f0a0c0")]), part("wear", "sash", &[c("color", "#403060")]), part("print", "top", &[("points", Arg::Points(vec![[-20.0, 0.84, 0.0], [20.0, 0.84, 0.0], [0.0, 0.78, 0.0]])), c("color", "#c03040")])],
+        vec![part("wear", "kimono", &[]), part("wear", "kimono", &[c("color", "#304a80")]), part("wear", "kimono", &[c("trim", "#c0a040")]), part("wear", "kimono", &[c("ink", "#f0d0d0"), ("pattern", text("stripes"))]), part("wear", "skirt", &[c("color", "#c8283a"), ("hem", num(0.09))])],
+        vec![part("wear", "blazer", &[]), part("wear", "blazer", &[c("trim", "#30a0b0")]), part("wear", "tie", &[c("color", "#208040")]), part("wear", "jacket", &[]), part("wear", "jacket", &[c("trim", "#f04040")]), part("wear", "cape", &[]), part("wear", "cape", &[c("trim", "#40a0f0")]), part("wear", "apron", &[c("color", "#a0c0a0")])],
+        vec![part("wear", "tunic", &[]), part("wear", "tunic", &[c("color", "#604080")]), part("wear", "tunic", &[c("trim", "#e08040")]), part("wear", "hose", &[c("color", "#304050")]), part("wear", "belt", &[c("color", "#c0a080")]), part("wear", "turnshoes", &[c("color", "#205030")]), part("wear", "coat", &[]), part("wear", "coat", &[c("color", "#506040")]), part("wear", "boots", &[("height", text("knee"))]), part("wear", "boots", &[c("trim", "#e0e0e0")])],
+        vec![part("wear", "gown", &[]), part("wear", "gown", &[c("color", "#304a80")]), part("wear", "gown", &[c("trim", "#c0a040")]), part("wear", "sandals", &[]), part("wear", "sandals", &[c("trim", "#40c0c0")]), part("wear", "tabard", &[]), part("wear", "tabard", &[c("color", "#405060")]), part("wear", "tabard", &[c("trim", "#a0f0a0")])],
+    ];
+    std::thread::scope(|s| {
+        for set in &sets {
+            s.spawn(move || {
+                let mut c = design("girl", &[]);
+                look(&c);
+                for p in set {
+                    c.apply(p).expect("part");
+                    let kept = look(&c);
+                    let fresh = std::thread::scope(|s| s.spawn(|| look(&c)).join().expect("sewn"));
+                    assert_eq!(kept, fresh, "{p:?}");
+                }
+            });
+        }
+    });
 }
