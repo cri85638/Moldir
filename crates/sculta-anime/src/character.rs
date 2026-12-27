@@ -12,6 +12,7 @@ use crate::marks::Mark;
 use crate::mesh::{mix, ramp, v, Mesh};
 use crate::model::{Ball, Bone, Model, Part, Shape, Spring, Toon};
 use crate::paint::{hex, mix3, painted_once, times, tint, Image, Rgb};
+use crate::photo::Photo;
 use crate::skin::{self, Colours};
 use crate::worn::{Press, Worn};
 use sculta_core::math::Vec3;
@@ -37,6 +38,13 @@ pub struct Character {
     pub looks: Vec<Finish>,
     /// The layer that is painted on.
     pub at_layer: usize,
+    /// Expressions made anew or of its own.
+    pub faces: Vec<(&'static str, Expression)>,
+    /// Bones turned by hand, in degrees, in place of what the pose does with them, and hands, feet and
+    /// the like that are taken somewhere.
+    pub joints: Vec<(String, [f64; 3])>,
+    pub grips: Vec<(String, Vec3)>,
+    pub photo: Photo,
 }
 
 /// Pieces of hair with colours of their own, as many as one character has.
@@ -109,6 +117,10 @@ impl Default for Character {
             layers: Vec::new(),
             looks: Vec::new(),
             at_layer: 0,
+            faces: Vec::new(),
+            joints: Vec::new(),
+            grips: Vec::new(),
+            photo: Photo::default(),
         }
     }
 }
@@ -404,8 +416,15 @@ impl Character {
             let (one, two) = if b < n { (&mut low[b].mesh, &mut high[0].mesh) } else { (&mut high[0].mesh, &mut low[n].mesh) };
             crate::fair::across(one, two, 14, [&|i| body_free[i], &|i| neck_free[i]]);
         }
+        let own = |x: &Expression| made_once(format!("look {f:?} {:?} {} {} {x:?}", fig.neck(), h.tuck, fig.head), || moved(&build(x), &base, fig.head));
+        let mut add = |name, moves: Moves| m.shapes.push(Shape { name, leaves: crate::faces::leaves(name, &self.faces), moves: moves.into_iter().map(|(k, d)| (first + k, d)).collect() });
         for (name, moves) in shapes {
-            m.shapes.push(Shape { name, moves: moves.into_iter().map(|(k, d)| (first + k, d)).collect() });
+            // Some may have been made anew.
+            let moves = self.faces.iter().find(|x| x.0 == name).map_or(moves, |x| own(&x.1));
+            add(name, moves);
+        }
+        for (name, x) in self.faces.iter().filter(|x| !crate::faces::NAMED.iter().any(|n| n.0 == x.0)) {
+            add(name, own(x));
         }
     }
 
@@ -435,7 +454,7 @@ impl Character {
                     d.iter().any(|d| d.len() > 2e-5).then_some((first + k, d))
                 })
                 .collect();
-            m.shapes.push(Shape { name, moves });
+            m.shapes.push(Shape { name, leaves: ["none"; 2], moves });
         }
     }
 

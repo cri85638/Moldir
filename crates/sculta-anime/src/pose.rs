@@ -283,9 +283,8 @@ pub fn grip(p: &mut Pose, side: &str) {
 }
 
 impl Model {
-    /// The model bent by `pose` with the given face shapes mixed in; its skeleton moves along.
-    #[must_use]
-    pub fn posed(&self, pose: &Pose, shapes: &[(&str, f64)]) -> Self {
+    /// How every bone is turned in a pose and where it lies.
+    pub(crate) fn stance(&self, pose: &Pose) -> (Vec<M3>, Vec<Vec3>) {
         let mut spin: Vec<M3> = Vec::with_capacity(self.bones.len());
         let mut at: Vec<Vec3> = Vec::with_capacity(self.bones.len());
         let asked = |name: &str| pose.iter().filter(|(n, _)| n == name).fold([0.0; 3], |a, (_, r)| [a[0] + r[0], a[1] + r[1], a[2] + r[2]]);
@@ -308,6 +307,13 @@ impl Model {
                 }
             }
         }
+        (spin, at)
+    }
+
+    /// The model bent by `pose` with the given face shapes mixed in; its skeleton moves along.
+    #[must_use]
+    pub fn posed(&self, pose: &Pose, shapes: &[(&str, f64)]) -> Self {
+        let (spin, at) = self.stance(pose);
         let mut out = self.clone();
         for (k, part) in out.parts.iter_mut().enumerate() {
             let m: &mut Mesh = &mut part.mesh;

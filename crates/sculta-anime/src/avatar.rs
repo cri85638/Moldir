@@ -21,6 +21,8 @@ pub const ANCHORS: [&str; 7] = ["head", "face", "chest", "back", "hips", "hand_l
 pub struct Figure {
     rest: Model,
     shown: Model,
+    /// The pose it is shown in, bone by bone.
+    stand: crate::pose::Pose,
     /// What it was made from, so that it can be changed part by part later.
     pub design: Design,
 }
@@ -69,7 +71,8 @@ impl Figure {
                 _ => {}
             }
         }
-        let mut shown = parts::handed(&rest, &design.pose, &design.face, &grips, [&design.hands[0], &design.hands[1]], design.look)?;
+        let asked = parts::Stand { pose: &design.pose, face: &design.face, grips: &grips, hands: [&design.hands[0], &design.hands[1]], look: design.look, joints: &c.joints, taken: &c.grips };
+        let (mut shown, stand) = parts::standing(&rest, &asked)?;
         parts::keep(&mut shown, look.show)?;
         let (at, turn) = (look.at, look.turn);
         let (s, c) = turn.to_radians().sin_cos();
@@ -80,7 +83,7 @@ impl Figure {
             p.mesh.nrm.iter_mut().for_each(|n| *n = spin(*n));
         }
         shown.bones.iter_mut().for_each(|b| b.at = spin(b.at) + at);
-        Ok(Self { rest, shown, design })
+        Ok(Self { rest, shown, stand, design })
     }
 
     pub fn triangles(&self) -> usize {
@@ -90,6 +93,11 @@ impl Figure {
     /// The character at rest, arms straight out.
     pub fn rest(&self) -> &Model {
         &self.rest
+    }
+
+    /// The pose it is shown in: every bone that is turned, in degrees about X, Y and Z.
+    pub fn stand(&self) -> &crate::pose::Pose {
+        &self.stand
     }
 
     /// Pieces that are to be painted but that it does not have.
@@ -224,9 +232,14 @@ impl Avatar for Figure {
         vrm::write(&m)
     }
 
+    fn motion(&self) -> Vec<u8> {
+        let face: Vec<(String, f64)> = crate::faces::mix(&self.design.face).unwrap_or_default().into_iter().filter(|f| f.0 != "calm").collect();
+        crate::vrma::write(&self.rest, &[crate::vrma::still(&self.stand, &face)])
+    }
+
     fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>> {
         if others.is_empty() && props.is_empty() {
-            return toon::png(&self.shown, view, size, true);
+            return toon::png_in(&self.shown, &self.design.character.photo, view, size, true);
         }
         let mut all = self.shown.clone();
         all.lights.resize(all.toons.len(), Light::default());
@@ -246,7 +259,7 @@ impl Avatar for Figure {
             let (mesh, toon) = inked(p, Vec3::ZERO, 0.001);
             add(vec![(Part { name: "prop", mesh, toon: 0 }, toon, Light::default())]);
         }
-        toon::png(&all, view, size, false)
+        toon::png_in(&all, &self.design.character.photo, view, size, false)
     }
 
     fn summary(&self) -> String {

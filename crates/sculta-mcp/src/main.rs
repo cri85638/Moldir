@@ -540,6 +540,9 @@ fn export_single_path(
     } else {
         let inv = scene.export(&path, part).map_err(|e| format!("ERR: {e}"))?;
         scene.mark_exported();
+        if ext == "vrma" && scene.avatar(part).is_some() {
+            return Ok((format!("OK exported '{p}' pose as a VRM animation"), None));
+        }
         if matches!(ext.as_str(), "vrm" | "glb") && scene.avatar(part).is_some() {
             return Ok((format!("OK exported '{p}' rigged character, T-pose, {} faces", inv.faces), None));
         }

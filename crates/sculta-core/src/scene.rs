@@ -317,6 +317,8 @@ struct SceneMeta {
 pub trait Avatar: std::fmt::Debug + Send + Sync {
     /// A binary glTF with skeleton, expressions and materials (VRM 1.0).
     fn file(&self) -> Vec<u8>;
+    /// The pose it is shown in as a VRM animation (`.vrma`).
+    fn motion(&self) -> Vec<u8>;
     /// A PNG `size` pixels high of this character with everything else in the scene, or `None`
     /// for a view it does not know.
     fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>>;
@@ -1853,11 +1855,11 @@ impl Scene {
     pub fn export_scene_bytes(&self, ext: &str) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
         let ext = ext.trim_start_matches('.').to_lowercase();
-        if let Some(a) = self.lone_avatar().filter(|_| matches!(ext.as_str(), "vrm" | "glb")) {
-            return Ok(a.file());
+        if let Some(a) = self.lone_avatar().filter(|_| matches!(ext.as_str(), "vrm" | "glb" | "vrma")) {
+            return Ok(if ext == "vrma" { a.motion() } else { a.file() });
         }
         match ext.as_str() {
-            "vrm" => Err(SceneError::OpFailed(NO_AVATAR.into())),
+            "vrm" | "vrma" => Err(SceneError::OpFailed(NO_AVATAR.into())),
             "glb" => self.export_scene_glb_bytes(true),
             "gltf" => {
                 let glb = self.export_scene_glb_bytes(true)?;
@@ -2034,7 +2036,7 @@ impl Scene {
                     .unwrap_or(0);
                 Ok(len)
             }
-            "glb" | "vrm" | "gltf" | "obj" | "3mf" | "stl" | "ply" | "off" | "usda" | "usdz" | "dae"
+            "glb" | "vrm" | "vrma" | "gltf" | "obj" | "3mf" | "stl" | "ply" | "off" | "usda" | "usdz" | "dae"
             | "amf" | "x3d" | "wrl" | "vox" | "dxf" | "step" | "stp" | "png" | "svg" => {
                 let bytes = self.export_scene_bytes(&ext)?;
                 std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
@@ -3579,9 +3581,10 @@ impl Scene {
             } else {
                 return Err(SceneError::UnknownPart(p.to_string(), self.part_list_str()));
             };
-            if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrm")) {
+            let motion = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrma"));
+            if motion || path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrm")) {
                 let a = self.avatar(Some(p)).ok_or_else(|| SceneError::OpFailed(NO_AVATAR.into()))?;
-                std::fs::write(path, a.file()).map_err(|e| SceneError::OpFailed(e.to_string()))?;
+                std::fs::write(path, if motion { a.motion() } else { a.file() }).map_err(|e| SceneError::OpFailed(e.to_string()))?;
                 return Ok(inv);
             }
             if path

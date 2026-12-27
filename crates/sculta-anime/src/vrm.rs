@@ -220,10 +220,10 @@ pub fn write(m: &Model) -> Vec<u8> {
                     json!({ "node": bones + part, "index": index, "weight": 1.0 })
                 })
                 .collect();
-            let [blink, mouth] = faces::leaves(s.name);
+            let [blink, mouth] = s.leaves;
             (listed(s.name), json!({ "isBinary": false, "morphTargetBinds": binds, "overrideBlink": blink, "overrideLookAt": "none", "overrideMouth": mouth }))
         })
-        .partition(|(n, _)| faces::OWN.contains(&n.as_str()) || faces::TRACKED.iter().any(|t| listed(t.0) == *n));
+        .partition(|(n, _)| !faces::PRESETS.contains(&n.as_str()));
     // Hair that swings. Every ball is a group of its own, so that each chain meets only those it
     // hangs clear of.
     let from = |b: &crate::model::Ball, p: Vec3| vec3(&(p - m.bones[b.bone].at));
@@ -304,11 +304,16 @@ pub fn write(m: &Model) -> Vec<u8> {
         "bufferViews": b.views,
         "buffers": [{ "byteLength": b.bytes.len() }]
     });
+    packed(&doc, b.bytes)
+}
+
+/// A description and its bytes as one binary file.
+pub(crate) fn packed(doc: &Value, bytes: Vec<u8>) -> Vec<u8> {
     let mut text = doc.to_string().into_bytes();
     while text.len() % 4 != 0 {
         text.push(b' ');
     }
-    let total = 12 + 8 + text.len() + 8 + b.bytes.len();
+    let total = 12 + 8 + text.len() + 8 + bytes.len();
     let mut out = Vec::with_capacity(total);
     out.extend(b"glTF");
     out.extend(2u32.to_le_bytes());
@@ -316,8 +321,8 @@ pub fn write(m: &Model) -> Vec<u8> {
     out.extend((text.len() as u32).to_le_bytes());
     out.extend(b"JSON");
     out.extend(text);
-    out.extend((b.bytes.len() as u32).to_le_bytes());
+    out.extend((bytes.len() as u32).to_le_bytes());
     out.extend(b"BIN\0");
-    out.extend(b.bytes);
+    out.extend(bytes);
     out
 }

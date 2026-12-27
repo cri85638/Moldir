@@ -43,6 +43,8 @@ pub struct Bone {
 #[derive(Debug, Clone)]
 pub struct Shape {
     pub name: &'static str,
+    /// What it leaves of blinking and of speech while it is worn, as the format calls it.
+    pub leaves: [&'static str; 2],
     pub moves: Vec<(usize, Vec<Vec3>)>,
 }
 

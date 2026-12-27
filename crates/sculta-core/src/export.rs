@@ -3999,7 +3999,7 @@ pub fn validate_export_path(path: &Path, scene: bool) -> Result<(), String> {
     };
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
     // Only the scene knows whether the part is a character.
-    if ext.eq_ignore_ascii_case("vrm") {
+    if ext.eq_ignore_ascii_case("vrm") || ext.eq_ignore_ascii_case("vrma") {
         return Ok(());
     }
     if formats.iter().any(|fmt| fmt.eq_ignore_ascii_case(ext)) {

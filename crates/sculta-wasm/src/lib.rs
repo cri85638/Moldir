@@ -563,7 +563,7 @@ pub unsafe extern "C" fn sculta_session_export(
         let Some(scene) = s.sessions.get_mut(&id) else {
             return s.set_err(format!("invalid session id {id}"));
         };
-        if ext == "vrm" && scene.avatar(part_opt.as_deref()).is_none() {
+        if matches!(ext.as_str(), "vrm" | "vrma") && scene.avatar(part_opt.as_deref()).is_none() {
             return s.set_err("a .vrm holds one character: export the part made by character(...), unchanged");
         }
         if let Some(png) = (ext == "png")
@@ -572,6 +572,10 @@ pub unsafe extern "C" fn sculta_session_export(
         {
             scene.mark_rendered();
             return s.set_ok_bytes(png);
+        }
+        if let Some(a) = scene.avatar(part_opt.as_deref()).filter(|_| ext == "vrma") {
+            let bytes = a.motion();
+            return s.set_ok_bytes(bytes);
         }
         if ext == "glb" || ext == "vrm" {
             return match scene.export_part_glb_bytes(part_opt.as_deref()) {

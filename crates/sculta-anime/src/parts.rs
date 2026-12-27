@@ -15,6 +15,7 @@ use crate::marks::{self, Mark};
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
 use crate::pose;
+use sculta_core::math::Vec3;
 
 /// A value as the caller wrote it.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,7 +41,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 31] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 35] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -72,10 +73,14 @@ pub const KINDS: [(&str, &[&str], &[&str]); 31] = [
     ("sticker", &STICKER_NAMES, &["at", "size", "turn", "color", "second", "opacity", "flip", "flat", "mirror", "image"]),
     ("tone", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["hue", "sat", "light", "contrast", "color", "mix"]),
     ("toon", &["none", "all", "skin", "hair", "eyes", "lashes", "brows", "mouth", "clothes"], &["line", "ink", "shade", "dark", "shift", "soft", "rim", "rim_color", "rim_width", "glow", "glow_color"]),
+    ("expression", &["none", "happy", "angry", "sad", "relaxed", "surprised", "smile"], &["eyes", "joy", "mouth", "round", "smile", "brow", "slant", "wink", "squint", "puff", "iris", "wave", "wide", "narrow", "aside", "teeth", "tongue", "cheek", "sneer"]),
+    ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
+    ("reach", &crate::reach::GRIPS, &["at"]),
+    ("photo", &[], &["background", "light", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
 ];
 
-/// Parts whose word may also be the name of any piece of the character.
-const OPEN: [&str; 3] = ["layer", "tone", "toon"];
+/// Parts whose word may also be another name: a piece, an expression of its own, or a bone.
+const OPEN: [&str; 5] = ["layer", "tone", "toon", "expression", "joint"];
 
 const STICKER_NAMES: [&str; SHAPES.len()] = {
     let mut out = [""; SHAPES.len()];
@@ -903,6 +908,84 @@ impl Character {
                 Ok(())
             }
             "wear" => self.dress(name.unwrap_or_default(), part),
+            "expression" => {
+                let on = name.ok_or("expression() needs its name: one of those there are, to change it, or a new one")?;
+                if on == "none" {
+                    self.faces.clear();
+                    return Ok(());
+                }
+                let on = crate::faces::kept(on)?;
+                let i = self.faces.iter().position(|f| f.0 == on).unwrap_or_else(|| {
+                    let from = crate::faces::NAMED.iter().find(|n| n.0 == on).map_or(crate::head::Expression::CALM, |n| n.1);
+                    self.faces.push((on, from));
+                    self.faces.len() - 1
+                });
+                let x = &mut self.faces[i].1;
+                let l = &mut x.lips;
+                let (mut wide, mut aside, mut cheek, mut sneer) = (l.out[0] / 0.012, l.aside / 0.015, x.cheek[0], x.sneer[0]);
+                numbers(part, &mut [
+                    ("eyes", &mut x.eyes, 0.0, 1.5),
+                    ("joy", &mut x.joy, 0.0, 1.0),
+                    ("mouth", &mut x.mouth, 0.0, 1.3),
+                    ("round", &mut x.round, 0.0, 1.0),
+                    ("smile", &mut x.smile, -1.6, 1.8),
+                    ("brow", &mut x.brow, -1.2, 2.2),
+                    ("slant", &mut x.brow_slant, -1.6, 1.4),
+                    ("wink", &mut x.wink, -1.0, 1.0),
+                    ("squint", &mut x.squint, 0.0, 1.0),
+                    ("puff", &mut x.puff, 0.0, 1.0),
+                    ("iris", &mut x.iris, 0.4, 1.3),
+                    ("wave", &mut x.wave, 0.0, 1.0),
+                    ("wide", &mut wide, -0.6, 1.2),
+                    ("narrow", &mut l.narrow, 0.0, 0.5),
+                    ("aside", &mut aside, -1.0, 1.0),
+                    ("teeth", &mut l.teeth, 0.0, 1.0),
+                    ("tongue", &mut l.tongue, 0.0, 1.0),
+                    ("cheek", &mut cheek, 0.0, 1.0),
+                    ("sneer", &mut sneer, 0.0, 1.0),
+                ])?;
+                if get("wide").is_some() { l.out = [0.012 * wide; 2] }
+                if get("aside").is_some() { l.aside = 0.015 * aside }
+                if get("cheek").is_some() { x.cheek = [cheek; 2] }
+                if get("sneer").is_some() { x.sneer = [sneer; 2] }
+                Ok(())
+            }
+            "joint" => {
+                let bone = name.ok_or("joint() needs the name of a bone, such as \"leftUpperArm\" or \"head\"")?;
+                if bone == "none" {
+                    (self.joints.clear(), self.grips.clear());
+                    return Ok(());
+                }
+                let i = self.joints.iter().position(|j| j.0 == bone).unwrap_or_else(|| { self.joints.push((bone.into(), [0.0; 3])); self.joints.len() - 1 });
+                let [x, y, z] = &mut self.joints[i].1;
+                numbers(part, &mut [("x", x, -360.0, 360.0), ("y", y, -360.0, 360.0), ("z", z, -360.0, 360.0)])
+            }
+            "reach" => {
+                let grip = name.ok_or_else(|| format!("reach() needs what is taken: {}", crate::reach::GRIPS.join("|")))?;
+                let Some(Arg::Points(p)) = get("at") else { return Err("reach() needs at=(x, y, z), the place in metres: x to the character's left, -y in front of it, z up from the floor".into()) };
+                if p.len() != 1 || p[0].iter().any(|c| c.abs() > 20.0) {
+                    return Err("at= takes one place within 20 metres".into());
+                }
+                self.grips.retain(|g| g.0 != grip);
+                self.grips.push((grip.into(), Vec3::new(p[0][0], p[0][2], -p[0][1])));
+                Ok(())
+            }
+            "photo" => {
+                let o = &mut self.photo;
+                match get("background") {
+                    None => {}
+                    Some(Arg::Text(t)) => o.behind = crate::photo::Photo::backdrop(t)?,
+                    Some(a) => { let c = color("background", a)?; o.behind = Some([c, c]) }
+                }
+                match get("light") {
+                    None => {}
+                    Some(Arg::Points(p)) if p.len() == 1 && p[0][0].abs() <= 180.0 && p[0][1].abs() <= 90.0 => o.light = Some([p[0][0], p[0][1]]),
+                    Some(_) => return Err("light= takes (degrees to the viewer's right, degrees up)".into()),
+                }
+                numbers(part, &mut [("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
+                paint("light_color", &mut o.light_color)?;
+                paint("bloom_color", &mut o.bloom_color)
+            }
             "layer" | "brush" | "erase" | "blur" | "bucket" | "sticker" => self.painted(part),
             "tone" => {
                 let on = name.ok_or("tone() needs what to turn: all, skin, hair, eyes, clothes or the name of a piece")?;
@@ -1023,11 +1106,12 @@ impl Character {
         Ok(())
     }
 
-    /// Pieces that are named but that this character does not have.
+    /// Pieces and bones that are named but that this character does not have.
     pub fn missing(&self, m: &Model) -> Vec<String> {
         let have = |on: &str| crate::finish::GROUPS.contains(&on) || m.parts.iter().any(|p| p.name == on);
         let named = self.layers.iter().map(|l| ("layer", &l.on)).chain(self.tones.iter().map(|t| ("tone", &t.on))).chain(self.looks.iter().map(|t| ("toon", &t.on)));
         let mut out: Vec<String> = named.filter(|n| !have(n.1)).map(|(k, on)| format!("{k}(\"{on}\"): this character has no such piece, only {}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>().join(", "))).collect();
+        out.extend(self.joints.iter().filter(|j| !m.bones.iter().any(|b| b.name == j.0)).map(|j| format!("joint(\"{}\"): this character has no such bone; they are called as in VRM, such as leftUpperArm, rightHand, leftIndexProximal", j.0)));
         out.extend(self.layers.iter().filter(|l| self.uncovers(l)).map(|l| format!("layer(\"{}\", blend=\"cut\") is left out: clothes are cut open only on \"woman\" and \"man\" with the measures of grown-ups", l.on)));
         out.dedup();
         out
@@ -1466,22 +1550,58 @@ pub fn looking(m: &Model, pose: &str, face: &str, grips: &[&str], to: [f64; 2]) 
 /// The same with a shape for the left and the right hand, see [`pose::HANDS`]; "" leaves a hand as
 /// the pose has it.
 pub fn handed(m: &Model, pose: &str, face: &str, grips: &[&str], hands: [&str; 2], to: [f64; 2]) -> Result<Model, String> {
-    let mut p = pose::named(pose).ok_or_else(|| format!("pose=\"{pose}\" is not one of {}", pose::POSES.join("|")))?;
-    if !FACES.contains(&face) {
-        return Err(format!("face=\"{face}\" is not one of {}", FACES.join("|")));
+    standing(m, &Stand { pose, face, grips, hands, look: to, joints: &[], taken: &[] }).map(|s| s.0)
+}
+
+/// How a character is to stand and look.
+pub struct Stand<'a> {
+    pub pose: &'a str,
+    /// One expression, or several with how much of each.
+    pub face: &'a str,
+    /// Hands that hold something.
+    pub grips: &'a [&'a str],
+    pub hands: [&'a str; 2],
+    pub look: [f64; 2],
+    /// Bones turned by hand, and what is taken somewhere.
+    pub joints: &'a [(String, [f64; 3])],
+    pub taken: &'a [(String, Vec3)],
+}
+
+/// The model as it is asked to stand, and the pose that makes it do so.
+pub fn standing(m: &Model, s: &Stand) -> Result<(Model, pose::Pose), String> {
+    let mut p = pose::named(s.pose).ok_or_else(|| format!("pose=\"{}\" is not one of {}", s.pose, pose::POSES.join("|")))?;
+    let looks = crate::faces::mix(s.face)?;
+    if let Some((n, _)) = looks.iter().find(|(n, _)| n != "calm" && !m.shapes.iter().any(|s| s.name == n)) {
+        return Err(format!("face=\"{n}\" is not one of {}", FACES.join("|")));
     }
-    for (side, name) in ["left", "right"].into_iter().zip(hands).filter(|h| !h.1.is_empty()) {
+    let looks: Vec<(&str, f64)> = looks.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    for (side, name) in ["left", "right"].into_iter().zip(s.hands).filter(|h| !h.1.is_empty()) {
         if !pose::hand(&mut p, side, name) {
             return Err(format!("hands=\"{name}\" is not one of {}", pose::HANDS.map(|h| h.0).join("|")));
         }
     }
-    for g in grips {
+    for g in s.grips {
         pose::grip(&mut p, g);
     }
-    pose::look(&mut p, to);
-    let mut out = m.posed(&p, &[(face, 1.0)]);
+    pose::look(&mut p, s.look);
+    for (bone, turns) in s.joints {
+        p.retain(|(n, _)| n != bone);
+        p.push((bone.clone(), *turns));
+    }
+    let mut out = m.posed(&p, &looks);
+    for (grip, goal) in s.taken {
+        // Places are told on the figure as it stands on the floor.
+        let hips = |b: &[crate::model::Bone]| b.iter().find(|b| b.name == "hips").map_or(Vec3::ZERO, |b| b.at);
+        // It may stand on the other foot afterwards, so it is done twice.
+        for _ in 0..2 {
+            let sunk = m.stance(&p).1.first().copied().unwrap_or(Vec3::ZERO) - hips(&out.bones);
+            p = crate::reach::solve(m, &p, grip, *goal + sunk)?;
+            out = m.posed(&p, &looks);
+        }
+    }
     // Arms that hang beside wide hips or a wide skirt swing out until the hands are clear of them.
-    if matches!(pose, "stand" | "relaxed" | "walk" | "casual") {
+    let own = s.joints.iter().any(|j| j.0.contains("Arm") || j.0.contains("Shoulder")) || !s.taken.is_empty();
+    if matches!(s.pose, "stand" | "relaxed" | "walk" | "casual") && !own {
         for _ in 0..3 {
             let turn = ["left", "right"].map(|side| into_hips(&out, side));
             if turn == [0.0; 2] {
@@ -1489,10 +1609,10 @@ pub fn handed(m: &Model, pose: &str, face: &str, grips: &[&str], hands: [&str; 2
             }
             p.push(("leftUpperArm".into(), [0.0, 0.0, turn[0]]));
             p.push(("rightUpperArm".into(), [0.0, 0.0, -turn[1]]));
-            out = m.posed(&p, &[(face, 1.0)]);
+            out = m.posed(&p, &looks);
         }
     }
-    Ok(out)
+    Ok((out, p))
 }
 
 /// How many degrees an arm must rise for its hand to leave what is worn round the hips.

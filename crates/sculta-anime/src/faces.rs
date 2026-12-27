@@ -41,6 +41,40 @@ pub const NAMED: [(&str, Expression); 23] = [
 /// Of those, the ones the VRM format has no name for: they are in the file under their own.
 pub const OWN: [&str; 10] = ["shy", "wince", "startled", "shock", "pout", "smile", "laugh", "grin", "wink", "smug"];
 
+/// The names the VRM format has for expressions.
+pub const PRESETS: [&str; 18] = ["happy", "angry", "sad", "relaxed", "surprised", "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight", "neutral"];
+
+/// A name given by the caller, kept for good: they are short, and there are few of them.
+pub fn kept(name: &str) -> Result<&'static str, String> {
+    static KEPT: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    if let Some(n) = NAMED.iter().find(|n| n.0 == name) {
+        return Ok(n.0);
+    }
+    let fine = (1..=24).contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !fine || TRACKED.iter().any(|t| t.0.eq_ignore_ascii_case(name)) || PRESETS.contains(&name) || name == "calm" {
+        return Err(format!("\"{name}\" cannot be the name of an expression: 1 to 24 letters, numbers or _, and not one that means something else already"));
+    }
+    let mut all = KEPT.lock().map_err(|_| "names are out of order")?;
+    if let Some(n) = all.iter().find(|n| **n == name) {
+        return Ok(n);
+    }
+    if all.len() >= 10_000 {
+        return Err("too many names of expressions".into());
+    }
+    all.push(Box::leak(name.to_string().into_boxed_str()));
+    Ok(all[all.len() - 1])
+}
+
+/// Reads `"happy"` or a mix such as `"happy:0.5 aa:0.3"`.
+pub fn mix(text: &str) -> Result<Vec<(String, f64)>, String> {
+    text.split_whitespace()
+        .map(|w| match w.split_once(':') {
+            None => Ok((w.to_string(), 1.0)),
+            Some((n, k)) => k.parse::<f64>().ok().filter(|k| (0.0..=1.5).contains(k)).map(|k| (n.to_string(), k)).ok_or_else(|| format!("face=\"{text}\": after the colon comes how much of it, 0 to 1.5")),
+        })
+        .collect()
+}
+
 /// One side of the face moves: the character's left (0) or right (1).
 const fn one(side: usize, a: f64) -> [f64; 2] {
     if side == 0 { [a, 0.0] } else { [0.0, a] }
@@ -122,8 +156,8 @@ const OPEN: Expression = Expression { mouth: 1.05, round: 0.12, smile: 0.40, jaw
 
 /// What a look leaves of a blink and of speech while it is worn: nothing (`block`), less and less
 /// (`blend`) or all (`none`), as the format calls it. Eyes that are shut must not be shut again.
-pub fn leaves(name: &str) -> [&'static str; 2] {
-    let Some((_, x)) = NAMED.iter().find(|x| x.0 == name).filter(|_| !matches!(name, "blink" | "blinkLeft" | "blinkRight" | "aa" | "ih" | "ou" | "ee" | "oh")) else { return ["none"; 2] };
+pub fn leaves(name: &str, own: &[(&'static str, Expression)]) -> [&'static str; 2] {
+    let Some((_, x)) = own.iter().chain(&NAMED).find(|x| x.0 == name).filter(|_| !matches!(name, "blink" | "blinkLeft" | "blinkRight" | "aa" | "ih" | "ou" | "ee" | "oh")) else { return ["none"; 2] };
     [if x.eyes < 0.1 { "block" } else if (x.eyes - 1.0).abs() > 0.25 { "blend" } else { "none" }, if x.mouth > 0.15 { "blend" } else { "none" }]
 }
 

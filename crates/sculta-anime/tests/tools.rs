@@ -202,3 +202,119 @@ fn mistakes_with_paint_are_answered() {
     let said = c.missing(&c.build());
     assert!(said.len() == 2 && said[0].contains("coat") && said[1].contains("skirt"), "{said:?}");
 }
+
+fn at(m: &Model, bone: &str) -> sculta_core::math::Vec3 {
+    m.bones.iter().find(|b| b.name == bone).unwrap_or_else(|| panic!("no {bone}")).at
+}
+
+fn stand<'a>(c: &'a Character, pose: &'a str, face: &'a str) -> sculta_anime::parts::Stand<'a> {
+    sculta_anime::parts::Stand { pose, face, grips: &[], hands: ["", ""], look: [0.0; 2], joints: &c.joints, taken: &c.grips }
+}
+
+#[test]
+fn expressions_can_be_changed_and_made() {
+    let plain = design("girl", &[]).build();
+    let c = design("girl", &[part("expression", "happy", &[("eyes", num(1.0)), ("joy", num(0.0))]), part("expression", "fiu", &[("mouth", num(0.4)), ("round", num(1.0)), ("wide", num(-0.5))])]);
+    let m = c.build();
+    let shape = |m: &Model, n: &str| m.shapes.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("no {n}")).moves.clone();
+    for s in &plain.shapes {
+        assert_eq!(shape(&m, s.name) == s.moves, s.name != "happy", "{}", s.name);
+    }
+    assert!(m.shapes.len() == plain.shapes.len() + 1 && !shape(&m, "fiu").is_empty());
+    let j = json(&vrm::write(&m));
+    let e = &j["extensions"]["VRMC_vrm"]["expressions"];
+    assert!(e["custom"]["fiu"]["morphTargetBinds"].is_array() && e["preset"]["fiu"].is_null() && e["preset"]["happy"]["overrideBlink"] == "none", "open eyes may blink");
+    // A mix lies between its parts.
+    let of = |face: &str| sculta_anime::parts::standing(&m, &stand(&c, "t", face)).expect(face).0;
+    let mouth = |m: &Model| { let p = &piece(m, "mouth").pos; p.iter().map(|p| p.y).fold(f64::MIN, f64::max) - p.iter().map(|p| p.y).fold(f64::MAX, f64::min) };
+    let (shut, half, open) = (mouth(&of("calm")), mouth(&of("aa:0.5")), mouth(&of("aa")));
+    assert!(shut < half && half < open && sculta_anime::parts::standing(&m, &stand(&c, "t", "aa:nine")).is_err());
+    let bad = |n: &str| Part::new("expression", Some(n.into()), vec![]).and_then(|p| design("girl", &[]).apply(&p)).expect_err("should fail");
+    assert!(bad("lookUp").contains("means something else") && bad("JawOpen").contains("cannot be") && bad("dos palabras").contains("letters"));
+}
+
+#[test]
+fn hands_and_feet_go_where_they_are_taken() {
+    let place = |x: f64, y: f64, z: f64| ("at", Arg::Points(vec![[x, y, z]]));
+    for who in ["girl", "man"] {
+        let m = design(who, &[]).build();
+        let long = |m: &Model, a: &str, b: &str| (at(m, a) - at(m, b)).len();
+        for (grip, bone, p) in [("hand_l", "leftHand", [0.12, -0.30, 1.20]), ("hand_r", "rightHand", [-0.05, -0.28, 1.30]), ("hand_r", "rightHand", [-0.30, 0.10, 1.05]), ("foot_l", "leftFoot", [0.15, -0.35, 0.45]), ("foot_l", "leftFoot", [0.10, -0.42, 0.62]), ("foot_l", "leftFoot", [0.12, 0.30, 0.40])] {
+            let c = design(who, &[part("reach", grip, &[place(p[0], p[1], p[2])])]);
+            let (s, pose) = sculta_anime::parts::standing(&m, &stand(&c, "relaxed", "calm")).expect("stands");
+            sound(&s);
+            let goal = sculta_core::math::Vec3::new(p[0], p[2], -p[1]);
+            assert!((at(&s, bone) - goal).len() < 0.004, "{who}: {grip} to {p:?} is {} off", (at(&s, bone) - goal).len());
+            // Bones keep their length, and an elbow bends as elbows do.
+            for (a, b) in [("leftUpperArm", "leftLowerArm"), ("rightLowerArm", "rightHand"), ("leftUpperLeg", "leftLowerLeg")] {
+                assert!((long(&s, a, b) - long(&m, a, b)).abs() < 1e-9);
+            }
+            let knee = pose.iter().find(|t| t.0 == "leftLowerLeg").map_or(0.0, |t| t.1[0]);
+            assert!(grip != "foot_l" || knee > 20.0, "the knee bends backwards: {knee}");
+        }
+        // Too far away: the arm points there and is straight, nothing breaks.
+        let c = design(who, &[part("reach", "hand_l", &[place(5.0, 0.0, 1.3)])]);
+        let (s, _) = sculta_anime::parts::standing(&m, &stand(&c, "stand", "calm")).expect("stands");
+        let arm = at(&s, "leftHand") - at(&s, "leftUpperArm");
+        assert!(arm.normalized().x > 0.95 && arm.len() > 0.99 * (long(&m, "leftUpperArm", "leftLowerArm") + long(&m, "leftLowerArm", "leftHand")));
+        // The elbow alone, the head and the hips.
+        let c = design(who, &[part("reach", "elbow_l", &[place(0.3, -0.9, 1.1)])]);
+        let up = |c: &Character| sculta_anime::parts::standing(&m, &stand(c, "hips", "calm")).expect("stands").0;
+        let (a, b) = (up(&design(who, &[])), up(&c));
+        assert!((at(&a, "leftHand") - at(&b, "leftHand")).len() < 0.01 && at(&b, "leftLowerArm").z > at(&a, "leftLowerArm").z + 0.05, "the elbow comes forward, the hand stays");
+        let low = up(&design(who, &[part("reach", "hips", &[place(0.0, 0.0, 0.45)])]));
+        assert!(at(&low, "hips").y < at(&a, "hips").y - 0.2 && (at(&low, "leftFoot").y - at(&a, "leftFoot").y).abs() < 0.05, "{who} squats");
+    }
+}
+
+#[test]
+fn a_pose_goes_through_a_file() {
+    use sculta_anime::vrma;
+    let m = design("girl", &[]).build();
+    let pose = sculta_anime::pose::named("peace").expect("pose");
+    let first = vrma::still(&pose, &[("happy".into(), 0.7)]);
+    let second = vrma::Frame { time: 1.0, hips: [0.1, -0.05, 0.0], faces: vec![], ..vrma::still(&sculta_anime::pose::named("walk").expect("pose"), &[]) };
+    let file = vrma::write(&m, &[first.clone(), second.clone()]);
+    let back = vrma::read(&file, 600).expect("reads");
+    assert_eq!(back.len(), 31);
+    let turned = |f: &vrma::Frame, n: &str| f.turns.iter().find(|t| t.0 == n).map_or([0.0, 0.0, 0.0, 1.0], |t| t.1);
+    for (a, b) in [(&first, &back[0]), (&second, &back[30])] {
+        for (n, q) in &a.turns {
+            if n.ends_with("Eye") {
+                continue;
+            }
+            let dot: f64 = turned(b, n).iter().zip(q).map(|(a, b)| a * b).sum();
+            assert!(dot.abs() > 0.999_99, "{n} is turned otherwise");
+        }
+    }
+    assert!((back[0].faces[0].1 - 0.7).abs() < 1e-5 && back[30].faces[0].1 == 0.0 && back[30].hips[0] > 0.05);
+    // The pose of the file stands as the first one does.
+    let (a, b) = (m.posed(&pose, &[]), m.posed(&vrma::pose(&back[0]), &[]));
+    assert!((at(&a, "leftIndexDistal") - at(&b, "leftIndexDistal")).len() < 1e-4);
+    assert!(vrma::read(b"glTF", 9).is_err() && vrma::read(&vrm::write(&m), 9).expect_err("no animation").contains("no VRM animation"));
+    for n in (0..file.len()).step_by(97) {
+        let _ = vrma::read(&file[..n], 9);
+    }
+}
+
+#[test]
+fn a_studio_changes_only_the_picture() {
+    use sculta_anime::toon::{draw, draw_in, Shot};
+    let m = design("girl", &[]).build();
+    let shot = Shot { around: 0.0, up: 0.0, at: sculta_core::math::Vec3::new(0.0, 1.4, 0.0), tall: 0.5 };
+    let of = |args: &[(&str, Arg)]| draw_in(&m, &design("girl", &[part("photo", "", args)]).photo, &shot, 60, 60);
+    let usual = draw(&m, &shot, 60, 60);
+    let same = of(&[]);
+    assert!(usual.iter().zip(&same).all(|(a, b)| *a == b.0));
+    let clear = of(&[("background", text("clear"))]);
+    let (corner, middle) = (0, 30 * 60 + 30);
+    assert!(clear[corner].1 == 0.0 && clear[middle].1 == 1.0 && (0..3).all(|k| (clear[middle].0[k] - usual[middle][k]).abs() < 1e-6));
+    assert_eq!(of(&[("background", text("#ff0000"))])[corner].0, [1.0, 0.0, 0.0]);
+    let sum = |p: &[([f64; 3], f64)]| p.iter().map(|c| c.0.iter().sum::<f64>()).sum::<f64>();
+    assert!(sum(&of(&[("strength", num(0.4)), ("fill", num(0.4))])) < sum(&same) && sum(&of(&[("bloom", num(1.0)), ("bloom_from", num(0.4))])) > sum(&same));
+    // Light from the other side shades the other half of the hair.
+    let half = |p: &[([f64; 3], f64)], left: bool| (0..3600).filter(|i| (i % 60 < 30) == left && *i < 1200).map(|i| p[i].0[0]).sum::<f64>();
+    let (l, r) = (of(&[("light", Arg::Points(vec![[-80.0, 10.0, 0.0]]))]), of(&[("light", Arg::Points(vec![[80.0, 10.0, 0.0]]))]));
+    assert!(half(&l, true) > half(&r, true) && half(&l, false) < half(&r, false));
+    assert!(Part::new("photo", None, vec![("background".into(), text("green"))]).and_then(|p| design("girl", &[]).apply(&p)).expect_err("colour").contains("clear"));
+}

@@ -4,6 +4,7 @@ use crate::finish::Light;
 use crate::mesh::{ramp, v};
 use crate::model::{Model, Toon};
 use crate::paint::{mix3, tint, Rgb};
+use crate::photo::Photo;
 use sculta_core::math::Vec3;
 
 /// Samples per pixel along each side.
@@ -80,23 +81,34 @@ impl Canvas {
 }
 
 /// Colour of a point and how solid it is; `eye` is the way to the viewer.
-fn shade(t: &Toon, by: Option<&Light>, n: Vec3, uv: [f64; 2], light: Vec3, eye: Vec3) -> (Rgb, f64) {
+fn shade(t: &Toon, by: Option<&Light>, n: Vec3, uv: [f64; 2], light: Vec3, eye: Vec3, photo: Option<&Photo>) -> (Rgb, f64) {
     let c = t.image.sample(uv[0], uv[1]);
     let n = n.normalized();
     let to = n.dot(light);
     let solid = if t.image.holes().is_some() { t.image.solid(uv[0], uv[1]) } else { 1.0 };
-    let Some(by) = by else { return (mix3(tint(c, t.shade), c, ramp(-0.04, 0.05, to - 0.05)), solid) };
-    let (mid, half) = (-by.shift, by.soft.max(0.045));
-    let lit = mix3(tint(c, t.shade), c, ramp(mid - half, mid + half, to));
-    (crate::finish::lit(by, lit, n.dot(eye)), solid)
+    let (on, by) = match by {
+        None => (ramp(-0.04, 0.05, to - 0.05), None),
+        Some(b) => { let (mid, half) = (-b.shift, b.soft.max(0.045)); (ramp(mid - half, mid + half, to), Some(b)) }
+    };
+    let mut c = mix3(tint(c, t.shade), c, on);
+    if let Some(p) = photo {
+        // What has no shade of its own still tells light from dark a little.
+        c = p.cast(c, if t.shade == [1.0; 3] { 0.75 + 0.25 * on } else { on });
+    }
+    (by.map_or(c, |b| crate::finish::lit(b, c, n.dot(eye))), solid)
 }
 
 /// Top-row-first RGB pixels of one shot.
 pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
+    draw_in(m, &Photo::default(), s, w, h).into_iter().map(|p| p.0).collect()
+}
+
+/// The same in a studio: colours with how solid each pixel is.
+pub fn draw_in(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb, f64)> {
     let (fw, fh) = (w * FINE, h * FINE);
     let mut c = Canvas { w: fw, h: fh, px: Vec::with_capacity(fw * fh), z: vec![f32::MIN; fw * fh] };
     for y in 0..fh {
-        let p = mix3([0.945, 0.957, 0.980], [0.850, 0.880, 0.930], y as f64 / fh as f64).map(|c| c as f32);
+        let p = photo.wall(y as f64 / fh as f64).map(|c| c as f32);
         c.px.extend(std::iter::repeat_n(p, fw));
     }
     let (sa, ca) = s.around.to_radians().sin_cos();
@@ -105,11 +117,19 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
     let right = v(ca, 0.0, -sa);
     let up = back.cross(right);
     // The key light comes over the viewer's right shoulder in every shot.
-    let light = (right * 0.42 + up * 0.52 + back).normalized();
+    let light = photo.light.map_or((right * 0.42 + up * 0.52 + back).normalized(), |[side, high]| {
+        let ((ss, cs), (sh, ch)) = (side.to_radians().sin_cos(), high.to_radians().sin_cos());
+        right * (ss * ch) + up * sh + back * (cs * ch)
+    });
+    let studio = (!photo.usual_light()).then_some(photo);
+    // How far off the camera stands for this angle of view.
+    let eye = if photo.lens > 0.0 { 0.5 * s.tall / (0.5 * photo.lens.to_radians()).tan() } else { f64::INFINITY };
     let k = fh as f64 / s.tall;
     let place = |p: Vec3| {
         let d = p - s.at;
-        (fw as f64 / 2.0 + d.dot(right) * k, fh as f64 / 2.0 - d.dot(up) * k, d.dot(back))
+        let near = d.dot(back);
+        let k = if eye.is_finite() { k * eye / (eye - near).max(0.05 * eye) } else { k };
+        (fw as f64 / 2.0 + d.dot(right) * k, fh as f64 / 2.0 - d.dot(up) * k, near)
     };
     // What lets light through is drawn over the rest.
     let clear = |p: &&crate::model::Part| m.toons[p.toon].image.holes() == Some(true);
@@ -141,7 +161,7 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
             let front = (d[1].x - d[0].x) * (d[2].y - d[0].y) - (d[2].x - d[0].x) * (d[1].y - d[0].y) < 0.0;
             if front || t.double_sided {
                 let turn = if front { 1.0 } else { -1.0 };
-                c.triangle(d, |n, uv| shade(t, by, n * turn, uv, light, back));
+                c.triangle(d, |n, uv| shade(t, by, n * turn, uv, light, back, studio));
             }
             if !hull.is_empty() {
                 let o = tri.map(|i| hull[i as usize]);
@@ -152,19 +172,31 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
         }
     }
     let per = (FINE * FINE) as f32;
-    (0..w * h)
+    let clear = photo.behind.is_none();
+    let mut out: Vec<(Rgb, f64)> = (0..w * h)
         .map(|i| {
             let (x, y) = (i % w * FINE, i / w * FINE);
-            let mut sum = [0.0f32; 3];
+            let (mut sum, mut on) = ([0.0f32; 3], 0.0);
             for j in 0..FINE {
                 for k in 0..FINE {
-                    let p = c.px[(y + j) * fw + x + k];
+                    let n = (y + j) * fw + x + k;
+                    if clear && c.z[n] == f32::MIN {
+                        continue;
+                    }
+                    let p = c.px[n];
                     (0..3).for_each(|q| sum[q] += p[q]);
+                    on += 1.0;
                 }
             }
-            sum.map(|s| f64::from(s / per))
+            (sum.map(|s| f64::from(s / f32::max(on, 1.0))), f64::from(on / per))
         })
-        .collect()
+        .collect();
+    if photo.bloom > 0.0 {
+        let mut px: Vec<Rgb> = out.iter().map(|p| p.0).collect();
+        photo.glow(&mut px, w, h);
+        out.iter_mut().zip(px).for_each(|(o, c)| o.0 = c);
+    }
+    out
 }
 
 fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
@@ -202,7 +234,18 @@ fn shot(m: &Model, name: &str, aspect: f64) -> Option<Shot> {
 ///
 /// `single` adds close-ups of the face to the sheet.
 pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> {
-    let to_png = |w: usize, h: usize, px: Vec<Rgb>| crate::paint::Image::from_pixels(w, h, &px).png().to_vec();
+    png_in(m, &Photo::default(), view, size, single)
+}
+
+/// The same picture taken in a studio.
+pub fn png_in(m: &Model, photo: &Photo, view: &str, size: usize, single: bool) -> Option<Vec<u8>> {
+    let to_png = |w: usize, h: usize, px: Vec<(Rgb, f64)>| {
+        let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        if photo.behind.is_some() {
+            return crate::paint::Image::from_pixels(w, h, &px.iter().map(|p| p.0).collect::<Vec<_>>()).png().to_vec();
+        }
+        crate::paint::Image::from_rgba(w, h, px.iter().map(|(c, a)| [byte(c[0]), byte(c[1]), byte(c[2]), byte(*a)]).collect()).png().to_vec()
+    };
     let (view, spot) = sculta_core::render::parse_view(view).ok()?;
     let view = match view.as_str() {
         "quad" | "all" => "sheet",
@@ -216,7 +259,7 @@ pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> 
     };
     if let Some([x, y, z, tall]) = spot {
         let base = shot(m, if view == "sheet" { "front" } else { view }, 1.0)?;
-        return Some(to_png(size, size, draw(m, &Shot { at: v(x, z, -y), tall, ..base }, size, size)));
+        return Some(to_png(size, size, draw_in(m, photo, &Shot { at: v(x, z, -y), tall, ..base }, size, size)));
     }
     if view != "sheet" {
         let [lo, hi] = m.bounds();
@@ -224,7 +267,7 @@ pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> 
         let shape = ((hi.x - lo.x).max(hi.z - lo.z) / (hi.y - lo.y).max(1e-6)).clamp(0.62, 1.8);
         let w = if view == "top" { size } else { (size as f64 * shape) as usize };
         let s = shot(m, view, w as f64 / size as f64)?;
-        return Some(to_png(w, size, draw(m, &s, w, size)));
+        return Some(to_png(w, size, draw_in(m, photo, &s, w, size)));
     }
     let (h, tall) = (size, size / 2);
     let [lo, hi] = m.bounds();
@@ -245,8 +288,8 @@ pub fn png(m: &Model, view: &str, size: usize, single: bool) -> Option<Vec<u8>> 
     // The whole figures share one scale.
     let most = shots[..3].iter().map(|s| s.tall).fold(0.0, f64::max);
     shots[..3].iter_mut().for_each(|s| s.tall = most);
-    let mut px = vec![[0.0; 3]; w * h];
-    let drawn: Vec<Vec<Rgb>> = cells.iter().zip(&shots).map(|(c, s)| draw(m, s, c.2, c.3)).collect();
+    let mut px = vec![([0.0; 3], 0.0); w * h];
+    let drawn: Vec<Vec<(Rgb, f64)>> = cells.iter().zip(&shots).map(|(c, s)| draw_in(m, photo, s, c.2, c.3)).collect();
     for ((x, y, cw, _, _), d) in cells.iter().zip(drawn) {
         for (j, row) in d.chunks(*cw).enumerate() {
             let at = (y + j) * w + x;
