@@ -4,9 +4,9 @@ use crate::mesh::Mesh;
 use crate::model::{Bone, Model};
 use sculta_core::math::Vec3;
 
-type M3 = [[f64; 3]; 3];
+pub(crate) type M3 = [[f64; 3]; 3];
 
-fn mul(a: &M3, b: &M3) -> M3 {
+pub(crate) fn mul(a: &M3, b: &M3) -> M3 {
     let mut o = [[0.0; 3]; 3];
     for i in 0..3 {
         for j in 0..3 {
@@ -16,13 +16,13 @@ fn mul(a: &M3, b: &M3) -> M3 {
     o
 }
 
-fn apply(m: &M3, p: Vec3) -> Vec3 {
+pub(crate) fn apply(m: &M3, p: Vec3) -> Vec3 {
     let p = p.to_array();
     Vec3::from_array([0, 1, 2].map(|i| (0..3).map(|k| m[i][k] * p[k]).sum()))
 }
 
 /// Turn about X, then Y, then Z, in degrees.
-fn turn(d: [f64; 3]) -> M3 {
+pub(crate) fn turn(d: [f64; 3]) -> M3 {
     let [(sx, cx), (sy, cy), (sz, cz)] = d.map(|a| a.to_radians().sin_cos());
     let x = [[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]];
     let y = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];

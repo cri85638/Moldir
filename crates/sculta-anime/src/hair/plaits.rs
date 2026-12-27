@@ -156,7 +156,7 @@ impl Hair {
             let long = how.tuft * mix(0.75, 1.1, hash(k));
             let path: Vec<Vec3> = (0..9).map(|j| { let t = f64::from(j) / 8.0; p - way * 0.01 + way.lerp(-Vec3::Y, 0.5 * t).normalized() * (long * t) + off * (small * (0.018 + 0.040 * (PI * 0.75 * t).sin())) }).collect();
             let zone = if how.chain.is_some() { Zone::Tail } else { Zone::Fixed };
-            self.add(parts, &Lock { path, steps: Vec::new(), d: [mix(how.d[0], how.d[1], 0.9), how.d[1]], width: 0.040 * small, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone, with: None, wide: Vec::new() }, how.chain, &|p, _| p);
+            self.add(parts, &Lock { path, steps: Vec::new(), d: [mix(how.d[0], how.d[1], 0.9), how.d[1]], width: 0.040 * small, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone, with: None, wide: Vec::new(), made: None }, how.chain, &|p, _| p);
         }
     }
 
@@ -354,7 +354,7 @@ impl Hair {
             let off = side * c + way.cross(side) * s;
             let long = 0.24 * mix(0.75, 1.1, hash(k));
             let path: Vec<Vec3> = (0..9).map(|j| { let t = f64::from(j) / 8.0; p - way * 0.01 + way * (long * t) + off * (0.018 + 0.045 * (PI * 0.75 * t).sin()) }).collect();
-            self.add(parts, &Lock { path, steps: Vec::new(), d: [1.0 + 0.9 * self.tail_length / DROP, 1.0 + self.tail_length / DROP], width: 0.042, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone: Zone::Tail, with: None, wide: Vec::new() }, Some(chain), &|p, _| p);
+            self.add(parts, &Lock { path, steps: Vec::new(), d: [1.0 + 0.9 * self.tail_length / DROP, 1.0 + self.tail_length / DROP], width: 0.042, thick: 0.6, root: 0.5, taper: 0.35, end: 0.0, id: k, layer: 1 + (i % 2) as usize, zone: Zone::Tail, with: None, wide: Vec::new(), made: None }, Some(chain), &|p, _| p);
         }
     }
 

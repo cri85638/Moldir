@@ -65,17 +65,20 @@ fn argument(v: &Val, key: &str, ctx: &str) -> Result<Arg, String> {
         Val::Bool(b) => Arg::Flag(*b),
         Val::Str(s) | Val::BareAxis(s) => Arg::Text(s.clone()),
         Val::List(rows) if matches!(rows.first(), Some(Val::List(_))) => {
-            let row = |r: &Val| match r {
-                Val::List(r) if matches!(r.len(), 2 | 3) => {
-                    let mut out = [0.0; 3];
+            let mut wide = false;
+            let mut row = |r: &Val| match r {
+                Val::List(r) if matches!(r.len(), 2..=4) => {
+                    wide |= r.len() == 4;
+                    let mut out = [0.0; 4];
                     for (o, v) in out.iter_mut().zip(r.iter()) {
                         *o = v.as_num(ctx)?;
                     }
                     Ok(out)
                 }
-                _ => Err(format!("{ctx}: {key}= takes rows of two or three numbers")),
+                _ => Err(format!("{ctx}: {key}= takes rows of two to four numbers")),
             };
-            Arg::Points(rows.iter().map(row).collect::<Result<_, String>>()?)
+            let rows = rows.iter().map(&mut row).collect::<Result<Vec<_>, String>>()?;
+            if wide { Arg::Path(rows) } else { Arg::Points(rows.iter().map(|r| [r[0], r[1], r[2]]).collect()) }
         }
         Val::List(_) => {
             let c = v.as_rgba(&format!("{ctx}: {key}="))?;

@@ -31,6 +31,9 @@ pub struct Character {
     pub extras: Vec<Worn>,
 }
 
+/// Pieces of hair with colours of their own, as many as one character has.
+pub const DYED: [&str; 8] = ["hair_2", "hair_3", "hair_4", "hair_5", "hair_6", "hair_7", "hair_8", "hair_9"];
+
 /// How far the points of the pieces of a face go, by the number of the piece.
 type Moves = Vec<(usize, Vec<Vec3>)>;
 
@@ -499,7 +502,7 @@ impl Character {
             let long = |c: &crate::hair::Chain| c.joints.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f64>();
             let Some(k) = (0..h.chains.len()).min_by(|a, b| long(&h.chains[*a]).total_cmp(&long(&h.chains[*b]))) else { break };
             h.chains.remove(k);
-            for s in h.swing.iter_mut().chain(h.trims.iter_mut().flat_map(|t| t.1.iter_mut())) {
+            for s in h.swing.iter_mut().chain(h.trims.iter_mut().chain(&mut h.dyed).flat_map(|t| t.1.iter_mut())) {
                 *s = s.filter(|s| s.0 != k).map(|(c, t)| (c - usize::from(c > k), t));
             }
         }
@@ -509,7 +512,7 @@ impl Character {
         let press = Press::new(&self.extras);
         let tails: Vec<bool> = h.chains.iter().map(|c| c.zone == Zone::Tail).collect();
         let of = |s: &Option<(usize, f64)>| s.is_some_and(|s| tails[s.0]);
-        for (m, swing) in std::iter::once((&mut h.hair, &h.swing)).chain(h.trims.iter_mut().map(|t| (&mut t.0, &t.1))) {
+        for (m, swing) in std::iter::once((&mut h.hair, &h.swing)).chain(h.trims.iter_mut().chain(&mut h.dyed).map(|t| (&mut t.0, &t.1))) {
             for (p, s) in m.pos.iter_mut().zip(swing) {
                 *p = bend.hair(press.at(*p, of(s)));
             }
@@ -518,12 +521,14 @@ impl Character {
             let tail = c.zone == Zone::Tail;
             c.joints.iter_mut().for_each(|p| *p = bend.hair(press.at(*p, tail)));
         }
-        h.hair.smooth_normals();
-        h.hair.blend_normals(0.50, ball_normal);
-        // Long hair hangs straight down for the light, or all its locks turn dark at one height.
-        for (n, p) in h.hair.nrm.iter_mut().zip(&h.hair.pos) {
-            n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
-            *n = n.normalized();
+        for g in std::iter::once(&mut h.hair).chain(h.dyed.iter_mut().map(|d| &mut d.0)) {
+            g.smooth_normals();
+            g.blend_normals(0.50, ball_normal);
+            // Long hair hangs straight down for the light, or all its locks turn dark at one height.
+            for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
+                n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
+                *n = n.normalized();
+            }
         }
         // Every lock hangs on bones of its own.
         let mut balls = self.balls(m, fig);
@@ -549,6 +554,8 @@ impl Character {
                 Zone::Spike | Zone::Fixed => (0.90, 0.28, 15.0),
                 Zone::Stray => (0.68, 0.21, 26.0),
             };
+            let asked = self.hair.moves(chain.zone);
+            let (stiffness, drag, limit) = (stiffness * asked.stiff.unwrap_or(1.0), asked.drag.unwrap_or(drag), asked.limit.unwrap_or(limit));
             // It meets what it hangs clear of at rest, and keeps no more room than it has there.
             let at: Vec<Vec3> = chain.joints.iter().map(|p| fig.head_at(*p)).collect();
             let mut meets: Vec<usize> = (0..body).filter(|b| at[1..].iter().all(|p| balls[*b].off(*p) >= 0.0)).collect();
@@ -564,8 +571,11 @@ impl Character {
                     balls.push(Ball { r, ..ball });
                 }
             }
+            if let Some(k) = asked.room {
+                room.iter_mut().for_each(|r| *r *= k);
+            }
             room.push(0.0);
-            m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: 0.0, limit, room, meets });
+            m.springs.push(Spring { name: format!("{:?}{c}", chain.zone).to_lowercase(), bones: ids, stiffness, drag, gravity: asked.gravity.unwrap_or(0.0), limit, room, meets });
         }
         m.balls = balls;
         // The bones of a point: the head, or two neighbours of its chain.
@@ -589,6 +599,16 @@ impl Character {
         // Finer than on skin and cloth: hair has many edges.
         let toon = Toon { name: "hair", image: painted_once(&self.hair.in_paint(self.face.skin), || paint_hair(&self.hair, self.face.skin)), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
+        for (((mut g, at), [c, tips]), name) in std::mem::take(&mut h.dyed).into_iter().zip(self.hair.palette()).zip(DYED) {
+            if g.pos.is_empty() {
+                continue;
+            }
+            g.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
+            g.skin = at.iter().map(|s| swung(&chains, s)).collect();
+            let own = Hair { color: c, tips, dye: Vec::new(), ..self.hair.clone() };
+            let image = painted_once(&own.in_paint(self.face.skin), || paint_hair(&own, self.face.skin));
+            self.add(m, name, g, Toon { name, image, shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false });
+        }
         let color = self.hair_bow.unwrap_or(self.outfit.neck_color);
         for ((mut g, at), (name, color, shade)) in h.trims.into_iter().zip([("hair_ties", color, [0.74, 0.67, 0.80]), ("hair_gold", self.hair.metal, [0.62, 0.50, 0.46]), ("hair_pearls", hex(0xf4ece0), [0.80, 0.74, 0.80])]) {
             if g.pos.is_empty() {

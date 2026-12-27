@@ -171,7 +171,7 @@ impl Hair {
     }
 
     /// Distance from the crown of a height, as `shell` counts it.
-    fn below_crown(&self, y: f64) -> f64 {
+    pub(super) fn below_crown(&self, y: f64) -> f64 {
         let top = self.crown();
         if y > MID.y { ((y - MID.y) / (top - MID.y)).min(1.0).acos() * 2.0 / std::f64::consts::PI } else { 1.0 + (MID.y - y) / DROP }
     }
@@ -260,7 +260,7 @@ impl Hair {
             let to = to.max(from + 0.25);
             let mut far = 0.0f64;
             let steps: Vec<f64> = fine.iter().map(|p| { far = far.max((self.below_crown(p.y) - from) / (to - from)).min(1.0); far }).collect();
-            let l = Lock { path, steps, d: [from, to], width, thick: 0.34, root: 0.55, taper: 0.42, end: 0.0, id, layer: s.layer, zone, with: None, wide };
+            let l = Lock { path, steps, d: [from, to], width, thick: 0.34, root: 0.55, taper: 0.42, end: 0.0, id, layer: s.layer, zone, with: None, wide, made: None };
             let mut all = vec![l];
             let l = &all[0];
             if s.layer > 0 && l.width > 0.055 {

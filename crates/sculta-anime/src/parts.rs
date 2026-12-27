@@ -5,7 +5,8 @@ use crate::character::Character;
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::worn::{Worn, THINGS};
 use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Top, Trim, PLACES};
-use crate::hair::{Bangs, Cut, Drawn, Extra, Plait, Strand, Tails};
+use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
+use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
 use crate::lashes;
 use crate::marks::{self, Mark};
 use crate::model::Model;
@@ -21,6 +22,8 @@ pub enum Arg {
     Color(Rgb),
     /// Rows of two or three numbers: an outline, or the widths of a volume.
     Points(Vec<[f64; 3]>),
+    /// Rows of four numbers: a line in space with a width at every place.
+    Path(Vec<[f64; 4]>),
 }
 
 /// One call such as `eyes("cat", gap=1.05)`: its name, the word in front and the keywords.
@@ -32,7 +35,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 21] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 23] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
@@ -42,7 +45,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 21] = [
     ("nose", &[], &["size", "y"]),
     ("mouth", &[], &["width", "y", "lips", "full"]),
     ("mark", &MARK_NAMES, &["x", "y", "size", "turn", "color", "both", "points"]),
-    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick", "crown_braid", "maiden", "temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "valkyrie", "shieldmaiden", "braided_bun", "loop_braids", "princess", "florentine", "tonsure", "page", "bowl", "norman", "viking", "suebian", "squire", "drawn"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "fillet", "pearls", "metal", "seed", "mass", "turn"]),
+    ("hair", &["bob", "short", "long", "hime", "wavy", "spiky", "messy", "twin_tails", "low_twin", "ponytail", "buns", "braid", "twin_braids", "half_up", "wolf", "curly", "undercut", "slick", "crown_braid", "maiden", "temple_braids", "ram_horns", "long_braids", "crespine", "coazzone", "valkyrie", "shieldmaiden", "braided_bun", "loop_braids", "princess", "florentine", "tonsure", "page", "bowl", "norman", "viking", "suebian", "squire", "drawn", "bare"], &["color", "tips", "shine", "volume", "spiky", "layers", "blunt", "part", "curl", "wave", "curls", "ahoge", "fillet", "pearls", "metal", "seed", "mass", "turn", "own"]),
     ("dye", &["none"], &["y", "color"]),
     ("bangs", &["straight", "swept", "parted", "spiky", "none"], &["length", "width", "sweep"]),
     ("sidelocks", &[], &["length", "width"]),
@@ -50,7 +53,9 @@ pub const KINDS: [(&str, &[&str], &[&str]); 21] = [
     ("tails", &["none", "twin", "low_twin", "pony", "low", "half_up", "buns", "front", "side", "bun", "horns", "nets", "temples", "loops", "crown"], &["length", "width", "y", "braided", "wrapped", "knotted"]),
     ("braids", &["none", "band", "thin", "rows", "crown"], &["width"]),
     ("lock", &[], &["angle", "length", "width", "sweep", "lift", "curl"]),
-    ("strand", &["lock", "tail"], &["points", "width", "lift", "layer", "mirror", "behind", "depth"]),
+    ("strand", &["lock", "tail", "free"], &["points", "width", "lift", "layer", "mirror", "behind", "depth", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"]),
+    ("strands", &COMBS, &["from", "to", "count", "start", "length", "uneven", "sweep", "spread", "lift", "full", "curl", "seed", "mirror", "layer", "width", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips"]),
+    ("swing", &ZONE_NAMES, &["stiff", "drag", "gravity", "limit", "bones", "fixed", "room"]),
     ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &[]),
@@ -88,6 +93,16 @@ const BROW_NAMES: [&str; eyes::BROWS.len()] = {
     let mut i = 0;
     while i < out.len() {
         out[i] = eyes::BROWS[i].0;
+        i += 1;
+    }
+    out
+};
+
+const ZONE_NAMES: [&str; ZONES.len()] = {
+    let mut out = [""; ZONES.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = ZONES[i].0;
         i += 1;
     }
     out
@@ -209,6 +224,68 @@ fn way(part: &Part) -> Result<Vec<[f64; 3]>, String> {
         _ => Err("points= takes 2 to 64 places (x, y) or (x, y, half width) from the root to the tip, in head heights from the chin".into()),
     }
 }
+
+/// A line in space, with half its width at each place where the caller gave one.
+fn line(key: &str, part: &Part) -> Result<Vec<[f64; 4]>, String> {
+    let bad = || format!("{key}= takes 2 to 64 places (x, y, z) or (x, y, z, half width) from the root to the tip, in head heights: x to the character's left, y up from the chin, z to the front");
+    let rows: Vec<[f64; 4]> = match part.args.iter().find(|a| a.0 == key).map(|a| &a.1) {
+        Some(Arg::Points(p)) => p.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect(),
+        Some(Arg::Path(p)) => p.clone(),
+        Some(Arg::Text(t)) => t
+            .split_whitespace()
+            .map(|r| {
+                let mut out = [0.0; 4];
+                let n: Vec<f64> = r.split(',').map(|n| n.parse().map_err(|_| bad())).collect::<Result<_, String>>()?;
+                if !(3..=4).contains(&n.len()) {
+                    return Err(bad());
+                }
+                out[..n.len()].copy_from_slice(&n);
+                Ok(out)
+            })
+            .collect::<Result<_, String>>()?,
+        _ => return Err(bad()),
+    };
+    if !(2..=64).contains(&rows.len()) || rows.iter().any(|p| p[..3].iter().any(|c| c.abs() >= 8.0 || !c.is_finite()) || !(0.0..=0.5).contains(&p[3])) {
+        return Err(bad());
+    }
+    if free::long(&rows) < 0.01 {
+        return Err(format!("{key}= all lie in one place: a lock needs a root and a tip"));
+    }
+    Ok(rows)
+}
+
+/// The measures of a lock made by hand.
+fn form(part: &Part, f: &mut Form) -> Result<(), String> {
+    let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
+    let mut layer = f.layer as f64;
+    numbers(part, &mut [
+        ("width", &mut f.width, 0.003, 0.4),
+        ("thick", &mut f.thick, 0.02, 1.5),
+        ("twist", &mut f.twist, -1440.0, 1440.0),
+        ("root", &mut f.root, 0.0, 1.5),
+        ("taper", &mut f.taper, 0.0, 0.98),
+        ("end", &mut f.end, 0.0, 1.5),
+        ("wave", &mut f.wave, 0.0, 3.0),
+        ("curls", &mut f.curls, 0.0, 2.0),
+        ("fine", &mut f.fine, 0.3, 2.0),
+        ("layer", &mut layer, 0.0, 2.0),
+    ])?;
+    f.layer = layer.round() as usize;
+    if let Some(a) = get("section") {
+        f.section = word("section", a, &SECTIONS)?;
+    }
+    if let Some(a) = get("color") {
+        f.color = Some(color("color", a)?);
+    }
+    if let Some(a) = get("tips") {
+        f.tips = Some(color("tips", a)?);
+    }
+    Ok(())
+}
+
+/// Most locks drawn by hand and most groups of locks.
+const MOST_FREE: usize = 600;
+const MOST_COMBS: usize = 40;
 
 fn word<T: Copy>(key: &str, a: &Arg, names: &[(&str, T)]) -> Result<T, String> {
     let list = || names.iter().map(|n| n.0).collect::<Vec<_>>().join("|");
@@ -503,6 +580,8 @@ impl Character {
                         "tonsure" | "bowl" | "norman" => (Bangs::None, 0.42, 0.30),
                         // The picture brings the front.
                         "drawn" => (Bangs::None, 0.66, 0.0),
+                        // Only what lies close to the head: the rest is made by hand.
+                        "bare" => (Bangs::None, 0.42, 0.0),
                         "temple_braids" | "ram_horns" | "long_braids" | "crespine" | "coazzone" | "loop_braids" | "viking" | "suebian" => (Bangs::None, 0.42, 0.0),
                         _ => (Bangs::Straight, 0.66, 0.66),
                     };
@@ -552,7 +631,12 @@ impl Character {
                     h.dye.clear();
                     h.drawn = (w == "drawn").then(Drawn::default);
                     h.strands.clear();
+                    h.free.clear();
+                    h.combs.clear();
+                    h.bounce.clear();
+                    h.own = w != "bare";
                 }
+                flags(part, &mut [("own", &mut h.own)])?;
                 if let Some(a) = get("color") {
                     h.color = color("color", a)?;
                     h.tips = mix3(h.color, [1.0, 0.95, 0.92], 0.18);
@@ -589,6 +673,27 @@ impl Character {
                 numbers(part, &mut [("turn", &mut d.turn, -60.0, 60.0)])
             }
             "strand" => {
+                let own = ["thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"];
+                let other = ["lift", "behind", "depth"];
+                if name == Some("free") {
+                    if let Some(k) = other.iter().find(|k| get(k).is_some()) {
+                        return Err(format!("{k}= belongs to locks after a picture, not to strand(\"free\")"));
+                    }
+                    if h.free.len() >= MOST_FREE {
+                        return Err(format!("at most {MOST_FREE} free strands"));
+                    }
+                    let mut t = Tress { points: line("points", part)?, form: Form::default(), mirror: false, zone: None, follow: false };
+                    form(part, &mut t.form)?;
+                    flags(part, &mut [("mirror", &mut t.mirror), ("follow", &mut t.follow)])?;
+                    if let Some(a) = get("zone") {
+                        t.zone = word("zone", a, &ZONES)?;
+                    }
+                    h.free.push(t);
+                    return if h.palette().len() > crate::character::DYED.len() { Err(format!("strands have at most {} colours of their own", crate::character::DYED.len())) } else { Ok(()) };
+                }
+                if let Some(k) = own.iter().find(|k| get(k).is_some()) {
+                    return Err(format!("{k}= belongs to strand(\"free\")"));
+                }
                 if h.strands.len() >= 160 {
                     return Err("at most 160 strands".into());
                 }
@@ -599,6 +704,39 @@ impl Character {
                 s.layer = layer as usize;
                 s.tail = (name == Some("tail")).then_some(depth);
                 h.strands.push(s);
+                Ok(())
+            }
+            "strands" => {
+                if h.combs.len() >= MOST_COMBS {
+                    return Err(format!("at most {MOST_COMBS} groups of strands"));
+                }
+                let mut c = Comb::new(name.ok_or_else(|| format!("strands() needs a place: {}", COMBS.join("|")))?);
+                let (mut count, mut seed) = (c.count as f64, c.seed as f64);
+                numbers(part, &mut [
+                    ("from", &mut c.from, -360.0, 360.0),
+                    ("to", &mut c.to, -360.0, 720.0),
+                    ("count", &mut count, 1.0, 60.0),
+                    ("start", &mut c.start, 0.0, 1.6),
+                    ("length", &mut c.length, -0.42, 4.5),
+                    ("uneven", &mut c.uneven, 0.0, 1.0),
+                    ("sweep", &mut c.sweep, -120.0, 120.0),
+                    ("spread", &mut c.spread, -90.0, 90.0),
+                    ("lift", &mut c.lift, -0.02, 0.5),
+                    ("full", &mut c.full, 0.0, 3.0),
+                    ("curl", &mut c.curl, -3.0, 2.0),
+                    ("seed", &mut seed, 0.0, 1e6),
+                ])?;
+                (c.count, c.seed) = (count.round() as usize, seed as i64);
+                form(part, &mut c.form)?;
+                flags(part, &mut [("mirror", &mut c.mirror)])?;
+                h.combs.push(c);
+                if h.palette().len() > crate::character::DYED.len() { Err(format!("strands have at most {} colours of their own", crate::character::DYED.len())) } else { Ok(()) }
+            }
+            "swing" => {
+                let zone = name.and_then(|n| ZONES.iter().find(|z| z.0 == n)).and_then(|z| z.1);
+                let given = |k: &str, low: f64, high: f64| get(k).map(|a| number(k, a, low, high)).transpose();
+                let b = Bounce { zone, stiff: given("stiff", 0.0, 8.0)?, drag: given("drag", 0.0, 1.0)?, gravity: given("gravity", 0.0, 2.0)?, limit: given("limit", 0.0, 180.0)?, bones: given("bones", 1.0, 16.0)?.map(|n| n.round() as usize), fixed: given("fixed", 0.0, 0.95)?, room: given("room", 0.0, 4.0)? };
+                h.bounce.push(b);
                 Ok(())
             }
             "dye" => {
@@ -1200,12 +1338,13 @@ pub fn keep(m: &mut Model, show: &str) -> Result<(), String> {
         "hair", "hair_cut", "hair_ties", "hair_gold", "hair_pearls", "hair_bow", "cat_ears", "hat", "hat_brim", "hat_band", "hat_bow", "hat_buckle", "headband", "ruffled_band", "flower", "flower_two", "flower_heart", "ears", "horns", "halo",
         "headphones", "hairpins", "earrings", "eyepatch", "eyepatch_band",
     ];
+    let of_hair = |n: &str| hair.contains(&n) || crate::character::DYED.contains(&n);
     let wanted = |n: &str| match show {
         "all" => true,
         "body" => n == "body" || head.contains(&n),
         "bald" => head.contains(&n),
-        "head" => n == "glasses" || head.contains(&n) || hair.contains(&n),
-        _ => !hair.contains(&n) && !head.contains(&n) && n != "body",
+        "head" => n == "glasses" || head.contains(&n) || of_hair(n),
+        _ => !of_hair(n) && !head.contains(&n) && n != "body",
     };
     if !SHOWS.contains(&show) {
         return Err(format!("show=\"{show}\" is not one of {}", SHOWS.join("|")));
