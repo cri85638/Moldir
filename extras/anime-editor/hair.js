@@ -141,9 +141,9 @@ export class HairDesk {
   }
 
   // Fine hair, on the page only.
-  comb() { this.dispose(); const { stage, look } = this.app; if (!look.on || stage.wire || !stage.vrm || this.app.mode) return; const { color, tips } = values(this.app.doc).hair; try { this.strands = fine(stage.renderer, stage.scene, stage.vrm, { ...look, color, tips }); } catch (e) { console.warn(e); look.on = false; } }
+  comb() { this.dispose(); const { stage, look } = this.app; if (!look.on || stage.wire || !stage.vrm || this.app.mode) return; const { color, tips } = values(this.app.doc).hair; const was = stage.meshes.filter((m) => m.mesh.visible).map((m) => m.mesh); try { this.strands = fine(stage.renderer, stage.scene, stage.vrm, { ...look, color, tips }); stage.under = new Set(was.filter((m) => !m.visible)); } catch (e) { console.warn(e); look.on = false; } }
   dyed() { const { color, tips } = values(this.app.doc).hair; this.strands?.set({ color, tips }); }
-  dispose() { this.strands?.dispose(); this.strands = null; }
+  dispose() { if (!this.strands) return; this.strands.dispose(); this.strands = null; this.app.stage.under = null; this.app.stage.shown(); }
 }
 
 /** The widest place of a lock with widths of its own, or 0. */

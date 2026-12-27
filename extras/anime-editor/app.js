@@ -92,6 +92,8 @@ class App {
     const { ROTATE, PAN, DOLLY } = { ROTATE: 0, DOLLY: 1, PAN: 2 }; this.stage.orbit.mouseButtons = mode ? { LEFT: ROTATE, MIDDLE: PAN, RIGHT: ROTATE } : { LEFT: ROTATE, MIDDLE: DOLLY, RIGHT: PAN };
     // The hair that was worked on goes back on its bones.
     if (was === 'hair' && this.stage.loose) this.engine.ask({ do: 'again', known: true }).then((r) => this.show(r));
+    // Tools work on the hair as it is in the file; fine strands are combed again afterwards.
+    if (this.look?.on && (mode || !(was === 'hair' && this.stage.loose))) this.hair.comb();
     this.tool?.enter?.(); this.foot();
   }
   draw(fresh) {

@@ -68,8 +68,8 @@ export class Stage {
     }
     this.shown();
   }
-  /** One piece alone, or all of them; and the hair as it is worked on in place of the one that hangs on bones. */
-  shown() { for (const { mesh, name } of this.meshes) mesh.visible = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)); if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
+  /** One piece alone, or all of them; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
+  shown() { for (const { mesh, name } of this.meshes) mesh.visible = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh); if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
   tidy() { const used = new Set(this.toons.flatMap((t) => [t.map, t.mask])); for (const [id, t] of this.pictures) if (!used.has(id)) { t.dispose(); this.pictures.delete(id); } }
   hang(all, data) {
     const like = [this.meshes.find((m) => m.name === 'hair')?.mesh.material ?? []].flat(), seen = {}; this.unhang(); this.loose = new THREE.Group();

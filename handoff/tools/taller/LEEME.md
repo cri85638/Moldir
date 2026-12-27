@@ -16,6 +16,8 @@
 | `node plano.mjs` | la pieza extendida con dos dedos, y cada cambio de capas contra la receta |
 | `node archivos.mjs` | baja seis clases de archivo y los abre en una página aparte con three-vrm |
 | `node mal.mjs` | archivos rotos, proyectos ajenos, un motor que se detiene |
+| `node antes.mjs` | lo que ya hacía el editor anterior: huesos, dedos, tela, colisiones, quitar y poner ropa (en números), sacudir |
+| `node fino.mjs` | el acabado «Pelo fino» |
 | `node movil.mjs` | lo mismo con los dedos, en un teléfono |
 | `node todo.mjs` | un personaje con algo de todo; deja la receta (`S/e/todo.sculta`) y el `.vrm` |
 | `node resto.mjs` | video, abrir un movimiento, un proyecto del editor viejo, ropa del clóset en otra base, gestos |
