@@ -58,7 +58,15 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Mangas:** cada una tiene su mitad de la imagen; antes delante y detrás compartían un octavo. **Lo pintado sobre mangas en proyectos anteriores cambia de sitio.** El torso no se movió.
 - **Cuellos:** `settle` hunde la capa de abajo donde un cuello la taparía; saco y suéter se cortan con `neckline`; el suéter lleva una tira tejida (`knitted`). `laid` acuesta corbata, solapas y bolsillos sobre la prenda real, solo por debajo del cuello.
 - **Costuras, hilo, punto tejido y sombra de solapas** (`seam`, `grain`, `beside_edge`).
+- **Hombro:** torso y manga usan trozos distintos de la imagen; `calm` apaga pliegues y sombra de los dos lados donde se juntan, o se ve un escalón en zigzag.
+- **Kimono:** la manga derecha enseñaba el forro por fuera (fallo anterior a esta ronda), las rayas de la bolsa van con el brazo y el moño del obi sigue la falda (`wrap_cover`) y cabe entre las mangas.
 - **Editor:** las imágenes de ropa son de 2048. Mientras se arrastra un control se pintan a 1024 (`draft`) y al soltar se terminan (`borrador.mjs`).
+
+**Comprobado con el código final:** motor, lenguaje, CLI, MCP y WASM: 195 grupos bien y los 5 fallos de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`, `ledger_cli…`). `npm test` con Python, bien. `guia.py`: 108 llamadas, 0 malas. Página: `todas.sh` completo, sin errores. El `.vrm` de la página y el de la línea de comandos llevan las mismas imágenes y sus números difieren en menos de 1e-13 (redondeo del navegador): `todo.mjs` ya no compara bytes, usa `compara.py`. Se miraron vestidos los 12 personajes de referencia por delante y 12 por detrás.
+
+**Velocidad en el navegador de pruebas** (sin tarjeta gráfica): abrir 6,3 s; cambiar el color de una sudadera, 0,5 s por paso al arrastrar y 1,3 s al soltar. Memoria del motor: 416 MB. En un teléfono real no se ha medido.
+
+**Sin hacer:** al dueño se le preguntó si quiere rehacer el gesto «Vergüenza» con el estudio de `claude/serene-lamport-epbfnw`; no ha contestado. No lo empieces sin respuesta.
 
 **Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
 

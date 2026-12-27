@@ -681,7 +681,7 @@ impl Tailor<'_> {
                 for o in &over {
                     if let Some(far) = o.inside(*p, d, 0.030) {
                         if far < 0.0020 {
-                            *p = *p + d * (far - 0.0020);
+                            *p += d * (far - 0.0020);
                         }
                     }
                 }
