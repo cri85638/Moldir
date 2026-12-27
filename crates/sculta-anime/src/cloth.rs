@@ -1,6 +1,7 @@
 //! Clothes: every garment is its own mesh over the figure, with turned-in edges, drawn seams and
 //! drawn folds.
 
+use crate::mesh::Far;
 use crate::body::{Figure, Form, FOOT_X, LIMB};
 use crate::garment::Cloth;
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh, Skin};
@@ -586,7 +587,7 @@ impl Tailor<'_> {
         let round = |p: Vec3| if p.x == 0.0 { if p.z > mid { 0.0 } else { PI } } else { (p.x / w).atan2((p.z - mid) / (0.5 * (front - back))) };
         let first = foot.first().map_or(0.0, |p| round(p.at));
         let ways: Vec<f64> = foot.iter().map(|p| mix(open(share), PI, (round(p.at) - first) / (PI - first))).collect();
-        let climbs = |way: f64| way.sin().max(0.0).powf(1.3);
+        let climbs = |way: f64| way.sin().max(0.0).raised(1.3);
         let climb = if bare { foot.iter().zip(&ways).filter(|(_, w)| climbs(**w) > 0.35).map(|(p, w)| (p.at.y + f.g(0.0060) - y) / climbs(*w)).fold(0.0, f64::max) } else { 0.0 };
         let ends: Vec<Vec3> = ways.iter().map(|w| form.at(*w, y + climb * climbs(*w))).collect();
         for k in 1..=STEPS {
@@ -827,7 +828,7 @@ impl Tailor<'_> {
                 let f = self.fig;
                 let y = f.y(0.955);
                 let [_, _, front, back, _] = lookup(&form.0, y);
-                let round = |p: Vec3| { let z = p.z - 0.5 * (front + back); [p.x.abs().atan2(z).to_degrees(), p.x.hypot(z)] };
+                let round = |p: Vec3| { let z = p.z - 0.5 * (front + back); [p.x.abs().atan2(z).to_degrees(), p.x.far(z)] };
                 let rim: Vec<[f64; 2]> = (0..=36).map(|i| { let a = 5.0 * f64::from(i); round(form.at(a.to_radians(), f.y(lookup(&inner, a)[1]))) }).collect();
                 for p in top.pos.iter_mut().filter(|p| p.y > f.y(0.895)) {
                     let [way, far] = round(*p);
@@ -884,17 +885,17 @@ impl Tailor<'_> {
                         // A star on the chest.
                         let q = [a * 0.09, y - 0.845];
                         // One tenth of it is a wedge between a point and a notch.
-                        let (r, t) = (q[0].hypot(q[1]), q[0].atan2(q[1]));
+                        let (r, t) = (q[0].far(q[1]), q[0].atan2(q[1]));
                         let t = (t.rem_euclid(PI * 0.4) - PI * 0.2).abs();
                         let t = PI * 0.2 - t;
                         let (point, notch) = ([0.029, 0.0], [0.0118 * (PI * 0.2).cos(), 0.0118 * (PI * 0.2).sin()]);
                         let (dx, dy) = (notch[0] - point[0], notch[1] - point[1]);
-                        let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.hypot(dy);
+                        let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.far(dy);
                         if o.weave == Weave::Plain {
                             p = mix3(p, o.trim, edge(side, 0.0012));
                         }
                         // The band follows the edge of the neck; on the shoulders the cloth lies almost flat.
-                        p = mix3(p, o.trim, edge((0.977 - y) * (1.2 * a.sin()).hypot(1.0) - 0.0135, 0.001));
+                        p = mix3(p, o.trim, edge((0.977 - y) * (1.2 * a.sin()).far(1.0) - 0.0135, 0.001));
                     }
                     if let Spot::Sleeve(t, _) = s {
                         p = mix3(p, o.trim, edge(o.sleeve - 0.045 - t, 0.004));
@@ -1012,7 +1013,7 @@ impl Tailor<'_> {
 
     /// Front edge of a V neck: closed below `low`, `wide` degrees at `high`.
     fn v_open(y: f64, low: f64, high: f64, wide: f64) -> f64 {
-        wide.to_radians() * ((y - low) / (high - low)).clamp(0.0, 1.0).powf(0.85)
+        wide.to_radians() * ((y - low) / (high - low)).clamp(0.0, 1.0).raised(0.85)
     }
 
     fn placket(mut p: Rgb, s: Spot, dark: Rgb, ink: Rgb, low: f64) -> Rgb {
@@ -1116,7 +1117,7 @@ impl Tailor<'_> {
                 let grow = mix(1.0, 1.16, f.male);
                 let c0 = v(f.g(0.047 * grow) * sn, f.y(mix(0.946, 0.965, ramp(0.0, 0.5, back))), f.g(-0.031) + f.g(if cs > 0.0 { 0.041 } else { 0.042 }) * cs);
                 let out_dir = v(sn, 0.0, cs);
-                let (wide, tall) = (f.g(mix(0.011, 0.032, back.powf(1.3))), f.g(mix(0.013, 0.032, back)));
+                let (wide, tall) = (f.g(mix(0.011, 0.032, back.raised(1.3))), f.g(mix(0.013, 0.032, back)));
                 let mid = c0 + out_dir * (wide * mix(0.30, 0.80, back));
                 (0..12)
                     .map(|k| {
@@ -1319,7 +1320,7 @@ impl Tailor<'_> {
             if s > LOW {
                 let outer = |s: f64| f.leg(f.y(s), 8.0, grow(s)).x;
                 // The first rings are lifted at the hips, so these begin at once.
-                let line = mix(outer(LOW), hip, ((s - LOW) / (0.548 - LOW)).min(1.0).powf(0.80));
+                let line = mix(outer(LOW), hip, ((s - LOW) / (0.548 - LOW)).min(1.0).raised(0.80));
                 p.x += (line - outer(s)).max(0.0) * (-54.0 + k * 360.0 / LIMB as f64).to_radians().sin().max(0.0);
             }
             p
@@ -1569,7 +1570,7 @@ impl Tailor<'_> {
             (0..18)
                 .map(|k| {
                     let (s, q) = (f64::from(k) / 18.0 * 2.0 * PI).sin_cos();
-                    let round = |x: f64, p: f64| x.signum() * x.abs().powf(p);
+                    let round = |x: f64, p: f64| x.signum() * x.abs().raised(p);
                     let x = cx + f.g(dx) + round(q, 0.80) * (f.g(w) + fat + grow);
                     let y = match flat {
                         // A slab for the sole.
@@ -1615,7 +1616,7 @@ impl Tailor<'_> {
             let from = on(0.845, 5.3);
             let mut m = cord(&[from, v(from.x, sole, from.z)], |_| f.g(0.0030));
             for to in [-0.9, 9.9] {
-                let path: Vec<Vec3> = (0..=14).map(|i| { let q = f64::from(i) / 14.0; on(mix(0.845, 0.46, q), mix(5.3, to, q.powf(1.25))) }).collect();
+                let path: Vec<Vec3> = (0..=14).map(|i| { let q = f64::from(i) / 14.0; on(mix(0.845, 0.46, q), mix(5.3, to, q.raised(1.25))) }).collect();
                 m.append(&cord(&path, |q| f.g(mix(0.0034, 0.0046, q))));
             }
             let mut m = m.both_sides();
@@ -1790,7 +1791,7 @@ impl Tailor<'_> {
             let (lo, hi) = (sole * 0.7, f.g(h) + sole * 0.5);
             let mid = lo + (hi - lo) * 0.34;
             let d = [(p.x.abs() - cx) / wide, (p.y - mid) / if p.y > mid { (hi - mid - room).max(0.002) } else { (mid - lo - 0.001).max(0.002) }];
-            let far = d[0].hypot(d[1]).max(1.0);
+            let far = d[0].far(d[1]).max(1.0);
             v((cx + (p.x.abs() - cx) / far).copysign(p.x), mid + (p.y - mid) / far, z)
         };
         let id = |n: String| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;

@@ -1,6 +1,7 @@
 //! A kimono: two crossed fronts with a white collar under them, wide sleeves, a straight wrap to the
 //! ankles and a broad sash with its bow. Over a pleated skirt it is what a shrine maiden wears.
 
+use crate::mesh::Far;
 use super::{beside, folds, shade_of, spot, weave::woven, Bottom, Kind, Piece, Place, Spot, Tailor, Trim, Weave};
 use crate::body::Form;
 use crate::mesh::{lookup, mix, ramp, smooth, v, Mesh};
@@ -166,7 +167,7 @@ impl Tailor<'_> {
             (0..N)
                 .map(|k| {
                     let (s, c) = (k as f64 / N as f64 * 2.0 * PI).sin_cos();
-                    let along = if c > 0.0 { thick + deep * c.powf(0.55) } else { thick * -(-c).powf(0.9) };
+                    let along = if c > 0.0 { thick + deep * c.raised(0.55) } else { thick * -(-c).raised(0.9) };
                     axis + hang * along + across * (thick * s * mix(1.0, 0.62, c.max(0.0) * x))
                 })
                 .collect()

@@ -1,6 +1,7 @@
 //! The figure: proportions, skeleton, and one continuous quad skin that opens into arms, legs and
 //! five fingers. Metres, Y up, facing `+Z`, arms straight out (the pose rigs are built in).
 
+use crate::mesh::Far;
 use crate::mesh::{lookup, mix, ramp, v, Mesh, Skin};
 use crate::model::Bone;
 use sculta_core::math::Vec3;
@@ -311,7 +312,7 @@ impl Swell {
         if self.out <= 0.0 {
             return 0.0;
         }
-        let bell = |d: f64| (-d.abs().powf(self.firm)).exp();
+        let bell = |d: f64| (-d.abs().raised(self.firm)).exp();
         let side = (x.abs() - self.x) / self.wide;
         let across = if side < 0.0 { mix(bell(side), 1.0, self.span) } else { bell(side) };
         self.out * fuller(across * bell((y - self.y) / if y > self.y { self.up } else { self.down }), self.round)
@@ -321,7 +322,7 @@ impl Swell {
 /// Fills the slopes of a mound, 0 at its edge and 1 on top. A form that is only pulled forwards
 /// becomes a cone; one that grows as a body does gets rounder with its size.
 fn fuller(high: f64, round: f64) -> f64 {
-    1.0 - (1.0 - high.clamp(0.0, 1.0)).powf(1.0 + round)
+    1.0 - (1.0 - high.clamp(0.0, 1.0)).raised(1.0 + round)
 }
 
 /// A closed outline that changes with height with what stands out of it, chest in front, seat
@@ -343,7 +344,7 @@ impl Form {
         let [_, w, zf, zb, n] = lookup(&self.0, y);
         let (s, c) = a.sin_cos();
         let mid = 0.5 * (zf + zb);
-        let k = (s.abs().powf(n) + c.abs().powf(n)).powf(-1.0 / n);
+        let k = (s.abs().raised(n) + c.abs().raised(n)).raised(-1.0 / n);
         let x = w * s * k;
         v(x, y, mid + (if c > 0.0 { zf - mid } else { mid - zb }) * c * k + (self.1.at(x, y) + self.3.at(x, y)) * ramp(0.05, 0.55, c) - self.2.at(x, y) * ramp(0.05, 0.55, -c))
     }
@@ -508,7 +509,7 @@ impl Figure {
             let h = h / MARKS[7][1];
             [p, chin * if h <= crotch { h / crotch * legs } else { legs + (h - crotch) / (1.0 - crotch) * (1.0 - legs) }]
         });
-        let girth = 0.862 * shape.height * (6.9 / shape.heads).powf(0.45);
+        let girth = 0.862 * shape.height * (6.9 / shape.heads).raised(0.45);
         Self { shape, head, chin, girth, male: shape.male, marks }
     }
 
@@ -611,7 +612,7 @@ impl Figure {
         let (reach, more) = (mix(0.88, 1.0, size.min(1.0)), Growth::of(size));
         let row = |k: usize| mix(BUST[k], PECS[k], m);
         Swell {
-            out: self.g(BUST[0] * size.min(1.0) + PECS[0] * s.muscle.powf(0.56) * m + more.out),
+            out: self.g(BUST[0] * size.min(1.0) + PECS[0] * s.muscle.raised(0.56) * m + more.out),
             x: self.g(row(1) + more.x),
             y: self.y(row(2) + more.y),
             wide: self.g(row(3) * reach * more.outer),
@@ -672,8 +673,8 @@ impl Figure {
         let power = self.trained()
             * (0.0028 * ramp(-0.10, 0.10, t) * (1.0 - ramp(0.72, 0.98, t))
                 + 0.0044 * near(0.120, 0.120) * (0.70 + 0.30 * up)
-                + 0.0054 * near(0.340, 0.130) * front.max(0.0).powf(0.7)
-                + 0.0050 * near(0.270, 0.140) * (-front).max(0.0).powf(0.7)
+                + 0.0054 * near(0.340, 0.130) * front.max(0.0).raised(0.7)
+                + 0.0050 * near(0.270, 0.140) * (-front).max(0.0).raised(0.7)
                 + 0.0036 * near(0.620, 0.095) * (0.75 + 0.25 * front.abs())
                 - 0.0016 * near(0.480, 0.045));
         [(h + power) * f, (d + power) * f]
@@ -698,7 +699,7 @@ impl Figure {
         let near = |at: f64, wide: f64| (-((share - at) / wide).powi(2)).exp();
         // Towards one of the four corners: the front of the thigh, the drop over the inner side of
         // the knee, and the two heads of the calf.
-        let to = |x: f64, z: f64| ((out * x + front * z) / x.hypot(z)).max(0.0).powi(3);
+        let to = |x: f64, z: f64| ((out * x + front * z) / x.far(z)).max(0.0).powi(3);
         let power = self.trained() * (0.0034 * near(0.490, 0.070) * to(0.7, 1.0) + 0.0030 * near(0.412, 0.026) * to(-1.0, 0.7) + 0.0044 * near(0.270, 0.045) * to(-0.6, -1.0) + 0.0036 * near(0.290, 0.045) * to(1.0, -0.6) + 0.0012 * near(0.300, 0.300));
         // Fuller hips go over into fuller thighs without a step.
         let fuller = 0.0046 * (self.shape.glutes.min(Self::fullest(&self.shape)) - 1.0).max(0.0) * near(0.575, 0.105);
@@ -868,7 +869,7 @@ impl Figure {
         // A wide one still ends in front of the armpit.
         let k = 1.25 / (1.0 + 0.8 * (s.wide / self.g(BUST[3]) - 1.0).max(0.0));
         let (dx, dy) = ((p.x.abs() - s.x - self.g(0.004)) / (k * s.wide), (p.y - s.y - self.g(0.004)) / if p.y > s.y { 1.08 * k * s.up } else { 1.08 * k * s.down });
-        0.85 * (1.0 - ramp(0.15, 1.05, dx.hypot(dy))) * ramp(self.g(0.015), self.g(0.045), p.z)
+        0.85 * (1.0 - ramp(0.15, 1.05, dx.far(dy))) * ramp(self.g(0.015), self.g(0.045), p.z)
     }
 
     /// Joint `j` of finger `f`, 0 index to 3 little, 4 the thumb.
@@ -1248,7 +1249,7 @@ impl Figure {
                             let (a, b) = (at(k), at(k + 1));
                             let d = [b[0] - a[0], b[1] - a[1]];
                             let t = (((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-12)).clamp(0.0, 1.0);
-                            (q[0] - a[0] - t * d[0]).hypot(q[1] - a[1] - t * d[1])
+                            (q[0] - a[0] - t * d[0]).far(q[1] - a[1] - t * d[1])
                         })
                         .fold(f64::MAX, f64::min);
                     high * (1.0 - (far / wide).powi(2)).max(0.0).powi(2)
@@ -1615,7 +1616,7 @@ impl<'a> Placing<'a> {
             return 0.0;
         }
         let ribs = self.ribs.at(self.ribs.angle(p.x, p.y), p.y).z;
-        let own = (1.0 - dx * dx - dy * dy).max(0.0).powf(SLOPE[3] + 0.45 * (2.0 - g.more).max(0.0));
+        let own = (1.0 - dx * dx - dy * dy).max(0.0).raised(SLOPE[3] + 0.45 * (2.0 - g.more).max(0.0));
         // Beside it, and at the usual size, the form of the finished body goes on.
         let near = ramp(-0.10, 0.90, g.more) * ramp(0.02, 0.45, dy) * (1.0 - ramp(0.058, 0.080, p.x / fig.girth));
         (ribs + high * own - p.z) * near
@@ -1630,7 +1631,7 @@ impl<'a> Placing<'a> {
         let (dx, dy) = ((from - s.way) * s.step, y - s.y);
         let [inner, outer, up, down] = s.reach;
         let q = [dx / if dx < 0.0 { inner } else { outer }, dy / if dy > 0.0 { up } else { down }];
-        let r = q[0].hypot(q[1]);
+        let r = q[0].far(q[1]);
         // Towards the armpit there is no room: the skin there stays, or it would crowd in folds.
         let corner = q[0].max(0.0) * q[1].max(0.0) / (r * r).max(1e-9);
         let far = (1.0 - ramp(0.85, mix(2.60, 2.00, corner), r)) * (1.0 - CORNER * corner);

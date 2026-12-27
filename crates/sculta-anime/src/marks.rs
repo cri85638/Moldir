@@ -3,6 +3,7 @@
 //! Places are those of the plain face in head heights, `x` to the character's left and `y` up from
 //! the chin, as everywhere in the head. They are painted into the skin, so they go wherever it goes.
 
+use crate::mesh::Far;
 use crate::eyes::eye;
 use crate::head::Face;
 use crate::mesh::{mix, ramp};
@@ -73,7 +74,7 @@ fn beside(p: [f64; 2], o: &[[f64; 2]]) -> f64 {
         let (a, b) = (o[i], o[(i + 1) % o.len()]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
-        near = near.min((p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t));
+        near = near.min((p[0] - a[0] - dx * t).far(p[1] - a[1] - dy * t));
         if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * dx {
             inside = !inside;
         }
@@ -92,9 +93,9 @@ fn sign(word: &str) -> Vec<[f64; 2]> {
             let arc = |r: f64, x: f64, a: f64| [x + r * a.cos(), r * a.sin()];
             (0..=22).map(|i| arc(1.0, 0.0, mix(0.86, 2.0 * PI - 0.86, f64::from(i) / 22.0))).chain((0..=16).map(|i| arc(0.80, 0.42, mix(2.0 * PI - 1.24, 1.24, f64::from(i) / 16.0)))).collect()
         }
-        "drop" => ring(32, &|a| { let t = 0.5 - 0.5 * a.cos(); [0.66 * a.sin() * t.powf(0.80), 1.15 - 2.05 * t] }),
+        "drop" => ring(32, &|a| { let t = 0.5 - 0.5 * a.cos(); [0.66 * a.sin() * t.raised(0.80), 1.15 - 2.05 * t] }),
         "diamond" => vec![[0.0, 1.25], [0.62, 0.0], [0.0, -1.25], [-0.62, 0.0]],
-        _ => ring(48, &|a| { let r = 0.62 + 0.42 * (2.0 * a).sin().abs().powf(0.6); [r * a.cos(), r * a.sin()] }),
+        _ => ring(48, &|a| { let r = 0.62 + 0.42 * (2.0 * a).sin().abs().raised(0.6); [r * a.cos(), r * a.sin()] }),
     }
 }
 
@@ -135,7 +136,7 @@ impl Mark {
             }
             "mole" => {
                 let (r, ink) = (0.0040 * size, own.unwrap_or_else(|| tint(skin, [0.42, 0.26, 0.23])));
-                around(r + 0.003, Box::new(move |p, c| { let q = into(p); mix3(c, ink, 0.96 * edge(q[0].hypot(q[1]) - r, SOFT)) }))
+                around(r + 0.003, Box::new(move |p, c| { let q = into(p); mix3(c, ink, 0.96 * edge(q[0].far(q[1]) - r, SOFT)) }))
             }
             "freckles" => {
                 let ink = own.unwrap_or_else(|| tint(skin, [0.80, 0.55, 0.43]));
@@ -149,7 +150,7 @@ impl Mark {
                     .collect();
                 around(0.25 * size.max(1.0), Box::new(move |p, c| {
                     let q = into(p).map(|k| k / size);
-                    dots.iter().fold(c, |c, d| mix3(c, ink, d[3] * edge((q[0] - d[0]).hypot(q[1] - d[1]) - d[2], 0.0016)))
+                    dots.iter().fold(c, |c, d| mix3(c, ink, d[3] * edge((q[0] - d[0]).far(q[1] - d[1]) - d[2], 0.0016)))
                 }))
             }
             "scar" | "stitches" => {
@@ -193,7 +194,7 @@ impl Mark {
                     let q = into(p);
                     let r = 0.86 * half[1];
                     let d = [q[0].abs() - half[0] + r, q[1].abs() - half[1] + r];
-                    let d = d[0].max(0.0).hypot(d[1].max(0.0)) + d[0].max(d[1]).min(0.0) - r;
+                    let d = d[0].max(0.0).far(d[1].max(0.0)) + d[0].max(d[1]).min(0.0) - r;
                     let mut c = mix3(mix3(c, line, edge(d, SOFT)), fill, edge(d + 0.0017, SOFT));
                     let mid = (q[0].abs() - 0.30 * half[0]).max(d + 0.0017);
                     c = mix3(mix3(c, line, 0.6 * edge(mid.abs() - 0.0004, SOFT)), pad, 0.9 * edge(mid + 0.0008, SOFT));
@@ -201,7 +202,7 @@ impl Mark {
                     for i in 0..4 {
                         for j in 0..2 {
                             let a = [half[0] * (0.46 + 0.17 * f64::from(i % 2)) * if i < 2 { 1.0 } else { -1.0 }, half[1] * (0.34 - 0.68 * f64::from(j))];
-                            c = mix3(c, line, 0.55 * edge((q[0] - a[0]).hypot(q[1] - a[1]) - 0.0009 * size, SOFT));
+                            c = mix3(c, line, 0.55 * edge((q[0] - a[0]).far(q[1] - a[1]) - 0.0009 * size, SOFT));
                         }
                     }
                     c
@@ -246,7 +247,7 @@ impl Mark {
             let x = p[0].abs();
             let upper = -stroke([x, p[1] - lip], &[[0.0, 0.040, 0.0050 * size], [0.026, 0.037, 0.0088 * size], [0.054, 0.024, 0.0062 * size], [0.078 + 0.008 * size, 0.006, 0.0006]]);
             // The bare place under the lower lip, but for a tuft in its middle.
-            let bare = 0.030 - (x / 1.25).hypot(p[1] - (lip - 0.012));
+            let bare = 0.030 - (x / 1.25).far(p[1] - (lip - 0.012));
             // Widest on the chin, round on top, with a tuft up to the lip.
             let chin = (size * mix(0.050, 0.030, ramp(0.045, 0.100, p[1])) - x).min(lip - 0.036 - p[1] - 9.0 * x * x / size).max((0.0085 - x).min(lip - 0.024 - p[1]));
             match word {

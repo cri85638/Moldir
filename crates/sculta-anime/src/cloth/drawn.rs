@@ -1,5 +1,6 @@
 //! Clothes after a picture: a neckline of any form, a smooth skirt, and what is drawn on the cloth.
 
+use crate::mesh::Far;
 use super::{edge, folds, mix, mix3, ramp, shade_of, spot, times, v, Bottom, Image, Mesh, Piece, Rgb, Skin, Spot, Tailor, Top, Vec3, PI};
 use crate::garment::Point;
 
@@ -54,7 +55,7 @@ impl Neckline {
             let (a, b) = (q(w[0]), q(w[1]));
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let t = (-(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
-            (a[0] + dx * t).hypot(a[1] + dy * t)
+            (a[0] + dx * t).far(a[1] + dy * t)
         }).fold(1.0, f64::min);
         if inside { far } else { -far }
     }
@@ -207,7 +208,7 @@ impl<'a> Tailor<'a> {
     pub(super) fn smooth_cover(&self) -> crate::drape::Cover {
         let (o, band) = (self.outfit, self.band());
         // A long one opens less for its length, or it would be a tent.
-        let open = (0.02 + 0.36 * o.flare * o.flare.min(1.0)) * (0.25 / (band - o.hem).max(0.25)).powf(0.65);
+        let open = (0.02 + 0.36 * o.flare * o.flare.min(1.0)) * (0.25 / (band - o.hem).max(0.25)).raised(0.65);
         self.fig.skirt_cover(band, 0.0045, [0.80 * open, open, 0.70 * open])
     }
 
@@ -356,7 +357,7 @@ fn cover(o: &[[f64; 2]], p: [f64; 2], soft: [f64; 2]) -> f64 {
         let (a, b) = (q(a), q(b));
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let t = (-(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy).max(1e-18)).clamp(0.0, 1.0);
-        d = d.min((a[0] + dx * t).hypot(a[1] + dy * t));
+        d = d.min((a[0] + dx * t).far(a[1] + dy * t));
     }
     (0.5 + if inside { 0.5 } else { -0.5 } * d).clamp(0.0, 1.0)
 }

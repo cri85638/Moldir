@@ -63,7 +63,7 @@ export function values(doc) {
 const only = (keys, ok) => Object.fromEntries(Object.entries(keys).filter(([k, v]) => ok.includes(k) && v !== undefined));
 const set = (keys) => Object.fromEntries(Object.entries(keys).filter(([, v]) => v !== undefined && v !== null && v !== ''));
 /** Text for one measure of a stroke, a lock and the like: never more digits than count. */
-const near = (x) => typeof x === 'number' ? +x.toFixed(5) : x;
+const near = (x) => typeof x === 'number' ? +x.toFixed(5) : typeof x === 'string' ? x.replaceAll('"', "'").replaceAll('\\', '/') : x;
 
 /** The recipe as [name, word, measures], in the order the engine takes them. */
 export function calls(doc, lifted) {
@@ -110,7 +110,7 @@ export function calls(doc, lifted) {
   return out;
 }
 
-const lit = (x) => typeof x === 'string' ? `"${x.replaceAll('\\', '/').replaceAll('"', "'")}"` : Array.isArray(x) ? `(${x.map(lit).join(', ')})` : typeof x === 'number' ? String(+x.toFixed(5)) : String(x);
+const lit = (x) => typeof x === 'string' ? `"${near(x)}"` : Array.isArray(x) ? `(${x.map(lit).join(', ')})` : typeof x === 'number' ? String(+x.toFixed(5)) : String(x);
 /** The recipe in Sculta's language, with the pose if it is asked for. */
 export function recipe(doc, { pose = false, turned = [] } = {}) {
   const say = ([kind, word, keys]) => kind === 'prop' ? `prop(${lit(word)}, load(${lit(keys.file)})${Object.entries(keys).filter(([k]) => k !== 'file').map(([k, v]) => `, ${k}=${lit(v)}`).join('')})` : `${kind}(${[...(word ? [lit(word)] : []), ...Object.entries(keys).map(([k, v]) => `${k}=${lit(v)}`)].join(', ')})`;

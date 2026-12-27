@@ -2,6 +2,7 @@
 //! chest, a dark tabard under it that ends in a point, a belt low on the hips and straps wound round
 //! tall boots. All of it is cut from the net of the body like the other clothes.
 
+use crate::mesh::Far;
 use super::{folds, shade_of, spot, Coat, Piece, Spot, Tailor, FALL};
 use crate::body::{Form, LIMB};
 use crate::drape::Cover;
@@ -236,7 +237,7 @@ impl Tailor<'_> {
                 let y = f.y(mix(0.944, 0.968, ramp(0.0, 0.5, back))) - f.g(0.022) * ramp(0.16, 0.0, back);
                 let c0 = v(f.g(0.057 * grow) * sn, y, f.g(-0.031) + f.g(if cs > 0.0 { 0.045 } else { 0.042 }) * cs);
                 let out_dir = v(sn, 0.0, cs);
-                let (wide, tall) = (f.g(mix(0.0190, 0.0390, back.powf(1.3))), f.g(mix(0.0190, 0.0370, back)));
+                let (wide, tall) = (f.g(mix(0.0190, 0.0390, back.raised(1.3))), f.g(mix(0.0190, 0.0370, back)));
                 let mid = c0 + out_dir * (wide * mix(0.35, 0.80, back));
                 (0..14)
                     .map(|k| {
@@ -274,7 +275,7 @@ impl Tailor<'_> {
             Image::paint(512, 256, move |u, w| {
                 let r = 0.010;
                 let (x, y) = (((u - 0.5).abs() - 0.5) * wide + edge_w + r, ((w - 0.5).abs() - 0.5) * tall + edge_w + r);
-                let d = x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - r;
+                let d = x.max(0.0).far(y.max(0.0)) + x.max(y).min(0.0) - r;
                 mix3(trim, base, edge(d, 0.0015))
             })
         };

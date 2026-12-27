@@ -1,6 +1,7 @@
 //! How cloth lies on a body. A garment does not keep a figure of its own: it rests on the skin where
 //! the body stands out, is drawn tight across the hollows between such places, and below the last
 //! one it falls.
+use crate::mesh::Far;
 use crate::body::{Figure, Form, Net, Shape};
 use crate::mesh::{mix, ramp};
 use sculta_core::math::Vec3;
@@ -105,7 +106,7 @@ impl Cover {
         let mut c = Self::empty(f);
         for j in 0..ROWS {
             let y = c.y(j);
-            let ring: Vec<[f64; 2]> = (0..=2 * ROUND).map(|i| { let p = form.at(PI * i as f64 / (2 * ROUND) as f64, y); [c.way(p).abs(), p.x.hypot(p.z - c.mid)] }).collect();
+            let ring: Vec<[f64; 2]> = (0..=2 * ROUND).map(|i| { let p = form.at(PI * i as f64 / (2 * ROUND) as f64, y); [c.way(p).abs(), p.x.far(p.z - c.mid)] }).collect();
             let mut k = 0;
             for i in 0..=ROUND {
                 while k + 2 < ring.len() && ring[k + 1][0] < way(i) {

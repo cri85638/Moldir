@@ -1,6 +1,7 @@
 //! What is worn on neck, hands and back: chokers, necklaces, gloves, wings and tails. Wings and tails
 //! have bones of their own and swing.
 
+use crate::mesh::Far;
 use super::{line, round, sphere, Worn, Thing};
 use crate::body::{pack, Figure};
 use crate::character::Character;
@@ -69,7 +70,7 @@ impl Character {
         // Up the chest to both sides of the neck, seen from in front.
         for i in 0..=18 {
             let t = f64::from(i) / 18.0;
-            let (x, s) = (wide * (0.5 * PI * t).sin(), mix(low, 0.950, 1.0 - (0.5 * PI * t).cos().powf(0.8)));
+            let (x, s) = (wide * (0.5 * PI * t).sin(), mix(low, 0.950, 1.0 - (0.5 * PI * t).cos().raised(0.8)));
             if let Some(p) = seen(v(x, fig.y(s), 0.5), v(0.0, 0.0, -1.0)) {
                 path.push(p);
             }
@@ -168,7 +169,7 @@ impl Character {
         }
         // The rim: a band as wide all round as the arm is there.
         let c = edge_of.iter().fold(Vec3::ZERO, |a, p| a + *p) / edge_of.len().max(1) as f64;
-        let mut round_: Vec<[f64; 2]> = edge_of.iter().map(|p| [(p.z - c.z).atan2(p.y - c.y), (p.z - c.z).hypot(p.y - c.y)]).collect();
+        let mut round_: Vec<[f64; 2]> = edge_of.iter().map(|p| [(p.z - c.z).atan2(p.y - c.y), (p.z - c.z).far(p.y - c.y)]).collect();
         round_.sort_by(|a, b| a[0].total_cmp(&b[0]));
         if round_.len() < 4 {
             return;
@@ -220,7 +221,7 @@ impl Character {
         let deep = m.parts.iter().filter(|p| matches!(p.name, "top" | "body" | "jacket" | "coat" | "vest")).flat_map(|p| &p.mesh.pos).filter(|p| p.x.abs() < 0.07 && (p.y - fig.y(0.865)).abs() < 0.03).map(|p| p.z).fold(f64::MAX, f64::min);
         let root = v(fig.g(0.030), fig.y(0.865), deep.min(0.0) + 0.006);
         // In the plane of a wing: outwards, up, and how far it lies back.
-        let place = |p: [f64; 2], z: f64| root + v(k * p[0], k * p[1], k * (-0.05 - 0.34 * p[0].max(0.0).powf(0.8) + 0.10 * p[0] * p[0]) + z);
+        let place = |p: [f64; 2], z: f64| root + v(k * p[0], k * p[1], k * (-0.05 - 0.34 * p[0].max(0.0).raised(0.8) + 0.10 * p[0] * p[0]) + z);
         let bend = |p: Vec3| ((p.x - root.x) / k).clamp(0.0, 1.2);
         let mut bits: Vec<(&'static str, Mesh, Image)> = Vec::new();
         match e.what {
@@ -236,8 +237,8 @@ impl Character {
                         let t = t.min(1.0);
                         let from = on(mix(0.10, 1.0, t));
                         // From hanging down at the body to pointing out at the tip.
-                        let a = mix(-1.72, -0.62, t.powf(1.25)) + 0.05 * (hash(i64::from(i * 7 + row)) - 0.5);
-                        let l = mix(long[0], long[1], (PI * 0.62 * t).sin().powf(0.9)) * (0.96 + 0.08 * hash(i64::from(i * 5 + row * 3)));
+                        let a = mix(-1.72, -0.62, t.raised(1.25)) + 0.05 * (hash(i64::from(i * 7 + row)) - 0.5);
+                        let l = mix(long[0], long[1], (PI * 0.62 * t).sin().raised(0.9)) * (0.96 + 0.08 * hash(i64::from(i * 5 + row * 3)));
                         let w = mix(0.052, 0.062, t) * if row == 0 { 1.10 } else { 1.0 };
                         let d = [a.cos(), a.sin()];
                         let s = [-d[1], d[0]];
@@ -378,7 +379,7 @@ impl Character {
         let thick = |t: f64| -> f64 {
             k * match e.what {
                 Thing::FoxTail => lookup(&[[0.0, 0.020], [0.12, 0.036], [0.35, 0.070], [0.60, 0.086], [0.80, 0.070], [0.93, 0.036], [1.0, 0.004]], t)[1] * (1.0 + 0.05 * (t * 40.0).sin() * ramp(0.1, 0.3, t)),
-                Thing::DragonTail => mix(0.062, 0.006, t.powf(0.85)),
+                Thing::DragonTail => mix(0.062, 0.006, t.raised(0.85)),
                 Thing::DevilTail => mix(0.0105, 0.0065, t),
                 _ => lookup(&[[0.0, 0.016], [0.5, 0.0185], [0.88, 0.0170], [0.97, 0.0110], [1.0, 0.003]], t)[1],
             }
@@ -455,7 +456,7 @@ impl Character {
             }
             Thing::DragonTail => {
                 let belly = edge((u - 0.5).abs() - 0.17, 0.02);
-                let scale = { let (a, b) = (u * 14.0, w * 34.0); let row = b.floor(); let q = [(a + 0.5 * row.rem_euclid(2.0)).fract() - 0.5, b.fract()]; edge((q[0].hypot(q[1] * 0.9) - 0.52).abs() - 0.03, 0.06) };
+                let scale = { let (a, b) = (u * 14.0, w * 34.0); let row = b.floor(); let q = [(a + 0.5 * row.rem_euclid(2.0)).fract() - 0.5, b.fract()]; edge((q[0].far(q[1] * 0.9) - 0.52).abs() - 0.03, 0.06) };
                 mix3(mix3(c, times(c, 0.72), 0.7 * scale), mix3(trim, times(trim, 0.80), 0.8 * edge(((w * 30.0).fract() - 0.5).abs() - 0.06, 0.08)), belly)
             }
             _ => c,

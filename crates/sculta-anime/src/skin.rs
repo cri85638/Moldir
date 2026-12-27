@@ -1,6 +1,7 @@
 //! The skin of the body as an illustrator paints it: the soft colours of finished bodies and the few
 //! marks an inker gives bare skin. A teenager has a plain top and shorts in the picture itself.
 
+use crate::mesh::Far;
 use crate::body::{hand_side, spot, Figure, Patch, Spot};
 use crate::mesh::{lookup, mix, ramp};
 use crate::paint::{edge, mix3, oval, times, tint, Curve, Image, Rgb};
@@ -51,7 +52,7 @@ pub fn under(at: Vec3, male: bool, straps: bool) -> [f64; 2] {
         const LOW: f64 = 0.834;
         let [_, inner, outer] = lookup(&TOP, at.y);
         // Along a slope the edge is nearer than straight across.
-        let across = |k: usize, d: f64| { let r = |y: f64| lookup(&TOP, y)[k]; let slope = (r(at.y + 0.002) - r(at.y - 0.002)) / 0.004; d / slope.hypot(1.0) };
+        let across = |k: usize, d: f64| { let r = |y: f64| lookup(&TOP, y)[k]; let slope = (r(at.y + 0.002) - r(at.y - 0.002)) / 0.004; d / slope.far(1.0) };
         let edge = if straps { across(1, inner - x) } else { at.y - 0.926 };
         let top = (LOW - at.y).max(edge).max(across(2, x - outer));
         out = [top, (at.y - LOW - 0.0085).abs() - 0.0085];

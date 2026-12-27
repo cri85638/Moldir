@@ -6,13 +6,16 @@
 //! skull almost as deep as it is high, cheeks that turn back early, a small nose, eyes a little
 //! below the middle and about as wide as the gap between them.
 
+use crate::mesh::Far;
 use crate::bend::Bend;
 use crate::kin::near;
 use crate::cache::made_once;
 use crate::mesh::{lookup, mix, ramp, smooth, spline, v, Mesh};
 use crate::paint::{edge, hex, mix3, oval, stroke, tint, Image, Rgb};
 use sculta_core::math::Vec3;
+use std::cell::RefCell;
 use std::f64::consts::PI;
+use std::rc::Rc;
 
 /// One loop of the head: heights at the front, side and back, depth at the front, half width,
 /// depth at the back, depth of the widest spot, and how late the loop climbs from front to side.
@@ -387,7 +390,7 @@ impl Head<'_> {
     /// How high loop `r` has climbed `s` of the way to the side.
     fn rise(&self, s: f64, r: f64, climb: f64) -> f64 {
         let jaw = ramp(2.6, 3.6, r) * (1.0 - ramp(4.4, 6.5, r));
-        mix(s.powf(climb), lookup(&RISE_JAW, s)[1].max(0.0), jaw)
+        mix(s.raised(climb), lookup(&RISE_JAW, s)[1].max(0.0), jaw)
     }
 
     /// Point of the skull at angle `a` (0 front, positive to the left) on loop `r`.
@@ -399,7 +402,7 @@ impl Head<'_> {
         }
         let [_, ys, yb, _, w, zb, zw, _] = self.row(r);
         let (sn, cs) = (a.sin().abs(), a.cos().abs());
-        let k = (sn.powf(2.1) + cs.powf(2.1)).powf(-1.0 / 2.1);
+        let k = (sn.raised(2.1) + cs.raised(2.1)).raised(-1.0 / 2.1);
         let deg = a.abs().to_degrees();
         let col = 17.0 + if deg < BACK[0] { (deg - 90.0) / (BACK[0] - 90.0) } else { BACK.windows(2).position(|b| deg <= b[1]).map_or(5.0, |i| 1.0 + i as f64 + (deg - BACK[i]) / (BACK[i + 1] - BACK[i])) };
         v(w * sn * k * a.signum(), mix(yb, ys, (sn * k).min(1.0).powi(2)), zw + (zb - zw) * cs * k) + self.fit(col, r, a)
@@ -438,14 +441,80 @@ impl Head<'_> {
     }
 
     fn above(&self, x: f64, y: f64) -> Vec3 {
-        let (mut lo, mut hi) = (3.6, 18.0);
-        for _ in 0..22 {
-            let r = 0.5 * (lo + hi);
-            let l = self.row(r);
-            if mix(l[0], l[1], self.rise((x.abs() / l[4]).min(1.0), r, l[7])) < y { lo = r } else { hi = r }
-        }
-        let r = 0.5 * (lo + hi);
+        let r = self.loop_at(x, y);
         self.front((x / self.row(r)[4]).clamp(-0.9999, 0.9999), r)
+    }
+
+    /// The loop that passes the height `y` at `x`, found by halving 22 times. The first halves are the same
+    /// for all places, so their loops are kept. From the eyes up heights only grow: there a guess tells the
+    /// other halves, and the last two are looked at to be sure.
+    fn loop_at(&self, x: f64, y: f64) -> f64 {
+        const FIRST: usize = 6;
+        const HALVES: usize = 22;
+        let high = |r: f64, l: &Loop| mix(l[0], l[1], self.rise((x.abs() / l[4]).min(1.0), r, l[7]));
+        let rows = self.first_loops();
+        let ([mut lo, mut hi], [mut low, mut top]) = (ENDS, [f64::NAN; 2]);
+        let mut i = 0;
+        for _ in 0..FIRST {
+            let r = 0.5 * (lo + hi);
+            let h = high(r, &rows[i]);
+            if h < y { (lo, low, i) = (r, h, 2 * i + 2) } else { (hi, top, i) = (r, h, 2 * i + 1) }
+        }
+        let rest = |[mut lo, mut hi]: [f64; 2], below: &dyn Fn(f64) -> bool| {
+            for _ in FIRST..HALVES {
+                let r = 0.5 * (lo + hi);
+                if below(r) { lo = r } else { hi = r }
+            }
+            [lo, hi]
+        };
+        let at = |r: f64| high(r, &self.row(r));
+        if lo > 6.5 && hi < ENDS[1] && top > low {
+            let (mut a, mut b) = ([lo, low], [hi, top]);
+            let mut guess = lo;
+            for _ in 0..4 {
+                let next = (a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])).clamp(lo, hi);
+                let near = (next - guess).abs() < 5e-7;
+                guess = next;
+                if near || !next.is_finite() {
+                    break;
+                }
+                let h = at(next);
+                // The two nearest tell the next.
+                (a, b) = if (a[1] - y).abs() < (b[1] - y).abs() { (a, [next, h]) } else { (b, [next, h]) };
+                if a[1] == b[1] {
+                    break;
+                }
+            }
+            let [l, h] = rest([lo, hi], &|r| r < guess);
+            if (l == lo || at(l) < y) && (h == hi || at(h) >= y) {
+                return 0.5 * (l + h);
+            }
+        }
+        let [lo, hi] = rest([lo, hi], &|r| at(r) < y);
+        0.5 * (lo + hi)
+    }
+
+    /// The loops in the middle of the first halves, each followed by those of its two halves.
+    fn first_loops(&self) -> Rc<[Loop; 63]> {
+        type Kept = Option<([[f64; 3]; 3], Rc<[Loop; 63]>)>;
+        thread_local!(static ROWS: RefCell<Kept> = const { RefCell::new(None) });
+        ROWS.with(|k| {
+            let mut k = k.borrow_mut();
+            if let Some((_, rows)) = k.as_ref().filter(|k| k.0 == self.neck) {
+                return Rc::clone(rows);
+            }
+            let mut rows = [[0.0; 8]; 63];
+            let mut halves = vec![ENDS];
+            for i in 0..63 {
+                let [lo, hi] = halves[i];
+                let r = 0.5 * (lo + hi);
+                rows[i] = self.row(r);
+                halves.extend([[lo, r], [r, hi]]);
+            }
+            let rows = Rc::new(rows);
+            *k = Some((self.neck, Rc::clone(&rows)));
+            rows
+        })
     }
 
     /// Eye units to front-view position, on the left side (`side = 1`) or the right.
@@ -694,8 +763,8 @@ impl Head<'_> {
                 let (a, t, b) = (fine[(k + 2 * n - 1) % (2 * n)], fine[k], fine[(k + 1) % (2 * n)]);
                 let (x, y) = ((b[1] - a[1]) * side, (a[0] - b[0]) * side);
                 let (p, q) = (m.pos[last[k / 2] as usize], m.pos[last[(k / 2 + k % 2) % n] as usize]);
-                let room = (0.5 * (p.x + q.x) - t[0]).hypot(0.5 * (p.y + q.y) - t[1]);
-                let w = (0.45 * room).min(0.0062) / x.hypot(y).max(1e-9);
+                let room = (0.5 * (p.x + q.x) - t[0]).far(0.5 * (p.y + q.y) - t[1]);
+                let w = (0.45 * room).min(0.0062) / x.far(y).max(1e-9);
                 [t[0] + x * w, t[1] + y * w]
             })
             .collect();
@@ -741,7 +810,7 @@ impl Head<'_> {
                 // The higher, the narrower, and the further out, up and back.
                 let h = (p.y - low) / (high - low);
                 let thin = (0.80 * f.elf).min(0.88) * h.powi(3);
-                p = v(mix(p.x, tip.x, thin), p.y, mix(p.z, tip.z, thin)) + v(0.185, 0.080, -0.125) * (f.elf * h.powf(2.3));
+                p = v(mix(p.x, tip.x, thin), p.y, mix(p.z, tip.z, thin)) + v(0.185, 0.080, -0.125) * (f.elf * h.raised(2.3));
             }
             let mut q = root + (p - root) * f.ears;
             q.x -= 0.72 * self.tuck * (1.0 - f.elf.min(1.0)) * (q.x - 0.350).max(0.0);
@@ -791,7 +860,7 @@ impl Head<'_> {
             for i in 0..=14 {
                 let q = f64::from(i) / 14.0;
                 let p = self.lids(e, mix(from, to, q))[0];
-                let y = p[1] + mix(high[0], high[1], q) * f.eye_height.powf(-0.7);
+                let y = p[1] + mix(high[0], high[1], q) * f.eye_height.raised(-0.7);
                 let thick = thick * (PI * mix(0.04, 0.96, q)).sin();
                 rows[0].push(self.eye_at(side, [p[0] * 1.02, y]));
                 rows[1].push(self.eye_at(side, [p[0] * 1.02, y + thick]));
@@ -820,21 +889,21 @@ impl Head<'_> {
             return [x * wide, y];
         }
         let both = |v: [f64; 2]| mix(v[1], v[0], ramp(-0.30, 0.30, x));
-        let grown = self.face.mouth.powf(0.5);
-        [x * wide + x.signum() * both(l.out) * grown * a.powf(1.4) + l.aside, y + both(l.up) * (a * a - 0.10) + l.rise * (1.0 - 0.45 * a * a)]
+        let grown = self.face.mouth.raised(0.5);
+        [x * wide + x.signum() * both(l.out) * grown * a.raised(1.4) + l.aside, y + both(l.up) * (a * a - 0.10) + l.rise * (1.0 - 0.45 * a * a)]
     }
 
     /// Lower and upper edge of the opening between the lips, `x` of the way to the corner.
     fn lips(&self, e: &Expression, x: f64) -> [f64; 2] {
         let f = self.face;
-        let (y0, open) = (mix(0.1345, 0.1565, f.kin), 0.062 * e.mouth * f.mouth.powf(0.5));
+        let (y0, open) = (mix(0.1345, 0.1565, f.kin), 0.062 * e.mouth * f.mouth.raised(0.5));
         let bow = (1.0 - x * x).max(0.0);
-        let line = 0.0038 * bow.powf(0.5) + 0.0004;
+        let line = 0.0038 * bow.raised(0.5) + 0.0004;
         // At rest a man smiles less.
         let corner = 0.013 * e.smile * if e.smile == Expression::CALM.smile { mix(0.80, 0.25, f.kin) } else { 1.0 } * (x * x - 0.40);
         let corner = corner + 0.0052 * e.wave * (2.0 * PI * x).cos();
-        let top = y0 + corner + line * 0.5 + (0.007 * bow.powf(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
-        let low = y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.powf(0.55);
+        let top = y0 + corner + line * 0.5 + (0.007 * bow.raised(0.45) + 0.020 * e.round * bow.sqrt()) * e.mouth;
+        let low = y0 + corner - line * 0.5 - open * (1.0 - 0.25 * e.round) * bow.raised(0.55);
         if e.lips.upper == [0.0; 2] && e.lips.lower == [0.0; 2] {
             return [low, top];
         }
@@ -938,9 +1007,9 @@ impl Head<'_> {
                         let bow = (1.0 - x * x).max(0.0);
                         let y = if upper {
                             // Two gentle peaks and the dip between them.
-                            top - 0.0006 + g * 0.0112 * full * bow.powf(0.85) * (1.0 - 0.24 * hill(x, 0.15) + 0.10 * hill(x.abs() - 0.28, 0.16))
+                            top - 0.0006 + g * 0.0112 * full * bow.raised(0.85) * (1.0 - 0.24 * hill(x, 0.15) + 0.10 * hill(x.abs() - 0.28, 0.16))
                         } else {
-                            low + 0.0006 - (1.0 - g) * 0.0152 * full * bow.powf(0.62)
+                            low + 0.0006 - (1.0 - g) * 0.0152 * full * bow.raised(0.62)
                         };
                         self.drawn_lip(e, wide, x, y)
                     })
@@ -995,6 +1064,9 @@ pub fn neck_mask() -> Image {
 fn skin_uv(p: Vec3, behind: bool) -> [f32; 2] {
     if behind { [0.99, 0.5] } else { [(p.x + 0.5) as f32, p.y.clamp(0.005, 0.99) as f32] }
 }
+
+/// Loops between which places on the face are looked for.
+const ENDS: [f64; 2] = [3.6, 18.0];
 
 /// Place in that picture of the walls of the lids: sideways, then the lower and the upper lid.
 const RIM: [f32; 3] = [0.95, 0.28, 0.39];
@@ -1128,4 +1200,35 @@ pub fn paint_mouth(f: &Face) -> Image {
 /// second one with a straight edge down the throat. Enough stays sideways for the outline.
 pub fn neck_normal(n: Vec3) -> Vec3 {
     v(0.55 * n.x, 0.85, 0.55 * n.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The quick way to a place on the face ends in the very same loop as halving all the way.
+    #[test]
+    fn a_guess_leads_to_the_same_loop() {
+        let (mut n, mut seed) = (0, 1);
+        for kin in [0.0, 0.4, 1.0] {
+            for wide in [0.0, 0.03] {
+                let f = Face { kin, ..Face::default() };
+                let h = Head { neck: NECK_AT.map(|_| [NECK[0] + wide, NECK[1] + wide, NECK[2] - wide]), ..Head::plain(&f) };
+                for _ in 0..40_000 {
+                    seed += 2;
+                    let (x, y) = (0.80 * (crate::paint::hash(seed) - 0.5), -0.10 + 1.05 * crate::paint::hash(seed + 1));
+                    let (mut lo, mut hi) = (3.6, 18.0);
+                    for _ in 0..22 {
+                        let r = 0.5 * (lo + hi);
+                        let l = h.row(r);
+                        if mix(l[0], l[1], h.rise((x.abs() / l[4]).min(1.0), r, l[7])) < y { lo = r } else { hi = r }
+                    }
+                    let plain: f64 = 0.5 * (lo + hi);
+                    assert_eq!(h.loop_at(x, y).to_bits(), plain.to_bits(), "at {x} {y}, kin {kin}");
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, 240_000);
+    }
 }

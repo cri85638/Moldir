@@ -6,6 +6,7 @@
 //! Lengths are in head heights from the tip of the chin, to the viewer's right and up, and at a
 //! scale at which the eyes lie [`EYES`] over the chin, on the picture as on the model.
 
+use crate::mesh::Far;
 use crate::bend::{Bend, Limit};
 use crate::character::Character;
 use crate::eyes::{self, eye, BrowCut, Gaze, IrisBrush, Light, Pupil, Style, LIGHTS, PUPILS, STYLES};
@@ -152,7 +153,7 @@ impl<'a> Sight<'a> {
             q[1] += 0.8 * (to[1] - p[1]);
         }
         let p = self.at(self.head.on_face(q[0], q[1]));
-        (q[0].abs() < 0.33 && (p[0] - to[0]).hypot(p[1] - to[1]) < 0.006).then_some(q)
+        (q[0].abs() < 0.33 && (p[0] - to[0]).far(p[1] - to[1]) < 0.006).then_some(q)
     }
 }
 
@@ -737,7 +738,7 @@ fn before(strong: Rgb) -> Rgb {
         let (mut lo, mut hi) = (0.0, 1.0);
         for _ in 0..30 {
             let r: f64 = 0.5 * (lo + hi);
-            if 0.50 * r.powf(1.25) + 0.575 * top * r < to { lo = r } else { hi = r }
+            if 0.50 * r.raised(1.25) + 0.575 * top * r < to { lo = r } else { hi = r }
         }
         0.5 * (lo + hi) * top
     })
@@ -784,7 +785,7 @@ fn fit_gaze(e: &Eyes, face: &Face, look: [f64; 2]) -> Option<(Gaze, f64)> {
         for k in (0..cells.len()).filter(|k| cells[*k] == WHITE) {
             let d = [w.from[0] + (0.5 + (k % w.wide) as f64) * step, w.from[1] - (0.5 + (k / w.wide) as f64) * step];
             let at = [(w.mid[0] + d[0] - mid[0]) / rx, (w.mid[1] + d[1] - mid[1]) / ry];
-            if at[0].hypot(at[1]) > 0.90 || w.labels[k] == b'h' || w.labels[k] == b'?' {
+            if at[0].far(at[1]) > 0.90 || w.labels[k] == b'h' || w.labels[k] == b'?' {
                 continue;
             }
             // Right under the upper lid lash and iris run into each other.
@@ -802,7 +803,7 @@ fn fit_gaze(e: &Eyes, face: &Face, look: [f64; 2]) -> Option<(Gaze, f64)> {
         return None;
     }
     // What one would call the colour of the eye: its middle tone, away from pupil, rim and lid.
-    let mut open: Vec<Rgb> = own.iter().filter(|s| s.3 == b'c' && s.1[1] < 0.35 && (0.25..0.85).contains(&s.1[0].hypot(s.1[1]))).map(|s| s.2).collect();
+    let mut open: Vec<Rgb> = own.iter().filter(|s| s.3 == b'c' && s.1[1] < 0.35 && (0.25..0.85).contains(&s.1[0].far(s.1[1]))).map(|s| s.2).collect();
     if open.len() < 12 {
         open = own.iter().map(|s| s.2).collect();
     }
@@ -896,13 +897,13 @@ fn fit_gaze(e: &Eyes, face: &Face, look: [f64; 2]) -> Option<(Gaze, f64)> {
 fn light(spots: &[(bool, [f64; 2], Rgb, u8)]) -> Light {
     let mut most: Vec<f64> = Vec::new();
     for left in [false, true] {
-        let on: Vec<[f64; 2]> = spots.iter().filter(|s| s.0 == left && matches!(s.3, b'w' | b'l') && s.1[0].hypot(s.1[1]) < 0.80).map(|s| s.1).collect();
+        let on: Vec<[f64; 2]> = spots.iter().filter(|s| s.0 == left && matches!(s.3, b'w' | b'l') && s.1[0].far(s.1[1]) < 0.80).map(|s| s.1).collect();
         let all = spots.iter().filter(|s| s.0 == left).count();
         // Cells that touch belong together.
         let mut group: Vec<usize> = (0..on.len()).collect();
         for i in 0..on.len() {
             for j in 0..i {
-                if (on[i][0] - on[j][0]).hypot(on[i][1] - on[j][1]) < 0.16 {
+                if (on[i][0] - on[j][0]).far(on[i][1] - on[j][1]) < 0.16 {
                     let (a, b) = (group[i], group[j]);
                     group.iter_mut().filter(|g| **g == a).for_each(|g| *g = b);
                 }
@@ -967,7 +968,7 @@ pub fn face(text: &str) -> Result<String, String> {
     let zoom = shows.iter().copied().reduce(f64::max).map_or(1.0, |w| w.clamp(0.86 * wide, 1.16 * wide) / w);
     // The slits of a true to life drawing would look tired on our face.
     let least = 0.58 * 2.0 * eye(start.kin)[1][1];
-    let tall = (0..2).filter_map(|k| height(&seen, k)).reduce(f64::max).map_or(1.0, |h| (least / (h * zoom)).powf(0.75).clamp(1.0, 1.6));
+    let tall = (0..2).filter_map(|k| height(&seen, k)).reduce(f64::max).map_or(1.0, |h| (least / (h * zoom)).raised(0.75).clamp(1.0, 1.6));
     let windows: Vec<Window> = (0..2).filter_map(|k| Window::new(&seen, k, zoom, tall)).collect();
     let open = !windows.is_empty() && windows.iter().any(|w| w.labels.iter().filter(|l| matches!(l, b'w' | b'c' | b'p' | b'l')).count() > 60);
     let e = Eyes { seen: &seen, relief: &relief, turn, windows };

@@ -1,6 +1,7 @@
 //! What is sewn onto clothes, each with a body of its own: ruffles, buttons, pockets, ribbons and a
 //! sash with its bow.
 
+use crate::mesh::Far;
 use super::{bow, shade_of, Bottom, Cut, Piece, Tailor, Top};
 use crate::body::{Form, LIMB};
 use crate::mesh::{mix, ramp, smooth, v, Mesh};
@@ -152,7 +153,7 @@ impl Tailor<'_> {
         let turn = round.y.atan2(round.z);
         let gathers = 1.0 + 0.07 * (turn * 11.0 + 3.0 * (x * 4.0).sin()).sin() * body;
         let wide = self.fig.g(if c.sleeve > 0.75 { 0.030 } else { 0.041 }) * full;
-        mix(plain, 0.0030, ramp(1.0 - band - 0.02, 1.0 - band, x)) + wide * body.powf(0.75) * (0.84 + 0.26 * round.y) * gathers
+        mix(plain, 0.0030, ramp(1.0 - band - 0.02, 1.0 - band, x)) + wide * body.raised(0.75) * (0.84 + 0.26 * round.y) * gathers
     }
 
     /// The outside of the skirt at an angle and a height.
@@ -207,7 +208,7 @@ impl Tailor<'_> {
     fn ruffles(&self, out: &mut Vec<Piece>, t: &Trim, c: &Cut, form: &Form) {
         let (f, o) = (self.fig, self.outfit);
         let wide = f.g(0.030) * t.size;
-        let line = |closed: bool, lift: f64| Frill { wide, wave: f.g(0.030) * t.size.powf(0.6), deep: f.g(0.0085) * t.size.powf(0.7), lift, closed };
+        let line = |closed: bool, lift: f64| Frill { wide, wave: f.g(0.030) * t.size.raised(0.6), deep: f.g(0.0085) * t.size.raised(0.7), lift, closed };
         let mut m = Mesh::default();
         let mut skirt = false;
         match t.at {

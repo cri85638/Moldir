@@ -1,5 +1,6 @@
 //! Painting textures the way an illustrator does: flat fills, soft gradients and tapered strokes.
 
+use crate::mesh::Far;
 use std::cell::RefCell;
 use std::sync::{Arc, OnceLock};
 
@@ -150,7 +151,7 @@ impl Image {
                 let (x0, x1) = ((end(0, f64::min) - 1.0).ceil().max(0.0) as usize, (end(0, f64::max) + 1.0).floor().min(w as f64 - 1.0) as usize);
                 let (y0, y1) = ((end(1, f64::min) - 1.0).ceil().max(0.0) as usize, (end(1, f64::max) + 1.0).floor().min(h as f64 - 1.0) as usize);
                 // How far a pixel may lie beside an edge, three quarters of its width.
-                let slack = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); -0.75 * (a[0] - b[0]).hypot(a[1] - b[1]) / area.abs() });
+                let slack = [0, 1, 2].map(|i| { let (a, b) = (p[(i + 1) % 3], p[(i + 2) % 3]); -0.75 * (a[0] - b[0]).far(a[1] - b[1]) / area.abs() });
                 for y in y0..=y1 {
                     for x in x0..=x1 {
                         let q = [x as f64, y as f64];
@@ -314,7 +315,7 @@ pub fn stroke(p: [f64; 2], pts: &[[f64; 3]]) -> f64 {
             let (a, b) = (w[0], w[1]);
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
-            (p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t) - (a[2] + (b[2] - a[2]) * t)
+            (p[0] - a[0] - dx * t).far(p[1] - a[1] - dy * t) - (a[2] + (b[2] - a[2]) * t)
         })
         .fold(f64::INFINITY, f64::min)
 }
@@ -324,7 +325,7 @@ pub fn oval(p: [f64; 2], c: [f64; 2], r: [f64; 2], deg: f64) -> f64 {
     let (s, k) = deg.to_radians().sin_cos();
     let (x, y) = (p[0] - c[0], p[1] - c[1]);
     let (x, y) = (x * k + y * s, y * k - x * s);
-    ((x / r[0]).hypot(y / r[1]) - 1.0) * r[0].min(r[1])
+    ((x / r[0]).far(y / r[1]) - 1.0) * r[0].min(r[1])
 }
 
 /// A stroke drawn as one smooth curve through its points, ready to be asked for every pixel.
@@ -356,7 +357,7 @@ impl Curve {
                 let (a, b) = (w[0], w[1]);
                 let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
                 let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
-                let far = ((p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t) / wide).min(1.0);
+                let far = ((p[0] - a[0] - dx * t).far(p[1] - a[1] - dy * t) / wide).min(1.0);
                 (crate::mesh::mix(a[2], b[2], t) / most).sqrt() * (1.0 - far * far).powi(2)
             })
             .fold(0.0, f64::max)

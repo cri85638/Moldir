@@ -138,7 +138,7 @@ export class Stage {
       const [w, h] = this.fitted, sharp = new THREE.WebGLRenderTarget(w / 2, h / 2, { type: THREE.HalfFloatType }), quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { map: { value: null }, solid: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D map; uniform float solid; void main() { vec3 c = pow(clamp(texture2D(map, v).rgb, 0.0, 1.0), vec3(1.0 / 2.2)); gl_FragColor = vec4(c, solid * max(c.r, max(c.g, c.b))); }', blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneMinusDstAlphaFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, transparent: true }));
       this.bloom = { sharp, spare: sharp.clone(), pass: new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 1, 0.6, 0.8), quad, size(w, h) { sharp.setSize(w / 2, h / 2); this.spare.setSize(w / 2, h / 2); this.pass.setSize(w / 2, h / 2); } };
     }
-    Object.assign(this.bloom.pass, { strength: o.strength, radius: 0.6, threshold: (o.from ?? 0.8) ** 2.2 });
+    Object.assign(this.bloom.pass, { strength: 0.7 * o.strength, radius: 0.35, threshold: (o.from ?? 0.8) ** 2.2 });
   }
   render(clear) {
     this.lamp(); const r = this.renderer, b = this.bloom; if (!b) { r.render(this.scene, this.cam); return; } const back = this.scene.background, on = this.over.visible;

@@ -3,6 +3,7 @@
 //! lies behind the lids, the iris is a bowl in it and the light on the eye floats in front, so all
 //! of it shifts when the head turns.
 
+use crate::mesh::Far;
 use crate::head::{Expression, Face, Head};
 use crate::kin::{blend, near};
 use crate::mesh::{mix, ramp, smooth, spline, Mesh};
@@ -255,7 +256,7 @@ impl Gaze {
         let (c, second, night) = if left { self.left } else { None }.unwrap_or((self.main, self.second, self.night));
         // The colour at its strongest, but still the one asked for.
         let most = c.iter().copied().fold(0.01, f64::max);
-        let strong = mix3(c.map(|k| (k / most).powf(1.25)), times(c, 1.15), 0.50);
+        let strong = mix3(c.map(|k| (k / most).raised(1.25)), times(c, 1.15), 0.50);
         let night = night.unwrap_or_else(|| mix3(hex(0x343248), times(c, 0.45), 0.30));
         let light = second.unwrap_or_else(|| mix3(strong, [1.0, 0.98, 0.76], 0.46));
         [night, strong, light]
@@ -334,7 +335,7 @@ pub fn eye(kin: f64) -> [[f64; 2]; 2] {
 fn iris_at(f: &Face) -> [[f64; 2]; 2] {
     let (k, tall) = (f.iris_size, f.eye_height);
     // It stays round when the lids close in on it.
-    [[-0.18, mix(0.153, 0.230, f.kin)], [mix(0.671, 0.620, f.kin) * k / f.eye_width.powf(0.6), mix(1.189, 1.143, f.kin) * k * mix(1.0, tall, 0.45) / tall]]
+    [[-0.18, mix(0.153, 0.230, f.kin)], [mix(0.671, 0.620, f.kin) * k / f.eye_width.raised(0.6), mix(1.189, 1.143, f.kin) * k * mix(1.0, tall, 0.45) / tall]]
 }
 
 /// How deep the lids reach in, in head heights.
@@ -362,19 +363,19 @@ impl Head<'_> {
         let up_at = |t: f64| c.own.map_or_else(|| at(&her.upper, &his.upper, t), |l| l.at(0, t));
         let mut up = up_at(t);
         // The highest place wanders: every place takes the height of one beside it.
-        let from = if c.peak > 0.0 { t.powf(1.0 + 0.9 * c.peak) } else { 1.0 - (1.0 - t).powf(1.0 - 0.9 * c.peak) };
+        let from = if c.peak > 0.0 { t.raised(1.0 + 0.9 * c.peak) } else { 1.0 - (1.0 - t).raised(1.0 - 0.9 * c.peak) };
         up[1] = up_at(from)[1];
         let (i, o) = (up_at(0.0), up_at(1.0));
         let line = |x: f64| mix(i[1], o[1], ((x - i[0]) / (o[0] - i[0])).clamp(0.0, 1.0));
         // Rounder shoulders or a point, at the same height.
         let (b0, high) = (line(up[0]), 1.12);
         let b = ((up[1] - b0) / high).max(0.0);
-        up[1] = if up[1] > b0 { b0 + high * b.powf(2f64.powf(-0.9 * c.top)) } else { up[1] };
+        up[1] = if up[1] > b0 { b0 + high * b.raised(2f64.raised(-0.9 * c.top)) } else { up[1] };
         let mut low = c.own.map_or_else(|| at(&her.lower, &his.lower, t), |l| l.at(1, t));
         let l0 = line(low[0]);
         // Deep ones are round, not pointed.
         let d = ((l0 - low[1]) / 1.12).max(0.0);
-        let d = if low[1] < l0 { -1.12 * d.powf(1.0 - 0.45 * c.bottom.max(0.0)) } else { low[1] - l0 };
+        let d = if low[1] < l0 { -1.12 * d.raised(1.0 - 0.45 * c.bottom.max(0.0)) } else { low[1] - l0 };
         low[1] = l0 + d * (1.0 + 0.45 * c.bottom);
         // Corners, with what lies beside them.
         let corner = c.inner * (1.0 - t).powi(3) + c.outer * t.powi(3);
@@ -383,7 +384,7 @@ impl Head<'_> {
         let shut = 1.0 - e.eyes * (1.0 - 0.6 * self.face.lid);
         // Closed lids meet in a shallow bow low down, or on an arch when the eyes smile.
         let bow = 1.0 - (2.0 * t - 1.0).powi(2);
-        let calm = mix(low[1] + 0.12, 0.30 * line(low[0]) - 0.40 - 0.36 * bow * self.face.eye_height.powf(-0.6), 0.75);
+        let calm = mix(low[1] + 0.12, 0.30 * line(low[0]) - 0.40 - 0.36 * bow * self.face.eye_height.raised(-0.6), 0.75);
         let meet = mix(calm, bow * 0.75 - 0.45, e.joy);
         let gap = 0.02;
         [[mix(up[0], low[0], shut), mix(up[1], meet + gap, shut)], [low[0], mix(low[1], meet - gap, shut)]]
@@ -411,7 +412,7 @@ impl Head<'_> {
         let e = self.on_iris(x, y);
         let q = (x * x + y * y).min(1.0);
         let [c, _] = iris_at(self.face);
-        self.eye_point(side, e, mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).powf(0.8))
+        self.eye_point(side, e, mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).raised(0.8))
     }
 
     /// The point an eye turns about: behind its middle, straight into the face, so that the turning
@@ -465,7 +466,7 @@ impl Head<'_> {
             let e = self.on_iris(x, y);
             let q = (x * x + y * y).min(1.0);
             // The rim lies on the ball everywhere, the bottom of the bowl under its middle.
-            let back = mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).powf(0.8);
+            let back = mix(sink(self.face, c), sink(self.face, e), q) + BOWL * (1.0 - q).raised(0.8);
             // Each eye has its half of the picture, not mirrored: both catch the same light.
             let half = if side > 0.0 { 0.75 } else { 0.25 };
             m.vert(self.eye_point(side, e, back), [(half + 0.25 * x * side) as f32, (0.5 + 0.5 * y) as f32])
@@ -561,14 +562,14 @@ impl Head<'_> {
         let mut m = Mesh::default();
         for p in &kin.lash.at {
             let q = [(p[0] - at[0]) / half[0], (p[1] - at[1]) / half[1]];
-            let far = |i: usize, k: usize| { let l = calm[i][k]; (l[0] - q[0]).hypot((l[1] - q[1]) * half[1] / half[0]) };
+            let far = |i: usize, k: usize| { let l = calm[i][k]; (l[0] - q[0]).far((l[1] - q[1]) * half[1] / half[0]) };
             let best = |k: usize| (0..calm.len()).min_by(|a, b| far(*a, k).total_cmp(&far(*b, k))).unwrap_or(0);
             let (u, l) = (best(0), best(1));
             // Only the thin line under the eye belongs to the lower lid.
             let (i, k) = if q[1] < -0.55 && q[0] < 0.75 { (l, 1) } else { (u, 0) };
             let size = f.lash_size * if k == 0 { mix(0.62, 1.0, open) } else { 1.0 };
             // Low eyes keep lashes of the usual height.
-            let rise = f.eye_height.powf(-0.6);
+            let rise = f.eye_height.raised(-0.6);
             let off = [(q[0] - calm[i][k][0]) * size, (q[1] - calm[i][k][1]) * size * rise + if k == 0 { 0.5 * f.flick * ramp(0.7, 1.5, q[0]) } else { 0.0 }];
             // What hangs down at the outer corner folds up with the eye.
             let off = [off[0], if off[1] < 0.0 && k == 0 { off[1] * mix(0.25, 1.0, open) } else { off[1] }];
@@ -612,7 +613,7 @@ impl Head<'_> {
                     let t = mix(from, to, 0.5 - 0.5 * (PI * i as f64 / N as f64).cos());
                     let x = along(t);
                     let slope = (own((t + 0.02).min(1.0)) - own((t - 0.02).max(0.0))) / (along((t + 0.02).min(1.0)) - along((t - 0.02).max(0.0)));
-                    let k = 1.0 / slope.hypot(1.0);
+                    let k = 1.0 / slope.far(1.0);
                     let h = half * thick(t);
                     // As wide as it is thick at a round end.
                     let cap = |d: f64| { let d = (d * (x1 - x0) * b.length / h.max(1e-5)).min(1.0); (1.0 - (1.0 - d) * (1.0 - d)).sqrt() };
@@ -634,7 +635,7 @@ impl Head<'_> {
             let (mid, t) = (0.5 * (low + high), (p[0] - x0) / (x1 - x0));
             let x = along(t);
             // Heavy brows are evenly thick, or every uneven spot would grow with them.
-            let even = (0.0052 / (0.5 * (high - low)).max(0.0012)).powf(0.75 * ramp(1.3, 2.2, f.brow_size));
+            let even = (0.0052 / (0.5 * (high - low)).max(0.0012)).raised(0.75 * ramp(1.3, 2.2, f.brow_size));
             let y = mix(mid, own(t), b.own) + (p[1] - mid) * thick(t) * even + moved(x, t);
             m.vert(self.on_face(side * x, y) + Vec3::Z * 0.005, [0.5, 0.5]);
         }
@@ -708,7 +709,7 @@ impl Spot {
     /// its size and place.
     pub(crate) fn unmoved(&self, x: f64, y: f64) -> [f64; 2] {
         let e = self.units(x, y);
-        let near = ramp(2.3, 1.35, (0.85 * e[0]).hypot(0.62 * e[1]));
+        let near = ramp(2.3, 1.35, (0.85 * e[0]).far(0.62 * e[1]));
         [mix(x, self.plain[0][0] + e[0] * self.plain[1][0], near), mix(y, self.plain[0][1] + e[1] * self.plain[1][1], near)]
     }
 
@@ -716,7 +717,7 @@ impl Spot {
     /// of it shows between them and the eye from the side.
     pub(crate) fn rim(&self, x: f64, y: f64) -> f64 {
         let p = [x - self.mid[0], y - self.mid[1]];
-        if p[0].hypot(p[1]) > 1.6 * self.size[0].max(self.size[1]) {
+        if p[0].far(p[1]) > 1.6 * self.size[0].max(self.size[1]) {
             return 0.0;
         }
         ramp(0.0010, -0.0010, crate::paint::stroke(p, &self.lid))
@@ -725,7 +726,7 @@ impl Spot {
     /// Whether a place is close to the eye, 0 to 1.
     pub(crate) fn near(&self, x: f64, y: f64) -> f64 {
         let e = self.units(x, y);
-        ramp(2.3, 1.2, (0.85 * e[0]).hypot(0.62 * e[1]))
+        ramp(2.3, 1.2, (0.85 * e[0]).far(0.62 * e[1]))
     }
 
     /// How strong the colour on the lid is at a place.
@@ -773,11 +774,11 @@ fn pupil_edge(p: Pupil, x: f64, y: f64, k: f64) -> f64 {
         Pupil::Star => {
             let a = (x.atan2(y) / (0.4 * PI)).rem_euclid(1.0);
             let k = (2.0 * a - 1.0).abs();
-            x.hypot(y) - mix(0.17, 0.37, k.powf(1.5))
+            x.far(y) - mix(0.17, 0.37, k.raised(1.5))
         }
         Pupil::Heart => {
             let (x, y) = (x.abs(), y + 0.06);
-            let lobe = (x - 0.13).hypot(y - 0.12) - 0.155;
+            let lobe = (x - 0.13).far(y - 0.12) - 0.155;
             let tip = (x * 0.77 + (0.12 - y) * 0.64 - 0.255).max(y - 0.12).max(-y - 0.30);
             lobe.min(tip)
         }
@@ -815,7 +816,7 @@ impl<'a> IrisBrush<'a> {
         // Drawn styles stay flat, the painted ones get threads and a deep bowl.
         let rich = if matches!(g.style, Style::Flat | Style::Rings | Style::Half | Style::Ink) { 0.30 } else { 1.0 };
         let black = hex(0x100c14);
-        let (r, a) = (x.hypot(y), y.atan2(x));
+        let (r, a) = (x.far(y), y.atan2(x));
         let dark = times(night, 0.72);
         // Threads of the iris, from the pupil to the rim.
         let thread = |n: f64, turn: f64| 0.5 + 0.5 * (a * n + 1.7 * (a * 5.0 + turn).sin() + turn).sin();
@@ -848,8 +849,8 @@ impl<'a> IrisBrush<'a> {
             Style::Crescent => {
                 let p = mix3(dark, mix3(night, main, 0.60), down(0.40, -0.50));
                 // The far wall of the bowl catches the light.
-                let c = ramp(0.52, 0.66, x.hypot(y - 0.22)) * down(0.15, -0.40);
-                mix3(mix3(p, main, 0.95 * c), light, 0.85 * ramp(0.72, 0.92, x.hypot(y - 0.22)) * down(-0.20, -0.60))
+                let c = ramp(0.52, 0.66, x.far(y - 0.22)) * down(0.15, -0.40);
+                mix3(mix3(p, main, 0.95 * c), light, 0.85 * ramp(0.72, 0.92, x.far(y - 0.22)) * down(-0.20, -0.60))
             }
             Style::Gem => {
                 // Facets: wedges around the pupil in two rows, each in one tone, light along the cuts.
@@ -868,7 +869,7 @@ impl<'a> IrisBrush<'a> {
                 for i in 0..26 {
                     let (d, t) = (0.34 + 0.56 * hash(i * 7 + 1), 2.0 * PI * hash(i * 7 + 2));
                     let size = 0.016 + 0.046 * hash(i * 7 + 3).powi(3);
-                    p = mix3(p, mix3(light, [1.0; 3], 0.65), 0.95 * edge((x - d * t.cos()).hypot(y - d * t.sin()) - size, 0.022));
+                    p = mix3(p, mix3(light, [1.0; 3], 0.65), 0.95 * edge((x - d * t.cos()).far(y - d * t.sin()) - size, 0.022));
                 }
                 p
             }

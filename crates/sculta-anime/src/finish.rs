@@ -1,6 +1,7 @@
 //! The last hand on a character: colours turned, layers painted over its pictures, and how lines,
 //! shade and light are drawn. All of it works on the finished pieces, so nothing else knows of it.
 
+use crate::mesh::Far;
 use crate::cache::made_once;
 use crate::canvas::{self, digest, Canvas, Layer};
 use crate::character::DYED;
@@ -111,7 +112,7 @@ impl Default for Light {
 }
 
 fn dark(shade: Rgb, k: f64) -> Rgb {
-    shade.map(|c| c.max(0.02).powf(k).clamp(0.0, 1.0))
+    shade.map(|c| c.max(0.02).raised(k).clamp(0.0, 1.0))
 }
 
 /// Under what the picture of a piece with these layers is kept.
@@ -167,7 +168,7 @@ pub fn apply(m: &mut Model, tones: &[Tone], layers: &[Layer], looks: &[Finish]) 
             if let Some(k) = f.soft { light.soft = k }
             if let Some(k) = f.rim { rim = k }
             if let Some(c) = f.rim_color { rim_color = c }
-            if let Some(k) = f.rim_width { light.narrow = 14.0 * (1.2f64 / 14.0).powf(k) }
+            if let Some(k) = f.rim_width { light.narrow = 14.0 * (1.2f64 / 14.0).raised(k) }
             if let Some(k) = f.glow { glow = k }
             if let Some(c) = f.glow_color { glow_color = Some(c) }
         }
@@ -218,7 +219,7 @@ pub fn canvas_of(m: &mut Model, k: usize) -> Canvas {
 
 /// Colour of a lit or shaded point with the light along its edge.
 pub fn lit(l: &Light, c: Rgb, facing: f64) -> Rgb {
-    let rim = (1.0 - facing.clamp(0.0, 1.0)).powf(l.narrow);
+    let rim = (1.0 - facing.clamp(0.0, 1.0)).raised(l.narrow);
     let glow = tint(l.glow, [1.0; 3]);
     [0, 1, 2].map(|i| (c[i] + l.rim[i] * rim + glow[i]).min(1.0))
 }

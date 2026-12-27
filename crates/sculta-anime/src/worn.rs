@@ -1,6 +1,7 @@
 //! What is worn beside the clothes: hats, bands, ears, horns and jewellery on the head, and gloves,
 //! wings and tails on the body. Hats and bands press the hair under them down.
 
+use crate::mesh::Far;
 use crate::bend::Bend;
 use crate::body::{Figure, HEAD_Z, NECK_Z};
 use crate::character::Character;
@@ -274,7 +275,7 @@ impl Press {
                         return p;
                     }
                     // Beside the cups it lies flat.
-                    let own = ramp(0.24, 0.17, (p.y - 0.42).hypot(p.z + 0.30));
+                    let own = ramp(0.24, 0.17, (p.y - 0.42).far(p.z + 0.30));
                     let x = p.x.abs();
                     v(p.x.signum() * mix(x, x.min(0.385 + 0.2 * (x - 0.385).clamp(0.0, 0.1)), own), p.y, p.z)
                 }
@@ -410,9 +411,9 @@ fn hat(e: &Worn, colors: [Rgb; 2]) -> Vec<Bit> {
                 p = mix3(p, ink, 0.75 * edge((a.abs() - 0.5).abs() * 0.45 * (1.0 - w).max(0.15) - 0.0012, 0.004));
                 p = mix3(p, dark(c), 0.8 * edge((w - 0.055).abs() - 0.003, 0.004));
                 let q = [(u - 0.5) * 2.55, (w - 0.40) * 0.80];
-                let (r, t) = (q[0].hypot(q[1]), q[0].atan2(q[1]));
+                let (r, t) = (q[0].far(q[1]), q[0].atan2(q[1]));
                 let star = (t.rem_euclid(PI * 0.4) / (PI * 0.4) - 0.5).abs() * 2.0;
-                mix3(p, trim, edge(r - mix(0.042, 0.105, star.powf(1.5)), 0.006))
+                mix3(p, trim, edge(r - mix(0.042, 0.105, star.raised(1.5)), 0.006))
             })));
             let rows: Vec<Vec<Vec3>> = (0..=7)
                 .map(|j| {
@@ -421,7 +422,7 @@ fn hat(e: &Worn, colors: [Rgb; 2]) -> Vec<Bit> {
                         .map(|i| {
                             let x = f64::from(i) / 14.0 - 1.0;
                             let p = dome(x * 1.12, 0.03, k - 0.012);
-                            let long = 0.37 * e.size * (1.0 - x.abs().powf(2.4)).max(0.0).powf(0.62);
+                            let long = 0.37 * e.size * (1.0 - x.abs().raised(2.4)).max(0.0).raised(0.62);
                             p + v(0.10 * x * t, -0.17 * long * t - 0.055 * x * x * t * t, long * t)
                         })
                         .collect()
@@ -457,7 +458,7 @@ fn hat(e: &Worn, colors: [Rgb; 2]) -> Vec<Bit> {
                 let path: Vec<Vec3> = (0..=24)
                     .map(|i| {
                         let (sn, cs) = (2.0 * PI * f64::from(i) / 24.0).sin_cos();
-                        let soft = |x: f64| x.signum() * x.abs().powf(0.45);
+                        let soft = |x: f64| x.signum() * x.abs().raised(0.45);
                         let (x, y) = (0.085 * soft(sn), 0.068 * soft(cs));
                         mid + v(x, y, -0.9 * x * x - 0.30 * y)
                     })
@@ -590,7 +591,7 @@ impl Character {
                     let z = x.cross(n);
                     let place = |p: Vec3| at + x * p.x + n * p.y + z * p.z;
                     let many = 8.0;
-                    let high = |a: f64| { let q = ((a / (2.0 * PI) * many).rem_euclid(1.0) - 0.5).abs() * 2.0; r * mix(0.42, 1.02, (1.0 - q).powf(1.3)) };
+                    let high = |a: f64| { let q = ((a / (2.0 * PI) * many).rem_euclid(1.0) - 0.5).abs() * 2.0; r * mix(0.42, 1.02, (1.0 - q).raised(1.3)) };
                     let around: Vec<f64> = (0..=96).map(|i| (f64::from(i) / 96.0 - 0.5) * 2.0 * PI).collect();
                     let rows: Vec<Vec<Vec3>> = [0.0, 0.12, 0.30, 0.65, 1.0].iter().map(|t| around.iter().map(|a| { let y = t * high(*a); let w = r * (1.0 + 0.16 * y / r + if *t < 0.2 { 0.035 } else { 0.0 }); place(v(w * a.sin(), y, w * a.cos())) }).collect()).collect();
                     let mut m = shell(&rows, false, same);
@@ -825,7 +826,7 @@ impl Character {
                     .map(|i| {
                         // A square with round corners.
                         let q = [f64::from(i) / 7.0 - 1.0, f64::from(j) / 5.0 - 1.0];
-                        let k = q[0].abs().max(q[1].abs()) / (q[0].abs().powf(4.0) + q[1].abs().powf(4.0)).powf(0.25).max(1e-9);
+                        let k = q[0].abs().max(q[1].abs()) / (q[0].abs().raised(4.0) + q[1].abs().raised(4.0)).raised(0.25).max(1e-9);
                         let q = [q[0] * k, q[1] * k];
                         let (x, y) = (at[0] + wide * q[0] + 0.012 * q[1], at[1] + high * q[1] - 0.012 * q[0]);
                         let r = (q[0] * q[0] + q[1] * q[1]).min(1.0);
@@ -899,7 +900,7 @@ fn leaf(at: Vec3, n: Vec3, d: Vec3, r: f64, turn: f64) -> Mesh {
     let d = (d - n * d.dot(n)).normalized();
     let s = n.cross(d);
     let (d, s) = (d * f64::cos(turn) + s * f64::sin(turn), s * f64::cos(turn) - d * f64::sin(turn));
-    let rows: Vec<Vec<Vec3>> = (0..=5).map(|j| { let t = f64::from(j) / 5.0; let half = 0.30 * r * (PI * t.powf(0.8)).sin().max(0.03); (0..=2).map(|i| { let q = f64::from(i) - 1.0; at + d * (r * t) + s * (half * q) + n * (r * (0.05 + 0.10 * q * q - 0.16 * t * t)) }).collect() }).collect();
+    let rows: Vec<Vec<Vec3>> = (0..=5).map(|j| { let t = f64::from(j) / 5.0; let half = 0.30 * r * (PI * t.raised(0.8)).sin().max(0.03); (0..=2).map(|i| { let q = f64::from(i) - 1.0; at + d * (r * t) + s * (half * q) + n * (r * (0.05 + 0.10 * q * q - 0.16 * t * t)) }).collect() }).collect();
     let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 2.0, j as f32 / 5.0]);
     m.quads.iter_mut().for_each(|q| q.reverse());
     m.thicken(0.04 * r);
@@ -944,28 +945,28 @@ fn horns(e: &Worn) -> Mesh {
     let k = e.size;
     let grown = |p: &[[f64; 3]]| -> Vec<Vec3> { let l = line(p, 22); let a = l[0]; l.iter().map(|p| a + (*p - a) * k).collect() };
     let one = match e.what {
-        Thing::Oni => round(&grown(&[[0.150, 0.830, -0.03], [0.172, 0.960, 0.055], [0.190, 1.080, 0.095], [0.198, 1.200, 0.090]]), Vec3::Z, 14, |t| [k * mix(0.050, 0.004, t.powf(1.1)); 2]),
+        Thing::Oni => round(&grown(&[[0.150, 0.830, -0.03], [0.172, 0.960, 0.055], [0.190, 1.080, 0.095], [0.198, 1.200, 0.090]]), Vec3::Z, 14, |t| [k * mix(0.050, 0.004, t.raised(1.1)); 2]),
         Thing::Ram => {
             let path: Vec<Vec3> = (0..=52)
                 .map(|i| {
                     let t = f64::from(i) / 52.0;
                     let a = mix(1.35, 1.35 + 2.0 * PI * 1.30, t);
-                    let r = mix(0.205, 0.080, t.powf(0.9)) * k;
-                    v(0.300 + 0.300 * k * t.powf(0.8), 0.700 + r * a.sin(), -0.300 + r * a.cos())
+                    let r = mix(0.205, 0.080, t.raised(0.9)) * k;
+                    v(0.300 + 0.300 * k * t.raised(0.8), 0.700 + r * a.sin(), -0.300 + r * a.cos())
                 })
                 .collect();
-            round(&path, Vec3::X, 14, |t| { let r = k * mix(0.082, 0.010, t.powf(1.2)) * (1.0 + 0.06 * (t * 17.0 * 2.0 * PI).cos()); [r, r * 0.86] })
+            round(&path, Vec3::X, 14, |t| { let r = k * mix(0.082, 0.010, t.raised(1.2)) * (1.0 + 0.06 * (t * 17.0 * 2.0 * PI).cos()); [r, r * 0.86] })
         }
         Thing::Dragon => {
             let path = grown(&[[0.190, 0.860, -0.13], [0.290, 1.020, -0.24], [0.355, 1.120, -0.46], [0.375, 1.170, -0.70], [0.350, 1.270, -0.90]]);
             let from = path[10];
-            let mut m = round(&path, Vec3::Y, 14, |t| [k * mix(0.056, 0.004, t.powf(1.1)); 2]);
+            let mut m = round(&path, Vec3::Y, 14, |t| [k * mix(0.056, 0.004, t.raised(1.1)); 2]);
             let branch: Vec<Vec3> = line(&[[0.0, 0.0, 0.0], [0.05, 0.09, -0.05], [0.07, 0.20, -0.13]], 10).iter().map(|p| from + *p * k).collect();
             m.append(&round(&branch, Vec3::Z, 12, |t| [k * mix(0.030, 0.003, t); 2]));
             m
         }
         Thing::Unicorn => return round(&grown(&[[0.0, 0.800, 0.02], [0.0, 0.960, 0.150], [0.0, 1.110, 0.270], [0.0, 1.260, 0.385]]), Vec3::Y, 18, |t| { let r = k * mix(0.047, 0.003, t); [r, r] }),
-        _ => round(&grown(&[[0.235, 0.850, -0.14], [0.390, 0.980, -0.12], [0.490, 1.150, -0.13], [0.480, 1.330, -0.16], [0.400, 1.470, -0.15]]), Vec3::Z, 14, |t| [k * mix(0.066, 0.004, t.powf(1.05)); 2]),
+        _ => round(&grown(&[[0.235, 0.850, -0.14], [0.390, 0.980, -0.12], [0.490, 1.150, -0.13], [0.480, 1.330, -0.16], [0.400, 1.470, -0.15]]), Vec3::Z, 14, |t| [k * mix(0.066, 0.004, t.raised(1.05)); 2]),
     };
     let mut m = one.clone();
     m.append(&one.mirrored());

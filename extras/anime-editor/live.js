@@ -22,10 +22,11 @@ export class Live {
   /** A new figure. What keeps limbs apart and moves the clothes is made when it is needed. */
   wear(vrm) {
     this.cloth?.drop(); Object.assign(this, { vrm, solid: null, joints: null, details: null, cloth: null, made: false }); this.arms = hang(vrm); this.rig.wear(vrm);
-    if (this.still) this.rest(); else this.wake();
+    // While somebody is still pulling at a measure, the figure is shown without them.
+    clearTimeout(this.later); if (this.still) this.rest(); else if (!this.woken) this.wake(); else { this.home(); vrm.scene.updateMatrixWorld(true); this.pose(0); vrm.springBoneManager?.reset(); this.later = setTimeout(() => { if (!this.still) this.wake(); }, 420); }
   }
   wake() {
-    const { vrm, stage } = this; if (!vrm) return;
+    const { vrm, stage } = this; clearTimeout(this.later); if (!vrm) return; this.woken = true;
     if (!this.made) { vrm.humanoid.resetNormalizedPose(); this.home(); vrm.scene.updateMatrixWorld(true); this.solid = new Solid(vrm); this.joints = facing(vrm, this.solid.rig, this.solid); covered(vrm); this.cloth = new Cloth(vrm, this.solid, this.joints); this.cloth.on = this.wish.loose; this.made = true; this.pose(0); vrm.springBoneManager?.reset(); this.cloth.reset(); }
     stage.shown(); this.watch();
   }
@@ -57,14 +58,14 @@ export class Live {
     const w = act(vrm, move ? t - this.since : 0, dancing || hiding ? 'quieto' : move || 'quieto', this.arms);
     if (this.film) film = this.screen(this.film, t - this.since);
     if (dancing) dance(vrm, t - this.since);
-    if (hiding) shy(vrm, this.joints, t - this.since);
+    if (hiding && this.joints) shy(vrm, this.joints, t - this.since);
     if (!busy) { const down = Math.min(1.16, this.arms); this.bone('leftUpperArm', 0.05, 0, -down - a * 0.02); this.bone('rightUpperArm', 0.05, 0, down + a * 0.02); this.bone('leftLowerArm', 0, -0.25, -0.08); this.bone('rightLowerArm', 0, 0.25, 0.08); this.bone('spine', 0.008 * a, 0, 0); }
-    if (!this.film) rig.apply(busy, this.hands()); if (!busy) rig.ground(); this.shaken(dt); if (this.wish.firm && !this.film) this.solid.solve(Math.max(dt, 1 / 240));
+    if (!this.film) rig.apply(busy, this.hands()); if (!busy) rig.ground(); this.shaken(dt); if (this.wish.firm && !this.film) this.solid?.solve(Math.max(dt, 1 / 240));
     const [ax, ay, az] = this.air, blowing = w || Math.hypot(ax, ay, az); if (blowing || this.wind) blow(vrm, w || blowing, t, w ? null : [ax, ay, az]); this.wind = blowing;
     // The face: what a movement brings, unless one was chosen.
     const e = vrm.expressionManager, mine = Object.entries(this.faces).filter(([, k]) => k > 0.004), own = Object.fromEntries(mine), brings = mine.length ? null : film ?? (dancing ? mood(t - this.since) : null);
     for (const x of e.expressions) { const n = x.expressionName; if (!/^[A-Z]/.test(n) && !/^look/.test(n)) x.weight = own[n] ?? brings?.[n] ?? 0; }
-    const f = hiding && shyFace(t - this.since, this.joints), acts = f && !mine.length; if (acts) { for (const n of OWN) e.setValue(n, f.set[n] ?? 0); for (const n of ['relaxed', 'happy', 'blink', 'aa']) e.setValue(n, f.set[n]); }
+    const f = hiding && this.joints && shyFace(t - this.since, this.joints), acts = f && !mine.length; if (acts) { for (const n of OWN) e.setValue(n, f.set[n] ?? 0); for (const n of ['relaxed', 'happy', 'blink', 'aa']) e.setValue(n, f.set[n]); }
     if (vrm.lookAt && !this.wish.follow) { vrm.lookAt.yaw = f ? f.yaw : this.gaze[0]; vrm.lookAt.pitch = f ? f.pitch : this.gaze[1]; }
     if (!acts && this.wish.blink && !own.blink && !mine.some(([n, k]) => SHUT.includes(n) && k > 0.4) && !(film && 'blink' in film)) e.setValue('blink', t % 4.1 < 0.12 ? 1 : 0);
     vrm.update(dt);

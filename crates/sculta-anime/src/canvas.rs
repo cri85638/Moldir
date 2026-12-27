@@ -3,6 +3,7 @@
 //! `v` up, 0 to 1) and laid on the surface they lie on, so they cross seams, keep one width on the
 //! cloth and stay with it when the body under it changes.
 
+use crate::mesh::Far;
 use crate::mesh::{smooth, Mesh, Uv};
 use crate::paint::{Image, Rgb};
 use crate::stickers::{self, Shape};
@@ -249,7 +250,7 @@ impl Sheet {
                 let (at, face) = (self.at(n, k.map(|k| k / sum)), self.face[n]);
                 let far = match last {
                     Some(l) => (at - l.at).len() + 0.02 * (1.0 - face.dot(l.face)),
-                    None => -face.dot(Vec3::new(at.x, 0.0, at.z).normalized()) - 0.5 * at.x.hypot(at.z),
+                    None => -face.dot(Vec3::new(at.x, 0.0, at.z).normalized()) - 0.5 * at.x.far(at.z),
                 };
                 if best.as_ref().is_none_or(|b| far < b.0) {
                     best = Some((far, Spot { at, face, uv }));
@@ -266,7 +267,7 @@ impl Sheet {
     /// through a sleeve instead of going round it.
     fn between(&self, a: &Spot, b: &Spot) -> Vec<Spot> {
         let d = [b.uv[0] - a.uv[0], b.uv[1] - a.uv[1]];
-        let n = ((d[0] * self.w as f64).hypot(d[1] * self.h as f64) / 14.0).ceil().min(80.0) as usize;
+        let n = ((d[0] * self.w as f64).far(d[1] * self.h as f64) / 14.0).ceil().min(80.0) as usize;
         let mut out: Vec<Spot> = Vec::new();
         for k in 1..n {
             let t = k as f64 / n as f64;
@@ -326,7 +327,7 @@ impl Sheet {
             // Metres to a pixel here.
             let grain = ((p[1] - p[0]).cross(p[2] - p[0]).len() / area.abs()).sqrt();
             let end = |k: usize, f: fn(f64, f64) -> f64| q.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
-            let slack = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); -1.5 * (a[0] - b[0]).hypot(a[1] - b[1]) / area.abs() });
+            let slack = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); -1.5 * (a[0] - b[0]).far(a[1] - b[1]) / area.abs() });
             for y in (end(1, f64::min) - 1.5).ceil().max(0.0) as usize..=(end(1, f64::max) + 1.5).floor().clamp(0.0, h - 1.0) as usize {
                 for x in (end(0, f64::min) - 1.5).ceil().max(0.0) as usize..=(end(0, f64::max) + 1.5).floor().clamp(0.0, w - 1.0) as usize {
                     let s = [x as f64, y as f64];

@@ -1,5 +1,6 @@
 //! Printed and woven cloth: the colour of a pattern at a place on it, in metres.
 
+use crate::mesh::Far;
 use crate::mesh::mix;
 use crate::paint::{edge, hash, mix3, times, Rgb};
 
@@ -53,7 +54,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
     match w {
         Weave::Plain => base,
         Weave::Stripes => mix3(base, ink, edge(line(p[1], 0.030) - 0.0068, soft)),
-        Weave::Dots => mix3(base, ink, edge(strewn(p, 0.021, |q, _| q[0].hypot(q[1]) - 0.0043), soft)),
+        Weave::Dots => mix3(base, ink, edge(strewn(p, 0.021, |q, _| q[0].far(q[1]) - 0.0043), soft)),
         Weave::Gingham => {
             let on = |x: f64| edge(line(x, 0.022) - 0.0055, soft);
             mix3(base, ink, 0.42 * (on(p[0]) + on(p[1])))
@@ -74,14 +75,14 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
         }
         Weave::Stars => mix3(base, ink, edge(strewn(p, 0.034, |q, id| {
             let turn = 0.6 * (hash(id) - 0.5);
-            let (r, t) = (q[0].hypot(q[1]), q[0].atan2(q[1]) + turn);
+            let (r, t) = (q[0].far(q[1]), q[0].atan2(q[1]) + turn);
             let k = (t.rem_euclid(std::f64::consts::TAU / 5.0) / (std::f64::consts::TAU / 5.0) - 0.5).abs() * 2.0;
-            r - mix(0.0036, 0.0088, k.powf(1.5))
+            r - mix(0.0036, 0.0088, k.raised(1.5))
         }), soft)),
         Weave::Hearts => mix3(base, ink, edge(strewn(p, 0.030, |q, _| {
             let (x, y) = (q[0].abs() / 0.0072, (q[1] + 0.0008) / 0.0072);
-            let up = y - 0.62 * x.min(1.2).powf(0.72);
-            (x.hypot(up * 1.10) - 1.0) * 0.0062
+            let up = y - 0.62 * x.min(1.2).raised(0.72);
+            (x.far(up * 1.10) - 1.0) * 0.0062
         }), soft)),
         Weave::Flowers => {
             let cell = 0.052;
@@ -95,9 +96,9 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                 let at = [(i + di + 0.2 + 0.6 * hash(id + 1)) * cell, (j + dj + 0.2 + 0.6 * hash(id + 2)) * cell];
                 let r = mix(0.0085, 0.0165, hash(id + 3));
                 let q = [p[0] - at[0], p[1] - at[1]];
-                let (far, turn) = (q[0].hypot(q[1]), q[1].atan2(q[0]) + 6.3 * hash(id + 4));
+                let (far, turn) = (q[0].far(q[1]), q[1].atan2(q[0]) + 6.3 * hash(id + 4));
                 let petal = (2.5 * turn).cos().abs();
-                out = mix3(out, ink, edge(far - r * (0.52 + 0.48 * petal.powf(0.65)), soft));
+                out = mix3(out, ink, edge(far - r * (0.52 + 0.48 * petal.raised(0.65)), soft));
                 // A line down each petal and a yellow middle.
                 out = mix3(out, times(ink, 0.80), 0.7 * edge(((2.5 * turn).sin().abs() * far - 0.0005).max(far - 0.62 * r), 0.0009));
                 out = mix3(out, mix3(ink, [1.0, 0.86, 0.45], 0.75), edge(far - 0.20 * r, soft));

@@ -4,6 +4,7 @@
 //!
 //! Places in the picture are in head heights from the tip of the chin: to the viewer's right and up.
 
+use crate::mesh::Far;
 use super::{even, mix, rad, ramp, smooth, spline3, v, Chain, Hair, HairParts, Lock, Zone, DROP, MID, RADII};
 use sculta_core::math::Vec3;
 
@@ -81,7 +82,7 @@ impl Drawn {
         // Up to the crown it closes in a dome: a drawing is often flat on top, and a head seen from
         // all sides may not be.
         let high = ((y - MID.y) / (self.top()? - MID.y)).clamp(0.0, 1.0);
-        let round = (1.0 - high.powf(2.2)).sqrt();
+        let round = (1.0 - high.raised(2.2)).sqrt();
         let most = |k: usize| m.iter().filter(|r| r[0] > MID.y - 0.10).map(|r| (r[k] - mid).abs()).fold(RADII[0], f64::max) * round;
         Some([(mix(m[i][1], m[i + 1][1], t) - mid).max(-most(1)), (mix(m[i][2], m[i + 1][2], t) - mid).min(most(2))])
     }
@@ -112,7 +113,7 @@ impl Drawn {
     pub(super) fn fitted(&self, x: f64, z: f64, y: f64, r: [f64; 3]) -> (f64, f64) {
         let Some([left, right]) = self.edges(y) else { return (x, z) };
         let e = self.view();
-        let reach = |r: [f64; 3], to: f64| to * (r[0] * e.c).hypot(if to * e.s > 0.0 { r[1] } else { r[2] } * e.s);
+        let reach = |r: [f64; 3], to: f64| to * (r[0] * e.c).far(if to * e.s > 0.0 { r[1] } else { r[2] } * e.s);
         // Never inside the skull.
         let round = 1.0 - ((y - MID.y).max(0.0) / self.top().map_or(RADII[1], |t| t - MID.y)).min(1.0).powi(2);
         let bone = [RADII[0], RADII[2], RADII[3]].map(|r| r * round.sqrt() + 0.030);
@@ -154,7 +155,7 @@ impl Hair {
         };
         // Hair that is wide stands off to the sides and not in front of the face: beside it lies no
         // nearer to the viewer than on a head without it.
-        let reach = |a: f64, b: f64| ((RADII[0] + 0.03) * a).hypot((RADII[2] + 0.03) * b);
+        let reach = |a: f64, b: f64| ((RADII[0] + 0.03) * a).far((RADII[2] + 0.03) * b);
         let plain = reach(e.s, e.c) * (1.0 - (u / reach(e.c, e.s)).powi(2)).max(0.0).sqrt();
         let w = mix(w, w.min(plain), ramp(0.92, 0.62, y));
         let across = ((u - 0.5 * (lo.0 + hi.0)) / (0.5 * (hi.0 - lo.0)).max(1e-6)).abs().min(1.0);
@@ -277,7 +278,7 @@ impl Hair {
                         let t = |k: usize| k as f64 / (m - 1) as f64;
                         Lock {
                             path: (0..m).map(|k| l.path[k] + across[k] * (side * broad(k)) + (l.path[k] - MID).normalized() * (0.30 * broad(k) * smooth(t(k) * 3.0))).collect(),
-                            wide: (0..m).map(|k| (broad(k) * share * (1.0 - ramp(0.45, 1.0, t(k)).powf(1.4))).max(0.0012)).collect(),
+                            wide: (0..m).map(|k| (broad(k) * share * (1.0 - ramp(0.45, 1.0, t(k)).raised(1.4))).max(0.0012)).collect(),
                             steps: l.steps[..m].to_vec(),
                             width: l.width * share,
                             id: id * 10 + j as i64,
@@ -303,7 +304,7 @@ impl Hair {
         let e = d.view();
         let p = l.path[l.path.len() * 2 / 3] - MID;
         let (u, w) = e.of(p.x, p.z);
-        w < match l.zone { Zone::Spike => -0.75, _ => mix(-0.04, 0.24, ramp(0.75, 1.0, self.back)) } * u.hypot(w)
+        w < match l.zone { Zone::Spike => -0.75, _ => mix(-0.04, 0.24, ramp(0.75, 1.0, self.back)) } * u.far(w)
     }
 
     /// Whether the locks of the picture lie over the ears on both sides, or the ears would stick out

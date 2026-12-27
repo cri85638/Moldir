@@ -1,5 +1,6 @@
 //! What is worn over a top: jackets, a cardigan, a waistcoat, a cape and an apron.
 
+use crate::mesh::Far;
 use super::trims::Seam;
 use super::{folds, hex, shade_of, spot, Bottom, Piece, Spot, Tailor, Top};
 use crate::body::Form;
@@ -351,7 +352,7 @@ impl Tailor<'_> {
         // Its edge runs from the throat over the front of the shoulders to the back.
         // Under the arms there is nothing of it.
         let low = |way: f64| mix(0.862, 0.912, ramp(1.10, 1.30, way) * ramp(1.88, 1.62, way));
-        let open = |s: f64| 0.16 + 1.05 * ramp(0.948, 0.886, s).powf(1.35) + 0.75 * ramp(0.928, 0.952, s);
+        let open = |s: f64| 0.16 + 1.05 * ramp(0.948, 0.886, s).raised(1.35) + 0.75 * ramp(0.928, 0.952, s);
         let end = 0.115;
         let puff = if o.puff > 0.0 { 0.6 * f.g(0.041) * o.puff } else { 0.0 };
         let mut m = self.lifted(0.846, thick, end, &form, &[], false, |t, round| thick + 0.0060 + puff * ramp(-0.10, 0.10, t) * (0.7 + 0.3 * round.y));
@@ -390,7 +391,7 @@ impl Tailor<'_> {
                         let t = f64::from(i) / f64::from(ni) * 2.0 - 1.0;
                         let a = PI + t * wide(s);
                         let fold = (t * 5.5 * PI + 0.7 * (t * 7.0).sin()).cos();
-                        let deep = f.g(0.004 + 0.030 * down.powf(0.8)) * k.flare;
+                        let deep = f.g(0.004 + 0.030 * down.raised(0.8)) * k.flare;
                         let p = hang.cover.at(a, f.y(s));
                         p + v(a.sin(), 0.0, a.cos()) * (mix(-0.0055, 0.004, ramp(0.0, 0.07, down)) + deep * (0.45 + 0.55 * fold) * ramp(0.0, 0.10, down)) - Vec3::Y * (f.g(0.006) * down * fold)
                     })
@@ -526,7 +527,7 @@ impl Tailor<'_> {
             .map(|i| {
                 // From the band down one side, along the hem to the middle.
                 let t = f64::from(i) / 60.0;
-                let (a, s) = if t < 0.60 { let s = mix(band - 0.004, hem, (t / 0.60).powf(0.8)); (half(s), s) } else { (mix(half(hem), 0.0, (t - 0.60) / 0.40), hem) };
+                let (a, s) = if t < 0.60 { let s = mix(band - 0.004, hem, (t / 0.60).raised(0.8)); (half(s), s) } else { (mix(half(hem), 0.0, (t - 0.60) / 0.40), hem) };
                 let p = on(a, s, 0.0070);
                 let out = v(a.sin(), 0.0, a.cos());
                 let side = v(a.cos(), 0.0, -a.sin());

@@ -1,6 +1,7 @@
 //! Plaits and what goes with them: braids laid over the head or hanging from it, coils over the
 //! ears, nets, knots, bands of metal and strings of pearls.
 
+use crate::mesh::Far;
 use super::{along, beside, even, even_table, hash, mix, rad, ramp, shine_v, spline3, torus, v, Bangs, Chain, Hair, HairParts, Head, Lock, Mesh, Skin, Swing, Tails, Vec3, Zone, DROP, MID, PI, RADII};
 use crate::cloth::cord;
 
@@ -60,7 +61,7 @@ fn ribbon(c: Vec3, way: Vec3, across: Vec3, size: f64, high: f64) -> Mesh {
         .map(|i| {
             let (s, q) = (f64::from(i % 20) / 20.0 * 2.0 * PI).sin_cos();
             // Rounder than an ellipse at the shoulders, where the strands are.
-            let k = (q.abs().powf(2.6) + s.abs().powf(2.6)).powf(-1.0 / 2.6);
+            let k = (q.abs().raised(2.6) + s.abs().raised(2.6)).raised(-1.0 / 2.6);
             let side = across * (q * k * wide) + out * (s * k * deep);
             let lip = side.normalized();
             [(1.0, -0.004), (0.82, 0.004), (0.0, 0.006), (-0.82, 0.004), (-1.0, -0.004)].iter().map(|(y, l)| c + side + lip * *l + way * (y * high)).chain([c + side * 0.80]).collect()
@@ -230,7 +231,7 @@ impl Hair {
                     .map(|i| {
                         let t = f64::from(i) / 60.0;
                         let (sn, cs) = (2.0 * PI * 2.1 * t + 2.4).sin_cos();
-                        let r = mix(0.122, 0.020, t.powf(0.9)) * self.tail_width;
+                        let r = mix(0.122, 0.020, t.raised(0.9)) * self.tail_width;
                         c + v(0.028 * s + 0.052 * s * t, r * sn, 0.0) + face.cross(Vec3::Y) * (r * cs * -s)
                     })
                     .collect();

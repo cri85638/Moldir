@@ -2,6 +2,7 @@
 //! of embroidery. They are cut from the net of the body like all tops, and their skirts fall from the
 //! belt in soft folds.
 
+use crate::mesh::Far;
 use super::{folds, shade_of, spot, Piece, Spot, Tailor, Top};
 use crate::body::{Form, LIMB};
 use crate::garment::Cloth;
@@ -34,7 +35,7 @@ impl Fall {
     /// The folds round the body: 1 on a ridge, 0 in a valley. No two are the same.
     fn wave(&self, a: f64) -> f64 {
         let at = self.folds * a + 0.9 * (3.0 * a + 1.0).sin() + 0.6 * (5.0 * a + 2.3).sin();
-        (0.5 + 0.5 * at.cos()).powf(0.75) * (0.78 + 0.22 * (2.0 * a + 0.7).sin())
+        (0.5 + 0.5 * at.cos()).raised(0.75) * (0.78 + 0.22 * (2.0 * a + 0.7).sin())
     }
 
     /// How far down a place is, 0 at the belt to 1 at the hem.
@@ -63,7 +64,7 @@ fn braid(x: f64, y: f64, ground: Rgb, thread: Rgb) -> Rgb {
     }
     // A bead in every eye.
     let eye = (x - 0.5).rem_euclid(1.0) - 0.5;
-    p = mix3(p, thread, edge(eye.hypot(y - 0.5) - 0.075, 0.05));
+    p = mix3(p, thread, edge(eye.far(y - 0.5) - 0.075, 0.05));
     for c in [0.075, 0.925] {
         p = mix3(p, thread, edge((y - c).abs() - 0.045, 0.03));
     }
@@ -137,7 +138,7 @@ impl Tailor<'_> {
         let top = f.y(0.968);
         let low = f.y(mix(back, front, ramp(f.g(-0.050), f.g(-0.020), p.z)));
         let (x, y) = (p.x.abs() / f.g(wide), ((top - p.y) / (top - low)).max(0.0));
-        ((x.powf(square) + y.powf(square)).powf(1.0 / square) - 1.0) * f.g(wide)
+        ((x.raised(square) + y.raised(square)).raised(1.0 / square) - 1.0) * f.g(wide)
     }
 
     /// A band of embroidery sewn round a neckline, `far` metres from its edge.
@@ -248,7 +249,7 @@ impl Tailor<'_> {
         // Close down to the elbow, from there wide open and longest behind.
         let end = (o.sleeve * 0.80).clamp(0.30, 0.86);
         let bell = f.g(0.046);
-        let mut m = self.lifted(waist, 0.0030 * o.fit, end + 0.16, &form, &[], false, |t, _| 0.0052 * o.fit * ramp(-0.12, 0.12, t) + 0.0012 + bell * ramp(0.42, end + 0.10, t).powf(1.4));
+        let mut m = self.lifted(waist, 0.0030 * o.fit, end + 0.16, &form, &[], false, |t, _| 0.0052 * o.fit * ramp(-0.12, 0.12, t) + 0.0012 + bell * ramp(0.42, end + 0.10, t).raised(1.4));
         self.girded(&mut m, 0.0);
         m.cut(|p| (p.share - waist - 0.001) * 1.5);
         let joint = f.shoulder();
@@ -331,7 +332,7 @@ impl Tailor<'_> {
             let far = cover.far(a, y);
             // Where it lies on the body its folds are flat; where it hangs free they open.
             let free = ramp(0.004, 0.060, far - band.band.far(a, y) - 0.0065);
-            let deep = f.g(0.0008 + fall.deep * k.powf(0.9) * mix(0.30, 1.0, free)) * ramp(0.02, 0.13, k);
+            let deep = f.g(0.0008 + fall.deep * k.raised(0.9) * mix(0.30, 1.0, free)) * ramp(0.02, 0.13, k);
             let p = cover.at(a, y);
             let mut p = p + v(a.sin(), 0.0, a.cos()) * (deep * (fall.wave(a) - 0.35 * free) * 2.0 - less);
             // The hem hangs lower where a fold comes forward.
@@ -486,7 +487,7 @@ impl Tailor<'_> {
         let mut b = Mesh::default();
         let (rx, ry) = if leather { (f.g(0.0135), f.g(0.0165)) } else { (f.g(0.0125), f.g(0.0125)) };
         let turn = (body.at(side * 0.55 + 0.05, f.y(waist)) - body.at(side * 0.55 - 0.05, f.y(waist))).normalized();
-        let ring: Vec<Vec3> = (0..=20).map(|i| { let a = f64::from(i) / 20.0 * 2.0 * PI; let (s, k) = a.sin_cos(); let q = |x: f64, e: f64| x.signum() * x.abs().powf(e); mid + turn * (rx * q(k, 0.75)) + Vec3::Y * (ry * q(s, 0.75)) }).collect();
+        let ring: Vec<Vec3> = (0..=20).map(|i| { let a = f64::from(i) / 20.0 * 2.0 * PI; let (s, k) = a.sin_cos(); let q = |x: f64, e: f64| x.signum() * x.abs().raised(e); mid + turn * (rx * q(k, 0.75)) + Vec3::Y * (ry * q(s, 0.75)) }).collect();
         b.append(&super::cord(&ring, |_| 0.0030));
         if leather {
             b.append(&super::cord(&[mid - turn * rx, mid + turn * (rx * 0.2), mid + turn * (rx * 1.15)], |_| 0.0022));

@@ -9,6 +9,7 @@
 //! How far each measure may go was taken from ten finished anime heads: beyond that a face stops
 //! looking like one. [`Face::settled`] keeps every measure, and all of them together, inside.
 
+use crate::mesh::Far;
 use crate::eyes::{BrowCut, Cut};
 use crate::head::{eye, Face, Head};
 use crate::mesh::{mix, ramp, v};
@@ -90,7 +91,7 @@ impl Bend {
         d.x += (f.mouth - 1.0) * p.x * pull(q, [0.0, self.lip, 0.090], 0.075, 0.165);
         d.y += 0.01 * f.mouth_y * pull(flat, [0.0, self.lip, 0.090], 0.055, 0.145);
         // Each eye goes as a whole, whatever its depth, and the brow over it with it.
-        let near = |x: f64| ramp(0.225, 0.110, (x - self.eye[0]).hypot(0.92 * (p.y - self.eye[1] - 0.02))) * ramp(-0.16, -0.06, p.z);
+        let near = |x: f64| ramp(0.225, 0.110, (x - self.eye[0]).far(0.92 * (p.y - self.eye[1] - 0.02))) * ramp(-0.16, -0.06, p.z);
         d.x += s * (f.eye_gap - 1.0) * self.eye[0] * near(q.x) * ramp(0.0, 0.07, q.x);
         d.y += 0.01 * f.eye_y * (near(p.x) + near(-p.x)).min(1.0);
         d
@@ -168,7 +169,7 @@ fn hollow(edge: &[Vec3]) -> f64 {
             let (a, b, p) = (edge[i - far], edge[i + far], edge[i]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             // Left of the way up is inside the face.
-            most = most.max(((p.y - a.y) * dx - (p.x - a.x) * dy) / dx.hypot(dy).max(1e-9));
+            most = most.max(((p.y - a.y) * dx - (p.x - a.x) * dy) / dx.far(dy).max(1e-9));
         }
     }
     most

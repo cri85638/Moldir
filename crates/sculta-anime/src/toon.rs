@@ -1,5 +1,6 @@
 //! Pictures of a model in two flat tones with ink lines, the way an anime viewer shows it.
 
+use crate::mesh::Far;
 use crate::finish::Light;
 use crate::mesh::{ramp, v};
 use crate::model::{Model, Toon};
@@ -278,7 +279,7 @@ pub fn png_in(m: &Model, photo: &Photo, view: &str, size: usize, single: bool) -
     }
     let (h, tall) = (size, size / 2);
     let [lo, hi] = m.bounds();
-    let shape = 1.06 * (hi.x - lo.x).hypot(hi.z - lo.z) / (hi.y - lo.y).max(1e-6);
+    let shape = 1.06 * (hi.x - lo.x).far(hi.z - lo.z) / (hi.y - lo.y).max(1e-6);
     let body = (size as f64 * shape.clamp(0.4375, if single { 0.75 } else { 1.0 })) as usize;
     let mut cells: Vec<(usize, usize, usize, usize, &str)> = vec![
         (0, 0, body, h, "front"),

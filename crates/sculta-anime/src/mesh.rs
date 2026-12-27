@@ -47,6 +47,55 @@ pub fn spline3(pts: &[Vec3], t: f64) -> Vec3 {
     Vec3::from_array(spline(&rows, t))
 }
 
+/// Two things a browser has no quick way to: there they are told to the twelfth digit instead of the last.
+pub(crate) trait Far {
+    /// The distance `(self, y)` lies from nothing.
+    fn far(self, y: f64) -> f64;
+    /// The power `y` of it.
+    fn raised(self, y: f64) -> f64;
+}
+
+impl Far for f64 {
+    #[inline]
+    fn far(self, y: f64) -> f64 {
+        if cfg!(target_arch = "wasm32") { (self * self + y * y).sqrt() } else { self.hypot(y) }
+    }
+
+    #[inline]
+    fn raised(self, y: f64) -> f64 {
+        if cfg!(target_arch = "wasm32") { near_power(self, y) } else { self.powf(y) }
+    }
+}
+
+/// A power as `exp(y ln x)` with short series, or the exact one where those do not hold.
+fn near_power(x: f64, y: f64) -> f64 {
+    if x == 0.0 && y > 0.0 {
+        return 0.0;
+    }
+    if !(1e-300..1e300).contains(&x) || !y.is_finite() {
+        return x.powf(y);
+    }
+    // x = m 2^e with m between 0.7 and 1.41.
+    let bits = x.to_bits();
+    let mut e = (bits >> 52) as i64 - 1023;
+    let mut m = f64::from_bits(bits & 0x000F_FFFF_FFFF_FFFF | 1023 << 52);
+    if m > std::f64::consts::SQRT_2 {
+        m *= 0.5;
+        e += 1;
+    }
+    let s = (m - 1.0) / (m + 1.0);
+    let q = s * s;
+    let ln = 2.0 * s * (1.0 + q * (1.0 / 3.0 + q * (1.0 / 5.0 + q * (1.0 / 7.0 + q * (1.0 / 9.0 + q * (1.0 / 11.0 + q * (1.0 / 13.0 + q / 15.0))))))) + e as f64 * std::f64::consts::LN_2;
+    let z = y * ln;
+    if z.abs() > 700.0 {
+        return x.powf(y);
+    }
+    let k = (z * std::f64::consts::LOG2_E + 0.5).floor();
+    let r = z - k * std::f64::consts::LN_2;
+    let exp = 1.0 + r * (1.0 + r / 2.0 * (1.0 + r / 3.0 * (1.0 + r / 4.0 * (1.0 + r / 5.0 * (1.0 + r / 6.0 * (1.0 + r / 7.0 * (1.0 + r / 8.0 * (1.0 + r / 9.0 * (1.0 + r / 10.0 * (1.0 + r / 11.0 * (1.0 + r / 12.0)))))))))));
+    exp * f64::from_bits(((k as i64 + 1023) as u64) << 52)
+}
+
 /// Value of a table of `[key, value...]` rows at `key`, splined, clamped at both ends.
 pub fn lookup<const N: usize>(rows: &[[f64; N]], key: f64) -> [f64; N] {
     let last = rows.len() - 1;
@@ -327,4 +376,17 @@ pub fn tube(rings: &[Vec<Vec3>], uv: impl Fn(f64, usize) -> Uv, cap_start: bool,
         cap(rings.len() - 1, true);
     }
     m
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_quick_power_is_right_to_the_twelfth_digit() {
+        for i in 0..4000 {
+            let (x, y) = (3.0 * crate::paint::hash(2 * i), 6.0 * crate::paint::hash(2 * i + 1) - 1.5);
+            let (a, b) = (super::near_power(x, y), x.powf(y));
+            assert!((a - b).abs() <= 2e-12 * b, "{x}^{y}: {a} instead of {b}");
+        }
+        assert_eq!((super::near_power(0.0, 0.7), super::near_power(1.0, 5.0), super::near_power(0.3, 0.0)), (0.0, 1.0, 1.0));
+    }
 }

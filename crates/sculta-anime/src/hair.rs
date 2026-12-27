@@ -3,6 +3,7 @@
 //! that curve: it is bound to a chain of bones that only bends it from there. Lengths are in head
 //! heights, like the head.
 
+use crate::mesh::Far;
 use crate::head::Head;
 use crate::mesh::{lookup, mix, ramp, smooth, spline3, v, Mesh};
 use crate::paint::{edge, hash, mix3, noise, times, Image, Rgb};
@@ -398,7 +399,7 @@ impl Hair {
             .map(|t| {
                 let t = *t;
                 let k = mix(d[0], d[1], t);
-                let ang = mix(a[0], a[1], t.powf(1.35)) + rad(hook) * ((t - 0.45) / 0.55).max(0.0).powi(2);
+                let ang = mix(a[0], a[1], t.raised(1.35)) + rad(hook) * ((t - 0.45) / 0.55).max(0.0).powi(2);
                 // The root comes out from under its neighbours.
                 let arch = fall.arch * (PI * (1.1 * t).min(1.0)).sin() * smooth(t * 2.6);
                 let dive = mix(0.010, 0.034, ramp(0.06, 0.20, d[0]));
@@ -407,7 +408,7 @@ impl Hair {
                 let u = drop / long;
                 // Close at the neck, full further down, the tip in or out.
                 let full = ramp(-0.12, 0.66, u) - ramp(-0.12, 0.66, 0.0);
-                let out = fall.bell * full * (1.0 - fall.tuck * ramp(0.62, 1.0, u)) + fall.flick * ramp(0.74, 1.0, u).powf(1.4);
+                let out = fall.bell * full * (1.0 - fall.tuck * ramp(0.62, 1.0, u)) + fall.flick * ramp(0.74, 1.0, u).raised(1.4);
                 let radial = v(ang.sin(), 0.0, ang.cos());
                 let w = self.wave * 0.045 * (drop / DROP * 5.0 + a[0] * 1.6 + 0.5 * self.rnd(id + 11)).sin() * (drop / DROP).min(1.0);
                 let side = v(ang.cos(), 0.0, -ang.sin());
@@ -625,7 +626,7 @@ impl Hair {
                         let t = f64::from(j) / 19.0;
                         let p = self.shell(a + turn * t * t, mix(d0, d1, t), 0.034 * smooth(t * 3.0) - 0.040 * (1.0 - smooth(t * 6.0)));
                         let off = (p - MID).normalized();
-                        p + (off + Vec3::Y * 0.06) * (reach * t.powf(2.4))
+                        p + (off + Vec3::Y * 0.06) * (reach * t.raised(2.4))
                     })
                     .collect();
                 out.push(Lock { path, steps: Vec::new(), d: [d0, d1 + 0.05], width: w, thick: 0.34, root: 0.0, taper: 0.40, end: 0.0, id: k, layer: 2, zone: Zone::Spike, with: None, wide: Vec::new(), made: None });
@@ -659,8 +660,8 @@ impl Hair {
                 let path: Vec<Vec3> = (0..16)
                     .map(|j| {
                         let t = f64::from(j) / 15.0;
-                        let p = self.shell(a + turn * t.powf(1.5), mix(d0, d1, t), 0.026 * smooth(t * 3.0) - 0.040 * (1.0 - smooth(t * 5.0)));
-                        p + (p - MID).normalized() * (reach * t.powf(2.3))
+                        let p = self.shell(a + turn * t.raised(1.5), mix(d0, d1, t), 0.026 * smooth(t * 3.0) - 0.040 * (1.0 - smooth(t * 5.0)));
+                        p + (p - MID).normalized() * (reach * t.raised(2.3))
                     })
                     .collect();
                 out.push(Lock { path, steps: Vec::new(), d: [d0, d1 + 0.05], width: w, thick: 0.36, root: 0.0, taper: 0.42, end: 0.0, id: k, layer: 2 - (k % 3 == 0) as usize, zone: Zone::Spike, with: None, wide: Vec::new(), made: None });
@@ -689,9 +690,9 @@ impl Hair {
                 let path: Vec<Vec3> = (0..16)
                     .map(|j| {
                         let t = f64::from(j) / 15.0;
-                        let ang = a + turn * t.powf(1.5);
+                        let ang = a + turn * t.raised(1.5);
                         let p = self.shell(ang, mix(d0, d1, t), 0.036 * smooth(t * 2.5) - 0.036 * (1.0 - smooth(t * 5.0)));
-                        p + v(ang.sin(), 0.10, ang.cos()) * (reach * t.powf(2.2))
+                        p + v(ang.sin(), 0.10, ang.cos()) * (reach * t.raised(2.2))
                     })
                     .collect();
                 out.push(Lock { path, steps: Vec::new(), d: [d0, d1], width: w, thick: 0.38, root: 0.0, taper: 0.40, end: 0.0, id: k, layer: 2 - (k % 3 == 0) as usize, zone: Zone::Spike, with: None, wide: Vec::new(), made: None });
@@ -819,7 +820,7 @@ impl Hair {
         let top = (self.shell(to, 0.92, 0.0) - MID).normalized();
         let (a, d) = self.on_shell(MID + from.lerp(top, g.min(1.0)).normalized() * 0.45);
         // Past the back of the head it falls.
-        let d = mix(d, low.max(d), ((g - 0.78) / 0.67).clamp(0.0, 1.0).powf(1.5));
+        let d = mix(d, low.max(d), ((g - 0.78) / 0.67).clamp(0.0, 1.0).raised(1.5));
         root.lerp(self.shell(a, d, lift + self.quiff(a, d)), smooth(g * 6.0))
     }
 
@@ -987,7 +988,7 @@ impl Hair {
                 let col = |(i, x, at): &(usize, f64, f64)| {
                     let (p, out) = lead(along(rim, &far, *at), *at, t);
                     // Rounded locks with grooves between them, deepest half way.
-                    let round = (4.0 * x * (1.0 - x)).powf(0.55);
+                    let round = (4.0 * x * (1.0 - x)).raised(0.55);
                     p + out * ((0.017 + 0.007 * hash(*i as i64 * 13 + 5)).min(0.30 * now[*i]) * (round - 0.75) * (PI * mix(0.12, 0.80, t)).sin())
                 };
                 places.iter().map(col).collect()
@@ -1153,7 +1154,7 @@ impl Hair {
             let away = if self.drawn.is_some() { away.min(1.05) } else { away };
             let spread = 0.076 * away * slim * width;
             let l = l * (1.0 + 0.05 * self.rnd(k));
-            let steps: Vec<f64> = (0..24).map(|j| (f64::from(j) / 23.0).powf(1.30)).collect();
+            let steps: Vec<f64> = (0..24).map(|j| (f64::from(j) / 23.0).raised(1.30)).collect();
             let path: Vec<Vec3> = steps
                 .iter()
                 .map(|f| {
@@ -1184,7 +1185,7 @@ impl Hair {
                 let path: Vec<Vec3> = (0..18)
                     .map(|j| {
                         let t = f64::from(j) / 17.0;
-                        let a = rad(mix(deg, 180.0, t.powf(0.92))) * s;
+                        let a = rad(mix(deg, 180.0, t.raised(0.92))) * s;
                         // A little sag on the way, and up to the knot.
                         let d = mix(d0, 0.70, smooth(t)) + 0.05 * (PI * t).sin() * ramp(0.5, 0.9, d0);
                         self.shell(a, d, mix(if i > 3 { 0.012 } else { 0.028 }, 0.046, smooth(t)) + 0.004 * (i % 2) as f64 - 0.050 * (1.0 - smooth(t * 5.0)))
@@ -1203,7 +1204,7 @@ impl Hair {
                 (0..=40)
                     .map(|i| {
                         let a = f64::from(i) / 40.0 * 2.0 * PI;
-                        let coil = (a * 2.0 + s * up * 3.4).sin().abs().powf(0.55);
+                        let coil = (a * 2.0 + s * up * 3.4).sin().abs().raised(0.55);
                         let k = r * (1.0 - 0.13 * (1.0 - coil) * up.cos());
                         c + v(k * up.cos() * a.sin(), k * 0.90 * up.sin(), k * up.cos() * a.cos())
                     })
@@ -1254,7 +1255,7 @@ impl Hair {
             };
             // Grow out of the crown, stay full, then run to a point.
             let grow = if l.root > 0.0 { mix(l.root, 1.0, smooth(t * 3.0)) } else { (mix(l.d[0], l.d[1], t).min(1.0) * PI / 2.0).sin().max(0.12) * mix(0.30, 1.0, smooth((t + 0.02) * 6.0)) };
-            let tip = mix(1.0, l.end, ((t - l.taper) / (1.0 - l.taper)).max(0.0).powf(1.45)).max(0.015);
+            let tip = mix(1.0, l.end, ((t - l.taper) / (1.0 - l.taper)).max(0.0).raised(1.45)).max(0.015);
             let w = l.wide.get(i).copied().unwrap_or(l.width * grow * tip);
             let h = w * l.thick;
             // A wide lock bends around the head with its edges.
@@ -1638,7 +1639,7 @@ pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
         let edge_of = (u * 8.0).fract();
         p = mix3(p, dark, 0.38 * (1.0 - ramp(0.0, 0.10, edge_of.min(1.0 - edge_of))));
         // One ring of light around the head: on every lock a lens with fine teeth above and below.
-        let lens = (1.0 - (2.0 * edge_of - 1.0).powi(2)).max(0.0).powf(0.6);
+        let lens = (1.0 - (2.0 * edge_of - 1.0).powi(2)).max(0.0).raised(0.6);
         let at = 0.545 + 0.03 * own - 0.015;
         let up = 0.060 * lens * (0.45 + 0.75 * high);
         let down = 0.125 * lens * (0.35 + 0.95 * teeth);

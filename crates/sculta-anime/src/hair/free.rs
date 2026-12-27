@@ -2,6 +2,7 @@
 //! that grow from a few measures. Both are locks like any other, on bones of their own. Lengths are
 //! in head heights from the chin, on the head as it is before its measures bend it.
 
+use crate::mesh::Far;
 use super::{even_table, mix, rad, ramp, smooth, spline3, v, Fall, Hair, Lock, Zone, DROP, MID};
 use crate::mesh::spline;
 use crate::paint::Rgb;
@@ -73,7 +74,7 @@ impl Form {
     /// Its width at the share `t` of its length, as `Hair::add` narrows any lock.
     fn at(&self, t: f64) -> f64 {
         let grow = mix(self.root, 1.0, smooth(t * 3.0));
-        let tip = mix(1.0, self.end, ((t - self.taper) / (1.0 - self.taper).max(1e-6)).max(0.0).powf(1.45)).max(0.015);
+        let tip = mix(1.0, self.end, ((t - self.taper) / (1.0 - self.taper).max(1e-6)).max(0.0).raised(1.45)).max(0.015);
         self.width * grow * tip
     }
 
@@ -481,14 +482,14 @@ impl Hair {
             return (on, (p - MID).len() - (on - MID).len());
         }
         let on = self.shell(a, 1.0 + (MID.y - p.y) / DROP, lift);
-        (on, (p.x - MID.x).hypot(p.z - MID.z) - (on.x - MID.x).hypot(on.z - MID.z))
+        (on, (p.x - MID.x).far(p.z - MID.z) - (on.x - MID.x).far(on.z - MID.z))
     }
 
     /// Where a ray meets the guide, `lift` over the hair. One that misses it stays on its outline at first,
     /// and further out goes on in the air, as far away as `last`.
     pub fn guided(&self, from: Vec3, way: Vec3, lift: f64, last: Option<Vec3>) -> Vec3 {
         let (g, way) = (self.over(), way.normalized());
-        let flat = way.x.hypot(way.z);
+        let flat = way.x.far(way.z);
         let d = from - MID;
         // Beside the upright line through the head, or beside its middle for who looks down on it.
         let mid = if flat > 0.5 { -(d.x * way.x + d.z * way.z) / (flat * flat) } else { -d.dot(way) };
@@ -601,7 +602,7 @@ impl Hair {
             l.wide.get(i).copied().unwrap_or_else(|| {
                 let t = share(i);
                 let grow = if l.root > 0.0 { mix(l.root, 1.0, smooth(t * 3.0)) } else { (mix(l.d[0], l.d[1], t).min(1.0) * std::f64::consts::FRAC_PI_2).sin().max(0.12) * mix(0.30, 1.0, smooth((t + 0.02) * 6.0)) };
-                l.width * grow * mix(1.0, l.end, ((t - l.taper) / (1.0 - l.taper)).max(0.0).powf(1.45)).max(0.015)
+                l.width * grow * mix(1.0, l.end, ((t - l.taper) / (1.0 - l.taper)).max(0.0).raised(1.45)).max(0.015)
             })
         };
         let rows: Vec<[f64; 4]> = l.path.iter().enumerate().map(|(i, p)| [p.x, p.y, p.z, wide(i).max(0.0008)]).collect();

@@ -1,5 +1,6 @@
 //! What can be stuck on a piece: drawn shapes, and pictures brought along.
 
+use crate::mesh::Far;
 use crate::paint::{hex, oval, stroke, Rgb};
 use sculta_core::picture::Picture;
 use std::f64::consts::PI;
@@ -54,7 +55,7 @@ fn poly(p: P, pts: &[P]) -> f64 {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
         let (ex, ey, wx, wy) = (b[0] - a[0], b[1] - a[1], p[0] - a[0], p[1] - a[1]);
         let t = ((wx * ex + wy * ey) / (ex * ex + ey * ey).max(1e-12)).clamp(0.0, 1.0);
-        d = d.min((wx - ex * t).hypot(wy - ey * t));
+        d = d.min((wx - ex * t).far(wy - ey * t));
         if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < ex * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
             inside = !inside;
         }
@@ -63,7 +64,7 @@ fn poly(p: P, pts: &[P]) -> f64 {
 }
 
 fn disc(p: P, c: P, r: f64) -> f64 {
-    (p[0] - c[0]).hypot(p[1] - c[1]) - r
+    (p[0] - c[0]).far(p[1] - c[1]) - r
 }
 
 /// A star of `n` points, the inner corners at `k` of the outer ones.
@@ -74,7 +75,7 @@ fn star(p: P, n: usize, r: f64, k: f64) -> f64 {
 
 fn heart(p: P, r: f64) -> f64 {
     let (x, y) = (p[0].abs() / r, p[1] / r + 0.62);
-    let d = if x + y > 1.0 { (x - 0.25).hypot(y - 0.75) - 0.125f64.sqrt() } else { let m = 0.5 * (x + y).max(0.0); x.hypot(y - 1.0).min((x - m).hypot(y - m)) * (x - y).signum() };
+    let d = if x + y > 1.0 { (x - 0.25).far(y - 0.75) - 0.125f64.sqrt() } else { let m = 0.5 * (x + y).max(0.0); x.far(y - 1.0).min((x - m).far(y - m)) * (x - y).signum() };
     // It fills the square better a little larger.
     d * r / 1.0
 }
@@ -88,7 +89,7 @@ fn petals(p: P, n: f64, r: f64, wide: f64) -> f64 {
     let a = p[0].atan2(p[1]);
     let step = 2.0 * PI / n;
     let a = (a + 0.5 * step).rem_euclid(step) - 0.5 * step;
-    let l = p[0].hypot(p[1]);
+    let l = p[0].far(p[1]);
     oval([l * a.sin(), l * a.cos()], [0.0, 0.55 * r], [wide * r, 0.45 * r], 0.0)
 }
 
@@ -105,9 +106,9 @@ pub const SHAPES: [(&str, Draw, u32, u32); 34] = [
     ("broken_heart", |p| { let q = [p[0] * 0.645, p[1] * 0.645]; [heart(q, 1.0) / 0.645, stroke(q, &[[0.02, 0.60, 0.05], [-0.14, 0.30, 0.05], [0.12, 0.06, 0.05], [-0.10, -0.20, 0.04], [0.02, -0.62, 0.02]])] }, 0xc83a50, 0x2a1a24),
     ("flower", |p| [petals(p, 5.0, 0.98, 0.33), disc(p, [0.0; 2], 0.24)], 0xf59ab5, 0xffe08a),
     ("daisy", |p| [petals(p, 9.0, 0.98, 0.19), disc(p, [0.0; 2], 0.28)], 0xffffff, 0xf5c542),
-    ("sakura", |p| { let q = petals(p, 5.0, 0.98, 0.31); let a = (p[0].atan2(p[1]) + PI / 5.0).rem_euclid(0.4 * PI) - PI / 5.0; let l = p[0].hypot(p[1]); [q.max(-(poly([l * a.sin(), l * a.cos()], &[[0.0, 0.80], [0.12, 1.1], [-0.12, 1.1]]))), petals(p, 5.0, 0.42, 0.10)] }, 0xffc4d6, 0xe2718f),
+    ("sakura", |p| { let q = petals(p, 5.0, 0.98, 0.31); let a = (p[0].atan2(p[1]) + PI / 5.0).rem_euclid(0.4 * PI) - PI / 5.0; let l = p[0].far(p[1]); [q.max(-(poly([l * a.sin(), l * a.cos()], &[[0.0, 0.80], [0.12, 1.1], [-0.12, 1.1]]))), petals(p, 5.0, 0.42, 0.10)] }, 0xffc4d6, 0xe2718f),
     ("circle", |p| [disc(p, [0.0; 2], 0.98), NONE], 0xe8455f, 0xffffff),
-    ("ring", |p| [(p[0].hypot(p[1]) - 0.80).abs() - 0.18, NONE], 0xe8455f, 0xffffff),
+    ("ring", |p| [(p[0].far(p[1]) - 0.80).abs() - 0.18, NONE], 0xe8455f, 0xffffff),
     ("square", |p| [p[0].abs().max(p[1].abs()) - 0.90, NONE], 0x4a7bd0, 0xffffff),
     ("diamond", |p| [(p[0].abs() / 0.72 + p[1].abs()) * 0.6 - 0.58, NONE], 0x4fc6d8, 0xffffff),
     ("triangle", |p| [poly(p, &[[0.0, 0.90], [0.95, -0.72], [-0.95, -0.72]]), NONE], 0x58b368, 0xffffff),
@@ -118,7 +119,7 @@ pub const SHAPES: [(&str, Draw, u32, u32); 34] = [
     ("bolt", |p| [poly(p, &[[0.18, 0.98], [-0.62, -0.10], [-0.06, -0.10], [-0.24, -0.98], [0.62, 0.22], [0.06, 0.22]]), NONE], 0xf5c542, 0xffffff),
     ("drop", |p| [disc(p, [0.0, -0.36], 0.60).min(poly(p, &[[0.0, 0.98], [0.52, -0.06], [-0.52, -0.06]])), oval(p, [-0.24, -0.42], [0.09, 0.20], -18.0)], 0x5aa9e6, 0xe8f6ff),
     ("leaf", |p| { let q = turned([0.8 * p[0], 0.8 * p[1]], -35.0); [disc(q, [-0.62, 0.0], 1.12).max(disc(q, [0.62, 0.0], 1.12)), stroke(q, &[[0.0, -0.86, 0.035], [0.0, 0.66, 0.012]])] }, 0x5aa85a, 0x2f6b3a),
-    ("snow", |p| { let a = p[0].atan2(p[1]); let step = PI / 3.0; let a = ((a + 0.5 * step).rem_euclid(step) - 0.5 * step).abs(); let l = p[0].hypot(p[1]); let q = [l * a.sin(), l * a.cos()]; [stroke(q, &[[0.0, 0.0, 0.055], [0.0, 0.95, 0.055]]).min(stroke(q, &[[0.0, 0.42, 0.045], [0.24, 0.66, 0.045]])).min(stroke(q, &[[0.0, 0.66, 0.04], [0.17, 0.83, 0.04]])), NONE] }, 0xdff2ff, 0xffffff),
+    ("snow", |p| { let a = p[0].atan2(p[1]); let step = PI / 3.0; let a = ((a + 0.5 * step).rem_euclid(step) - 0.5 * step).abs(); let l = p[0].far(p[1]); let q = [l * a.sin(), l * a.cos()]; [stroke(q, &[[0.0, 0.0, 0.055], [0.0, 0.95, 0.055]]).min(stroke(q, &[[0.0, 0.42, 0.045], [0.24, 0.66, 0.045]])).min(stroke(q, &[[0.0, 0.66, 0.04], [0.17, 0.83, 0.04]])), NONE] }, 0xdff2ff, 0xffffff),
     ("note", |p| [oval(p, [-0.34, -0.66], [0.32, 0.23], 20.0).min(oval(p, [0.56, -0.48], [0.32, 0.23], 20.0)).min(stroke(p, &[[-0.06, -0.60, 0.05], [-0.06, 0.72, 0.05]])).min(stroke(p, &[[0.84, -0.42, 0.05], [0.84, 0.90, 0.05]])).min(poly(p, &[[-0.11, 0.42], [0.89, 0.62], [0.89, 0.95], [-0.11, 0.77]])), NONE], 0x2a2630, 0xffffff),
     ("paw", |p| { let q = mirror(p); [oval(p, [0.0, -0.36], [0.52, 0.44], 0.0).min(oval(q, [0.26, 0.56], [0.19, 0.27], -8.0)).min(oval(q, [0.70, 0.18], [0.18, 0.26], -26.0)), NONE] }, 0x4a3a44, 0xf5a0b5),
     ("cat", |p| { let q = mirror(p); [oval(p, [0.0, -0.18], [0.86, 0.70], 0.0).min(poly(q, &[[0.20, 0.36], [0.70, 0.95], [0.84, 0.05]])), oval(q, [0.34, -0.12], [0.09, 0.15], 0.0).min(poly(p, &[[-0.08, -0.34], [0.08, -0.34], [0.0, -0.44]])).min(stroke(q, &[[0.48, -0.36, 0.02], [0.96, -0.28, 0.012]])).min(stroke(q, &[[0.48, -0.46, 0.02], [0.94, -0.52, 0.012]]))] }, 0x2a2630, 0xffffff),

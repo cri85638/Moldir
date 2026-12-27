@@ -1,6 +1,7 @@
 //! VRM 1.0 (a glTF binary with a humanoid skeleton, toon materials and face expressions). The same
 //! bytes named `.glb` open in any glTF viewer.
 
+use crate::mesh::Far;
 use crate::faces;
 use crate::file::FileOptions;
 use crate::model::Model;
@@ -77,7 +78,7 @@ fn vec3(p: &Vec3) -> [f32; 3] {
 }
 
 pub(crate) fn linear(c: Rgb) -> Rgb {
-    c.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
+    c.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).raised(2.4) })
 }
 
 pub fn write(m: &Model) -> Vec<u8> {

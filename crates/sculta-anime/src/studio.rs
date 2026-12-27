@@ -7,6 +7,7 @@
 //! metres on the figure at rest, as its file has it; a ray is `[x, y, z, dx, dy, dz]` with the pressure of
 //! the pen after it.
 
+use crate::mesh::Far;
 use crate::avatar::{self, Design, Figure as Shown, Look};
 use crate::bend::Bend;
 use crate::body::Figure;
@@ -340,7 +341,7 @@ fn thinned(p: &[[f64; 3]], off: f64) -> Vec<[f64; 3]> {
     let far = |q: &[f64; 3]| {
         let t = (((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / all).clamp(0.0, 1.0);
         // Pressure counts too, a tenth as much.
-        (q[0] - a[0] - d[0] * t).hypot(q[1] - a[1] - d[1] * t).max(0.02 * (q[2] - a[2] - d[2] * t).abs())
+        (q[0] - a[0] - d[0] * t).far(q[1] - a[1] - d[1] * t).max(0.02 * (q[2] - a[2] - d[2] * t).abs())
     };
     let (i, most) = p.iter().enumerate().map(|(i, q)| (i, far(q))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
     if most <= off || i == 0 || i == p.len() - 1 {

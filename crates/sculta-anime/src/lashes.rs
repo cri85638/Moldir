@@ -1,6 +1,7 @@
 //! Lashes drawn from numbers: a band along the upper lid that ends in a wing, spikes on it, and
 //! what an inker puts under the eye. Lengths are in halves of the width of the eye.
 
+use crate::mesh::Far;
 use crate::eyes::eye;
 use crate::head::{Expression, Head};
 use crate::mesh::{mix, ramp, Mesh};
@@ -101,7 +102,7 @@ impl Head<'_> {
         let across = |k: usize, t: f64| {
             let (a, b) = (lid(k, t - 0.03), lid(k, t + 0.03));
             let (x, y) = (b[0] - a[0], b[1] - a[1]);
-            let l = x.hypot(y).max(1e-9) * if k == 0 { 1.0 } else { -1.0 };
+            let l = x.far(y).max(1e-9) * if k == 0 { 1.0 } else { -1.0 };
             [-y / l, x / l]
         };
         let turn = |v: [f64; 2], deg: f64| { let (s, c) = (-deg).to_radians().sin_cos(); [v[0] * c - v[1] * s, v[0] * s + v[1] * c] };
@@ -189,7 +190,7 @@ impl Head<'_> {
                 let q = f64::from(k) / 4.0;
                 // It leaves along the lid and turns up.
                 let c = go(go(from, n, l * q), along, 0.16 * l * (q - q * q) * (t - 0.40).signum());
-                let half = w * (1.0 - q).powf(0.8);
+                let half = w * (1.0 - q).raised(0.8);
                 let now = [put(go(c, along, half), 0.0065 + 0.014 * q, &mut m), put(go(c, along, -half), 0.0065 + 0.014 * q, &mut m)];
                 if let Some(o) = last {
                     m.quad(o[0], o[1], now[1], now[0]);
@@ -208,7 +209,7 @@ impl Head<'_> {
                 let q = f64::from(i) / 24.0;
                 let t = mix(from, to, q);
                 let (p, n) = (lid(1, t), across(1, t));
-                let w = u * size * low.min(1.6) * w * (PI * mix(0.06, 0.94, q)).sin().powf(0.5);
+                let w = u * size * low.min(1.6) * w * (PI * mix(0.06, 0.94, q)).sin().raised(0.5);
                 let now = [put(go(p, n, -0.4 * w), 0.0045, &mut m), put(go(p, n, 0.6 * w), 0.0045, &mut m)];
                 if let Some(o) = last {
                     m.quad(o[0], o[1], now[1], now[0]);

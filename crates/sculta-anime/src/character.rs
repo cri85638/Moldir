@@ -1,5 +1,6 @@
 //! A whole character from its description.
 
+use crate::mesh::Far;
 use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
 use crate::cache::made_once;
@@ -557,7 +558,7 @@ impl Character {
             // Hanging arms make the shoulders wider than the ribs.
             let wide = wide.max(fig.shoulder().x + fig.g(0.040) * ramp(0.70, 0.86, share));
             let mid = 0.5 * (front + back);
-            let round = (1.0 - (w.x.abs() / wide).powf(2.6)).max(0.0).powf(1.0 / 2.6);
+            let round = (1.0 - (w.x.abs() / wide).raised(2.6)).max(0.0).raised(1.0 / 2.6);
             let z = if in_front { w.z.max(mid + (front - mid) * round) } else { w.z.min(mid + (back - mid) * round) };
             let z = w.z + (z - w.z) * ramp(1.05, 0.945, share);
             v(p.x, p.y, (z - fig.g(crate::body::HEAD_Z)) / fig.head - crate::body::NECK_Z)
@@ -710,7 +711,7 @@ impl Character {
             for s in [1.0, -1.0] {
                 let at = |t: f64| {
                     let (sn, cs) = (t * 2.0 * PI).sin_cos();
-                    let soft = |x: f64| x.signum() * x.abs().powf(0.78);
+                    let soft = |x: f64| x.signum() * x.abs().raised(0.78);
                     let x = s * ex + w * soft(cs);
                     v(x, ey + h * soft(sn), front(x))
                 };
@@ -733,7 +734,7 @@ impl Character {
                 let rings: Vec<Vec<Vec3>> = (0..=9)
                     .map(|j| {
                         let t = f64::from(j) / 9.0;
-                        let r = (1.0 - t.powf(1.35)).max(0.015);
+                        let r = (1.0 - t.raised(1.35)).max(0.015);
                         let c = v(0.215 + 0.045 * t, 0.875 + puff + 0.27 * t, -0.29 + 0.015 * t);
                         (0..16)
                             .map(|k| {

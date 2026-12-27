@@ -1,6 +1,7 @@
 //! Fingers that bend like fingers: rings of points at every joint, where a finished low body only has
 //! long smooth tubes, and what an inker draws on a hand: knuckles, folds and the lines of the palm.
 
+use crate::mesh::Far;
 use crate::body::Figure;
 use crate::mesh::{mix, ramp, Mesh};
 use crate::model::Bone;
@@ -183,7 +184,7 @@ impl Hand {
         if beside.abs() < half * 2.2 && along > first - 0.014 {
             if above {
                 // Folds over the joints, warm skin on the knuckles.
-                let glow = |x: f64, r: f64| ramp(r, 0.0, ((along - x) / 1.2).hypot(beside));
+                let glow = |x: f64, r: f64| ramp(r, 0.0, ((along - x) / 1.2).far(beside));
                 c = mix3(c, warm, 0.75 * (if f < 4 { glow(first, 0.0105) } else { 0.0 }).max(glow(0.0, 0.0085)).max(glow(last, 0.0065)));
                 let folds = line(-0.0016, 0.0009, 0.00030, 0.0036).max(line(0.0014, -0.0009, 0.00030, 0.0034)).max(0.8 * line(last, 0.0004, 0.00025, 0.0030));
                 c = mix3(c, ink, 0.62 * folds);
