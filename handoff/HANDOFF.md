@@ -17,6 +17,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 ## 1. Proyecto
 
 - Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- La rama vieja `claude/zen-darwin-hyude6` puede seguir en GitHub: desde la sesión no se pueden borrar ramas. No la uses; todo lo suyo está en `god`. La borra el dueño.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
 - El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
 
