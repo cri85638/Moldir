@@ -320,6 +320,17 @@ impl Character {
         m
     }
 
+    /// The whole skin at rest, also what clothes hide: cloth is kept out of it. Nobody sees it, and no
+    /// file holds it.
+    pub fn wall(&self) -> Mesh {
+        let c = self.settled();
+        let fig = Figure::new(c.shape);
+        let bones = fig.bones();
+        let mut m = fig.skin(&bones, true, &c.collar(&fig), |_| true).0;
+        m.smooth_normals();
+        m
+    }
+
     pub(crate) fn add(&self, m: &mut Model, name: &'static str, mut mesh: Mesh, toon: Toon) {
         if mesh.nrm.is_empty() {
             mesh.smooth_normals();

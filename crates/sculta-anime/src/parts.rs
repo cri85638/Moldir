@@ -77,7 +77,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("expression", &["none", "happy", "angry", "sad", "relaxed", "surprised", "smile"], &["eyes", "joy", "mouth", "round", "smile", "brow", "slant", "wink", "squint", "puff", "iris", "wave", "wide", "narrow", "aside", "teeth", "tongue", "cheek", "sneer"]),
     ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
     ("reach", &crate::reach::GRIPS, &["at"]),
-    ("photo", &[], &["background", "light", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("photo", &[], &["look", "background", "light", "shadow", "soft", "skin", "shine", "rim", "floor", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
     ("file", &[], &crate::file::KEYS),
 ];
 
@@ -1041,15 +1041,28 @@ impl Character {
                 let o = &mut self.photo;
                 match get("background") {
                     None => {}
-                    Some(Arg::Text(t)) => o.behind = crate::photo::Photo::backdrop(t)?,
-                    Some(a) => { let c = color("background", a)?; o.behind = Some([c, c]) }
+                    Some(Arg::Text(t)) => (o.behind, o.own_wall) = (crate::photo::Photo::backdrop(t)?, false),
+                    Some(a) => { let c = color("background", a)?; (o.behind, o.own_wall) = (Some([c, c]), false) }
+                }
+                match get("look") {
+                    None => {}
+                    Some(Arg::Text(t)) if t == "flat" || t == "studio" => o.flat = t == "flat",
+                    Some(_) => return Err("look= takes \"studio\", with shadows and skin that light goes into, or \"flat\", two plain tones".into()),
+                }
+                if let Some(a) = get("floor") {
+                    let Arg::Flag(on) = a else { return Err("floor= takes true or false".into()) };
+                    o.floor = *on;
                 }
                 match get("light") {
                     None => {}
                     Some(Arg::Points(p)) if p.len() == 1 && p[0][0].abs() <= 180.0 && p[0][1].abs() <= 90.0 => o.light = Some([p[0][0], p[0][1]]),
-                    Some(_) => return Err("light= takes (degrees to the viewer's right, degrees up)".into()),
+                    Some(Arg::Text(t)) => match crate::light::MOODS.iter().position(|m| m.name == t) {
+                        Some(k) => (o.mood, o.light) = (k, None),
+                        None => return Err(format!("light=\"{t}\" is not one of {}, nor (degrees to the viewer's right, degrees up)", crate::light::MOODS.map(|m| m.name).join("|"))),
+                    },
+                    Some(_) => return Err("light= takes the name of a light such as \"sunset\", or (degrees to the viewer's right, degrees up)".into()),
                 }
-                numbers(part, &mut [("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
+                numbers(part, &mut [("shadow", &mut o.shadow, 0.0, 1.5), ("soft", &mut o.soft, 0.2, 4.0), ("skin", &mut o.skin, 0.0, 3.0), ("shine", &mut o.shine, 0.0, 3.0), ("rim", &mut o.rim, 0.0, 3.0), ("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
                 paint("light_color", &mut o.light_color)?;
                 paint("bloom_color", &mut o.bloom_color)
             }

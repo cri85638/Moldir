@@ -62,6 +62,8 @@ pub struct Model {
     pub balls: Vec<Ball>,
     /// How light falls on each of `toons`, where it is not the usual way.
     pub lights: Vec<Light>,
+    /// What each of `toons` is made of, where it is not what its name says.
+    pub stuffs: Vec<Option<crate::stuff::Stuff>>,
     /// A picture of its own for the shade of each of `toons`, where they have one.
     pub shades: Vec<Image>,
     /// Pieces that are painted on, by their number in `parts`, with what lies under the paint.
