@@ -77,7 +77,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("expression", &["none", "happy", "angry", "sad", "relaxed", "surprised", "smile"], &["eyes", "joy", "mouth", "round", "smile", "brow", "slant", "wink", "squint", "puff", "iris", "wave", "wide", "narrow", "aside", "teeth", "tongue", "cheek", "sneer"]),
     ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
     ("reach", &crate::reach::GRIPS, &["at"]),
-    ("photo", &[], &["look", "background", "light", "shadow", "soft", "skin", "shine", "rim", "floor", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("photo", &[], &["look", "background", "light", "shadow", "soft", "skin", "shine", "rim", "occlusion", "relief", "floor", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
     ("file", &[], &crate::file::KEYS),
 ];
 
@@ -1062,7 +1062,7 @@ impl Character {
                     },
                     Some(_) => return Err("light= takes the name of a light such as \"sunset\", or (degrees to the viewer's right, degrees up)".into()),
                 }
-                numbers(part, &mut [("shadow", &mut o.shadow, 0.0, 1.5), ("soft", &mut o.soft, 0.2, 4.0), ("skin", &mut o.skin, 0.0, 3.0), ("shine", &mut o.shine, 0.0, 3.0), ("rim", &mut o.rim, 0.0, 3.0), ("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
+                numbers(part, &mut [("shadow", &mut o.shadow, 0.0, 1.5), ("soft", &mut o.soft, 0.2, 4.0), ("skin", &mut o.skin, 0.0, 3.0), ("shine", &mut o.shine, 0.0, 3.0), ("rim", &mut o.rim, 0.0, 3.0), ("occlusion", &mut o.occlusion, 0.0, 1.5), ("relief", &mut o.relief, 0.0, 3.0), ("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
                 paint("light_color", &mut o.light_color)?;
                 paint("bloom_color", &mut o.bloom_color)
             }

@@ -278,22 +278,24 @@ impl Avatar for Figure {
         let mut all = self.shown.clone();
         all.lights.resize(all.toons.len(), Light::default());
         all.stuffs.resize(all.toons.len(), None);
-        let mut add = |parts: Vec<(Part, Toon, Light, Option<crate::stuff::Stuff>)>| {
-            for (mut p, t, l, s) in parts {
+        all.maps.resize(all.toons.len(), None);
+        let mut add = |parts: Vec<(Part, Toon, Light, Option<crate::stuff::Stuff>, Option<crate::maps::Maps>)>| {
+            for (mut p, t, l, s, h) in parts {
                 p.toon = all.toons.len();
                 all.toons.push(t);
                 all.lights.push(l);
                 all.stuffs.push(s);
+                all.maps.push(h);
                 all.parts.push(p);
             }
         };
         for o in others {
             let o = &o.as_any().downcast_ref::<Self>()?.shown;
-            add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone(), o.light(p.toon), o.stuffs.get(p.toon).copied().flatten())).collect());
+            add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone(), o.light(p.toon), o.stuffs.get(p.toon).copied().flatten(), o.map(p.toon).cloned())).collect());
         }
         for p in props {
             let (mesh, toon) = inked(p, Vec3::ZERO, 0.001);
-            add(vec![(Part { name: "prop", mesh, toon: 0 }, toon, Light::default(), None)]);
+            add(vec![(Part { name: "prop", mesh, toon: 0 }, toon, Light::default(), None, None)]);
         }
         toon::png_in(&all, &self.design.character.photo, view, size, false)
     }

@@ -69,10 +69,12 @@ struct Seen {
     c: [u8; 3],
     /// Drawn with the pen, not a surface.
     ink: bool,
+    /// How open the furrow is that it lies in.
+    open: u8,
     part: u16,
 }
 
-const NOTHING: Seen = Seen { z: f32::MIN, n: [0, 0], c: [0; 3], ink: false, part: u16::MAX };
+const NOTHING: Seen = Seen { z: f32::MIN, n: [0, 0], c: [0; 3], ink: false, open: 255, part: u16::MAX };
 
 /// What the samples of one pixel have seen of one part: light is worked out once for all of them.
 #[derive(Clone, Copy)]
@@ -88,6 +90,7 @@ struct Cell {
     /// How much of the key light arrives, red, green and blue; and how open the place is.
     lit: [f64; 3],
     open: f64,
+    furrow: f64,
     /// What shines through from behind, and how much of the edge is free of what lies behind it.
     through: f64,
     edge: [f64; 2],
@@ -283,13 +286,19 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
         for (n, r) in ready.iter().enumerate() {
             let (g, t, stuff) = (&r.part.mesh, &m.toons[r.part.toon], &stuffs[r.part.toon]);
             let holes = t.image.holes().is_some();
+            // Heights: a picture of their own for cloth, the marks painted on it for skin.
+            let high = match m.map(r.part.toon) {
+                Some(k) if photo.relief > 0.0 => Some((&k.height, crate::maps::DEEP * photo.relief, Some(&k.occlusion))),
+                None if stuff.bump > 0.0 && t.image.w >= 32 => Some((&t.image, stuff.bump * photo.skin.min(1.0), None)),
+                _ => None,
+            };
             for tri in g.triangles() {
                 let ids = tri.map(|i| i as usize);
                 let p = ids.map(|i| r.at[i]);
                 let front = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
                 if front || t.double_sided {
                     let turn = if front { 1.0 } else { -1.0 };
-                    let slope = stuff.relief(t, g, tri);
+                    let slope = high.and_then(|_| stuff.relief(g, tri));
                     cover(&p, fw, [top, end], |i, k, z| {
                         if z <= seen[i].z {
                             return;
@@ -310,11 +319,13 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                             }
                         }
                         let mut way = (r.nrm[ids[0]] * k[0] + r.nrm[ids[1]] * k[1] + r.nrm[ids[2]] * k[2]).normalized() * turn;
-                        if let Some(s) = &slope {
-                            way = (way - s.at(t, stuff, uv) * turn).normalized();
+                        let mut open = 255;
+                        if let (Some(s), Some((i, deep, shut))) = (&slope, high) {
+                            way = (way - s.at(i, deep, uv) * turn).normalized();
+                            if let Some(shut) = shut { open = (shut.sample(uv[0], uv[1])[0] * 255.0) as u8 }
                         }
                         let old = if solid < 1.0 { seen[i].c } else { byte(c) };
-                        seen[i] = Seen { z, n: folded(way), c: old, ink: false, part: n as u16 };
+                        seen[i] = Seen { z, n: folded(way), c: old, ink: false, open, part: n as u16 };
                     });
                 }
                 if !r.hull.is_empty() {
@@ -330,7 +341,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                                     return;
                                 }
                             }
-                            seen[i] = Seen { z, n: [0, 0], c: t.ink.map(|v| (v * 255.0 + 0.5) as u8), ink: true, part: n as u16 };
+                            seen[i] = Seen { z, n: [0, 0], c: t.ink.map(|v| (v * 255.0 + 0.5) as u8), ink: true, open: 255, part: n as u16 };
                         });
                     }
                 }
@@ -351,7 +362,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                             let at = match (first..row.len()).find(|k| row[*k].part == s.part && row[*k].ink == s.ink) {
                                 Some(k) => k,
                                 None => {
-                                    row.push(Cell { x: x as u32, z: 0.0, n: Vec3::ZERO, c: [0.0; 3], ink: s.ink, part: s.part, much: 0.0, lit: [1.0; 3], open: 1.0, through: 0.0, edge: [0.0; 2] });
+                                    row.push(Cell { x: x as u32, z: 0.0, n: Vec3::ZERO, c: [0.0; 3], ink: s.ink, part: s.part, much: 0.0, lit: [1.0; 3], open: 1.0, furrow: 0.0, through: 0.0, edge: [0.0; 2] });
                                     row.len() - 1
                                 }
                             };
@@ -361,6 +372,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                                 e.n += unfolded(s.n);
                             }
                             (0..3).for_each(|k| e.c[k] += c[k]);
+                            e.furrow += f64::from(s.open) / 255.0;
                             e.much += 1.0;
                         }
                     }
@@ -368,6 +380,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                         e.z /= e.much;
                         e.n = e.n.normalized();
                         e.c = e.c.map(|c| c / e.much);
+                        e.furrow /= e.much;
                         e.much /= (FINE * FINE) as f64;
                     }
                 }
@@ -652,7 +665,7 @@ fn look(c: &Cell, t: &crate::model::Toon, l: &crate::finish::Light, own: bool, s
     let high = 0.5 + 0.5 * c.n.dot(up);
     let around = mix3(mood.floor, mood.sky, high);
     let deep = shade.map(|v| v.max(0.02).raised(s.deep));
-    let narrow = 1.0 - (1.0 - c.open) * photo.shadow.min(1.5);
+    let narrow = (1.0 - (1.0 - c.open) * photo.occlusion) * (1.0 - (1.0 - c.furrow) * photo.occlusion.min(1.0));
     // Narrow places are not grey: skin turns red there, cloth takes its own shade once more.
     let hollow = [0, 1, 2].map(|i| mix(s.hollow[i] * deep[i], 1.0, narrow.clamp(0.0, 1.0)));
     let form = mix(1.0 - s.form, 1.0 + 0.35 * s.form, smooth(0.5 + 0.5 * c.n.dot(light)));

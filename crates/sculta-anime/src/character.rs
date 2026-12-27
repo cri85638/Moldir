@@ -1,5 +1,7 @@
 //! A whole character from its description.
 
+use crate::fabric::Fabric;
+use crate::maps::Maps;
 use crate::mesh::Far;
 use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
@@ -95,6 +97,7 @@ impl Default for Character {
             face: Face { brow: mix3(brown, [0.62, 0.50, 0.46], 0.35), ..Face::default() },
             hair: Hair { color: brown, tips: hex(0xa8644a), ..Hair::default() },
             outfit: Outfit {
+                fabric: [None; 4],
                 top: Top::Sailor,
                 top_color: hex(0xfbfbfd),
                 trim: hex(0x33457c),
@@ -210,6 +213,12 @@ impl Character {
         let skin_shade = [0.965, 0.810, 0.785];
 
         let clothes = made_once(format!("clothes {} {:?} {:?} {:?}", crate::paint::draft(), self.shape, self.outfit, self.face.skin), || tailor.build());
+        // The same clothes once more, painted in heights.
+        let clay = self.outfit.clay();
+        let heights = made_once(format!("heights {} {:?} {clay:?}", crate::paint::draft(), self.shape), || {
+            let hand = Tailor { fig: &fig, skin: [0.5; 3], bones: &m.bones.clone(), outfit: &clay, bench: Default::default() };
+            crate::paint::raising(|| hand.build()).into_iter().map(|p| (p.name, (p.image.w >= 32 && p.image.h >= 32).then(|| Maps::of(&p.image)))).collect::<Vec<_>>()
+        });
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
         let whole = fig.whole();
@@ -291,11 +300,16 @@ impl Character {
         self.head(&mut m, &fig, line, ink);
         self.hair(&mut m, &fig, line);
         self.extras(&mut m, &fig, line);
-        for Piece { name, mesh, image, double_sided } in clothes {
+        for (k, Piece { name, mesh, image, double_sided }) in clothes.into_iter().enumerate() {
             let ink = times(image.average(), 0.38);
             // Wide sleeves fold over themselves when an arm bends: their lining draws no line.
             let line_mask = (name == "sleeves").then(|| painted_once("sleeve lines", || Image::paint(64, 4, |u, _| [f64::from(u8::from(u < 0.45)); 3])));
             self.add(&mut m, name, mesh, Toon { name, shade: crate::cloth::relief::Shades::of(image.average()).shade(), image, line, ink, line_mask, double_sided });
+            let n = m.toons.len();
+            m.maps.resize(n, None);
+            m.stuffs.resize(n, None);
+            m.maps[n - 1] = heights.get(k).filter(|h| h.0 == name).and_then(|h| h.1.clone());
+            m.stuffs[n - 1] = tailor.made_of(name).map(Fabric::stuff);
         }
         self.gloves(&mut m, &fig, line);
         self.worn(&mut m, &fig, line);
@@ -318,6 +332,14 @@ impl Character {
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, hex(0x3a4560));
         m
+    }
+
+    /// How the cloth of a piece feels, for whoever lets it fall.
+    pub fn feel(&self, name: &str) -> crate::sim::Feel {
+        let c = self.settled();
+        let fig = Figure::new(c.shape);
+        let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() };
+        tailor.made_of(name).map_or(crate::sim::Feel::COTTON, Fabric::feel)
     }
 
     /// The whole skin at rest, also what clothes hide: cloth is kept out of it. Nobody sees it, and no

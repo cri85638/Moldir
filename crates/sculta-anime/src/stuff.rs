@@ -2,6 +2,7 @@
 //! how rough they feel. The colours are in their pictures already.
 
 use crate::mesh::Mesh;
+use crate::maps::Maps;
 use crate::model::{Model, Toon};
 use crate::paint::{Image, Rgb};
 use sculta_core::math::Vec3;
@@ -65,11 +66,8 @@ impl Stuff {
         }
     }
 
-    /// How the picture of a triangle lies on it, where dark places of the picture are deep ones.
-    pub fn relief(&self, t: &Toon, g: &Mesh, tri: [u32; 3]) -> Option<Slope> {
-        if self.bump <= 0.0 || t.image.w < 32 {
-            return None;
-        }
+    /// How a picture of heights lies on a triangle, if there is one.
+    pub fn relief(&self, g: &Mesh, tri: [u32; 3]) -> Option<Slope> {
         let p = tri.map(|i| g.pos[i as usize]);
         let q = tri.map(|i| g.uv[i as usize].map(f64::from));
         Slope::new(p, q)
@@ -96,19 +94,24 @@ impl Slope {
         Some(Self { u: of(0), v: of(1) })
     }
 
-    /// How far the surface leans there, from the way it faces.
-    pub fn at(&self, t: &Toon, s: &Stuff, uv: [f64; 2]) -> Vec3 {
-        let i: &Image = &t.image;
+    /// How far the surface leans there from the way it faces, where the light places of a picture stand
+    /// `deep` metres above the dark ones.
+    pub fn at(&self, i: &Image, deep: f64, uv: [f64; 2]) -> Vec3 {
         let (du, dv) = (1.0 / i.w as f64, 1.0 / i.h as f64);
-        let deep = |u: f64, v: f64| { let c = i.sample(u, v); 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2] };
-        let (gu, gv) = ((deep(uv[0] + du, uv[1]) - deep(uv[0] - du, uv[1])) / (2.0 * du), (deep(uv[0], uv[1] + dv) - deep(uv[0], uv[1] - dv)) / (2.0 * dv));
-        let lean = (self.u * gu + self.v * gv) * s.bump;
+        let high = |u: f64, v: f64| { let c = i.sample(u, v); 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2] };
+        let (gu, gv) = ((high(uv[0] + du, uv[1]) - high(uv[0] - du, uv[1])) / (2.0 * du), (high(uv[0], uv[1] + dv) - high(uv[0], uv[1] - dv)) / (2.0 * dv));
+        let lean = (self.u * gu + self.v * gv) * deep;
         let l = lean.len();
-        if l > 0.9 { lean * (0.9 / l) } else { lean }
+        if l > 1.1 { lean * (1.1 / l) } else { lean }
     }
 }
 
 impl Model {
+    /// How high the places of a piece stand, where that is known.
+    pub fn map(&self, toon: usize) -> Option<&Maps> {
+        self.maps.get(toon).and_then(Option::as_ref)
+    }
+
     /// What a piece is made of.
     pub fn stuff(&self, toon: usize, t: &Toon) -> Stuff {
         self.stuffs.get(toon).copied().flatten().unwrap_or_else(|| Stuff::of(t.name))

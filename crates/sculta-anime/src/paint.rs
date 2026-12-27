@@ -121,6 +121,21 @@ thread_local! {
     static TAPE: RefCell<Option<Tape>> = const { RefCell::new(None) };
     /// Whether the largest pictures are painted at half their size for now.
     static DRAFT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether pictures show heights instead of colours.
+    static RAISED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Paints heights instead of colours while `f` runs: what is light stands out, what is dark lies deep.
+/// The same hand draws both, so that every seam lies in the same place in either.
+pub fn raising<T>(f: impl FnOnce() -> T) -> T {
+    let old = RAISED.replace(true);
+    let out = f();
+    RAISED.set(old);
+    out
+}
+
+pub fn raised() -> bool {
+    RAISED.get()
 }
 
 /// Paints the largest pictures at half their size while `f` runs, when `draft` says so: enough to
@@ -147,7 +162,7 @@ struct Tape {
 /// painting them again. The key must hold everything the pictures depend on. Painting takes most
 /// of the time a character needs, and most changes leave most pictures as they were.
 pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
-    let key = &if DRAFT.get() { format!("{key} draft") } else { key.to_string() };
+    let key = &format!("{key}{}{}", if DRAFT.get() { " draft" } else { "" }, if raised() { " raised" } else { "" });
     // A phone has no room for more: about forty large pictures.
     const MOST: usize = 120_000_000;
     let known = KEPT.with(|k| {
@@ -187,7 +202,7 @@ impl Image {
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
     pub fn paint(w: usize, h: usize, f: impl Fn(f64, f64) -> Rgb) -> Self {
-        let (w, h) = if DRAFT.get() && w * h > 2_000_000 { (w / 2, h / 2) } else { (w, h) };
+        let (w, h) = if (DRAFT.get() || raised()) && w * h > 2_000_000 { (w / 2, h / 2) } else { (w, h) };
         let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
         Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
     }
