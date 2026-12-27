@@ -252,6 +252,29 @@ fn expressions_can_be_changed_and_made() {
 }
 
 #[test]
+fn a_wink_closes_one_eye_by_itself() {
+    // How far the lashes of the left and of the right eye go.
+    let gone = |wink: f64| {
+        let m = design("girl", &[part("expression", "fiu", &[("wink", num(wink))])]).build();
+        let lash = m.parts.iter().position(|p| p.name == "lash").expect("lashes");
+        let shape = m.shapes.iter().find(|s| s.name == "fiu").expect("fiu");
+        let mut far = [0.0_f64; 2];
+        for (k, moves) in &shape.moves {
+            if *k == lash {
+                for (p, d) in m.parts[lash].mesh.pos.iter().zip(moves) {
+                    let side = usize::from(p.x < 0.0);
+                    far[side] = far[side].max(d.len());
+                }
+            }
+        }
+        far
+    };
+    let ([left, still], [half, _], [other, right]) = (gone(1.0), gone(0.5), gone(-1.0));
+    assert!(left > 0.004 && still < 1e-9 && other < 1e-9 && (left - right).abs() < 1e-6, "{left} {still} {other} {right}");
+    assert!(half > 0.3 * left && half < 0.8 * left, "half a wink goes {half} of {left}");
+}
+
+#[test]
 fn hands_and_feet_go_where_they_are_taken() {
     let place = |x: f64, y: f64, z: f64| ("at", Arg::Points(vec![[x, y, z]]));
     for who in ["girl", "man"] {
