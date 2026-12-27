@@ -1519,6 +1519,13 @@ impl Hair {
     }
 }
 
+impl Hair {
+    /// Everything its picture depends on.
+    pub(crate) fn in_paint(&self, skin: Rgb) -> String {
+        format!("hair {:?} {skin:?}", (self.color, self.tips, &self.dye, self.shine, self.back, self.tails, self.tail_length, self.cut, self.spiky))
+    }
+}
+
 /// Calm strands, a soft ring of light around the head, deeper roots and fading tips.
 pub fn paint_hair(h: &Hair, skin: Rgb) -> Image {
     let shades = |c: Rgb| [mix3(times(c, 0.66), [0.22, 0.12, 0.26], 0.14), mix3(c.map(|k| (k * 1.40 + 0.09).min(1.0)), [1.0, 0.98, 0.96], 0.22)];

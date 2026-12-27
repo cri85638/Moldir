@@ -5,6 +5,7 @@ pub mod avatar;
 pub mod bend;
 pub mod bodies;
 pub mod body;
+pub mod cache;
 pub mod character;
 pub mod cloth;
 pub mod drape;

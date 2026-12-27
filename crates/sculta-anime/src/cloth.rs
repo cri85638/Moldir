@@ -192,6 +192,7 @@ const UPPER: [[f64; 5]; 11] = [
 const PLEAT: f64 = 0.0045;
 
 /// A finished garment part.
+#[derive(Debug, Clone)]
 pub struct Piece {
     pub name: &'static str,
     pub mesh: Mesh,

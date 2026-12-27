@@ -250,6 +250,7 @@ pub fn spot(u: f64, w: f64) -> Spot {
 /// A triangle of the skin in its picture: at each corner the place there, the colour against the
 /// plain one, and the place on the finished body it comes from, in shares of its height from the
 /// sole to the foot of the neck.
+#[derive(Debug, Clone)]
 pub struct Patch {
     pub uv: [[f32; 2]; 3],
     pub tone: [[f32; 3]; 3],
