@@ -3,11 +3,11 @@
 //! belt in soft folds.
 
 use crate::mesh::Far;
-use super::{folds, shade_of, spot, Piece, Spot, Tailor, Top};
+use super::{Cut, Fabric, FINE, shade_of, spot, Piece, Spot, Tailor, Top};
 use crate::body::{Form, LIMB};
 use crate::garment::Cloth;
 use crate::mesh::{mix, ramp, v, Mesh, Skin};
-use crate::paint::{edge, hash, hex, mix3, oval, stroke, times, tint, Image, Rgb};
+use crate::paint::{edge, hash, hex, mix3, oval, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -175,7 +175,7 @@ impl Tailor<'_> {
                     let ray = ((a * 17.0 + 0.6 * (a * 5.0).sin()).cos() * 0.5 + 0.5).powi(3);
                     p = mix3(p, dark, 0.75 * ray * ramp(0.86, 0.90, y));
                 }
-                Spot::Sleeve(t, k) => {
+                Spot::Sleeve(t, k, _) => {
                     let ring = ((t * 120.0 + 2.0 * (k * 9.0).sin()).cos() * 0.5 + 0.5).powi(4);
                     p = mix3(p, dark, 0.35 * ring * ramp(0.86, 0.93, t));
                 }
@@ -204,9 +204,10 @@ impl Tailor<'_> {
         self.border(out, &m, |p| self.neckline(p, HIGH[0], HIGH[1], HIGH[2], HIGH[3]), ground);
         m.hem(0.0032, |p| if p.arm > 0.05 { 0.030 } else { 0.012 });
         let mesh = self.top_mesh(&m, false);
-        let image = Image::paint(1024, 1024, |u, w| {
+        let folds = self.folds(11, Fabric::COTTON, &Cut { hem: waist, loose: 0.45, sleeve: end, ..self.cut() }, &form, [false, true, true], base);
+        let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
-            let mut p = mix3(base, dark, 0.95 * folds(s, 11));
+            let mut p = base;
             match s {
                 Spot::Torso(a, y) => {
                     p = self.gathers(p, dark, a, y, waist);
@@ -222,7 +223,7 @@ impl Tailor<'_> {
                         p = mix3(p, times(ground, 0.55), edge((y - 0.874).abs() - 0.0010, 0.001));
                     }
                 }
-                Spot::Sleeve(t, k) => {
+                Spot::Sleeve(t, k, _) => {
                     p = mix3(p, dark, 0.7 * edge((t - 0.035).abs() * 0.3 - 0.0007, 0.0014));
                     let y = (end - t) / 0.062;
                     if (0.0..1.0).contains(&y) {
@@ -231,7 +232,7 @@ impl Tailor<'_> {
                 }
                 Spot::Lining => {}
             }
-            p
+            folds.on(p, s)
         });
         out.push(Piece { name: "top", mesh, image, double_sided: true });
         let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { mix(0.430, 0.415, f.male) }, wide: [0.13, 0.20, 0.09].map(|w| w * o.fit.powi(2).clamp(0.5, 2.0)), folds: 15.0, deep: 0.0110 };
@@ -262,12 +263,13 @@ impl Tailor<'_> {
         m.hem(0.0032, |p| if p.arm > 0.3 { 0.004 } else { 0.012 });
         m.line(0.0034, |p| p.arm > 0.47);
         let mesh = self.top_mesh(&m, true);
-        let image = Image::paint(1024, 1024, |u, w| {
+        let folds = self.folds(23, Fabric::COTTON, &Cut { hem: waist, loose: 0.05, sleeve: end + 0.2, ..self.cut() }, &form, [false, true, false], base);
+        let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
             let mut p = base;
             match s {
                 Spot::Torso(a, y) => {
-                    p = self.gathers(mix3(p, dark, 0.6 * folds(s, 23)), dark, a, y, waist);
+                    p = self.gathers(p, dark, a, y, waist);
                     let q = form.at(a, f.y(y));
                     let far = self.neckline(q, line[0], line[1], line[2], line[3]) / f.g(0.0125);
                     // Laced down the front over linen.
@@ -289,7 +291,7 @@ impl Tailor<'_> {
                         p = mix3(p, o.trim, edge(hole, 0.001));
                     }
                 }
-                Spot::Sleeve(t, k) => {
+                Spot::Sleeve(t, k, _) => {
                     p = mix3(p, dark, 0.7 * edge((t - 0.035).abs() * 0.3 - 0.0007, 0.0014));
                     // A band above the elbow, folds that open below it.
                     let y = (t - 0.385) / 0.045;
@@ -301,7 +303,7 @@ impl Tailor<'_> {
                 }
                 Spot::Lining => p = mix3(o.trim, LINEN, 0.35),
             }
-            p
+            folds.on(p, s)
         });
         out.push(Piece { name: "top", mesh, image, double_sided: true });
         let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { 0.040 }, wide: [0.15, 0.19, 0.13].map(|w| w * o.fit.powi(2).clamp(0.5, 2.0)), folds: 17.0, deep: 0.0170 };
@@ -373,16 +375,18 @@ impl Tailor<'_> {
             last = next;
         }
         self.weigh_skirt(&mut m, fall.top);
-        let dark = shade_of(c);
         let tall = (f.y(fall.top) - f.y(fall.hem)) / f.girth;
         let band = 0.0175;
-        let image = Image::paint(1024, 512, |u, w| {
+        let folds = super::relief::Hanging::new([0.62, fall.top - fall.hem], Fabric { many: 0.45, ..Fabric::COTTON }, 73, true, c);
+        let image = Image::paint(FINE, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
             let k = 1.0 - w;
             let wave = fall.wave(a);
             // Valleys lie in shade: narrow and sharp near the belt, broad at the hem.
             let deep = ramp(mix(0.14, 0.34, k), 0.0, wave);
-            let mut p = mix3(c, dark, deep * ramp(0.02, 0.20, k));
+            let open = ramp(0.02, 0.20, k);
+            let lee = (fall.wave(a + 0.01) - wave) / 0.01 / 9.0;
+            let mut p = folds.on(c, u, w, [mix(0.2, 1.6 * wave - 1.0 + 0.5 * k, open), 0.7 * lee.clamp(-1.0, 1.0) * open]);
             let line = ramp(0.075, 0.0, wave) * ramp(0.0, 0.10, k) * ramp(1.02, 0.55, k);
             p = mix3(p, times(c, 0.50), 0.75 * line);
             // Embroidery along the hem.
@@ -517,21 +521,11 @@ impl Tailor<'_> {
         ));
         let c = o.bottom_color;
         let (dark, ink) = (shade_of(c), times(c, 0.55));
-        let image = Image::paint(512, 1024, |u, w| {
+        let folds = super::relief::Legs::new(Fabric { high: 0.55, many: 0.8, ..Fabric::COTTON }, 0.05, 3, c);
+        let image = Image::paint(1024, 1024, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
             let q = [k * 0.10, s];
-            let fold = |pts: &[[f64; 3]]| edge(stroke(q, pts), 0.0022);
-            let mut p = c;
-            // Wrinkles behind the knee and at the ankle, a seam up the back.
-            for d in [
-                fold(&[[0.100, 0.372, 0.0014], [0.074, 0.366, 0.0016], [0.056, 0.371, 0.0002]]),
-                fold(&[[0.100, 0.352, 0.0012], [0.080, 0.347, 0.0014], [0.062, 0.350, 0.0002]]),
-                fold(&[[0.000, 0.104, 0.0010], [0.026, 0.098, 0.0016], [0.050, 0.103, 0.0002]]),
-                fold(&[[0.100, 0.092, 0.0010], [0.074, 0.087, 0.0014], [0.048, 0.092, 0.0002]]),
-                fold(&[[0.000, 0.084, 0.0010], [0.030, 0.079, 0.0014], [0.054, 0.083, 0.0002]]),
-            ] {
-                p = mix3(p, dark, 0.95 * d);
-            }
+            let mut p = folds.on(c, 0.15 + 0.5 * k, s);
             p = mix3(p, dark, 0.8 * edge((0.1 - q[0]).abs() - 0.0006, 0.0012) * ramp(0.54, 0.50, s));
             if s > band - 0.016 { mix3(times(c, 0.90), ink, edge((s - band + 0.016).abs() - 0.0008, 0.0012)) } else { p }
         });

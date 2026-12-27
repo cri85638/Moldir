@@ -2,7 +2,7 @@
 //! ankles and a broad sash with its bow. Over a pleated skirt it is what a shrine maiden wears.
 
 use crate::mesh::Far;
-use super::{beside, folds, shade_of, spot, weave::woven, Bottom, Kind, Piece, Place, Spot, Tailor, Trim, Weave};
+use super::{beside, Cut, Fabric, FINE, spot, weave::woven, Bottom, Kind, Piece, Place, Spot, Tailor, Trim, Weave};
 use crate::body::Form;
 use crate::mesh::{lookup, mix, ramp, smooth, v, Mesh};
 use crate::paint::{edge, mix3, times, Image, Rgb};
@@ -38,17 +38,18 @@ impl Tailor<'_> {
         m.even_edge(8, |p| p.arm < 0.05 && p.share > 0.80);
         m.hem(0.0036, |p| if p.arm > 0.05 { 0.024 } else { 0.012 });
         let print = self.top_print();
+        let folds = self.folds(61, Fabric::COTTON, &Cut { hem: low, loose: 0.42, sleeve: end, ..self.cut() }, &form, [false, maiden, false], base);
         out.push(Piece {
             name: "top",
             mesh: self.top_mesh(&m, false),
-            image: Image::paint(1024, 1024, |u, w| {
+            image: Image::paint(FINE, FINE, |u, w| {
                 let s = spot(u, w);
                 let p = match s {
                     // Between the collars the white cloth under it looks out.
                     Spot::Torso(a, y) if y > 0.845 && a.abs().to_degrees() < lookup(&INSIDE, y)[1] => WHITE,
                     _ => print(s, base),
                 };
-                mix3(p, shade_of(p), 0.8 * folds(s, 61))
+                folds.on(p, s)
             }),
             double_sided: true,
         });
@@ -98,13 +99,15 @@ impl Tailor<'_> {
         m.thicken(0.0030);
         self.weigh_skirt(&mut m, band);
         let (base, tall) = (o.top_color, f.y(band) - f.y(hem));
+        let folds = super::relief::Hanging::new([0.70, 0.62], Fabric { many: 0.40, ..Fabric::COTTON }, 77, false, base);
         out.push(Piece {
             name: "skirt",
             mesh: m,
-            image: Image::paint(1024, 1024, |u, w| {
+            image: Image::paint(FINE, 1024, |u, w| {
                 let at = [u * 1.15, w * tall + 5.0];
                 let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
-                let p = mix3(p, shade_of(p), 0.6 * ramp(0.62, 0.95, (u * 31.0 + 1.0).cos()) * ramp(0.9, 0.3, w));
+                let turn = u * 6.9 * 5.0 + 1.0;
+                let p = folds.on(p, u, w, [0.75 * turn.cos() * ramp(0.95, 0.3, w), 0.5 * turn.sin() * ramp(0.95, 0.3, w)]);
                 mix3(p, times(base, 0.45), 0.75 * edge(u * 1.15 - 0.0030, 0.0015))
             }),
             double_sided: true,
@@ -194,6 +197,7 @@ impl Tailor<'_> {
             let low = ramp(0.36, 0.66, (p.x.abs() - joint.x) / f.arm_length()) * (1.0 - 0.88 * ramp(0.0, 0.75, deep));
             crate::body::pack(vec![(id(format!("{side}UpperArm")), 1.0 - low), (id(format!("{side}LowerArm")), low)])
         });
+        let folds = super::relief::Hanging::new([0.24, 0.16], Fabric { many: 0.6, ..Fabric::COTTON }, 79, false, base);
         out.push(Piece {
             name: "sleeves",
             mesh: m,
@@ -204,7 +208,9 @@ impl Tailor<'_> {
                 let round = (w * 2.0 * PI).cos();
                 let at = [u * 0.62 + 1.0, round * 0.5 * (long + 0.05) + if w > 0.5 { 0.9 } else { 0.0 }];
                 let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
-                let p = mix3(p, shade_of(p), 0.7 * ramp(0.62, 0.95, (round * 7.0 + u * 8.0).sin()) * ramp(0.05, 0.2, u) * ramp(-0.2, 0.5, round));
+                let turn = round * 7.0 + u * 8.0;
+                let much = ramp(0.05, 0.2, u) * ramp(-0.4, 0.4, round);
+                let p = folds.on(p, 2.0 * u, 0.5 - 0.5 * round, [-turn.sin() * much, 0.5 * turn.cos() * much]);
                 mix3(p, lining, edge(0.4965 - u, 0.004))
             }),
             double_sided: true,

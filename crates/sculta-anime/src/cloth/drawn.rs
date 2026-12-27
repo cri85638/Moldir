@@ -1,7 +1,7 @@
 //! Clothes after a picture: a neckline of any form, a smooth skirt, and what is drawn on the cloth.
 
 use crate::mesh::Far;
-use super::{edge, folds, mix, mix3, ramp, shade_of, spot, times, v, Bottom, Image, Mesh, Piece, Rgb, Skin, Spot, Tailor, Top, Vec3, PI};
+use super::{edge, mix, mix3, ramp, shade_of, spot, times, v, Image, Mesh, Piece, Rgb, Skin, Spot, Tailor, Top, Vec3, PI};
 use crate::garment::Point;
 
 /// Which garment something is drawn on.
@@ -174,7 +174,7 @@ impl<'a> Tailor<'a> {
                         Spot::Torso(a, y) => (Cloth::Top, p3.map_or([a.to_degrees(), y], |p| [front(p), f.share(p.y)])),
                         // The picture of a sleeve runs from under the arm to its top and is the same
                         // in front and behind.
-                        Spot::Sleeve(t, k) => (Cloth::Sleeves, [t, 180.0 - 180.0 * k]),
+                        Spot::Sleeve(t, k, _) => (Cloth::Sleeves, [t, 180.0 - 180.0 * k]),
                         Spot::Lining => return c,
                     },
                     "skirt" => (Cloth::Bottom, [360.0 * (u - 0.5), mix(o.hem, self.band(), w)]),
@@ -197,9 +197,9 @@ impl<'a> Tailor<'a> {
                 p.unwrap_or(c)
             };
             piece.image = if name == "top" {
-                Image::cover(1024, 1024, base, &uv, |n, k, [u, w]| draw(u, w, Some(pos[n][0] * k[0] + pos[n][1] * k[1] + pos[n][2] * k[2])))
+                Image::cover(old.w, old.h, base, &uv, |n, k, [u, w]| draw(u, w, Some(pos[n][0] * k[0] + pos[n][1] * k[1] + pos[n][2] * k[2])))
             } else {
-                Image::paint(1024, 1024, |u, w| draw(u, w, None))
+                Image::paint(old.w, old.h, |u, w| draw(u, w, None))
             };
         }
     }
@@ -277,7 +277,8 @@ impl<'a> Tailor<'a> {
         let dress = o.dress;
         let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(super::beside(c)));
         let round = cover.far(0.5 * PI, f.y(super::mix(o.hem, band, 0.4)));
-        let image = Image::paint(1024, 1024, |u, w| {
+        let folds = super::relief::Hanging::new([0.60, tall], super::Fabric { many: 0.55, ..super::Fabric::COTTON }, 71, true, c);
+        let image = Image::paint(super::FINE, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
             let far = ramp(1.0, 0.0, w);
             let wave = (9.0 * a + 0.8 * (2.0 * a).sin()).cos();
@@ -287,8 +288,9 @@ impl<'a> Tailor<'a> {
                     p = mix3(p, print, edge((w * tall - at).abs() - half, 0.0012));
                 }
             }
-            p = mix3(p, shade_of(p), 0.85 * ramp(-0.35, -0.75, wave) * ramp(0.10, 0.45, far) * (deep / 0.030).min(1.0));
-            p = mix3(p, dark, 0.9 * edge((w * tall - 0.012).abs() - 0.0006, 0.0012));
+            let open = ramp(0.05, 0.50, far) * (deep / 0.030).min(1.0);
+            p = folds.on(p, u, w, [wave * open, 0.6 * open * (9.0 * a + 0.8 * (2.0 * a).sin()).sin()]);
+            p = super::seam(p, w * tall - 0.012, a * 0.09, true);
             if dress {
                 p = mix3(p, dark, 0.8 * edge((w - 0.985).abs() - 0.002, 0.003));
             } else if w * tall > tall - 0.020 {
@@ -327,7 +329,7 @@ impl<'a> Tailor<'a> {
             }
             let at = match s {
                 Spot::Torso(a, y) => [a * girth, f.y(y)],
-                Spot::Sleeve(t, k) => [k * f.g(0.110) + 1.0, -crate::body::even(t) * arm],
+                Spot::Sleeve(t, k, _) => [k * f.g(0.110) + 1.0, -crate::body::even(t) * arm],
                 Spot::Lining => return p,
             };
             // The stripes of a kimono run down.
@@ -337,11 +339,8 @@ impl<'a> Tailor<'a> {
 
     /// A top without a collar: its edge at the neck, and the folds all tops share.
     pub(super) fn plain_paint(&self, s: Spot, p: Rgb) -> Rgb {
-        let o = self.outfit;
-        let dark = shade_of(o.top_color);
-        let Spot::Torso(a, y) = s else { return p };
-        // Across a dress the waist is drawn in.
-        if o.dress && o.bottom == Bottom::Skirt { mix3(p, dark, 0.6 * folds(Spot::Torso(a, y - 0.004), 11)) } else { p }
+        let _ = s;
+        p
     }
 }
 

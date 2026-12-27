@@ -1310,7 +1310,7 @@ fn grown_ups_are_whole_under_their_clothes() {
                 m.parts.iter().filter(|p| matches!(p.name, "top" | "trousers" | "socks")).map(|p| &p.mesh).collect()
             }
             let (c, bones) = (c.settled(), Figure::new(c.settled().shape).bones());
-            let tailor = sculta_anime::cloth::Tailor { fig: &Figure::new(c.shape), skin: c.face.skin, bones: &bones, outfit: &c.outfit, seams: Default::default() };
+            let tailor = sculta_anime::cloth::Tailor { fig: &Figure::new(c.shape), skin: c.face.skin, bones: &bones, outfit: &c.outfit, bench: Default::default() };
             let mut over = sculta_anime::fit::over(piece(&m, "body"), &worn(&m), 0.010);
             over.iter_mut().zip(&piece(&m, "body").pos).filter(|(_, p)| tailor.shows_skin(**p)).for_each(|(o, _)| *o = None);
             let count = over.iter().flatten().count();

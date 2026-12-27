@@ -554,7 +554,7 @@ fn a_new_colour_leaves_nothing_of_the_old_one() {
         let c = c.settled();
         let fig = Figure::new(c.shape);
         let bones = fig.bones();
-        let all = Tailor { fig: &fig, skin: c.face.skin, bones: &bones, outfit: &c.outfit, seams: Default::default() }.build();
+        let all = Tailor { fig: &fig, skin: c.face.skin, bones: &bones, outfit: &c.outfit, bench: Default::default() }.build();
         all.iter().map(|p| (p.name, p.mesh.pos.len(), p.image.digest())).collect::<Vec<_>>()
     };
     let c = |k: &'static str, v: &str| (k, text(v));

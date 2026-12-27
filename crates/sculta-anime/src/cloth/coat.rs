@@ -3,7 +3,7 @@
 //! tall boots. All of it is cut from the net of the body like the other clothes.
 
 use crate::mesh::Far;
-use super::{folds, shade_of, spot, Coat, Piece, Spot, Tailor, FALL};
+use super::{Cut, Fabric, FINE, spot, Coat, Piece, Spot, Tailor, FALL};
 use crate::body::{Form, LIMB};
 use crate::drape::Cover;
 use crate::mesh::{mix, ramp, v, Mesh};
@@ -61,7 +61,6 @@ impl Tailor<'_> {
     pub(super) fn tabard(&self, out: &mut Vec<Piece>) {
         let (f, o) = (self.fig, self.outfit);
         let (base, line) = (o.top_color, o.trim);
-        let dark = shade_of(base);
         // The waistband lies under it.
         for p in out.iter_mut().filter(|p| p.name == "trousers") {
             let g = &mut p.mesh;
@@ -74,7 +73,8 @@ impl Tailor<'_> {
         m.cut(|p| end - p.arm);
         self.collar_up(&mut m, &form, 0.966, false, &|_| 0.0);
         m.hem(0.0032, |p| if p.arm > 0.05 { 0.030 } else { 0.012 });
-        out.push(Piece { name: "top", mesh: self.top_mesh(&m, false), image: Image::paint(1024, 1024, |u, w| { let s = spot(u, w); mix3(base, dark, 0.95 * folds(s, 31)) }), double_sided: true });
+        let folds = self.folds(31, Fabric::COTTON, &Cut { hem: 0.645, loose: 0.45, sleeve: end, ..self.cut() }, &form, [false, false, true], base);
+        out.push(Piece { name: "top", mesh: self.top_mesh(&m, false), image: Image::paint(FINE, FINE, |u, w| { let s = spot(u, w); folds.on(base, s) }), double_sided: true });
         let long = if o.top_hem > 0.0 { o.top_hem } else { 0.372 };
         let hem = |a: f64| long + 0.115 * (a.abs() / 0.85).min(1.0) - 0.03 * ramp(1.6, PI, a.abs());
         let top = FALL + 0.010;
@@ -86,10 +86,11 @@ impl Tailor<'_> {
         let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, (j as f64 / f64::from(nj)) as f32]);
         m.thicken(0.003);
         self.weigh_skirt(&mut m, top);
-        let image = Image::paint(1024, 512, |u, w| {
+        let folds = super::relief::Hanging::new([0.55, (top - long).max(0.1)], Fabric { many: 0.6, ..Fabric::COTTON }, 87, true, base);
+        let image = Image::paint(FINE, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
             let up = w * (top - hem(a));
-            let p = mix3(base, line, edge((up - 0.034).abs() - 0.0062, 0.0015) * edge(0.075 - a.abs(), 0.01));
+            let p = mix3(folds.on(base, u, w, [0.0; 2]), line, edge((up - 0.034).abs() - 0.0062, 0.0015) * edge(0.075 - a.abs(), 0.01));
             // A diamond where the two lines would meet.
             mix3(p, line, edge(a.abs() / 0.050 + (up - 0.036).abs() / 0.021 - 1.0, 0.06))
         });
@@ -133,7 +134,7 @@ impl Tailor<'_> {
         }
         let (form, hang) = self.coat_hang(k);
         let (base, trim) = (k.color, k.trim);
-        let (dark, ink) = (shade_of(base), times(base, 0.42));
+        let ink = times(base, 0.42);
         // Open at the throat, closed on the chest, open again from there to the hem.
         let hem = k.hem;
         let open = move |s: f64| if s > 0.90 { 0.42 * ramp(0.905, 0.950, s) } else if s > FALL { 0.36 * ((0.812 - s) / (0.812 - FALL)).max(0.0) } else { mix(0.36, 0.60, (FALL - s) / (FALL - hem)) };
@@ -151,20 +152,21 @@ impl Tailor<'_> {
         m.cut(|p| self.neckline(p.at, 0.0560, 0.9450, 0.9480, 2.2));
         m.cut(|p| if open(p.share) <= 0.0 || p.skin.x > 0.62 * f.shoulder().x { 1.0 } else { p.way - open(p.share) });
         m.hem(0.0040, |p| if p.arm > 0.05 { 0.020 } else { 0.012 });
+        let folds = self.folds(37, Fabric::WOOL, &Cut { hem: low, loose: 0.7, sleeve: end, ..self.cut() }, &form, [false; 3], base);
         out.push(Piece {
             name: "coat",
             mesh: self.top_mesh(&m, false),
-            image: Image::paint(1024, 1024, |u, w| {
+            image: Image::paint(FINE, FINE, |u, w| {
                 let s = spot(u, w);
-                let p = mix3(base, dark, 0.9 * folds(s, 37));
-                match s {
+                let p = base;
+                folds.on(match s {
                     Spot::Torso(a, y) => {
                         let p = if y < 0.93 { seams(p, a) } else { p };
                         if y < 0.812 { mix3(p, trim, edge((a.abs() - open(y)) * 0.14 - 0.021, 0.0015)) } else { p }
                     }
-                    Spot::Sleeve(t, _) => mix3(p, ink, 0.8 * edge((t - 0.035).abs() * 0.3 - 0.0008, 0.0014)),
+                    Spot::Sleeve(t, _, _) => mix3(p, ink, 0.8 * edge((t - 0.035).abs() * 0.3 - 0.0008, 0.0014)),
                     Spot::Lining => p,
-                }
+                }, s)
             }),
             double_sided: true,
         });
@@ -183,17 +185,18 @@ impl Tailor<'_> {
         m.uv[n..].iter_mut().for_each(|u| u[1] = 0.25);
         self.weigh_skirt(&mut m, top);
         let lining = mix3(times(base, 0.52), trim, 0.10);
+        let folds = super::relief::Hanging::new([0.62, (top - hem).max(0.1)], Fabric { many: 0.55, ..Fabric::WOOL }, 89, false, base);
         out.push(Piece {
             name: "coat_skirt",
             mesh: m,
-            image: Image::paint(2048, 512, |u, w| {
+            image: Image::paint(FINE, 1024, |u, w| {
                 if w < 0.49 {
                     return lining;
                 }
                 let s = mix(hem, top, (w - 0.5) * 2.0);
                 let a = mix(open(s), PI, 1.0 - (2.0 * u - 1.0).abs());
                 let r = mix(0.145, 0.225, ((FALL - s) / (FALL - hem)).max(0.0));
-                mix3(seams(base, a), trim, edge((a - open(s)) * r - 0.023, 0.0015))
+                mix3(folds.on(seams(base, a), u, (w - 0.5) * 2.0, [0.0; 2]), trim, edge((a - open(s)) * r - 0.023, 0.0015))
             }),
             double_sided: true,
         });

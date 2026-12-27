@@ -238,7 +238,7 @@ impl Tailor<'_> {
                 }
             }
             Place::Neck => {
-                let seam = self.seams.borrow();
+                let seam = self.bench.seams.borrow();
                 if seam.len() > 3 {
                     let half = line(false, 0.0022).mesh(&seam);
                     m = half.clone();
@@ -307,7 +307,7 @@ impl Tailor<'_> {
         let f = self.fig;
         let r = 0.0058 * f.shape.height * t.size;
         let low = if self.tucked() || self.outfit.bottom == Bottom::Skirt { self.band() + 0.035 } else { 0.690 };
-        let high = if self.seams.borrow().first().is_some_and(|s| f.share(s[0].y) < 0.92) { f.share(self.seams.borrow()[0][0].y) - 0.018 } else { 0.925 };
+        let high = if self.bench.seams.borrow().first().is_some_and(|s| f.share(s[0].y) < 0.92) { f.share(self.bench.seams.borrow()[0][0].y) - 0.018 } else { 0.925 };
         let many = ((high - low) / 0.040).round().max(2.0);
         let mut m = Mesh::default();
         for i in 0..=many as i32 {

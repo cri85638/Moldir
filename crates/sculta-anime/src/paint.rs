@@ -22,6 +22,57 @@ pub fn tint(a: Rgb, b: Rgb) -> Rgb {
     [0, 1, 2].map(|i| (a[i] * b[i]).clamp(0.0, 1.0))
 }
 
+/// Lightness, strength and hue of a colour as the eye sees them (OKLCh), the hue in degrees.
+fn seen(c: Rgb) -> [f64; 3] {
+    let [r, g, b] = c.map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).raised(2.4) });
+    let l = (0.412_221_47 * r + 0.536_332_54 * g + 0.051_445_99 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_55 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_84 * g + 0.629_978_7 * b).cbrt();
+    let (a, b) = (1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_04 * l + 0.782_771_77 * m - 0.808_675_77 * s);
+    [0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_05 * s, a.far(b), b.atan2(a).to_degrees()]
+}
+
+/// The colour that is seen like this, less strong where a screen has none as strong.
+fn shown([l, c, h]: [f64; 3]) -> Rgb {
+    let of = |c: f64| {
+        let (a, b) = (c * h.to_radians().cos(), c * h.to_radians().sin());
+        let [l, m, s] = [l + 0.396_337_78 * a + 0.215_803_76 * b, l - 0.105_561_35 * a - 0.063_854_17 * b, l - 0.089_484_18 * a - 1.291_485_5 * b].map(|v| v * v * v);
+        [4.076_741_66 * l - 3.307_711_6 * m + 0.230_969_93 * s, -1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s, -0.004_196_09 * l - 0.703_418_6 * m + 1.707_614_7 * s]
+    };
+    let mut c = c;
+    while c > 0.004 && of(c).iter().any(|v| !(-0.002..=1.002).contains(v)) {
+        c *= 0.94;
+    }
+    of(c).map(|v| { let v = v.clamp(0.0, 1.0); if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.raised(1.0 / 2.4) - 0.055 } })
+}
+
+/// Degrees the hue turns on the shorter way to violet, `most` at the furthest.
+fn to_violet(h: f64, most: f64) -> f64 {
+    let way = (295.0 - h + 180.0).rem_euclid(360.0) - 180.0;
+    way.signum() * way.abs().min(most)
+}
+
+/// The colour as it is in shadow, 0 as it was to 1 deep: darker, and a little nearer to violet, so
+/// that yellow goes over amber, green over teal, and none turns grey.
+pub fn deeper(c: Rgb, k: f64) -> Rgb {
+    let [l, s, h] = seen(c);
+    let out = shown([l * (1.0 - 0.40 * k), s * (1.0 - 0.12 * k), h + to_violet(h, 22.0 * k)]);
+    // What has no colour of its own takes some of the sky.
+    mix3(out, shown([l * (1.0 - 0.40 * k), 0.045, 290.0]), 0.75 * k * (1.0 - s / 0.05).max(0.0))
+}
+
+/// The colour where light falls on it, 0 as it was to 1 bright.
+pub fn lighter(c: Rgb, k: f64) -> Rgb {
+    let [l, s, h] = seen(c);
+    shown([l + (0.99 - l) * 0.72 * k, s * (1.0 - 0.45 * k), h - to_violet(h, 7.0 * k)])
+}
+
+/// What a colour is multiplied by to stand in shadow, `k` as for [`deeper`].
+pub fn in_shade(c: Rgb, k: f64) -> Rgb {
+    let d = deeper(c, k);
+    [0, 1, 2].map(|i| ((d[i] + 0.02) / (c[i] + 0.02)).clamp(0.30, 0.96))
+}
+
 /// 1 inside, 0 outside, blended over `soft` around `d = 0` (negative is inside).
 pub fn edge(d: f64, soft: f64) -> f64 {
     let t = (0.5 - d / soft).clamp(0.0, 1.0);

@@ -113,6 +113,54 @@ pub fn over(body: &Mesh, clothes: &[&Mesh], back: f64) -> Vec<Option<Met>> {
     body.pos.iter().zip(&body.nrm).map(|(p, n)| cloth.over(*p, *n, back)).collect()
 }
 
+/// A finished garment that others are laid on.
+#[derive(Debug, Default)]
+pub struct Worn {
+    pos: Vec<Vec3>,
+    faces: Vec<[u32; 3]>,
+    near: HashMap<[i32; 3], Vec<u32>>,
+}
+
+impl Worn {
+    #[must_use]
+    pub fn new(g: &Mesh) -> Self {
+        let mut out = Self { pos: g.pos.clone(), faces: g.triangles().collect(), near: HashMap::new() };
+        for (i, t) in out.faces.iter().enumerate() {
+            let p = t.map(|i| out.pos[i as usize]);
+            cells(p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2])).for_each(|c| out.near.entry(c).or_default().push(i as u32));
+        }
+        out
+    }
+
+    /// How far from `p` along `n` its outside lies, at most `reach` to either side.
+    #[must_use]
+    pub fn outside(&self, p: Vec3, n: Vec3, reach: f64) -> Option<f64> {
+        let (from, to) = (p - n * reach, p + n * reach);
+        cells(from.min(to), from.max(to))
+            .filter_map(|c| self.near.get(&c))
+            .flatten()
+            .filter_map(|f| {
+                let c = self.faces[*f as usize].map(|i| self.pos[i as usize]);
+                if (c[1] - c[0]).cross(c[2] - c[0]).normalized().dot(n) < 0.10 {
+                    return None;
+                }
+                through(p, n, c).map(|h| h.0).filter(|far| far.abs() <= reach)
+            })
+            .max_by(f64::total_cmp)
+    }
+
+    /// How far from `p` along `n` its nearest side to the body lies, at most `reach` to either side.
+    #[must_use]
+    pub fn inside(&self, p: Vec3, n: Vec3, reach: f64) -> Option<f64> {
+        let (from, to) = (p - n * reach, p + n * reach);
+        cells(from.min(to), from.max(to))
+            .filter_map(|c| self.near.get(&c))
+            .flatten()
+            .filter_map(|f| through(p, n, self.faces[*f as usize].map(|i| self.pos[i as usize])).map(|h| h.0).filter(|far| far.abs() <= reach))
+            .min_by(f64::total_cmp)
+    }
+}
+
 /// The points of a skin: those that lie in one place are one point.
 struct Net {
     /// Point of each vertex, a vertex of each point, and the points next to it.

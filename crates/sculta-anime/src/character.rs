@@ -63,7 +63,7 @@ pub const DYED: [&str; 8] = ["hair_2", "hair_3", "hair_4", "hair_5", "hair_6", "
 /// How light falls on hair, while it is still in the measure of the head.
 pub(crate) fn lit_hair(g: &mut Mesh) {
     g.smooth_normals();
-    g.blend_normals(0.50, ball_normal);
+    g.blend_normals(0.70, ball_normal);
     // Long hair hangs straight down for the light, or all its locks turn dark at one height.
     for (n, p) in g.nrm.iter_mut().zip(&g.pos) {
         n.y = mix(n.y, n.y.max(0.12), ramp(0.25, -0.05, p.y));
@@ -203,7 +203,7 @@ impl Character {
     fn built(&self) -> Model {
         let fig = Figure::new(self.shape);
         let mut m = Model { name: self.name.clone(), bones: fig.bones(), ..Default::default() };
-        let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit, seams: Default::default() };
+        let tailor = Tailor { fig: &fig, skin: self.face.skin, bones: &m.bones.clone(), outfit: &self.outfit, bench: Default::default() };
         // Lines keep the same weight on the page whatever the size of the head.
         let line = 0.0042 * fig.head.min(0.30);
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
@@ -295,7 +295,7 @@ impl Character {
             let ink = times(image.average(), 0.38);
             // Wide sleeves fold over themselves when an arm bends: their lining draws no line.
             let line_mask = (name == "sleeves").then(|| painted_once("sleeve lines", || Image::paint(64, 4, |u, _| [f64::from(u8::from(u < 0.45)); 3])));
-            self.add(&mut m, name, mesh, Toon { name, image, shade: [0.78, 0.76, 0.88], line, ink, line_mask, double_sided });
+            self.add(&mut m, name, mesh, Toon { name, shade: crate::cloth::relief::Shades::of(image.average()).shade(), image, line, ink, line_mask, double_sided });
         }
         self.gloves(&mut m, &fig, line);
         self.worn(&mut m, &fig, line);
@@ -582,6 +582,26 @@ impl Character {
         }
     }
 
+    /// The shade the hair throws on forehead and cheeks, laid on the picture of the face, which is the
+    /// face as seen from in front. Without it hair looks like a hat.
+    fn shade_face(&self, m: &mut Model, hair: &[&Mesh]) {
+        let Some(t) = m.parts.iter().find(|p| p.name == "face").map(|p| p.toon) else { return };
+        let on = crate::hair::before_the_face(hair);
+        let sum = on.iter().enumerate().fold(0u64, |a, (i, v)| a.wrapping_mul(31).wrapping_add((*v * 16.0) as u64 + i as u64 % 7));
+        let face = m.toons[t].image.clone();
+        let tone = mix3([0.955, 0.80, 0.79], [1.0; 3], 0.08);
+        m.toons[t].image = made_once(format!("shade on the face {:x} {sum:x}", face.digest()), || {
+            face.over(|u, y, c| {
+                // The ear and the rims of the lids have their places at the lower right.
+                if u > 0.885 || y < 0.10 {
+                    return c;
+                }
+                let k = crate::hair::shaded_by(&on, u - 0.5, y);
+                if k > 0.0 { mix3(c, [0, 1, 2].map(|i| c[i] * tone[i]), k) } else { c }
+            })
+        });
+    }
+
     pub fn hair(&self, m: &mut Model, fig: &Figure, line: f64) {
         let bone = m.bones.iter().position(|b| b.name == "head").expect("head bone") as u8;
         let clear = self.clearing(fig);
@@ -596,6 +616,7 @@ impl Character {
                 *s = s.filter(|s| s.0 != k).map(|(c, t)| (c - usize::from(c > k), t));
             }
         }
+        self.shade_face(m, &std::iter::once(&h.hair).chain(h.dyed.iter().map(|d| &d.0)).collect::<Vec<_>>());
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
         // A hat presses it down.
@@ -681,7 +702,7 @@ impl Character {
         h.hair.pos.iter_mut().for_each(|p| *p = fig.head_at(*p));
         let c = self.hair.color;
         // Finer than on skin and cloth: hair has many edges.
-        let toon = Toon { name: "hair", image: painted_once(&self.hair.in_paint(self.face.skin), || paint_hair(&self.hair, self.face.skin)), shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
+        let toon = Toon { name: "hair", image: painted_once(&self.hair.in_paint(self.face.skin), || paint_hair(&self.hair, self.face.skin)), shade: crate::paint::in_shade(c, 0.62), line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false };
         self.add(m, "hair", h.hair, toon);
         for (((mut g, at), [c, tips]), name) in std::mem::take(&mut h.dyed).into_iter().zip(self.hair.palette()).zip(DYED) {
             if g.pos.is_empty() {
@@ -691,7 +712,7 @@ impl Character {
             g.skin = at.iter().map(|s| swung(&chains, s)).collect();
             let own = Hair { color: c, tips, dye: Vec::new(), ..self.hair.clone() };
             let image = painted_once(&own.in_paint(self.face.skin), || paint_hair(&own, self.face.skin));
-            self.add(m, name, g, Toon { name, image, shade: [0.74, 0.67, 0.80], line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false });
+            self.add(m, name, g, Toon { name, image, shade: crate::paint::in_shade(c, 0.62), line: 0.6 * line, ink: mix3(times(c, 0.60), [0.20, 0.10, 0.18], 0.22), line_mask: None, double_sided: false });
         }
         let color = self.hair.tie.or(self.hair_bow).unwrap_or(self.outfit.neck_color);
         for ((mut g, at), (name, color, shade)) in h.trims.into_iter().zip([("hair_ties", color, [0.74, 0.67, 0.80]), ("hair_gold", self.hair.metal, [0.62, 0.50, 0.46]), ("hair_pearls", hex(0xf4ece0), [0.80, 0.74, 0.80])]) {
