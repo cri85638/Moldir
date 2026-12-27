@@ -17,7 +17,8 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 ## 1. Proyecto
 
 - Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
-- La rama vieja `claude/zen-darwin-hyude6` puede seguir en GitHub: desde la sesión no se pueden borrar ramas. No la uses; todo lo suyo está en `god`. La borra el dueño.
+- La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
+- **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
 - El usuario escribe en español, desde el móvil y ahora también desde su computadora, y marca las imágenes en rojo. Responde en español, claro y corto. Exige calidad profesional y no acepta un «terminado» con defectos a la vista. Enséñale imágenes y di con honestidad lo que falta.
 
@@ -67,7 +68,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 **Velocidad en el navegador de pruebas** (sin tarjeta gráfica): abrir 6,3 s; cambiar el color de una sudadera, 0,5 s por paso al arrastrar y 1,3 s al soltar. Memoria del motor: 416 MB. En un teléfono real no se ha medido.
 
-**Sin hacer:** al dueño se le preguntó si quiere rehacer el gesto «Vergüenza» con el estudio de `claude/serene-lamport-epbfnw`; no ha contestado. No lo empieces sin respuesta.
+**Sin hacer:** al dueño se le preguntó si quiere rehacer el gesto «Vergüenza» con el estudio de `handoff/animacion/ESTUDIO.md`; no ha contestado. No lo empieces sin respuesta.
 
 **Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
 
@@ -127,7 +128,7 @@ Diseño y plan: `docs/superpowers/specs/2026-12-27-herramientas-vroid-design.md`
 - Caro sale como en su rama (cambia el 0,018 % de los píxeles) y los otros 28 personajes, idénticos.
 - La piel bajo el traje **no** se oculta en la página (`covered` en `solid.js`): al probarlo quedaban huecos en los bordes. El traje se corta de la propia piel y se dobla con ella (`huecos.mjs`, `traje.mjs`).
 
-**Sin unir:** en `claude/serene-lamport-epbfnw` empezó «personaje de una imagen» (ronda 17b); todo eso ya está aquí. Le queda 1 cambio propio, solo un documento: el estudio de por qué «Vergüenza» se ve robótica (`handoff/animacion/ESTUDIO.md`), con medidas y una propuesta. No cambia ninguna animación. Falta que el dueño diga si se rehace, con video de referencia o con poses a mano.
+**El estudio de `serene`, unido después:** el dueño dijo «Sí, copia el estudio de serene a god». Es el estudio de por qué «Vergüenza» se ve robótica (`handoff/animacion/ESTUDIO.md`), con medidas y una propuesta. No cambia ninguna animación. Falta que el dueño diga si se rehace, con video de referencia o con poses a mano.
 
 ### Ronda 24: lo que falta frente a los generadores profesionales (rama `claude/laughing-clarke-5csyn1`). SIN REVISAR por el dueño
 
@@ -220,6 +221,10 @@ Esa rama une lo aprobado aquí con lo hecho en otro chat. Pidió recrear un pers
 - **Actuación** (`shy.js`, 20 s): dibuja círculos con el pie, se sobresalta, dice «no, no» con las manos, se tapa, espía con un ojo, la pillan, se hace bolita, asoma, se agacha y vuelve a salir con una sonrisa. `Details` pinta rubor, lágrimas, sudor, vapor y las cejas sobre el flequillo. Solo en el visor.
 - **Colisiones:** lo que se pide delante del cuerpo no se empuja hacia atrás; con `rig.rests` la cabeza se apoya en los brazos en vez de empujarlos; la mano de encima cede a la de abajo.
 - **Medido** (Vera, 50 momentos): sin tirones por encima de 26 mm entre cuadros. Quedan unas 10 yemas hasta 17 mm dentro de la manga contraria con los brazos cruzados.
+
+### Ronda 22b: estudio de animación (misma rama). Solo estudio, la animación sigue igual
+
+Pidió: «la rutina […] se avergonzará se ve muy robótica, empezamos por estudiar animación muy a fondo […] dime cuando termines de recopilar información y entender». Resultado, medidas y propuesta en `handoff/animacion/ESTUDIO.md`. **No rehacer la rutina hasta que el dueño diga cómo seguir:** con video de referencia o con poses a mano.
 
 ### Ronda 21b: busto parejo y choques en todo (misma rama). SIN REVISAR por el dueño
 
