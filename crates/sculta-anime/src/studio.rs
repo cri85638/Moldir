@@ -434,7 +434,7 @@ impl Desk {
             }
             c.apply(&self.part(p)?).map_err(|e| format!("{}: {e}", p[0].as_str().unwrap_or_default()))?;
         }
-        let mut m = c.build();
+        let mut m = crate::paint::drafting(r["draft"] == true, || c.build());
         for (at, mesh) in &props {
             avatar::fix(&mut m, at, mesh)?;
         }

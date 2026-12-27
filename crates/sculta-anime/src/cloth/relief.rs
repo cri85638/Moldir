@@ -67,7 +67,7 @@ struct Sheet {
 }
 
 /// Shade, light and the line at the foot of a fold, for every place of a sheet.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Tones {
     w: usize,
     h: usize,
@@ -194,6 +194,27 @@ impl Sheet {
 }
 
 impl Tones {
+    /// The same with soft masses of shade under it, `soft` for a place of the sheet.
+    fn under(mut self, soft: impl Fn(f64, f64) -> f64) -> Self {
+        let step = [(self.high[0] - self.low[0]) / self.w as f64, (self.high[1] - self.low[1]) / self.h as f64];
+        for (i, p) in self.px.iter_mut().enumerate() {
+            let at = [self.low[0] + ((i % self.w) as f64 + 0.5) * step[0], self.low[1] + ((i / self.w) as f64 + 0.5) * step[1]];
+            let soft = soft(at[0], at[1]).min(1.0);
+            let [dark, light, line] = p.map(|v| f64::from(v) / 255.0);
+            *p = [dark + 0.80 * soft * (1.0 - 0.6 * light), light * (1.0 - 0.5 * soft), line * (0.7 + 0.5 * soft)].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        }
+        self
+    }
+
+    /// Less of everything where `much` says so.
+    fn calm(&mut self, much: impl Fn(f64, f64) -> f64) {
+        let step = [(self.high[0] - self.low[0]) / self.w as f64, (self.high[1] - self.low[1]) / self.h as f64];
+        for (i, p) in self.px.iter_mut().enumerate() {
+            let k = much(self.low[0] + ((i % self.w) as f64 + 0.5) * step[0], self.low[1] + ((i / self.w) as f64 + 0.5) * step[1]);
+            *p = p.map(|v| (f64::from(v) * k).round() as u8);
+        }
+    }
+
     fn place(&self, x: f64, y: f64) -> (usize, usize, f64, f64) {
         let of = |v: f64, k: usize, n: usize| {
             let t = ((v - self.low[k]) / (self.high[k] - self.low[k]) * n as f64 - 0.5).clamp(0.0, n as f64 - 1.001);
@@ -441,37 +462,50 @@ fn spot(p: [f64; 2], at: [f64; 2], r: [f64; 2]) -> f64 {
     if q < 1.0 { (1.0 - q).powi(2) } else { 0.0 }
 }
 
+/// Where the cloth turns away or something lies over it, in soft masses.
+fn hollow(d: &Drape, s: Spot) -> f64 {
+    match s {
+        Spot::Torso(a, y) => {
+            let x = a.abs() * 0.09;
+            let q = [x, y];
+            // Under the arms, down the sides, under the collar and at the hem.
+            let mut k = 0.75 * spot(q, [0.140, 0.868], [0.034, 0.052]) + 0.34 * spot(q, [0.142, 0.780], [0.036, 0.130]) + 0.26 * ramp(0.915, 0.965, y) * ramp(0.120, 0.080, x);
+            k += 0.22 * ramp(d.hem + 0.040, d.hem + 0.004, y);
+            let [turn, apex, size] = d.bust;
+            if size > 0.05 {
+                // Under the bust, deepest close to it, and between both sides.
+                let big = size.min(1.6);
+                let q = [x - turn * 0.09, y - (apex - 0.021 * (0.8 + 0.2 * big))];
+                let round = q[1] - 0.010 * (q[0] / 0.030).powi(2);
+                let wide = (1.0 - (q[0] / 0.050).powi(2)).max(0.0);
+                k += 0.85 * big.min(1.15) * wide * if round > 0.0 { ramp(0.0050, 0.0, round) } else { ramp(-0.034, 0.0, round).raised(1.4) };
+                k += 0.22 * big * spot([x, y], [0.0, apex - 0.004], [0.016, 0.040]);
+            }
+            k
+        }
+        Spot::Sleeve(t, _, k) => 0.42 * (0.5 + 0.5 * ((k - 0.11) * std::f64::consts::TAU).cos()).powi(2) + 0.45 * ramp(0.085, 0.030, t) * (0.5 + 0.5 * ((k - 0.10) * std::f64::consts::TAU).cos()) + 0.25 * ramp(d.sleeve - 0.075, d.sleeve - 0.044, t) * f64::from(u8::from(d.cuff)),
+        Spot::Lining => 0.0,
+    }
+}
+
 impl Relief {
     pub fn new(how: Drape, color: Rgb) -> Self {
         let key = format!("{how:?}");
-        Self { torso: made_once(format!("folds {key}"), || Arc::new(torso(&how))), sleeve: made_once(format!("folds of sleeves {key}"), || Arc::new(sleeve(&how))), how, tone: Shades::of(color) }
-    }
-
-    /// Where the cloth turns away or something lies over it, in soft masses.
-    fn hollow(&self, s: Spot) -> f64 {
-        let d = &self.how;
-        match s {
-            Spot::Torso(a, y) => {
-                let x = a.abs() * 0.09;
-                let q = [x, y];
-                // Under the arms, down the sides, under the collar and at the hem.
-                let mut k = 0.75 * spot(q, [0.140, 0.868], [0.034, 0.052]) + 0.34 * spot(q, [0.142, 0.780], [0.036, 0.130]) + 0.26 * ramp(0.915, 0.965, y) * ramp(0.120, 0.080, x);
-                k += 0.22 * ramp(d.hem + 0.040, d.hem + 0.004, y);
-                let [turn, apex, size] = d.bust;
-                if size > 0.05 {
-                    // Under the bust, deepest close to it, and between both sides.
-                    let big = size.min(1.6);
-                    let q = [x - turn * 0.09, y - (apex - 0.021 * (0.8 + 0.2 * big))];
-                    let round = q[1] - 0.010 * (q[0] / 0.030).powi(2);
-                    let wide = (1.0 - (q[0] / 0.050).powi(2)).max(0.0);
-                    k += 0.85 * big.min(1.15) * wide * if round > 0.0 { ramp(0.0050, 0.0, round) } else { ramp(-0.034, 0.0, round).raised(1.4) };
-                    k += 0.22 * big * spot([x, y], [0.0, apex - 0.004], [0.016, 0.040]);
-                }
-                k
-            }
-            Spot::Sleeve(t, _, k) => 0.42 * (0.5 + 0.5 * ((k - 0.11) * std::f64::consts::TAU).cos()).powi(2) + 0.45 * ramp(0.085, 0.030, t) * (0.5 + 0.5 * ((k - 0.10) * std::f64::consts::TAU).cos()) + 0.25 * ramp(d.sleeve - 0.075, d.sleeve - 0.044, t) * f64::from(u8::from(d.cuff)),
-            Spot::Lining => 0.0,
-        }
+        // Folds and soft masses are one before any colour comes to them.
+        let whole = |m: Tones, at: &dyn Fn(f64, f64) -> Spot| Arc::new(m.under(|x, y| hollow(&how, at(x, y))));
+        let trunk = made_once(format!("folds {key}"), || {
+            let mut m = Arc::unwrap_or_clone(whole(torso(&how), &|x, y| Spot::Torso(x / 0.09, y)));
+            // Over the shoulder trunk and sleeve meet, and neither may bring a shade the other lacks.
+            m.calm(|x, y| 1.0 - ramp(0.100, 0.120, x.abs()) * ramp(0.196, 0.172, x.abs()) * ramp(0.878, 0.900, y));
+            Arc::new(m)
+        });
+        let arms = made_once(format!("folds of sleeves {key}"), || {
+            let mut m = Arc::unwrap_or_clone(whole(sleeve(&how), &|x, y| Spot::Sleeve(x / ARM, 0.0, y / GIRTH)));
+            // The same on this side of the shoulder; in the armpit both are dark.
+            m.calm(|x, y| 1.0 - ramp(0.080, 0.037, x / ARM) * ramp(0.04, 0.12, ((y / GIRTH - 0.10 + 0.5).rem_euclid(1.0) - 0.5).abs()));
+            Arc::new(m)
+        });
+        Self { torso: trunk, sleeve: arms, how, tone: Shades::of(color) }
     }
 
     fn tones(&self, s: Spot) -> [f64; 3] {
@@ -507,9 +541,7 @@ impl Relief {
     pub(super) fn on(&self, p: Rgb, s: Spot) -> Rgb {
         let grain = self.grain(s);
         let p = if grain == 0.0 { p } else { p.map(|v| (v * (1.0 + grain)).clamp(0.0, 1.0)) };
-        let [dark, light, line] = self.tones(s);
-        let soft = self.hollow(s).min(1.0);
-        self.tone.on(p, [(dark + 0.80 * soft * (1.0 - 0.6 * light)).min(1.15), light * (1.0 - 0.5 * soft), line * (0.7 + 0.5 * soft)])
+        self.tone.on(p, self.tones(s))
     }
 
     /// How far the cloth stands out there, in shares of the height of the figure.
@@ -527,7 +559,6 @@ impl Relief {
 pub struct Legs {
     tones: Arc<Tones>,
     tone: Shades,
-    hem: f64,
 }
 
 /// Around a leg the sheet is so long.
@@ -583,17 +614,19 @@ fn trousers(fabric: Fabric, hem: f64, cut: i64) -> Tones {
 impl Legs {
     pub fn new(fabric: Fabric, hem: f64, cut: i64, color: Rgb) -> Self {
         let hem = (hem * 200.0).round() / 200.0;
-        Self { tones: made_once(format!("folds of trousers {fabric:?} {hem} {cut}"), || Arc::new(trousers(fabric, hem, cut))), tone: Shades::of(color), hem }
+        let soft = |x: f64, s: f64| {
+            let k = x / LEG;
+            let turn = |at: f64| (0.5 + 0.5 * ((k - at) * std::f64::consts::TAU).cos()).powi(3);
+            // Between the legs, down the outside and at the end.
+            let leg = ramp(0.575, 0.535, s);
+            leg * (0.50 * turn(0.92) + 0.22 * turn(0.40)) + 0.55 * spot([k.min(1.0 - k) * LEG, s], [0.0, 0.545], [0.030, 0.034]) + 0.25 * ramp(hem + 0.034, hem + 0.004, s)
+        };
+        Self { tones: made_once(format!("folds of trousers {fabric:?} {hem} {cut}"), || Arc::new(trousers(fabric, hem, cut).under(soft))), tone: Shades::of(color) }
     }
 
     /// A colour with the folds on it, `k` around the leg and `s` high.
     pub fn on(&self, p: Rgb, k: f64, s: f64) -> Rgb {
-        let [dark, light, line] = self.tones.at(k * LEG, s);
-        let turn = |at: f64| (0.5 + 0.5 * ((k - at) * std::f64::consts::TAU).cos()).powi(3);
-        // Between the legs, down the outside and at the end.
-        let leg = ramp(0.575, 0.535, s);
-        let soft = leg * (0.50 * turn(0.92) + 0.22 * turn(0.40)) + 0.55 * spot([k.min(1.0 - k) * LEG, s], [0.0, 0.545], [0.030, 0.034]) + 0.25 * ramp(self.hem + 0.034, self.hem + 0.004, s);
-        self.tone.on(p, [(dark + 0.80 * soft * (1.0 - 0.6 * light)).min(1.15), light * (1.0 - 0.5 * soft), line * (0.7 + 0.5 * soft)])
+        self.tone.on(p, self.tones.at(k * LEG, s))
     }
 }
 

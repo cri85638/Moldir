@@ -39,6 +39,29 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
+### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `claude/zen-darwin-hyude6`). SIN REVISAR por el dueño
+
+> «Mejora los mechoñes de pelo, la ropa y sus texturas, son deficientes investiga cómo hacer que la calidad sea muy buena»
+
+**Qué se estudió.** Las páginas de artistas (80.lv, Clip Studio, Adobe) están bloqueadas por la red; solo dieron extractos por el buscador. Lo que más enseñó fue abrir las muestras de VRoid (`madjin/vrm-samples`, `AvatarSample_A/B/C` y Seed-san) y mirar sus texturas: `S/e/ref` (`ver.mjs`, `tex.py`). No se copió nada de ellas.
+
+- **Pelo profesional:** degradado fuerte de raíz oscura a punta clara, una banda de brillo nítida con dientes, debajo manchas anchas más suaves, y muy pocas líneas largas que se afinan. Nosotros poníamos rayitas parejas.
+- **Ropa profesional:** pliegues anchos de luz y sombra con un lado duro y otro suave, que nacen donde la tela tira. Nosotros dibujábamos rayas.
+
+**Qué cambió:**
+
+- **Color de sombra** (`deeper`, `lighter`, `in_shade` en `paint.rs`, en OKLCh): cada sombra conserva su color y gira un poco hacia el violeta. Antes el rubio se ensuciaba.
+- **Textura del pelo** (`drawn_locks`, `paint_hair` en `hair.rs`): el dibujo no depende del color y se guarda una sola vez.
+- **Forma del pelo:** `Lock::turned` pone los puntos donde el mechón dobla (contornos lisos con los mismos triángulos). Coletas de pocos mechones anchos que abrazan la forma (`TAIL`). Pelo recogido con mechones más anchos.
+- **Sombra del flequillo sobre la cara** (`before_the_face`, `shaded_by`, `shade_face`). Con `show="bald"` no sale.
+- **Pliegues** (`cloth/relief.rs`): ya no son rayas. Cada uno es un lomo con lado empinado y lado plano en un mapa de alturas; la luz saca sombra, brillo y línea al pie. `Relief` (torso y mangas), `Legs` (pantalones), `Hanging` (faldas, delantal, capa, abrigo, kimono). `Fabric` dice qué tela es. Un pliegue que cruzaría varios no se pone. También mueven la malla (`rise`), salvo bajo otra prenda.
+- **Mangas:** cada una tiene su mitad de la imagen; antes delante y detrás compartían un octavo. **Lo pintado sobre mangas en proyectos anteriores cambia de sitio.** El torso no se movió.
+- **Cuellos:** `settle` hunde la capa de abajo donde un cuello la taparía; saco y suéter se cortan con `neckline`; el suéter lleva una tira tejida (`knitted`). `laid` acuesta corbata, solapas y bolsillos sobre la prenda real, solo por debajo del cuello.
+- **Costuras, hilo, punto tejido y sombra de solapas** (`seam`, `grain`, `beside_edge`).
+- **Editor:** las imágenes de ropa son de 2048. Mientras se arrastra un control se pintan a 1024 (`draft`) y al soltar se terminan (`borrador.mjs`).
+
+**Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
+
 ### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `claude/zen-darwin-hyude6`). SIN REVISAR por el dueño
 
 > «Crea una nueva rama y copia todas las herramientas de de Vroid en rust»
@@ -501,6 +524,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 17 | Cara estilizada, boca, mandíbula y maxila | **Eliminada** en la ronda 22: «está horrible» |
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 25 | Las herramientas de VRoid Studio, en Rust y en el editor web | Hecha; **sin revisar** |
+| 26 | Pelo, ropa y texturas de calidad profesional | Hecha; **sin revisar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -642,4 +666,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/zen-darwin-hyude6`. Lee entero `handoff/HANDOFF.md` y síguelo. La ronda 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) está hecha y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto sculta-anime en la rama `claude/zen-darwin-hyude6`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

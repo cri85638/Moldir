@@ -69,12 +69,17 @@ impl Tailor<'_> {
         }
     }
 
+    /// What the wrap hangs over.
+    pub(super) fn wrap_cover(&self) -> crate::drape::Cover {
+        self.fig.skirt_cover(self.band(), 0.0085, [0.015, 0.030, 0.012])
+    }
+
     /// A straight tube, a little narrower at the ankles, the left front over the right.
     fn wrap(&self, out: &mut Vec<Piece>, ink: Rgb) {
         let (f, o) = (self.fig, self.outfit);
         let band = self.band();
         let hem = if o.top_hem > 0.0 { o.top_hem } else { 0.052 };
-        let cover = f.skirt_cover(band, 0.0085, [0.015, 0.030, 0.012]);
+        let cover = self.wrap_cover();
         let over = |s: f64| mix(-0.30, 0.10, ramp(band, hem, s));
         let (nj, ni) = (17, 64);
         let rows: Vec<Vec<Vec3>> = (0..=nj)
@@ -186,7 +191,8 @@ impl Tailor<'_> {
             }
             last = Some(ids);
         }
-        let mut m = m.both_sides();
+        // Both have the same picture, not one mirrored: its other half is the lining.
+        m.append(&m.mirrored());
         // It goes with the arm it lies on, and what hangs below stays with the upper arm when the
         // elbow bends.
         let joint = f.shoulder();
@@ -207,7 +213,8 @@ impl Tailor<'_> {
                 }
                 let round = (w * 2.0 * PI).cos();
                 let at = [u * 0.62 + 1.0, round * 0.5 * (long + 0.05) + if w > 0.5 { 0.9 } else { 0.0 }];
-                let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
+                // Stripes run along the arm, as they do on the sleeve it hangs from.
+                let p = woven(o.weave, at, base, ink);
                 let turn = round * 7.0 + u * 8.0;
                 let much = ramp(0.05, 0.2, u) * ramp(-0.4, 0.4, round);
                 let p = folds.on(p, 2.0 * u, 0.5 - 0.5 * round, [-turn.sin() * much, 0.5 * turn.cos() * much]);

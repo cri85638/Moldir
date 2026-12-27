@@ -209,7 +209,7 @@ impl Character {
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
         let skin_shade = [0.965, 0.810, 0.785];
 
-        let clothes = made_once(format!("clothes {:?} {:?} {:?}", self.shape, self.outfit, self.face.skin), || tailor.build());
+        let clothes = made_once(format!("clothes {} {:?} {:?} {:?}", crate::paint::draft(), self.shape, self.outfit, self.face.skin), || tailor.build());
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
         let whole = fig.whole();

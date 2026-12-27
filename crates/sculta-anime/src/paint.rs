@@ -119,6 +119,22 @@ thread_local! {
     /// handed out again right now.
     static KEPT: RefCell<Vec<(String, Vec<Image>)>> = const { RefCell::new(Vec::new()) };
     static TAPE: RefCell<Option<Tape>> = const { RefCell::new(None) };
+    /// Whether the largest pictures are painted at half their size for now.
+    static DRAFT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Paints the largest pictures at half their size while `f` runs, when `draft` says so: enough to
+/// see what a control does while a hand still moves it.
+pub fn drafting<T>(draft: bool, f: impl FnOnce() -> T) -> T {
+    let old = DRAFT.replace(draft);
+    let out = f();
+    DRAFT.set(old);
+    out
+}
+
+/// Whether they are drafts now; what keeps a finished garment has to know.
+pub fn draft() -> bool {
+    DRAFT.get()
 }
 
 struct Tape {
@@ -131,11 +147,12 @@ struct Tape {
 /// painting them again. The key must hold everything the pictures depend on. Painting takes most
 /// of the time a character needs, and most changes leave most pictures as they were.
 pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
+    let key = &if DRAFT.get() { format!("{key} draft") } else { key.to_string() };
     // A phone has no room for more: about forty large pictures.
     const MOST: usize = 120_000_000;
     let known = KEPT.with(|k| {
         let mut k = k.borrow_mut();
-        let i = k.iter().position(|e| e.0 == key)?;
+        let i = k.iter().position(|e| e.0 == *key)?;
         // The latest used is the last to go.
         let e = k.remove(i);
         k.push(e);
@@ -170,6 +187,7 @@ impl Image {
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
     pub fn paint(w: usize, h: usize, f: impl Fn(f64, f64) -> Rgb) -> Self {
+        let (w, h) = if DRAFT.get() && w * h > 2_000_000 { (w / 2, h / 2) } else { (w, h) };
         let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
         Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
     }

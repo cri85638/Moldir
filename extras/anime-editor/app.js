@@ -41,7 +41,7 @@ class App {
   /** Waits until the engine has everything that was chosen. */
   async settled() { if (this.pending) await this.rebuild(); while (this.busy) await this.busy; }
   commit(force) {
-    if (!this.dirty && !force) return; this.dirty = false; this.past.splice(this.at + 1); this.past.push(copy(this.doc)); if (this.past.length > 160) this.past.shift(); this.at = this.past.length - 1; this.store.keep(this.doc); this.steps();
+    if (!this.dirty && !force) return; this.dirty = false; this.past.splice(this.at + 1); this.past.push(copy(this.doc)); if (this.past.length > 160) this.past.shift(); this.at = this.past.length - 1; this.store.keep(this.doc); this.steps(); if (this.rough) this.soon(0);
   }
   go(by) { if (this.dirty) this.commit(); const to = this.at + by; if (to < 0 || to >= this.past.length) return; this.tool?.cancel?.(); this.at = to; this.doc = copy(this.past[to]); this.adopt(); this.store.keep(this.doc); this.steps(); this.draw(); this.rebuild(); }
   steps() { this.back.disabled = this.at <= 0; this.forth.disabled = this.at >= this.past.length - 1; this.title(); }
@@ -52,12 +52,13 @@ class App {
   async assets() { for (const [id, data] of Object.entries(this.doc.assets)) if (!this.known.has(id)) { this.known.add(id); await this.engine.ask({ do: 'asset', name: id, data }); } }
   asset(id, data) { this.doc.assets[id] = data; return this.assets(); }
 
-  /** Makes the figure from the recipe. One at a time; what changed meanwhile is made next. */
-  async rebuild() {
-    clearTimeout(this.timer); if (this.busy) { this.again = true; return this.busy; } this.pending = false;
+  /** Makes the figure from the recipe. One at a time; what changed meanwhile is made next. While a control is
+   *  still held large pictures are drafts; they are finished when it is let go, or when the hand rests. */
+  async rebuild(fine) {
+    clearTimeout(this.timer); clearTimeout(this.rest); if (this.busy) { this.again = true; return this.busy; } this.pending = false; const draft = this.dirty && !fine;
     const slow = setTimeout(() => this.note('Actualizando…'), 260);
-    this.busy = (async () => { const sent = copy(this.doc); try { await this.show(await this.engine.ask({ do: 'make', base: sent.base, parts: calls(sent, this.hair.lifted), hair: this.mode === 'hair' })); this.good = sent; this.refusals = 0; } catch (e) { this.refused(e, sent); } })();
-    await this.busy; clearTimeout(slow); this.busy = null; if (this.again) { this.again = false; return this.rebuild(); }
+    this.busy = (async () => { const sent = copy(this.doc); try { await this.show(await this.engine.ask({ do: 'make', base: sent.base, parts: calls(sent, this.hair.lifted), hair: this.mode === 'hair', draft })); this.rough = draft; this.good = sent; this.refusals = 0; } catch (e) { this.refused(e, sent); } })();
+    await this.busy; clearTimeout(slow); this.busy = null; if (this.again) { this.again = false; return this.rebuild(); } if (this.rough) { if (this.dirty) this.rest = setTimeout(() => this.rebuild(true), 700); else return this.rebuild(true); }
   }
   /** What the engine refuses is taken back, so that nobody is left with a character that cannot be shown. */
   refused(e, sent) {

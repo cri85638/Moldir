@@ -1180,7 +1180,10 @@ impl Hair {
                 })
                 .collect();
             let broad = thick < 0.35;
-            self.add(parts, &Lock { path, steps, d: [0.62, 1.0 + len * l.min(1.0) / DROP], width: 0.070 * wide * slim * width, thick, root: if broad { 0.17 } else { 0.24 }, taper: if broad { 0.52 } else { 0.46 }, end: 0.0, id: k, layer: if away < 0.5 { 0 } else if broad { 1 + usize::from(i % 2 == 0) } else { 2 }, zone: Zone::Tail, with: None, wide: Vec::new(), made: None }, Some(n), clear);
+            let (full, taper) = (0.070 * wide * slim * width, if broad { 0.52 } else { 0.46 });
+            // Gathered by the tie they are narrow, and spread below it.
+            let wide: Vec<f64> = steps.iter().map(|f| full * mix(0.26, 1.0, smooth((f - 0.14) / 0.26)) * (1.0 - ((f - taper) / (1.0 - taper)).max(0.0).raised(1.45)).max(0.015)).collect();
+            self.add(parts, &Lock { path, steps, d: [0.62, 1.0 + len * l.min(1.0) / DROP], width: full, thick, root: 0.24, taper, end: 0.0, id: k, layer: if away < 0.5 { 0 } else if broad { 1 + usize::from(i % 2 == 0) } else { 2 }, zone: Zone::Tail, with: None, wide, made: None }, Some(n), clear);
         }
     }
 
@@ -1229,7 +1232,8 @@ impl Hair {
 
     /// Sweep a leaf-shaped section along the lock.
     fn add(&self, parts: &mut HairParts, l: &Lock, chain: Option<usize>, clear: &dyn Fn(Vec3, bool, bool) -> Vec3) {
-        let l = l.turned(if l.with.is_some() || l.layer == 0 { 11.0 } else { 7.0 });
+        // Ringlets turn all the way: they do with fewer for every turn.
+        let l = l.turned(if self.curls > 0.0 { 19.0 } else if l.with.is_some() || l.layer == 0 { 11.0 } else { 7.0 });
         if self.detail < 1.0 && l.path.len() > 4 {
             return Self { detail: 1.0, ..Self::default() }.add_plain(parts, &l.thinned(self.detail), chain, clear, self.detail < 0.75);
         }
@@ -1508,7 +1512,7 @@ impl Lock {
     /// A whole lock falls in front of the shoulder or behind it, whatever its waves do.
     fn in_front(&self) -> bool {
         // One from a picture is told by where it ends.
-        self.path[self.path.len() * if self.wide.is_empty() { 2 } else { 3 } / 4].z > MID.z + 0.08
+        self.path[self.path.len() * if self.wide.is_empty() || self.zone == Zone::Tail { 2 } else { 3 } / 4].z > MID.z + 0.08
     }
 }
 

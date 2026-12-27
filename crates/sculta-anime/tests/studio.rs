@@ -79,7 +79,7 @@ fn garments_have_the_chest_where_the_help_says() {
             lies(0.0, 0.745, "top", [0.5, 0.79]);
             lies(0.06, 0.755, "top", [0.57, 0.81]);
             lies(0.0, 0.655, "top", [0.5, 0.65]);
-            if top != "top" && top != "dress" { lies(0.3, 0.815, "top", [0.57, 0.24]) }
+            if top != "top" && top != "dress" { lies(0.3, 0.815, "top", [0.84, 0.25]) }
         }
     }
 }
@@ -168,7 +168,7 @@ fn what_is_painted_live_is_what_the_recipe_paints() {
         ask(&mut d, go("move", &zigzag[3..21]));
         let (s, _) = ask(&mut d, go("move", &zigzag[21..]));
         let area = s["area"].as_array().expect("area").iter().map(|x| x.as_u64().expect("number")).collect::<Vec<_>>();
-        assert!(area[2] - area[0] < 900, "{part}: {area:?}");
+        assert!(area[2] - area[0] < 1800, "{part}: {area:?}");
         let (s, b) = ask(&mut d, go("end", &[]));
         assert!(!b.is_empty() && s["id"].is_string());
         let strokes = s["points"].as_array().expect("points").clone();

@@ -1,0 +1,7 @@
+// borrador.mjs : while a slider is held the figure follows with drafts; let go, everything is as fine as ever.
+import { open } from './ed.mjs';
+const { b, p, errors, wait } = await open({ quiet: 200 }); await p.evaluate(() => window.editor.open({ v: 2, name: 'x', base: 'girl', bare: false, state: { top: { word: 'hoodie', color: '#e08a3a' } } })); await wait(200);
+const size = () => p.evaluate(() => { let n = 0; window.editor.stage.scene.traverse((o) => { const m = [o.material].flat()[0]; if (o.isMesh && m?.name === 'top') n = m.map?.image?.width ?? n; }); return n; });
+const first = await size(), r = await p.evaluate(async () => { const e = window.editor, t = []; for (let i = 0; i < 6; i++) { const a = performance.now(); e.edit((s) => { s.top.color = `#${(0x304080 + i * 0x0a0600).toString(16)}`; }); await e.rebuild(); t.push(Math.round(performance.now() - a)); } return t; });
+const held = await size(); await p.evaluate(() => { window.editor.commit(); }); await wait(200); const last = await size(); await p.evaluate(() => window.editor.edit((s) => { s.top.color = '#406040'; })); await p.waitForTimeout(3500); const rested = await size();
+console.log('lado de la imagen:', first, 'al arrastrar', held, 'al soltar', last, 'al descansar', rested, '| ms por paso', r.join(' ')); console.log(first === last && held < last && rested === last ? 'bien' : 'MAL ', errors.length, 'errores'); await b.close();

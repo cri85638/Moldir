@@ -663,7 +663,7 @@ impl Tailor<'_> {
     /// upper one, seen from a place deep in the chest, and what a collar hides of the edge below it
     /// goes.
     fn settle(&self, out: &mut [Piece]) {
-        const ORDER: [&str; 7] = ["shirt", "collar", "dickey", "top", "border", "lapel", "hood"];
+        const ORDER: [&str; 6] = ["shirt", "collar", "dickey", "top", "border", "lapel"];
         // The collar of a sailor or a shirt lies on the top, that of a shirt under something below it.
         let inner = matches!(self.outfit.top, Top::Sweater | Top::Blazer);
         let rank = |n: &str| match n { "collar" if !inner => Some(7), "dickey" => Some(2), n => ORDER.iter().position(|o| *o == n) };
@@ -810,7 +810,7 @@ impl Tailor<'_> {
         if let Some(on) = &*self.bench.worn.borrow() {
             // Round the neck the form is better than what was cut there; see [`Tailor::settle`].
             let (high, low) = (self.fig.y(0.940), self.fig.y(0.912));
-            laid(&mut pts, on, |j, i| off(i as f64 / ni, j as f64 / nj).max(0.0012), |y| ramp(high, low, y));
+            laid(&mut pts, on, |j, i| off(i as f64 / ni, j as f64 / nj), |y| ramp(high, low, y));
         }
         let mut m = Mesh::grid(&pts, |j, i| [(i as f64 / ni) as f32, (j as f64 / nj) as f32]);
         m.thicken(0.0016);
@@ -847,7 +847,10 @@ impl Tailor<'_> {
         // Each garment is painted again only when a colour of its own has changed, or the way it is cut.
         let (o, form) = (self.outfit, format!("{:?}", self.outfit.in_form()));
         let mut out = Vec::new();
-        let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {form}"), || sew(&mut out));
+        // Neither half looks at the measures of the other.
+        let trunk = format!("{:?}", Outfit { flare: 1.0, hem: 0.0, socks: 0.0, shoes: Shoes::None, ..o.in_form() });
+        let legs = format!("{:?}", Outfit { sleeve: 0.0, puff: 0.0, fit: 1.0, neckline: None, ..o.in_form() });
+        let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {}", match what { "upper" => &trunk, "lower" => &legs, _ => &form }), || sew(&mut out));
         step("swimsuit", format!("{:?}", o.swim), &|out| self.swimsuit(out));
         step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
         step("lower", format!("{:?}", (o.bottom_color, o.ink[1])), &|out| self.lower(out));
@@ -1108,7 +1111,9 @@ impl Tailor<'_> {
                     let mut p = common(s, base);
                     match s {
                         Spot::Torso(a, y) => {
-                            p = mix3(p, dark, 0.80 * beside_edge(&LAPEL, a, y, 0.011));
+                            // Little on top of the shoulder, where the sleeve begins right beside it.
+                            let top = ramp(40.0, 12.0, (a.abs().to_degrees() - 92.0).abs());
+                            p = mix3(p, dark, 0.80 * (1.0 - 0.75 * top) * beside_edge(&LAPEL, a, y, 0.011));
                             p = mix3(p, ink, 0.7 * edge((a - 0.02).abs() * 0.09 - if y < 0.790 { 0.0008 } else { -1.0 }, 0.0012));
                             // Shade under the buttons and the flaps of the pockets, and a crest.
                             for b in BUTTONS {

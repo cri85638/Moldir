@@ -459,13 +459,17 @@ impl Tailor<'_> {
         let band = self.band();
         let (low, high) = (band - 0.012 * t.size, band + 0.036 * t.size);
         let skirt = self.skirt_face();
+        let wrap = (self.outfit.bottom == Bottom::Wrap).then(|| self.wrap_cover());
         let lies = |a: f64, s: f64, off: f64| -> Vec3 {
             let y = f.y(s);
             let p = form.at(a, y);
-            // Over the band of a skirt as well.
+            // Over the band of a skirt as well, and over the wrap of a kimono.
             let q = skirt.as_ref().filter(|_| s < band).map(|at| at(a, s));
             let far = |p: Vec3| v(p.x, 0.0, p.z + f.g(0.025)).len();
-            let p = q.filter(|q| far(*q) > far(p)).unwrap_or(p);
+            let mut p = q.filter(|q| far(*q) > far(p)).unwrap_or(p);
+            if let Some(w) = &wrap {
+                p = p.lerp(w.at(a, y) + v(a.sin(), 0.0, a.cos()) * 0.0085, ramp(band - 0.015, band - 0.040, s));
+            }
             p + v(a.sin(), 0.0, a.cos()) * off
         };
         let rows: Vec<Vec<Vec3>> = (0..=6)
@@ -486,15 +490,22 @@ impl Tailor<'_> {
         out.push(Piece { name: "sash", mesh: m, image, double_sided: true });
         let a = match t.at { Place::Plain => return, Place::Front => 0.0, Place::Side => 0.95, _ => PI };
         let s = 0.5 * (low + high);
-        let p = lies(a, s, 0.012);
+        // Clear of the wide sleeves that hang beside it.
+        let p = lies(a, s, if wrap.is_some() { 0.024 } else { 0.012 });
         let n = v(a.sin(), 0.0, a.cos());
-        let size = f.g(if t.at == Place::Back { 0.082 } else { 0.050 }) * t.size;
+        let size = f.g(if wrap.is_some() { 0.064 } else if t.at == Place::Back { 0.082 } else { 0.050 }) * t.size;
         let hem = if skirt.is_some() { self.outfit.hem } else { 0.45 };
         let long = (0.55 * (band - hem)).clamp(0.05, 0.22);
         // Over rows of ruffles it lies further out.
         let more = if self.outfit.trims.iter().any(|t| t.at == Place::Tiers) { f.g(0.016) } else { 0.0 };
         let mut m = Self::tied(p, n, size, size * 0.27, &|side, t, k| lies(a + (side * (0.10 + 0.42 * t) * size + k) / f.g(0.125), s - 0.010 - long * t, 0.010 - 0.002 * t + more * ramp(0.0, 0.25, t)));
-        if skirt.is_some() { self.bind_skirt(&mut m, band) } else { self.weigh(&mut m) }
+        if skirt.is_some() {
+            self.bind_skirt(&mut m, band);
+        } else if wrap.is_some() {
+            self.weigh_skirt(&mut m, band);
+        } else {
+            self.weigh(&mut m);
+        }
         out.push(Piece { name: "sash_bow", mesh: m, image: Self::tied_image(c), double_sided: true });
     }
 }
