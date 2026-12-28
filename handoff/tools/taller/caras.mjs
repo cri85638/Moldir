@@ -20,6 +20,6 @@ await load('girl', { head: { jaw: 1.06, blush: 0.6 } }); await go('cara', 'cabez
 // A whole face takes the place of single eyes and brows, keeps colours, and its freckles can be taken off like any others.
 await load('girl', { head: { jaw: 1.06, blush: 0.6 }, eyes: { word: 'idol', gap: 1.03 }, brows: { word: 'dot', color: '#aa3322' }, mouth: { width: 1.3, lips: '#c8485e' } }); await go('cara', 'cabeza'); await tap('Pecosa'); s = await p.evaluate(() => window.editor.doc.state);
 say(s.head.word === 'sunny' && !s.head.jaw && s.head.blush === 0.6 && !s.eyes && JSON.stringify(s.brows) === '{"color":"#aa3322"}' && JSON.stringify(s.mouth) === '{"lips":"#c8485e"}' && s.marks?.length === 1, `una cara entera: ${JSON.stringify(s)}`);
-await tap('Suave'); s = await p.evaluate(() => window.editor.doc.state); say(s.head.word === 'soft', `y de vuelta: ${JSON.stringify(s)}`);
+await tap('Suave'); s = await p.evaluate(() => window.editor.doc.state); say(s.head.word === 'soft' && !s.marks, `y de vuelta: ${JSON.stringify(s)}`);
 await p.evaluate(() => window.editor.stage.frame('face')); await wait(700); await shot('caras');
 console.log(bad, 'mal;', errors.length, 'errores'); await b.close();

@@ -130,13 +130,18 @@ class App {
   choose(p, w) {
     if (p === 'head' && w in PEOPLE) return this.person(w);
     const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'dye', 'locks'], top: w === 'swimsuit' ? ['neckwear', 'bottom', 'socks'] : ['neckwear'], eyes: ['lashes'] }[p] ?? [], kept = { body: ['skin'], head: ['width', 'depth', 'crown', 'cheeks', 'jaw', 'chin', 'point', 'ears', 'elf', 'blush', 'hatch'], hair: ['color', 'tips', 'metal', 'ahoge', 'seed'], eyes: ['gap', 'y'], lashes: ['color'], brows: ['color'], iris: ['left', 'pupil', 'light'] }[p] ?? [];
-    this.edit((s) => { const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
+    this.edit((s) => { if (p === 'head') this.unfreckled(s); const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
+  }
+  /** The freckles that came with a face go with it, unless they were changed. */
+  unfreckled(s) {
+    if (s.head?.word !== 'sunny' || !s.marks) return;
+    s.marks = s.marks.filter((m) => m.word !== 'freckles' || Object.keys(m).length > 1); if (!s.marks.length) delete s.marks;
   }
   /** A whole face takes the place of what was chosen for eyes, brows, nose and mouth, but not of their colours. */
   person(w) {
     const only = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => keys.includes(k)));
     this.edit((s) => {
-      s.head = { ...only(s.head, ['depth', 'crown', 'ears', 'elf', 'blush', 'hatch']), word: w };
+      this.unfreckled(s); s.head = { ...only(s.head, ['depth', 'crown', 'ears', 'elf', 'blush', 'hatch']), word: w };
       for (const [p, keys] of Object.entries({ eyes: [], lashes: ['color'], brows: ['color'], nose: [], mouth: ['lips'] })) { const kept = only(s[p], keys); if (Object.keys(kept).length) s[p] = kept; else delete s[p]; }
       if (w === 'sunny' && !s.marks?.some((m) => m.word === 'freckles')) (s.marks ??= []).push({ word: 'freckles' });
     }, { done: true });
