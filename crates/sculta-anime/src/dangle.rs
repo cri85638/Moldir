@@ -66,7 +66,8 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
     m.balls.extend(legs(m, skin));
     let legs_end = m.balls.len();
     let body: Vec<usize> = (0..first).filter(|i| ["hips", "spine", "chest", "upperChest"].contains(&m.bones[m.balls[*i].bone].name.as_str())).collect();
-    for (part, k) in pieces {
+    let many = pieces.len();
+    for (n, (part, k)) in pieces.into_iter().enumerate() {
         let Some(root) = m.bones.iter().position(|b| b.name == k.from) else { continue };
         let axis = m.bones[root].at;
         let g = &m.parts[part].mesh;
@@ -79,7 +80,7 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
             continue;
         }
         // Chains fall away where there is no room for all of them; with less than six it is not worth it.
-        let room = 254_usize.saturating_sub(m.bones.len());
+        let room = 254_usize.saturating_sub(m.bones.len()) / (many - n);
         let down = if (top - low) > 0.62 { k.down + 1 } else { k.down };
         let mut round = k.round;
         while round * (down + 1) > room { round -= 1 }
