@@ -49,6 +49,14 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
+### Ronda 32: ropa de playa. SOLO PROPUESTA: falta el sí del dueño
+
+«Bien haz lo que falta, pero primero agrega a la vestimenta todo tipo de vestimenta de playa común, antes de desarrollarla me debes mostrar lo que vas a agregar». **Nada está desarrollado.** Se le enseñaron siete hojas con figurines planos (`handoff/tools/playa/hojas.mjs`): 62 prendas y accesorios (6 son mejoras de algo que ya hay), 6 estampados, 3 telas y 4 conjuntos.
+
+- Trajes de baño, licras, neoprenos, pareo de vestido y vestido tejido: solo Mujer y Hombre. Chica y Chico llevan la ropa suelta, el calzado y los accesorios; el Chico, además, short de baño y bermuda, siempre con playera o camisa.
+- No se proponen tangas ni cortes mínimos.
+- Después de la playa va lo que falta de la ronda 31, en este orden: puntos del traje de baño al correr, kimono en el `.vrm`, lazo del delantal con capa, vestidos largos y estrechos, velocidad, y `caras.mjs` completa.
+
 ### Ronda 31: ropa que se comporta como la real (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
 
 > «Agrégala, arregla todo lo que dices que falta y ajusta la ropa, que la ropa simule la real con sus diferentes materiales y su interacción con el cuerpo y entre sí. Detecta el tipo de material de la ropa y la tencion en ella con el cuerpo. Lo principal ahorita es la ropa, también busca una biblioteca de textura open source que puedas usar para mejores texturas de ropa»
