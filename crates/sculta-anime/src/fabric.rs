@@ -124,16 +124,16 @@ impl Fabric {
         match self {
             Fabric::Cotton => s,
             Fabric::Linen => Stuff { sheen: 0.05, edge: 0.26, ..s },
-            Fabric::Denim => Stuff { sheen: 0.04, edge: 0.22, form: 0.09, shine: 0.0, ..s },
+            Fabric::Denim => Stuff { sheen: 0.04, edge: 0.22, form: 0.20, shine: 0.0, ..s },
             Fabric::Twill => Stuff { sheen: 0.07, shine: 0.03, ..s },
             Fabric::Wool => Stuff { sheen: 0.20, edge: 0.30, shine: 0.0, ..s },
             Fabric::Knit => Stuff { sheen: 0.18, edge: 0.32, shine: 0.0, ..s },
             Fabric::Corduroy => Stuff { sheen: 0.22, edge: 0.26, ..s },
             Fabric::Fleece => Stuff { sheen: 0.24, edge: 0.34, shine: 0.0, ..s },
-            Fabric::Silk => Stuff { sheen: 0.10, edge: 0.20, form: 0.12, shine: 0.30, tight: 16.0, metal: 0.45, ..s },
-            Fabric::Satin => Stuff { sheen: 0.06, edge: 0.16, form: 0.16, shine: 0.55, tight: 26.0, metal: 0.55, ..s },
+            Fabric::Silk => Stuff { sheen: 0.10, edge: 0.20, form: 0.20, shine: 0.30, tight: 16.0, metal: 0.45, ..s },
+            Fabric::Satin => Stuff { sheen: 0.06, edge: 0.16, form: 0.24, shine: 0.55, tight: 26.0, metal: 0.55, ..s },
             Fabric::Velvet => Stuff { sheen: 0.62, edge: 0.24, form: -0.06, deep: 1.35, shine: 0.0, ..s },
-            Fabric::Leather => Stuff { sheen: 0.02, edge: 0.18, form: 0.12, shine: 0.42, tight: 34.0, metal: 0.10, ..s },
+            Fabric::Leather => Stuff { sheen: 0.02, edge: 0.18, form: 0.22, shine: 0.42, tight: 34.0, metal: 0.10, ..s },
         }
     }
 
@@ -142,17 +142,17 @@ impl Fabric {
         let f = Feel::COTTON;
         match self {
             Fabric::Cotton => f,
-            Fabric::Linen => Feel { fold: 2.4e4, full: 0.006, ..f },
-            Fabric::Denim => Feel { fold: 7.0e4, shear: 2.0e5, weight: 1.35, form: 6.0, full: 0.0, ..f },
-            Fabric::Twill => Feel { fold: 3.4e4, weight: 1.1, form: 4.0, ..f },
-            Fabric::Wool => Feel { fold: 4.5e4, weight: 1.25, form: 6.0, full: 0.0, ..f },
-            Fabric::Knit => Feel { thread: 5.0e5, shear: 3.0e4, fold: 2.2e4, weight: 1.2, form: 3.0, full: 0.008, ..f },
-            Fabric::Corduroy => Feel { fold: 4.0e4, weight: 1.2, form: 4.5, ..f },
-            Fabric::Fleece => Feel { thread: 7.0e5, fold: 4.0e4, weight: 1.15, form: 3.5, full: 0.006, ..f },
-            Fabric::Silk => Feel { fold: 3.0e3, shear: 2.0e4, weight: 0.8, air: 4.0, form: 1.5, full: 0.008, ..f },
-            Fabric::Satin => Feel { fold: 6.0e3, shear: 3.0e4, weight: 1.05, form: 1.5, full: 0.006, ..f },
-            Fabric::Velvet => Feel { fold: 2.0e4, weight: 1.35, form: 2.5, ..f },
-            Fabric::Leather => Feel { fold: 1.6e5, shear: 4.0e5, weight: 1.5, form: 9.0, full: 0.0, ..f },
+            Fabric::Linen => Feel { fold: 1.0e4, full: [0.070, 0.022], ..f },
+            Fabric::Denim => Feel { fold: 2.4e4, shear: 2.0e5, weight: 1.35, form: 0.6, full: [0.085, 0.014], ..f },
+            Fabric::Twill => Feel { fold: 9.0e3, weight: 1.1, form: 0.25, full: [0.090, 0.018], ..f },
+            Fabric::Wool => Feel { fold: 2.6e4, weight: 1.25, form: 1.6, full: [0.035, 0.006], ..f },
+            Fabric::Knit => Feel { thread: 6.0e5, shear: 3.0e4, fold: 1.4e4, weight: 1.2, form: 0.4, full: [0.080, 0.022], ..f },
+            Fabric::Corduroy => Feel { fold: 1.8e4, weight: 1.2, form: 0.5, full: [0.075, 0.014], ..f },
+            Fabric::Fleece => Feel { thread: 8.0e5, fold: 1.8e4, weight: 1.15, form: 0.5, full: [0.080, 0.024], ..f },
+            Fabric::Silk => Feel { fold: 1.6e3, shear: 2.0e4, weight: 0.8, air: 4.0, form: 0.2, full: [0.080, 0.030], ..f },
+            Fabric::Satin => Feel { fold: 3.0e3, shear: 3.0e4, weight: 1.05, form: 0.3, full: [0.080, 0.026], ..f },
+            Fabric::Velvet => Feel { fold: 9.0e3, weight: 1.35, form: 0.4, full: [0.070, 0.020], ..f },
+            Fabric::Leather => Feel { fold: 7.0e4, shear: 4.0e5, weight: 1.5, form: 1.6, full: [0.040, 0.004], ..f },
         }
     }
 }

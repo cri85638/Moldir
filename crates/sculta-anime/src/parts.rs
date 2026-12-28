@@ -63,7 +63,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("strand", &["lock", "tail", "free"], &["points", "width", "lift", "layer", "mirror", "behind", "depth", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"]),
     ("strands", &COMBS, &["from", "to", "count", "start", "length", "uneven", "sweep", "spread", "lift", "full", "curl", "seed", "mirror", "layer", "width", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips"]),
     ("swing", &ZONE_NAMES, &["stiff", "drag", "gravity", "limit", "bones", "fixed", "room"]),
-    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
+    ("wear", &GARMENTS, &["color", "fabric", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &["at", "turn", "size"]),
     ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
@@ -1203,11 +1203,39 @@ impl Character {
         out
     }
 
+    /// Which of the fabrics of an outfit a garment is made of.
+    fn cloth_of(name: &str) -> Option<usize> {
+        Some(match name {
+            "top" | "dress" | "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "kimono" | "tunic" | "gown" | "tabard" => 0,
+            "skirt" | "shorts" | "pants" | "hose" => 1,
+            "jacket" | "cardigan" | "vest" => 2,
+            "coat" | "cape" | "apron" => 3,
+            _ => return None,
+        })
+    }
+
     fn dress(&mut self, name: &str, part: &Part) -> Result<(), String> {
+        let (cloth, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| a.0 == "fabric");
+        let kind = |o: &crate::cloth::Outfit| (o.top, o.bottom, o.layer.map(|l| l.kind));
+        let was = kind(&self.outfit);
+        self.put_on(name, &Part { args: rest, ..part.clone() })?;
+        // Another garment brings its own cloth.
+        let now = kind(&self.outfit);
+        let f = &mut self.outfit.fabric;
+        if was.0 != now.0 { f[0] = None }
+        if was.1 != now.1 { f[1] = None }
+        if was.2 != now.2 { f[2] = None }
+        let Some((_, a)) = cloth.first() else { return Ok(()) };
+        let Some(which) = Self::cloth_of(name) else { return Err(format!("\"{name}\" takes no fabric=")) };
+        f[which] = Some(word("fabric", a, &crate::fabric::FABRICS)?);
+        Ok(())
+    }
+
+    fn put_on(&mut self, name: &str, part: &Part) -> Result<(), String> {
         let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
         let only = |keys: &[&str]| match part.args.iter().find(|a| !keys.contains(&a.0.as_str())) {
             Some((k, _)) if keys.is_empty() => Err(format!("\"{name}\" takes no {k}=")),
-            Some((k, _)) => Err(format!("\"{name}\" takes no {k}= (valid: {})", keys.join(", "))),
+            Some((k, _)) => Err(format!("\"{name}\" takes no {k}= (valid: {}{})", keys.join(", "), if Self::cloth_of(name).is_some() { ", fabric" } else { "" })),
             None => Ok(()),
         };
         let paint = |k: &str, slot: &mut Rgb| -> Result<(), String> {

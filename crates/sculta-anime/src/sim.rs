@@ -50,12 +50,13 @@ pub struct Feel {
     pub weight: f32,
     pub air: f32,
     pub form: f32,
-    /// How much longer its threads are than the cut asks for: the fullness that makes folds.
-    pub full: f32,
+    /// How much longer its threads are than the cut asks for, along limbs and trunk and round them: the
+    /// fullness that makes folds.
+    pub full: [f32; 2],
 }
 
 impl Feel {
-    pub const COTTON: Self = Self { thread: 1.2e6, shear: 6.0e4, fold: 1.6e4, weight: 1.0, air: 3.0, form: 3.0, full: 0.004 };
+    pub const COTTON: Self = Self { thread: 1.2e6, shear: 6.0e4, fold: 6.0e3, weight: 1.0, air: 3.0, form: 0.4, full: [0.055, 0.018] };
 }
 
 /// What the wind and the floor do.
@@ -106,7 +107,7 @@ fn reach(name: &str, p: F, a: &Marks) -> f32 {
     let pit = ease(0.025 * k, 0.095 * k, ((x - a.shoulder + 0.01 * k).powi(2) + (y - a.arm + 0.055 * k).powi(2)).sqrt());
     k * match name {
         "top" | "coat" | "jacket" | "vest" if pit < 1.0 => 0.002 + (upper(0.066) - 0.002).max(0.0) * pit,
-        "trousers" => 0.012 * ease(a.hip - 0.05 * k, a.hip - 0.17 * k, y) + 0.020 * ease(a.hip - 0.16 * k, a.knee + 0.06 * k, y) + 0.016 * ease(a.knee - 0.02 * k, a.foot + 0.02 * k, y) + 0.026 * (-((y - a.knee) / (0.080 * k)).powi(2)).exp(),
+        "trousers" => 0.014 * ease(a.hip - 0.05 * k, a.hip - 0.17 * k, y) + 0.022 * ease(a.hip - 0.16 * k, a.knee + 0.06 * k, y) + 0.030 * ease(a.knee - 0.02 * k, a.foot + 0.02 * k, y) + 0.020 * (-((y - a.knee) / (0.090 * k)).powi(2)).exp(),
         "skirt" => 0.26 * ease(a.hip + 0.05 * k, a.hip - 0.30 * k, y),
         "top" | "coat" => upper(0.062),
         "jacket" | "vest" => upper(0.070),
@@ -284,6 +285,17 @@ fn carried(rest: &[F], skin: &[Skin], bones: &[[f32; 12]], out: &mut Vec<F>) {
     }));
 }
 
+/// Where the limbs are at rest.
+#[derive(Clone, Copy)]
+struct Limbs<'a> {
+    /// Which one every bone belongs to.
+    names: &'a [u8],
+    /// Below this height two legs are two.
+    crotch: f32,
+    /// How far out arms begin, and how high they are.
+    arm: (f32, f32),
+}
+
 /// One garment that moves.
 struct Sheet {
     name: &'static str,
@@ -301,6 +313,8 @@ struct Sheet {
     /// Points of the lining, with the outer face that each goes with and the place on it.
     lining: Vec<(u32, u32, [f32; 3])>,
     room: Vec<f32>,
+    /// The two points beside each point of an edge, along that edge.
+    rim: Vec<(u32, u32, u32)>,
     limb: Vec<u8>,
     /// How near it may come to skin of its own limb, to other skin, and to cloth.
     gap: Vec<[f32; 3]>,
@@ -335,8 +349,8 @@ pub struct Sim {
     same: Vec<u32>,
     sheets: Vec<Sheet>,
     riders: Vec<Rider>,
-    /// Which limb every bone belongs to, and how high two legs are two.
-    legs: (Vec<u8>, f32),
+    /// Which limb every bone belongs to, how high two legs are two, and where arms begin.
+    legs: (Vec<u8>, f32, (f32, f32)),
     pub world: World,
     /// Small steps to a frame.
     pub steps: usize,
@@ -424,7 +438,7 @@ impl Sim {
         sheets.iter_mut().for_each(Sheet::ease_room);
         if sheets.is_empty() { return None }
         let riders = Self::ride(m, &sheets);
-        let legs = (names, marks.thigh - 0.05 * marks.k);
+        let legs = (names, marks.thigh - 0.05 * marks.k, (marks.shoulder + 0.02 * marks.k, marks.arm));
         Some(Self { wall, same, sheets, riders, legs, world: World { wind: F::default(), floor: 0.0 }, steps: 5, calm: 1.0, bones: Vec::new() })
     }
 
@@ -436,7 +450,7 @@ impl Sim {
     /// The same clothes lying the same way, with nets that have no thread longer than `edge` metres.
     pub fn finer(self, m: &Model, edge: f64) -> Self {
         let bones = self.bones.clone();
-        let legs = (&self.legs.0[..], self.legs.1);
+        let legs = Limbs { names: &self.legs.0, crotch: self.legs.1, arm: self.legs.2 };
         let sheets: Vec<Sheet> = self
             .sheets
             .iter()
@@ -478,6 +492,11 @@ impl Sim {
             c.was.clone_from(&c.s);
             c.x.clone_from(&c.s);
             c.v.iter_mut().for_each(|v| *v = F::default());
+            // Nothing folds that is perfectly even: a hair's breadth here and there decides where.
+            let out = ways(&c.x, &c.outer);
+            for i in 0..c.x.len() {
+                if c.room[i] > 0.004 { let p = c.rest[i].0; let n = crate::paint::hash((p[0] * 71.0) as i64 * 7919 + (p[1] * 53.0) as i64 * 104_729 + (p[2] * 61.0) as i64 * 31) as f32; c.x[i] += out[i] * (0.0012 * n) }
+            }
         }
     }
 
@@ -666,11 +685,11 @@ impl Sheet {
         let room = mesh.pos.iter().map(|p| reach(name, F::of(*p), marks)).collect();
         let gap = vec![[0.0035, 0.0030, 0.0022]; mesh.pos.len()];
         let gone = vec![F::default(); mesh.pos.len()];
-        Self::sewn(name, part, mesh, shell, room, gap, gone, (names, marks.thigh - 0.05 * marks.k), feel)
+        Self::sewn(name, part, mesh, shell, room, gap, gone, Limbs { names, crotch: marks.thigh - 0.05 * marks.k, arm: (marks.shoulder + 0.02 * marks.k, marks.arm) }, feel)
     }
 
     /// The same garment with a finer net, lying as this one does.
-    fn finer(&self, edge: f64, legs: (&[u8], f32)) -> Self {
+    fn finer(&self, edge: f64, legs: Limbs) -> Self {
         let round = if matches!(self.name, "skirt" | "coat_skirt" | "cape" | "apron") { 0.0 } else { 0.75 };
         let fine = finer(&self.mesh, edge, round);
         let x = self.whole();
@@ -690,11 +709,23 @@ impl Sheet {
 
     /// A net from a mesh, with what is known of each corner of it.
     #[allow(clippy::too_many_arguments)]
-    fn sewn(name: &'static str, part: usize, mesh: Mesh, shell: Vec<bool>, rooms: Vec<f32>, gaps: Vec<[f32; 3]>, gone: Vec<F>, (names, crotch): (&[u8], f32), feel: Feel) -> Self {
+    fn sewn(name: &'static str, part: usize, mesh: Mesh, shell: Vec<bool>, rooms: Vec<f32>, gaps: Vec<[f32; 3]>, gone: Vec<F>, Limbs { names, crotch, arm }: Limbs, feel: Feel) -> Self {
         let all: Vec<F> = mesh.pos.iter().map(|p| F::of(*p)).collect();
         // Two legs that touch at rest stay two.
         let leg = |i: usize| if name == "trousers" { let l = limb_of(names, &mesh.skin[i]); if l >= 3 && all[i].0[1] < crotch { i32::from(l) } else { 0 } } else { 0 };
-        let first = joined(&all, leg);
+        let mut first = joined(&all, leg);
+        // Slivers, whose points lie a hair apart, would come undone: they are one point.
+        fn root(of: &mut [u32], mut i: usize) -> usize { while of[i] as usize != i { of[i] = of[of[i] as usize]; i = of[i] as usize } i }
+        for t in mesh.triangles() {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (a, b) = (a as usize, b as usize);
+                if (all[a] - all[b]).len() < 0.0013 && leg(a) == leg(b) {
+                    let (p, q) = (root(&mut first, a), root(&mut first, b));
+                    first[p.max(q)] = p.min(q) as u32;
+                }
+            }
+        }
+        for i in 0..first.len() { first[i] = root(&mut first, i) as u32 }
         let mut id = vec![NONE; all.len()];
         let (mut rest, mut skin, mut room, mut gap, mut x) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for i in 0..all.len() {
@@ -740,6 +771,18 @@ impl Sheet {
                 }
             }
         }
+        // Cloth has more length than the body needs: where the two part it folds.
+        let sleeve = |p: F| { let [x, y, _] = p.0; x.abs() > arm.0 && (y - arm.1).abs() < 0.22 };
+        let hung = matches!(name, "skirt" | "coat_skirt" | "cape" | "apron" | "sleeves");
+        let more = |a: u32, b: u32| {
+            if hung { return 1.0 }
+            let (p, q) = (rest[a as usize], rest[b as usize]);
+            let d = (q - p).unit().0;
+            let c = if sleeve(p) && sleeve(q) { d[0] } else { d[1] };
+            // Not within the breadth of a finger tip: no cloth folds as small as that.
+            let own = ease(0.003, 0.009, (q - p).len());
+            1.0 + own * (feel.full[1] + (feel.full[0] - feel.full[1]) * c * c)
+        };
         let free = |a: u32, b: u32| room[a as usize] > 0.0015 || room[b as usize] > 0.0015;
         let (mut threads, mut slants, mut folds) = (Vec::new(), Vec::new(), Vec::new());
         for k in &keys {
@@ -747,15 +790,21 @@ impl Sheet {
             let l = len(k.0, k.1);
             // The slant of a quad is the longest side of both its faces: it gives way more easily.
             let slant = d != NONE && [len(k.0, c), len(k.1, c), len(k.0, d), len(k.1, d)].iter().all(|o| l > 1.12 * o);
+            let l = l * more(k.0, k.1);
             if free(k.0, k.1) { if slant { slants.push((k.0, k.1, l)) } else { threads.push((k.0, k.1, l)) } }
             if d != NONE && c != d && free(c, d) { folds.push((c, d, len(c, d))) }
         }
         let limb = skin.iter().map(|s| limb_of(names, s)).collect();
+        let mut sides: HashMap<(u32, u32), u32> = HashMap::new();
+        for t in &outer { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { *sides.entry((a.min(b), a.max(b))).or_insert(0) += 1 } }
+        let mut beside: Vec<Vec<u32>> = vec![Vec::new(); rest.len()];
+        for k in keys.iter().filter(|k| sides.get(k) == Some(&1)) { beside[k.0 as usize].push(k.1); beside[k.1 as usize].push(k.0) }
+        let rim = beside.iter().enumerate().filter(|(_, l)| l.len() == 2).map(|(i, l)| (i as u32, l[0], l[1])).collect();
         let n = rest.len();
         let mut mean: Vec<f32> = threads.iter().map(|t| t.2).collect();
         mean.sort_by(f32::total_cmp);
         let thick = (0.55 * mean.get(mean.len() / 4).copied().unwrap_or(0.006)).clamp(0.0025, 0.0060);
-        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
+        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rim, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
     }
 
     /// How far a place on one of its outer faces has gone from where the bones carry it.
@@ -886,8 +935,9 @@ impl Sheet {
         let drag = (-(f.air * calm) * h).exp();
         let fall = F([0.0, -9.81 * f.weight * h * h, 0.0]) + world.wind * (h * h / f.weight.max(0.2));
         let most = 0.012_f32;
-        // What hangs from a band has no form of its own to go back to but the way it falls.
-        let own = match self.name { "skirt" | "coat_skirt" | "cape" | "apron" | "sleeves" => 0.0, _ => 1.0 };
+        // What hangs from a band goes back to its cut only as far as to keep its width.
+        let form = match self.name { "skirt" | "coat_skirt" | "cape" | "apron" => 0.45, "sleeves" => 0.15, _ => f.form };
+        let back = 1.0 - (-h * form).exp();
         let mut old = self.x.clone();
         for it in 0..steps {
             let (u0, u1) = (it as f32 / steps as f32, (it + 1) as f32 / steps as f32);
@@ -898,8 +948,7 @@ impl Sheet {
                 let mut go = self.v[i] * (h * drag) + fall;
                 let l = go.len();
                 if l > most { go = go * (most / l) }
-                // Of its own accord it goes back to its cut, tight cloth at once.
-                let back = 1.0 - (-h * (f.form * own + 0.10 / self.room[i])).exp();
+                // Of its own accord it goes back to its cut, but slowly.
                 self.x[i] = self.x[i] + go + (to - self.x[i]) * back;
             }
             self.pull(fold, 2);
@@ -1017,13 +1066,17 @@ impl Sheet {
             }
             for i in 0..n { if self.room[i] > 0.0015 && many[i] > 0.0 { d[i] = d[i].to(sum[i] * (1.0 / many[i]), 0.5) } }
         }
+        // A hem runs in longer waves than the cloth above it.
+        for _ in 0..5 * rounds {
+            let old: Vec<F> = self.rim.iter().map(|r| (d[r.1 as usize] + d[r.2 as usize]) * 0.5).collect();
+            for (r, m) in self.rim.iter().zip(old) { if self.room[r.0 as usize] > 0.0015 { d[r.0 as usize] = d[r.0 as usize].to(m, 0.5) } }
+        }
         for i in 0..n { self.x[i] = self.s[i] + d[i] }
     }
 
     /// Threads draw their ends together, or push them apart.
     fn pull(&mut self, give: f32, kind: usize) {
         let list = [&self.threads, &self.slants, &self.folds][kind];
-        let full = if kind == 2 { 1.0 } else { 1.0 + self.feel.full };
         for (a, b, l) in list {
             let (i, j) = (*a as usize, *b as usize);
             let (wa, wb) = (f32::from(u8::from(self.room[i] > 0.0015)), f32::from(u8::from(self.room[j] > 0.0015)));
@@ -1032,9 +1085,9 @@ impl Sheet {
             let d = self.x[j] - self.x[i];
             let now = d.len();
             if now < 1e-9 { continue }
-            let c = now - l * full;
-            // Pressed together cloth gives way sideways long before its threads do.
-            let give = if kind == 0 && c < 0.0 { give * 6.0 + 0.6 } else { give };
+            let c = now - l;
+            // Pressed together it gives way sideways before its threads do: that is a fold.
+            let give = if kind == 0 && c < 0.0 { give * 6.0 + 0.05 } else { give };
             let q = d * (c / (now * (w + give)));
             self.x[i] += q * wa;
             self.x[j] -= q * wb;
@@ -1199,11 +1252,15 @@ pub struct Drape {
     /// Seconds it takes to come into the pose, and to come to rest in it.
     pub time: [f64; 2],
     pub wind: [f64; 3],
+    /// Seconds the fine nets have to find their folds.
+    pub fine: f64,
+    /// How often unrest is ironed out at the end.
+    pub iron: usize,
 }
 
 impl Default for Drape {
     fn default() -> Self {
-        Self { on: true, edge: 0.015, time: [0.5, 0.4], wind: [0.0; 3] }
+        Self { on: true, edge: 0.0135, time: [0.5, 0.4], wind: [0.0; 3], fine: 0.35, iron: 1 }
     }
 }
 
@@ -1241,10 +1298,10 @@ pub fn drape(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Dr
         sim = sim.finer(rest, how.edge);
         sim.calm = 3.0;
         if std::env::var("RELOJ").is_ok() { eprintln!("listo fino {:.2}", clock.elapsed().as_secs_f64()) }
-        for _ in 0..(0.25 * FPS) as usize { sim.step(&bones, (1.0 / FPS) as f32) }
+        for _ in 0..(how.fine * FPS) as usize { sim.step(&bones, (1.0 / FPS) as f32) }
     }
     if std::env::var("RELOJ").is_ok() { eprintln!("fino {:.2}", clock.elapsed().as_secs_f64()) }
-    sim.finish(5);
+    sim.finish(how.iron);
     if std::env::var("RELOJ").is_ok() { eprintln!("fin {:.2}", clock.elapsed().as_secs_f64()) }
     for (part, mut g) in sim.pieces(rest) {
         g.pos.iter_mut().for_each(|p| p.y -= low);

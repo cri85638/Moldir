@@ -615,8 +615,13 @@ impl Tailor<'_> {
         let f = self.fig;
         let joint = f.shoulder();
         let mut m = Cloth::new(&self.net(), |p| p.share > low - 0.045 && p.arm < end + 0.16);
+        // Over the chest cloth lies evenly, whatever the net of the skin under it is like.
+        let chest = |p: &crate::garment::Point| ramp(1.95, 1.60, p.way) * ramp(0.735, 0.765, p.share) * ramp(0.930, 0.905, p.share) * ramp(-0.01, -0.09, p.arm);
+        m.untie(f.g(0.0150), |p| chest(p) > 0.05);
+        m.finer(|p| chest(p) > 0.25 && p.arm <= -0.12 && p.share <= 0.885);
         // Arms that hardly show do with the net of the skin.
         m.finer(|p| if p.arm > 0.05 { !plain } else { p.arm > -0.12 || p.share > 0.885 });
+        m.spread(50, chest);
         for at in steps {
             m.slice(|p| at - p.arm);
         }
@@ -641,6 +646,7 @@ impl Tailor<'_> {
             p.share = mix(p.share, f.share(p.at.y), own);
             p.way = if p.skin.x == 0.0 { p.way } else { mix(p.way, form.way(p.at), own * (1.0 - ramp(0.880, 0.925, p.share) * ramp(0.35, 0.60, p.skin.x / joint.x))) };
         }
+        m.lay_picture(120, |p| chest(p) > 0.05);
         m
     }
 

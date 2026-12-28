@@ -296,8 +296,10 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                 let ids = tri.map(|i| i as usize);
                 let p = ids.map(|i| r.at[i]);
                 let front = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
+                // Which way it looks by its normals: a needle of a face may have turned over in a fold.
+                let faces = (r.nrm[ids[0]] + r.nrm[ids[1]] + r.nrm[ids[2]]).dot(back) / 3.0;
                 if front || t.double_sided {
-                    let turn = if front { 1.0 } else { -1.0 };
+                    let turn = if front || faces > 0.10 { 1.0 } else { -1.0 };
                     let slope = high.and_then(|_| stuff.relief(g, tri));
                     cover(&p, fw, [top, end], |i, k, z| {
                         if z <= seen[i].z {
@@ -328,7 +330,8 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                         seen[i] = Seen { z, n: folded(way), c: old, ink: false, open, part: n as u16 };
                     });
                 }
-                if !r.hull.is_empty() {
+                // The pen goes round what turns away, not over what looks at the viewer.
+                if !r.hull.is_empty() && faces < 0.45 {
                     let o = ids.map(|i| r.hull[i]);
                     if (o[1][0] - o[0][0]) * (o[2][1] - o[0][1]) - (o[2][0] - o[0][0]) * (o[1][1] - o[0][1]) > 0.0 {
                         cover(&o, fw, [top, end], |i, k, z| {
@@ -660,6 +663,7 @@ fn look(c: &Cell, t: &crate::model::Toon, l: &crate::finish::Light, own: bool, s
         return [0, 1, 2].map(|i| (base[i] * k.min(1.0 + 0.5 * (k - 1.0)) * mix(1.0, hour[i], s.hour) * photo.light_color[i] + l.glow[i]).min(1.0));
     }
     let facing = c.n.dot(eye).clamp(0.0, 1.0);
+    let aside = (light - eye * (0.86 * light.dot(eye)) + up * 0.25).normalized();
     let shade = if own || t.shade != [1.0; 3] { t.shade } else { s.shade };
     // Shade: the colour of the thing under the sky, or over the floor.
     let high = 0.5 + 0.5 * c.n.dot(up);
@@ -668,7 +672,8 @@ fn look(c: &Cell, t: &crate::model::Toon, l: &crate::finish::Light, own: bool, s
     let narrow = (1.0 - (1.0 - c.open) * photo.occlusion) * (1.0 - (1.0 - c.furrow) * photo.occlusion.min(1.0));
     // Narrow places are not grey: skin turns red there, cloth takes its own shade once more.
     let hollow = [0, 1, 2].map(|i| mix(s.hollow[i] * deep[i], 1.0, narrow.clamp(0.0, 1.0)));
-    let form = mix(1.0 - s.form, 1.0 + 0.35 * s.form, smooth(0.5 + 0.5 * c.n.dot(light)));
+    // Even in full light the form shows: what leans towards the lamp is brighter than what leans away.
+    let form = mix(1.0 - s.form, 1.0 + 0.55 * s.form, smooth(0.5 + 0.72 * c.n.dot(aside)));
     let mut out = [0, 1, 2].map(|i| {
         let on = c.lit[i];
         let sun = photo.light_color[i] * mood.color[i] * photo.strength;
