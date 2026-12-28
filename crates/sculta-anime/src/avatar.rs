@@ -31,7 +31,7 @@ pub struct Figure {
     show: String,
     place: (Vec3, f64),
     /// The same with clothes that have fallen, once somebody looks: in haste, and with all their folds.
-    fallen: [std::sync::OnceLock<Model>; 2],
+    fallen: [std::sync::OnceLock<(Model, Vec<crate::sim::Fit>)>; 2],
     baked: std::sync::OnceLock<Vec<Option<crate::maps::Baked>>>,
 }
 
@@ -103,18 +103,37 @@ impl Figure {
     /// The posed character with its clothes as they hang, lie and fold in the pose. Large pictures and
     /// close-ups take the time that fine folds need.
     pub fn dressed(&self, fine: bool) -> &Model {
+        self.fall(fine).map_or(&self.shown, |f| &f.0)
+    }
+
+    /// How its clothes fit in this pose; nothing if they do not fall.
+    pub fn fits(&self) -> &[crate::sim::Fit] {
+        let there = self.fallen.iter().find_map(|f| f.get());
+        there.or_else(|| self.fall(false)).map_or(&[], |f| &f.1)
+    }
+
+    fn fall(&self, fine: bool) -> Option<&(Model, Vec<crate::sim::Fit>)> {
         let how = &self.design.character.drape;
         if !how.on || !matches!(self.show.as_str(), "all" | "clothes") {
-            return &self.shown;
+            return None;
         }
         let fine = how.fine_always.unwrap_or(fine);
-        self.fallen[usize::from(fine)].get_or_init(|| {
+        Some(self.fallen[usize::from(fine)].get_or_init(|| {
             let c = &self.design.character;
             let mut m = self.bent.clone();
             let how = crate::sim::Drape { edge: if fine { how.edge } else { 0.0 }, ..*how };
-            crate::sim::drape(&self.rest, &c.wall(), &self.stand, &mut m, &how, &c.feels());
-            put(m, &self.show, self.place).unwrap_or_else(|_| self.shown.clone())
-        })
+            let fits = crate::sim::fitted(&self.rest, &c.wall(), &self.stand, &mut m, &how, &c.feels());
+            // Before pieces are left out: their numbers are those of the whole figure.
+            if c.photo.tension { crate::fits::paint(&mut m, &fits) }
+            (put(m, &self.show, self.place).unwrap_or_else(|_| self.shown.clone()), fits)
+        }))
+    }
+
+    /// What its clothes are made of and, once they have fallen, how they fit.
+    pub fn told(&self) -> String {
+        if self.design.character.photo.tension { self.fits(); }
+        let there = self.fallen.iter().find_map(|f| f.get()).map_or(&[][..], |f| &f.1);
+        crate::fits::told(&self.design.character, &self.rest, there)
     }
 
     pub fn triangles(&self) -> usize {
@@ -366,7 +385,7 @@ impl Avatar for Figure {
             _ => String::new(),
         };
         format!(
-            "character {:.2} tall, {} tris, {} bones, {} expressions and 52 for face tracking; head={} hand_l={} hand_r={}{face}",
+            "character {:.2} tall, {} tris, {} bones, {} expressions and 52 for face tracking; head={} hand_l={} hand_r={}{face}{}",
             hi.y - lo.y,
             self.rest.triangles(),
             self.rest.bones.len(),
@@ -374,6 +393,7 @@ impl Avatar for Figure {
             at("head"),
             at("leftHand"),
             at("rightHand"),
+            self.told(),
         )
     }
 

@@ -79,6 +79,11 @@ const STILL: [&str; 8] = ["shirt", "socks", "undershorts", "shoes", "feet", "sol
 /// Pieces that are sewn to another one.
 const SEWN: [&str; 23] = ["apron_bib", "hood", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
 
+/// Whether a piece of this name falls by itself.
+pub fn falls(name: &str) -> bool {
+    FREE.contains(&name)
+}
+
 /// How far a place of a piece may leave where the bones carry it, in metres.
 fn reach(name: &str, p: F, a: &Marks) -> f32 {
     let [x, y, _] = p.0;
@@ -321,6 +326,8 @@ struct Sheet {
     weft: Weft,
     /// Where a light net has laid it. Then only its small folds are its own.
     laid: Vec<F>,
+    /// How tightly each point is held: 0 as it was cut, 1 as tight as anybody would wear it, below it slack.
+    tight: Vec<f32>,
     /// Whether it is laid in pleats, and how far those stand out of a light net.
     pleats: bool,
     swell: f32,
@@ -339,6 +346,8 @@ struct Sheet {
 /// Something sewn to garments: each point goes and turns with the cloth under it.
 struct Rider {
     part: usize,
+    /// How far each point stands off the cloth it is sewn to.
+    high: Vec<f32>,
     /// The first point in the same place, and which of those are neighbours.
     same: Vec<u32>,
     near: Vec<(u32, u32)>,
@@ -410,14 +419,15 @@ impl Sim {
                 if d < best { let out = (q[1] - q[0]).cross(q[2] - q[0]).unit(); (best, way) = (d, if (mid - at).dot(out) < 0.0 { out } else { (mid - at).unit() * 0.6 + out * 0.4 }) }
             });
             if way == F::default() { way = F([mid.0[0], 0.0, mid.0[2]]) }
-            n.dot(way) > 0.0
+            // How much it looks away from the skin, 1 straight out.
+            n.unit().dot(way.unit())
         };
         // Of what is worn under a coat only a strip in its opening is left, which has nothing to hang from.
         let coat = m.parts.iter().any(|p| p.name == "coat");
         let strip = |n: &str| coat && matches!(n, "top" | "jacket" | "vest" | "tie");
         for p in m.parts.iter().filter(|p| STILL.contains(&p.name) || strip(p.name)) {
             let g = &p.mesh;
-            wall.add(g, |t| { let q = t.map(|i| F::of(g.pos[i as usize])); outward(q[0], q[1], q[2]).then_some(9) });
+            wall.add(g, |t| { let q = t.map(|i| F::of(g.pos[i as usize])); (outward(q[0], q[1], q[2]) > 0.0).then_some(9) });
         }
         wall.now = wall.rest.clone();
         wall.was = wall.rest.clone();
@@ -511,6 +521,7 @@ impl Sim {
         for ((c, l), h) in self.sheets.iter_mut().zip(&light.sheets).zip(holds) {
             let room = &c.room;
             let x = &mut c.x;
+            c.tight = h.shares(&l.pulled().0);
             h.place(&l.x, |i, p| {
                 // Where it is tight it goes with the body: a light net does not know so fine a form.
                 let (d, much) = (p - x[i], ease(0.0015, 0.014, room[i]));
@@ -532,7 +543,17 @@ impl Sim {
         for k in 0..self.sheets.len() {
             let (under, rest) = self.sheets.split_at_mut(k);
             if self.hung && rest[0].hangs() { continue }
-            rest[0].step(&self.wall, &own, under, bones, dt, self.steps, self.calm, &self.world);
+            let press = rest[0].step(&self.wall, &own, under, bones, dt, self.steps, self.calm, &self.world);
+            // What lies on it presses it down, more the heavier it is.
+            for (u, press) in under.iter_mut().zip(press) {
+                let share = rest[0].feel.weight / (rest[0].feel.weight + u.feel.weight) / self.steps as f32;
+                for (t, k, p) in press {
+                    for (i, k) in u.outer[t as usize].into_iter().zip(k) {
+                        let i = i as usize;
+                        if u.room[i] > 0.0015 { u.x[i] -= p * (k * share) }
+                    }
+                }
+            }
         }
     }
 
@@ -569,6 +590,9 @@ impl Sim {
                     if c.room[i] > 0.0015 { c.x[i] = c.clear(i, c.x[i], c.x[i], [1.0, 1.0], &self.wall, &below, out[i], self.world.floor) }
                 }
             }
+            drop(below);
+            // A point of the cloth is outside of all of it; now no point of it may look through the cloth.
+            for u in under.iter_mut().filter(|u| !u.pleats) { let nrm = ways(&u.x, &u.outer); rest[0].tuck(&mut u.x, &nrm) }
         }
     }
 
@@ -590,7 +614,18 @@ impl Sim {
             carried(&r.rest, &r.skin, &self.bones, &mut s);
             let mut go: Vec<F> = s.iter().zip(&r.on).map(|(s, (h, t, k, much))| if *t == NONE { F::default() } else { (self.sheets[*h].bear(&turns[*h], *t, *k, *s) - *s) * *much }).collect();
             r.even(&mut go);
-            for ((p, s), d) in g.pos.iter_mut().zip(&s).zip(&go) { *p = (*s + *d).v() }
+            for (((p, s), d), ((h, t, k, much), high)) in g.pos.iter_mut().zip(&s).zip(&go).zip(r.on.iter().zip(&r.high)) {
+                let mut x = *s + *d;
+                // Stiffer than the cloth, but on it, not in it.
+                if *much > 0.9 && *high > 0.0 {
+                    let (c, t) = (&self.sheets[*h], self.sheets[*h].outer[*t as usize].map(|i| i as usize));
+                    let at = |x: &[F]| x[t[0]] * k[0] + x[t[1]] * k[1] + x[t[2]] * k[2];
+                    let n = at(&turns[*h][1]).unit();
+                    let less = high - (x - at(&c.x)).dot(n);
+                    if less > 0.0 { x += n * less }
+                }
+                *p = x.v();
+            }
             if old.pos.len() == r.on.len() && m.parts[r.part].name == "ruffles" { self.lift(r, &turns, &mut g) }
             g.nrm = turned(old, &g.pos);
             out.push((r.part, g));
@@ -616,6 +651,32 @@ impl Sim {
                 }
             }
         }
+    }
+
+    /// How every garment fits as it lies now.
+    fn fits(&self) -> Vec<Fit> {
+        let own = Boxes::new(&self.wall.now, &self.wall.tris, 0.045);
+        self.sheets
+            .iter()
+            .map(|c| {
+                let (tight, all) = c.pulled();
+                let mut by: Vec<&(usize, [f32; 2], [f32; 2], f32)> = all.iter().collect();
+                let whole: f32 = by.iter().map(|p| p.3).sum();
+                let mut most = |k: usize| {
+                    by.sort_by(|a, b| b.1[k].total_cmp(&a.1[k]));
+                    let mut left = 0.05 * whole;
+                    by.iter().find(|p| { left -= p.3; left <= 0.0 }).map_or((0.0, 0.0), |p| (p.1[k].max(0.0), p.2[k]))
+                };
+                let (a, b) = (most(0), most(1));
+                let top = (0..tight.len()).filter(|i| c.room[*i] > 0.0015).max_by(|a, b| tight[*a].total_cmp(&tight[*b]));
+                let mut far: Vec<f32> = (0..c.x.len())
+                    .filter(|i| c.room[*i] > 0.0015)
+                    .filter_map(|i| { let h = c.find(&self.wall, &own, i, c.x[i], 0.045, Hit(NONE))[0]; (h.0 != NONE).then(|| off(&self.wall.now, &self.wall.nrm, self.wall.tris[h.0 as usize], c.x[i]).2) })
+                    .collect();
+                far.sort_by(f32::total_cmp);
+                Fit { name: c.name, part: c.part, drawn: [a.0, b.0], pull: a.1.max(b.1), at: top.map_or(0, |i| c.skin[i][0].0), tight: top.map_or(0.0, |i| tight[i]), off: far.get(far.len() / 2).copied().unwrap_or(0.045), map: Vec::new() }
+            })
+            .collect()
     }
 
     /// How deep points lie in the skin, in metres: for tests and measures. Also the longest a thread is
@@ -644,27 +705,42 @@ impl Sim {
     }
 }
 
-/// A garment below another one: the ways out of it, which of its faces each point is over, and the
-/// edges of its pleats.
-type Below<'a> = (Vec<F>, Vec<u32>, &'a Sheet, Option<cage::Edges>);
+/// A garment below another one: the ways out of it, which of its faces each point is over, the edges of
+/// its pleats, and by what it is pressed.
+type Below<'a> = (Vec<F>, Vec<u32>, &'a Sheet, Option<cage::Edges>, Press);
+
+/// Where a garment is pressed by the one over it: the face, the place on it, and how far that one had to
+/// be pushed out.
+type Press = std::cell::RefCell<Vec<(u32, [f32; 3], F)>>;
 
 /// Ties the threads of a garment. What hangs round the hips or down the back wants to lie flat, whatever
 /// form it was drawn in.
-fn knit(name: &str, rest: &[F], tris: &[[u32; 3]], room: &[f32], arm: (f32, f32), feel: Feel) -> (Feel, Weft, Vec<(u32, u32, f32)>) {
+fn knit(name: &str, rest: &[F], tris: &[[u32; 3]], rim: &[(u32, u32, u32)], room: &[f32], arm: (f32, f32), feel: Feel) -> (Feel, Weft, Vec<(u32, u32, f32)>) {
     // Cloth has more length than the body needs: where the two part it folds.
     let sleeve = |p: F| { let [x, y, _] = p.0; x.abs() > arm.0 && (y - arm.1).abs() < 0.22 };
     let hung = matches!(name, "skirt" | "coat_skirt" | "cape" | "apron" | "sleeves");
     let feel = Feel { mold: if hung { 0.0 } else { feel.mold }, ..feel };
-    let full = |_: F, size: f32| {
+    let mut keys: Vec<(u32, u32)> = tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (a.min(b), a.max(b))).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let len = |k: &(u32, u32)| (rest[k.0 as usize] - rest[k.1 as usize]).len();
+    // How far it is over the cloth to an edge: a hem is sewn, of two layers, and does not crumple.
+    let mut hem = vec![1.0_f32; rest.len()];
+    rim.iter().for_each(|r| hem[r.0 as usize] = 0.0);
+    for _ in 0..if hung { 0 } else { 14 } {
+        for k in &keys {
+            let (a, b, l) = (k.0 as usize, k.1 as usize, len(k));
+            (hem[a], hem[b]) = (hem[a].min(hem[b] + l), hem[b].min(hem[a] + l));
+        }
+    }
+    let full = |t: [u32; 3], size: f32| {
         // Not within the breadth of a finger tip: no cloth folds as small as that.
-        let own = if hung { 0.0 } else { ease(0.003, 0.009, size) };
+        let far = t.iter().map(|i| hem[*i as usize]).sum::<f32>() / 3.0;
+        let own = if hung { 0.0 } else { ease(0.003, 0.009, size) * ease(0.012, 0.050, far) };
         [1.0 + own * feel.full[1], 1.0 + own * feel.full[0]]
     };
     let along = |p: F| if sleeve(p) { F([p.0[0].signum(), 0.0, 0.0]) } else { F([0.0, 1.0, 0.0]) };
     let weft = Weft::new(rest, tris, &feel, |i| room[i] <= 0.0015, along, full);
-    let mut keys: Vec<(u32, u32)> = tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (a.min(b), a.max(b))).collect();
-    keys.sort_unstable();
-    keys.dedup();
     let threads = keys.into_iter().filter(|k| room[k.0 as usize] > 0.0015 || room[k.1 as usize] > 0.0015).map(|k| (k.0, k.1, (rest[k.0 as usize] - rest[k.1 as usize]).len())).collect();
     (feel, weft, threads)
 }
@@ -816,24 +892,39 @@ impl Rider {
                 if let Some(h) = near.filter(|h| (h.1 - pos[i]).len() < 0.09) { on[i] = h.2 }
             }
         }
+        let nrm: Vec<Vec<F>> = sheets.iter().map(|c| ways(&c.rest, &c.outer)).collect();
+        let high = pos
+            .iter()
+            .zip(&on)
+            .map(|(p, (h, t, k, _))| {
+                if *t == NONE { return 0.0 }
+                let (c, t) = (&sheets[*h], sheets[*h].outer[*t as usize].map(|i| i as usize));
+                let at = |x: &[F]| x[t[0]] * k[0] + x[t[1]] * k[1] + x[t[2]] * k[2];
+                let d = (*p - at(&c.rest)).dot(at(&nrm[*h]).unit());
+                if d < 0.012 { d } else { 0.0 }
+            })
+            .collect();
         // Neighbours of each point, those in one place taken as one.
         let same = joined(&pos, |_| 0);
         let mut near: Vec<(u32, u32)> = g.triangles().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (same[a as usize], same[b as usize])).filter(|(a, b)| a != b).map(|(a, b)| (a.min(b), a.max(b))).collect();
         near.sort_unstable();
         near.dedup();
-        Some(Self { same, near, part, rest: pos, skin: g.skin.clone(), on })
+        Some(Self { high, same, near, part, rest: pos, skin: g.skin.clone(), on })
     }
 }
 
 impl Sheet {
-    fn new(name: &'static str, part: usize, mesh: Mesh, marks: &Marks, names: &[u8], feel: Feel, outward: &(dyn Fn(F, F, F) -> bool + Sync)) -> Self {
+    fn new(name: &'static str, part: usize, mesh: Mesh, marks: &Marks, names: &[u8], feel: Feel, outward: &(dyn Fn(F, F, F) -> f32 + Sync)) -> Self {
         let tris: Vec<[u32; 3]> = mesh.triangles().collect();
         let mut shell = vec![false; tris.len()];
+        // The strip along a hem, as wide as cloth is thick, looks down and is none of its outside; pleats stand
+        // on edge and are.
+        let least = if matches!(name, "top" | "jacket" | "vest" | "coat" | "trousers" | "sleeves") { 0.34 } else { 0.0 };
         let mut parts: Vec<&mut [bool]> = shell.chunks_mut(128).collect();
         by_rows(&mut parts, |c, part| {
             for (j, o) in part.iter_mut().enumerate() {
                 let p = tris[c * 128 + j].map(|i| F::of(mesh.pos[i as usize]));
-                *o = outward(p[0], p[1], p[2]);
+                *o = outward(p[0], p[1], p[2]) > least;
             }
         });
         // A sheet with two sides has its outside first and its lining after it, whichever way its folds look.
@@ -875,7 +966,9 @@ impl Sheet {
         let nrm = ways(&x, &self.outer);
         let mut way: Vec<F> = self.of.iter().map(|i| nrm[*i as usize]).collect();
         let mut gone: Vec<F> = self.of.iter().map(|i| if self.hangs() { x[*i as usize] } else { x[*i as usize] - self.s[*i as usize] }).collect();
+        let mut tight: Vec<f32> = if self.tight.is_empty() { Vec::new() } else { self.of.iter().map(|i| self.tight[*i as usize]).collect() };
         for (a, b) in fine.between {
+            if !tight.is_empty() { tight.push(0.5 * (tight[a as usize] + tight[b as usize])) }
             let (a, b) = (a as usize, b as usize);
             room.push(0.5 * (room[a] + room[b]));
             gap.push([0, 1, 2].map(|k| gap[a][k].min(gap[b][k])));
@@ -886,7 +979,12 @@ impl Sheet {
             way.push((m + n).unit());
         }
         let shell = fine.from.iter().map(|t| self.shell[*t as usize]).collect();
-        Self { rise: self.rise, drop: self.drop, pleats: self.pleats, ..Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel) }
+        let mut new = Self { rise: self.rise, drop: self.drop, pleats: self.pleats, ..Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel) };
+        if !tight.is_empty() {
+            new.tight = vec![0.0; new.rest.len()];
+            for (i, t) in new.of.iter().zip(tight) { new.tight[*i as usize] = t }
+        }
+        new
     }
 
     /// A net from a mesh, with what is known of each corner of it.
@@ -941,14 +1039,14 @@ impl Sheet {
         }
         let inside: Vec<bool> = { let mut l = vec![false; rest.len()]; lining.iter().for_each(|x| l[x.0 as usize] = true); l };
         let shown: Vec<[u32; 3]> = tris.iter().filter(|t| !t.iter().any(|i| inside[*i as usize])).copied().collect();
-        let (feel, weft, threads) = knit(name, &rest, &shown, &room, arm, feel);
-        let limb = skin.iter().map(|s| limb_of(names, s)).collect();
         let rim = rims(&outer, rest.len());
+        let (feel, weft, threads) = knit(name, &rest, &shown, &rim, &room, arm, feel);
+        let limb = skin.iter().map(|s| limb_of(names, s)).collect();
         let n = rest.len();
         let mut mean: Vec<f32> = threads.iter().map(|t| t.2).collect();
         mean.sort_by(f32::total_cmp);
         let thick = (0.55 * mean.get(mean.len() / 4).copied().unwrap_or(0.006)).clamp(0.0025, 0.0060);
-        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, drop: [f32::MAX, 0.0], rim, limb, gap, threads, weft, laid: Vec::new(), pleats: false, swell: 0.0, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
+        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, drop: [f32::MAX, 0.0], rim, limb, gap, threads, weft, laid: Vec::new(), tight: Vec::new(), pleats: false, swell: 0.0, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
     }
 
     /// Lays it straight down from where it is widest at the top, in as many waves as such a cloth makes.
@@ -1022,14 +1120,63 @@ impl Sheet {
         let limb = net.like.iter().map(|i| self.limb[of(*i)]).collect();
         // Wide meshes of threads that do not give would not fold either: a hundredth part more is not seen.
         let feel = Feel { weft: self.feel.weft.min(500.0), warp: self.feel.warp.min(500.0), ..self.feel };
-        let (feel, weft, threads) = knit(self.name, &net.at, &net.tris, &room, arm, feel);
         let n = net.at.len();
         let rim = rims(&net.tris, n);
+        let (feel, weft, threads) = knit(self.name, &net.at, &net.tris, &rim, &room, arm, feel);
         let light = Self {
             name: self.name, part: self.part, of: Vec::new(), mesh: Mesh::default(), shell: Vec::new(), x: vec![F::default(); n], v: vec![F::default(); n], s: net.at.clone(), was: net.at.clone(), rest: net.at,
-            skin, outer: net.tris, lining: Vec::new(), room, rise: self.rise, mid: None, drop: self.drop, rim, limb, gap, threads, weft, laid: Vec::new(), pleats, swell, feel, thick: 0.45 * edge, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new(),
+            skin, outer: net.tris, lining: Vec::new(), room, rise: self.rise, mid: None, drop: self.drop, rim, limb, gap, threads, weft, laid: Vec::new(), tight: Vec::new(), pleats, swell, feel, thick: 0.45 * edge, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new(),
         };
         (light, hold)
+    }
+
+    /// Draws points in that look out through its faces though they lie under them: nobody sees them there.
+    fn tuck(&self, x: &mut [F], nrm: &[F]) {
+        let boxes = Boxes::new(&self.x, &self.outer, 0.030);
+        let own = ways(&self.x, &self.outer);
+        let mut rim = vec![false; self.x.len()];
+        self.rim.iter().for_each(|r| rim[r.0 as usize] = true);
+        for i in 0..x.len() {
+            let (mut best, mut on) = (0.008_f32, None);
+            boxes.near(x[i], best, |t| {
+                let q = self.outer[t as usize].map(|j| self.x[j as usize]);
+                let k = nearest(x[i], q[0], q[1], q[2]);
+                let d = (x[i] - (q[0] * k[0] + q[1] * k[1] + q[2] * k[2])).len();
+                if d < best { (best, on) = (d, Some((t, k))) }
+            });
+            let Some((t, k)) = on else { continue };
+            let ids = self.outer[t as usize].map(|j| j as usize);
+            // Beside an edge it comes out from under it, and what is tucked in lies below.
+            if (0..3).all(|j| k[j] < 1e-3 || rim[ids[j]]) || ids.iter().any(|j| self.room[*j] <= 0.0015) { continue }
+            let n = (own[ids[0]] * k[0] + own[ids[1]] * k[1] + own[ids[2]] * k[2]).unit();
+            if n.dot(nrm[i]) < 0.35 { continue }
+            let at = self.x[ids[0]] * k[0] + self.x[ids[1]] * k[1] + self.x[ids[2]] * k[2];
+            let out = (x[i] - at).dot(n) + 0.0010;
+            if out > 0.0 { x[i] -= n * out }
+        }
+    }
+
+    /// How tightly each of its points is held, and the pull of the cloth across and along in every patch, in
+    /// newtons to a metre, with how much longer it is drawn and its size.
+    fn pulled(&self) -> (Vec<f32>, Vec<(usize, [f32; 2], [f32; 2], f32)>) {
+        let (mut sum, mut many) = (vec![0.0_f32; self.x.len()], vec![0.0_f32; self.x.len()]);
+        let mut all = Vec::with_capacity(self.weft.patches.len());
+        for (p, d) in self.weft.drawn(&self.x) {
+            let pull = [d[0].max(0.0) * self.feel.weft, d[1].max(0.0) * self.feel.warp];
+            // So many newtons to a metre press on a chest as hard as anybody bears.
+            let t = pull[0].max(pull[1]) / 160.0;
+            let t = if t > 0.02 { t } else { 4.0 * d[0].max(d[1]).max(-0.25) };
+            for i in p.at { sum[i as usize] += t * p.size; many[i as usize] += p.size }
+            all.push((p.at[0] as usize, d, pull, p.size));
+        }
+        for (s, m) in sum.iter_mut().zip(&many) { if *m > 0.0 { *s /= m } }
+        // One patch of a coarse net says little by itself.
+        for _ in 0..2 {
+            let (mut a, mut n) = (sum.clone(), vec![1.0_f32; sum.len()]);
+            for (i, j, _) in &self.threads { let (i, j) = (*i as usize, *j as usize); a[i] += sum[j]; n[i] += 1.0; a[j] += sum[i]; n[j] += 1.0 }
+            for i in 0..sum.len() { sum[i] = a[i] / n[i] }
+        }
+        (sum, all)
     }
 
     /// Whether it hangs free: all of its folds are broad ones, and a light net finds them.
@@ -1170,7 +1317,7 @@ impl Sheet {
     }
 
     #[expect(clippy::too_many_arguments, reason = "all that a point can meet")]
-    fn step(&mut self, w: &Wall, boxes: &Boxes, under: &[Sheet], bones: &[[f32; 12]], dt: f32, steps: usize, calm: f32, world: &World) {
+    fn step(&mut self, w: &Wall, boxes: &Boxes, under: &[Sheet], bones: &[[f32; 12]], dt: f32, steps: usize, calm: f32, world: &World) -> Vec<Vec<(u32, [f32; 3], F)>> {
         std::mem::swap(&mut self.was, &mut self.s);
         let mut s = std::mem::take(&mut self.s);
         carried(&self.rest, &self.skin, bones, &mut s);
@@ -1195,7 +1342,7 @@ impl Sheet {
         let back = 1.0 - (-h * if laid { 3.0 } else { 0.5 * f.mold }).exp();
         if laid && self.hangs() {
             for i in 0..n { self.x[i] = if self.room[i] > 0.0015 { self.clear(i, self.laid[i], self.laid[i], [1.0, 1.0], w, &below, out[i], world.floor) } else { self.s[i] } }
-            return;
+            return Vec::new();
         }
         let mut old = self.x.clone();
         for it in 0..steps {
@@ -1233,6 +1380,7 @@ impl Sheet {
             }
             for i in 0..n { self.v[i] = (self.x[i] - old[i]) * (1.0 / h) }
         }
+        below.into_iter().map(|b| b.4.into_inner()).collect()
     }
 
     /// Finds what each point may run into during this frame.
@@ -1264,7 +1412,7 @@ impl Sheet {
                         if self.room[i] > 0.0015 { if let Some(t) = near_cloth(&boxes, &u.x, &nrm, &u.outer, self.x[i], 0.018) { *h = t } }
                     }
                 });
-                (nrm, at, u, u.edges())
+                (nrm, at, u, u.edges(), Press::default())
             })
             .collect()
     }
@@ -1287,7 +1435,7 @@ impl Sheet {
         // Skin of others, then cloth, then its own limb: the last has the last word.
         for kind in [1, 2, 0] {
             if kind == 2 {
-                for (nrm, at, u, edges) in below {
+                for (nrm, at, u, edges, press) in below {
                     if let Some(e) = edges {
                         if let Some((d, n)) = e.beyond(x) {
                             let push = 0.0018 - d;
@@ -1301,7 +1449,10 @@ impl Sheet {
                     // Past an edge of it only what is missing outwards counts, not the way back to the edge.
                     let d = (x - (u.x[t[0] as usize] * k[0] + u.x[t[1] as usize] * k[1] + u.x[t[2] as usize] * k[2])).dot(n);
                     let push = self.gap[i][2].min(0.0022) + u.swell - d;
-                    if push > 0.0 && push < 0.03 { x = rub(x + n * push, old, n, F::default(), push, 0.5) }
+                    if push > 0.0 && push < 0.03 {
+                        x = rub(x + n * push, old, n, F::default(), push, 0.5);
+                        if self.mesh.pos.is_empty() { press.borrow_mut().push((at[i], k, n * push)) }
+                    }
                 }
             }
             let Hit(t) = self.hits[i][kind];
@@ -1528,21 +1679,59 @@ impl Default for Drape {
 /// Lets the clothes of a figure fall as it goes from rest into its pose, and lays them on `shown`.
 /// Tells what [`Sim::check`] says of them.
 pub fn drape(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Vec<(&'static str, usize, usize, f32, f32)> {
+    laid(rest, skin, pose, shown, how, feel).map_or_else(Vec::new, |s| s.0.check())
+}
+
+/// The same, and tells how everything fits.
+pub fn fitted(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Vec<Fit> {
+    laid(rest, skin, pose, shown, how, feel).map_or_else(Vec::new, |s| s.1)
+}
+
+fn laid(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Option<(Sim, Vec<Fit>)> {
     let (_, end) = rest.stance(pose);
     // The floor is where the figure stands in the end.
     let low = end.first().copied().unwrap_or(Vec3::ZERO).y - shown.bones.first().map_or(0.0, |b| b.at.y);
-    let Some(sim) = fallen(rest, skin, pose, low, how, feel) else { return Vec::new() };
+    let (sim, mut fits) = fallen(rest, skin, pose, low, how, feel)?;
     for (part, mut g) in sim.pieces(rest) {
         g.pos.iter_mut().for_each(|p| p.y -= low);
         shown.parts[part].mesh = g;
     }
-    sim.check()
+    // The skin that is shown under them may still come through somewhere, though what they fell on does not.
+    if let Some(b) = shown.parts.iter_mut().find(|p| p.name == "body") {
+        let down = F([0.0, low as f32, 0.0]);
+        let mut x: Vec<F> = b.mesh.pos.iter().map(|p| F::of(*p) + down).collect();
+        let nrm: Vec<F> = b.mesh.nrm.iter().map(|n| F::of(*n)).collect();
+        if nrm.len() == x.len() {
+            for c in &sim.sheets { c.tuck(&mut x, &nrm) }
+            for (p, x) in b.mesh.pos.iter_mut().zip(x) { let q = (x - down).v(); if (q - *p).len() > 1e-5 { *p = q } }
+        }
+    }
+    for (f, c) in fits.iter_mut().zip(&sim.sheets) { f.map = c.of.iter().map(|i| c.tight.get(*i as usize).copied().unwrap_or(0.0)).collect() }
+    Some((sim, fits))
+}
+
+/// How a garment fits in a pose.
+#[derive(Debug, Clone)]
+pub struct Fit {
+    pub name: &'static str,
+    pub part: usize,
+    /// How much longer it is drawn than it was cut, where it is drawn most (one part in twenty of it), across
+    /// and along, and the pull there in newtons to a metre.
+    pub drawn: [f32; 2],
+    pub pull: f32,
+    /// The bone under the place that is held most tightly, and how tightly: 1 is as much as anybody bears.
+    pub at: u8,
+    pub tight: f32,
+    /// How far it lies off the skin, in metres: half of it is nearer.
+    pub off: f32,
+    /// How tightly every point of its mesh is held: below 0 it is slack.
+    pub map: Vec<f32>,
 }
 
 /// How far apart the points of light nets lie, in metres.
 const LIGHT: f32 = 0.026;
 
-fn fallen(rest: &Model, skin: &Mesh, pose: &Pose, low: f64, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Option<Sim> {
+fn fallen(rest: &Model, skin: &Mesh, pose: &Pose, low: f64, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Option<(Sim, Vec<Fit>)> {
     if !how.on { return None }
     // First with the nets as they are cut, which is quick, then once more with fine ones.
     let mut sim = Sim::new(rest, &Plan { skin, feel })?;
@@ -1566,6 +1755,7 @@ fn fallen(rest: &Model, skin: &Mesh, pose: &Pose, low: f64, how: &Drape, feel: &
         light.calm = if f > go + stay / 2 { 2.0 } else { 1.0 };
         light.step(&at(t * t * (3.0 - 2.0 * t)), (1.0 / FPS) as f32);
     }
+    let fits = light.fits();
     let bones = at(1.0);
     sim.world = world;
     sim.follow(&light, &holds, &bones);
@@ -1580,7 +1770,7 @@ fn fallen(rest: &Model, skin: &Mesh, pose: &Pose, low: f64, how: &Drape, feel: &
         }
     }
     sim.finish(how.iron);
-    Some(sim)
+    Some((sim, fits))
 }
 
 /// The folds that lie in the clothes of a figure when it stands at ease: for each garment its number, a
@@ -1590,7 +1780,7 @@ pub fn folds(rest: &Model, skin: &Mesh, how: &Drape, feel: &dyn Fn(&str) -> Feel
     let pose = crate::pose::named("relaxed").unwrap_or_default();
     let (_, end) = rest.stance(&pose);
     let low = end.first().map_or(0.0, |b| b.y) - rest.bones.first().map_or(0.0, |b| b.at.y);
-    let Some(sim) = fallen(rest, skin, &pose, low, &Drape { wind: [0.0; 3], iron: 1, edge: if how.edge > 0.0 { how.edge.max(0.018) } else { 0.0 }, ..*how }, feel) else { return Vec::new() };
+    let Some((sim, _)) = fallen(rest, skin, &pose, low, &Drape { wind: [0.0; 3], iron: 1, edge: if how.edge > 0.0 { how.edge.max(0.018) } else { 0.0 }, ..*how }, feel) else { return Vec::new() };
     sim.sheets
         .iter()
         .map(|c| {

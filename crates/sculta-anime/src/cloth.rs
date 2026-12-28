@@ -680,6 +680,19 @@ impl Tailor<'_> {
         }
         if let Some(n) = self.worn_neck() {
             self.cut_neck(&mut m, &n);
+            if self.outfit.top == Top::TShirt {
+                let joint = f.shoulder();
+                let mut edge: Vec<Vec3> = m.edge(|p| { let share = f.share(p.at.y); share > 0.80 && p.arm < 0.03 && n.cloth(p.at, share, joint).min(self.neck_top() - share).abs() < 0.014 }).into_iter().map(|i| m.points[i as usize].at).collect();
+                // It goes on in the other half.
+                if edge.len() > 2 {
+                    let (a, b) = (edge[1], edge[edge.len() - 2]);
+                    edge.insert(0, v(-a.x, a.y, a.z));
+                    edge.push(v(-b.x, b.y, b.z));
+                }
+                // How far it is over the cloth to the edge.
+                let round = |p: Vec3| edge.windows(2).map(|w| { let d = w[1] - w[0]; let t = ((p - w[0]).dot(d) / d.dot(d).max(1e-12)).clamp(0.0, 1.0); (p - w[0] - d * t).len() }).fold(1.0, f64::min);
+                *self.bench.knit.borrow_mut() = Some(self.knitted(&m, &round, &|_| -10.0));
+            }
         } else if matches!(self.outfit.top, Top::Sweater | Top::Blazer) && c.neck < 0.966 {
             // It ends in one round below the collar of the shirt.
             let round = |p: Vec3| self.neckline(p, if self.outfit.top == Top::Blazer { 0.0555 } else { 0.0500 }, 0.9420, 0.9530, 2.2);
@@ -1029,6 +1042,16 @@ impl Tailor<'_> {
         let closed = |_: f64| 0.0;
         let push = |out: &mut Vec<Piece>, name, mesh, image| out.push(Piece { name, mesh, image, double_sided: true });
         let cuff = move |s: Spot| matches!(s, Spot::Sleeve(t, _, _) if t > o.sleeve - 0.042);
+        // The ribbed band that was knitted round the neck.
+        let rib_band = |out: &mut Vec<Piece>| {
+            let Some(band) = self.bench.knit.borrow_mut().take() else { return };
+            let (c, deep) = (o.trim, shade_of(o.trim));
+            push(out, "border", band, Image::paint(2048, 48, |u, w| {
+                let rib = ramp(-0.5, 0.4, (u * 250.0 * 2.0 * PI).sin());
+                let p = mix3(c, deep, 0.75 * (1.0 - rib) + 0.35 * ramp(0.22, 0.0, w));
+                mix3(p, times(deep, 0.7), edge((w - 0.93).abs() - 0.03, 0.04))
+            }));
+        };
         let paint = |f: &dyn Fn(Spot) -> Rgb| Image::paint(FINE, FINE, |u, w| { let s = spot(u, w); folds.on(f(s), s) });
         match o.top {
             Top::Sailor => {
@@ -1106,14 +1129,13 @@ impl Tailor<'_> {
                         if o.weave == Weave::Plain {
                             p = mix3(p, o.trim, edge(side, 0.0012));
                         }
-                        // The band follows the edge of the neck; on the shoulders the cloth lies almost flat.
-                        p = mix3(p, o.trim, edge((0.977 - y) * (1.2 * a.sin()).far(1.0) - 0.0135, 0.001));
                     }
                     if let Spot::Sleeve(t, _, _) = s {
                         p = mix3(p, o.trim, edge(o.sleeve - 0.045 - t, 0.004));
                     }
                     p
                 }));
+                rib_band(out);
                 self.neckwear(out, &form, 0.950, 0.185);
             }
             Top::Plain => {
@@ -1138,14 +1160,7 @@ impl Tailor<'_> {
                     }
                     p
                 }));
-                if let Some(band) = self.bench.knit.borrow_mut().take() {
-                    let (c, deep) = (o.trim, shade_of(o.trim));
-                    push(out, "border", band, Image::paint(2048, 48, |u, w| {
-                        let rib = ramp(-0.5, 0.4, (u * 250.0 * 2.0 * PI).sin());
-                        let p = mix3(c, deep, 0.75 * (1.0 - rib) + 0.35 * ramp(0.22, 0.0, w));
-                        mix3(p, times(deep, 0.7), edge((w - 0.93).abs() - 0.03, 0.04))
-                    }));
-                }
+                rib_band(out);
             }
             Top::None | Top::Tunic | Top::Gown | Top::Tabard | Top::Kimono => {}
             Top::Hoodie => {

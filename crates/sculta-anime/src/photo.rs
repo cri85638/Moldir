@@ -9,6 +9,8 @@ use crate::paint::{hex, mix3, Rgb};
 pub struct Photo {
     /// Two flat tones, as a plain anime viewer shows them, instead of the light of a studio.
     pub flat: bool,
+    /// Colours that tell how tightly clothes are held, instead of their own.
+    pub tension: bool,
     /// Which of [`MOODS`] the lamps are set up for.
     pub mood: usize,
     /// Colours at the top and at the bottom, or none for a picture that is clear behind the figure.
@@ -43,7 +45,7 @@ pub struct Photo {
 
 impl Default for Photo {
     fn default() -> Self {
-        Self { flat: false, mood: 0, own_wall: true, shadow: 1.0, soft: 1.0, skin: 1.0, shine: 1.0, rim: 1.0, occlusion: 1.0, relief: 1.0, floor: true, behind: Some([[0.945, 0.957, 0.980], [0.850, 0.880, 0.930]]), light: None, light_color: [1.0; 3], strength: 1.0, fill: 1.0, bloom: 0.0, bloom_from: 0.75, bloom_color: [1.0; 3], lens: 0.0 }
+        Self { flat: false, tension: false, mood: 0, own_wall: true, shadow: 1.0, soft: 1.0, skin: 1.0, shine: 1.0, rim: 1.0, occlusion: 1.0, relief: 1.0, floor: true, behind: Some([[0.945, 0.957, 0.980], [0.850, 0.880, 0.930]]), light: None, light_color: [1.0; 3], strength: 1.0, fill: 1.0, bloom: 0.0, bloom_from: 0.75, bloom_color: [1.0; 3], lens: 0.0 }
     }
 }
 

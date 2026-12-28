@@ -1047,8 +1047,8 @@ impl Character {
                 }
                 match get("look") {
                     None => {}
-                    Some(Arg::Text(t)) if t == "flat" || t == "studio" => o.flat = t == "flat",
-                    Some(_) => return Err("look= takes \"studio\", with shadows and skin that light goes into, or \"flat\", two plain tones".into()),
+                    Some(Arg::Text(t)) if t == "flat" || t == "studio" || t == "tension" => (o.flat, o.tension) = (t == "flat", t == "tension"),
+                    Some(_) => return Err("look= takes \"studio\", with shadows and skin that light goes into, \"flat\", two plain tones, or \"tension\", how tightly clothes are held".into()),
                 }
                 if let Some(a) = get("floor") {
                     let Arg::Flag(on) = a else { return Err("floor= takes true or false".into()) };

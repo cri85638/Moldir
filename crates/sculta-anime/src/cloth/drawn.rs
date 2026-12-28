@@ -64,7 +64,9 @@ impl Neckline {
 impl<'a> Tailor<'a> {
     /// The neckline as it is worn: only so low, and higher on whoever is no grown-up.
     pub(super) fn worn_neck(&self) -> Option<Neckline> {
-        let n = self.outfit.neckline.as_ref().filter(|n| n.0.len() > 1 && self.outfit.top == Top::Plain)?;
+        // The round neck of every T-shirt.
+        let usual = (self.outfit.top == Top::TShirt).then(|| Neckline(vec![[0.0, 0.931], [0.20, 0.934], [0.36, 0.943], [0.47, 0.958], [0.51, 0.985]]));
+        let n = self.outfit.neckline.as_ref().filter(|n| n.0.len() > 1 && self.outfit.top == Top::Plain).or(usual.as_ref())?;
         let low = if self.fig.whole() { 0.845 } else { 0.885 };
         // A strap is left on the shoulder.
         let end = n.0[n.0.len() - 1][0];
@@ -80,13 +82,18 @@ impl<'a> Tailor<'a> {
     }
 
     /// Cuts the neckline into a top.
+    /// How high a top with a neckline goes up the slope of the neck; a T-shirt lies closer to it.
+    pub(super) fn neck_top(&self) -> f64 {
+        if self.outfit.top == Top::TShirt { 0.964 } else { 0.956 }
+    }
+
     pub(super) fn cut_neck(&self, m: &mut crate::garment::Cloth, n: &Neckline) {
         let joint = self.fig.shoulder();
         // Where the cloth lies now, not the skin below it: seen from the front the edge is one line.
         m.cut(|p: &Point| {
             let share = self.fig.share(p.at.y);
             // It ends below the neck, not on its slope, and the two edges meet in a curve, not in a tip.
-            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), 0.956 - share + 0.4 * ramp(0.0, 0.05, p.arm)); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
+            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), self.neck_top() - share + 0.4 * ramp(0.0, 0.05, p.arm)); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
         });
         m.even_edge(10, |p| p.arm < 0.03 && self.fig.share(p.at.y) > 0.82);
     }
@@ -244,7 +251,7 @@ impl<'a> Tailor<'a> {
         let f = self.fig;
         let row = if let Some(n) = self.worn_neck() {
             let joint = f.shoulder();
-            m.edge(|p| { let share = f.share(p.at.y); share > 0.80 && p.arm < 0.03 && n.cloth(p.at, share, joint).min(0.956 - share).abs() < 0.014 })
+            m.edge(|p| { let share = f.share(p.at.y); share > 0.80 && p.arm < 0.03 && n.cloth(p.at, share, joint).min(self.neck_top() - share).abs() < 0.014 })
         } else {
             let top = m.points.iter().filter(|p| p.arm < 0.2).map(|p| p.share).fold(0.0, f64::max);
             m.edge(|p| p.share > top - 0.012 && p.arm < 0.2)

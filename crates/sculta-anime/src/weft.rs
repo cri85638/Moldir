@@ -69,8 +69,8 @@ fn cot(a: F, b: F) -> f32 {
 
 impl Weft {
     /// Ties a net together. `along` is the way the warp runs at a place, `full` how much longer threads are
-    /// there, across and along; `held` are points that do not move by themselves.
-    pub fn new(rest: &[F], tris: &[[u32; 3]], feel: &Feel, held: impl Fn(usize) -> bool, along: impl Fn(F) -> F, full: impl Fn(F, f32) -> [f32; 2]) -> Self {
+    /// in a face of some size, across and along; `held` are points that do not move by themselves.
+    pub fn new(rest: &[F], tris: &[[u32; 3]], feel: &Feel, held: impl Fn(usize) -> bool, along: impl Fn(F) -> F, full: impl Fn([u32; 3], f32) -> [f32; 2]) -> Self {
         let mut patches = Vec::with_capacity(tris.len());
         let mut mass = vec![0.0_f32; rest.len()];
         for t in tris {
@@ -86,7 +86,7 @@ impl Weft {
             let up = up - n * up.dot(n);
             let up = if up.len() < 0.15 { let z = F([0.0, 0.0, 1.0]); (z - n * z.dot(n)).unit() } else { up.unit() };
             let side = up.cross(n);
-            let [fu, fv] = full(mid, (2.0 * size).sqrt());
+            let [fu, fv] = full(*t, (2.0 * size).sqrt());
             let (a, b, c, d) = (e1.dot(side) * fu, e2.dot(side) * fu, e1.dot(up) * fv, e2.dot(up) * fv);
             let det = a * d - b * c;
             if det.abs() < 1e-9 { continue }

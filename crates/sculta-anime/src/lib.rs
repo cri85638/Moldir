@@ -20,6 +20,7 @@ pub mod file;
 pub mod fingers;
 pub mod finish;
 pub mod fit;
+pub mod fits;
 pub mod hair;
 pub mod garment;
 pub mod head;

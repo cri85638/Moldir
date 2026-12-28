@@ -248,6 +248,11 @@ impl Hold {
         Self { from, to, ways, tris: net.tris.clone() }
     }
 
+    /// What the points of the light net say, at every point that hangs on it.
+    pub fn shares(&self, v: &[f32]) -> Vec<f32> {
+        (0..self.from.len() - 1).map(|i| self.to[self.from[i] as usize..self.from[i + 1] as usize].iter().map(|t| t.1 * v[t.0 as usize]).sum()).collect()
+    }
+
     /// How far the points stand out of the light net: nine in ten of them no further than this.
     pub fn out(&self) -> f32 {
         let mut far: Vec<f32> = (0..self.from.len() - 1).map(|i| self.to[self.from[i] as usize..self.from[i + 1] as usize].iter().map(|t| t.1 * t.2[2]).sum::<f32>()).collect();

@@ -291,7 +291,7 @@ impl Character {
             }
             (body, patches)
         });
-        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none(), tan: self.tan, nails: self.nails };
+        let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::TShirt | Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none(), tan: self.tan, nails: self.nails };
         let s = &self.shape;
         let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
         self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
@@ -337,6 +337,13 @@ impl Character {
         m
     }
 
+    /// What each piece is made of, by its name; nothing for what is no cloth.
+    pub fn made_of(&self) -> impl Fn(&str) -> Option<Fabric> + '_ {
+        let c = self.settled();
+        let fig = Figure::new(c.shape);
+        move |name| Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() }.made_of(name)
+    }
+
     /// How the cloth of each piece feels, for whoever lets it fall.
     pub fn feels(&self) -> impl Fn(&str) -> crate::sim::Feel + '_ {
         let c = self.settled();
@@ -346,6 +353,9 @@ impl Character {
             let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() };
             let mut f = tailor.made_of(name).unwrap_or(Fabric::Cotton).feel();
             f.full = f.full.map(|v| v * k.folds as f32);
+            // What is worn tighter than usual is cut smaller than whoever wears it.
+            let tight = match name { "top" => 1.0 - c.outfit.fit, "coat" => c.outfit.coat.map_or(0.0, |k| 1.0 - k.fit), _ => 0.0 }.max(0.0) as f32;
+            f.full = [f.full[0] * (1.0 - tight).max(0.0), f.full[1] - 0.22 * tight];
             f.weight *= k.weight as f32;
             f
         }
