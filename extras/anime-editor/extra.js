@@ -1,6 +1,6 @@
 // Marks on the face, what is worn over the clothes and beside them, objects of one's own, and how everything is drawn.
 import * as THREE from 'three';
-import { GROUPS, HOLDS, MARKS, OVER, THINGS, TONE, TOON, TRIMS, pieceName } from './catalog.js';
+import { FABRICS, GROUPS, HOLDS, MARKS, OVER, THINGS, TONE, TOON, TRIMS, pieceName } from './catalog.js';
 import { act, ask, base64, choose, colour, el, flag, hint, link, measure, mini, more, part, pick, picks, row, slider } from './ui.js';
 
 /** Puts a changed measure into the recipe, or takes it out. */
@@ -13,7 +13,19 @@ function placing(app, o, set, { bone = true, size, usual = {} } = {}) {
     .concat(size ? [slider({ label: 'Tamaño', low: size[0], high: size[1], step: 0.01, value: o.size ?? 1, own: 'size' in o, input: (x) => set('size', x), done, reset: () => { set('size'); done(); app.draw(); } })] : []).concat(bone ? [choose('Se mueve con', { '': 'Lo de siempre', ...HOLDS }, o.bone ?? '', (b) => { set('bone', b || undefined); done(); })] : []);
 }
 
+/** How a garment is worn, and where it is held most tightly, in the words of the engine. */
+const HOW = { easy: 'Holgada', close: 'Ajustada', tight: 'Apretada', 'too tight': 'Demasiado apretada' };
+const WHERE = { hips: 'la cadera', waist: 'la cintura', ribs: 'las costillas', chest: 'el pecho', neck: 'el cuello', thigh: 'el muslo', knee: 'la rodilla', ankle: 'el tobillo', shoulder: 'el hombro', 'upper arm': 'el brazo', elbow: 'el codo', forearm: 'el antebrazo', wrist: 'la muñeca' };
+const one = (x) => x.toLocaleString('es', { maximumFractionDigits: 1 });
+const fitted = (f) => part(pieceName(f.name), null, el('p', { className: 'hint', textContent: `${FABRICS[f.cloth] ?? f.cloth}, ${f.weight} g/m². ${HOW[f.how] ?? f.how}${f.how === 'easy' ? '' : `: tira más en ${WHERE[f.at] ?? f.at}, con ${one(f.pull)} N/m, y se estira ${one(100 * Math.max(...f.drawn))} %`}. Queda a ${one(1000 * f.off)} mm de la piel.` }));
+
 export const extraPages = {
+  fit(app) {
+    const { live, stage } = app, list = el('div'), fill = (all) => list.replaceChildren(...all.map(fitted)), see = (on) => { stage.strain(on); if (live.cloth) live.cloth.tension = on; if (!on) list.replaceChildren(); };
+    live.told = (all) => { if (list.isConnected) fill(all); }; if (live.cloth) live.cloth.told = live.told; if (stage.tension && live.cloth?.fits.length) fill(live.cloth.fits);
+    return [part('Tensión de la tela', null, hint('Mide cuánto tira cada prenda del cuerpo en la postura que ves. Muévelo o cambia la talla y la tela, y mira cómo cambia.'), flag({ label: 'Ver la tensión', value: stage.tension, input: see }),
+      el('div', { className: 'scale', role: 'img', 'aria-label': 'De floja, en azul, a apretada, en rojo' }), el('div', { className: 'ends' }, el('span', { textContent: 'Floja' }), el('span', { textContent: 'Justa' }), el('span', { textContent: 'Apretada' }))), list];
+  },
   marks(app) {
     const all = app.state.marks ?? [], usual = MEASURES.all.marks;
     return [part('Marcas en la cara', all.length ? [link('Quitar todas', () => { app.edit((s) => { delete s.marks; }, { done: true }); app.draw(); })] : null, el('div', { className: 'picks' }, Object.entries(MARKS).map(([w, t]) => pick(t, all.some((m) => m.word === w), () => { app.edit((s) => { (s.marks ??= []).push({ word: w }); }, { done: true }); app.draw(); }))), hint('Toca una para añadirla; se puede repetir.')),

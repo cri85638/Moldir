@@ -19,7 +19,7 @@ class App {
   constructor() {
     this.doc = fresh(); this.store = new Store(); this.engine = new Engine(WORKER); this.stage = new Stage($('#view')); this.past = []; this.at = -1; this.dirty = false; this.area = AREAS[0]; this.page = AREAS[0].pages[0]; this.mode = ''; this.tool = null; this.known = new Set(); this.chain = Promise.resolve(); this.asked = 0;
     this.rig = skeleton(this.stage.scene, this.stage.cam, this.stage.canvas, this.stage.orbit, (what) => this.photo.rigged(what)); ends(MEASURES.man.hands.fist);
-    this.live = new Live(this.stage, this.rig, () => MEASURES[this.doc.base].hands.relaxed);
+    this.stage.engine = this.engine; this.live = new Live(this.stage, this.rig, () => MEASURES[this.doc.base].hands.relaxed);
     this.hair = new HairDesk(this); this.paint = new PaintDesk(this); this.photo = new PhotoDesk(this);
     this.draws = { ...hairPages, ...paintPages, ...photoPages, ...extraPages, ...filePages, dressing: () => this.dressing() };
     this.ready = new Promise((yes) => { this.isReady = yes; });
@@ -87,7 +87,7 @@ class App {
   // The nine areas.
   tabs() { $('#tabs').replaceChildren(...AREAS.map((a) => { const b = el('button', { type: 'button', className: `tab${a.name.length > 8 ? ' long' : ''}`, role: 'tab', title: a.name, 'aria-label': a.name, onclick: () => this.visit(a) }, icon(a.icon), a.name); b.dataset.area = a.id; return b; })); }
   visit(area, page) {
-    if (typeof area === 'string') area = AREAS.find((a) => a.id === area); if (typeof page === 'string') page = area.pages.find((p) => p.id === page); const moved = area !== this.area; area.last = page ?? area.last ?? area.pages[0]; this.area = area; this.page = area.last;
+    if (typeof area === 'string') area = AREAS.find((a) => a.id === area); if (typeof page === 'string') page = area.pages.find((p) => p.id === page); const moved = area !== this.area; area.last = page ?? area.last ?? area.pages[0]; this.area = area; this.page = area.last; if (this.page.id !== 'ajuste' && this.stage.tension) { this.stage.strain(false); if (this.live.cloth) this.live.cloth.tension = false; }
     this.setMode(this.page.mode ?? ''); if (moved) { this.photo.lit(); this.stage.frame(area.view); } this.photo.show(); this.draw(true);
   }
   setMode(mode) {

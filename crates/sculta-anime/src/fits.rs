@@ -34,7 +34,7 @@ pub fn paint(m: &mut Model, fits: &[Fit]) {
 }
 
 /// The name of a place on the body by the bone that carries it.
-fn place(bone: &str) -> &str {
+pub fn place(bone: &str) -> &str {
     let bare = bone.trim_start_matches("left").trim_start_matches("right");
     match bare {
         "hips" => "hips",
@@ -54,6 +54,11 @@ fn place(bone: &str) -> &str {
     }
 }
 
+/// How a garment is worn, by how tightly it is held where it is tightest.
+pub fn how(tight: f32) -> &'static str {
+    match tight { t if t > 0.8 => "too tight", t if t > 0.4 => "tight", t if t > 0.12 => "close", _ => "easy" }
+}
+
 /// One line: every garment with its cloth and weight, and how it fits once it has fallen.
 pub fn told(c: &Character, m: &Model, fits: &[Fit]) -> String {
     let made = c.made_of();
@@ -62,8 +67,7 @@ pub fn told(c: &Character, m: &Model, fits: &[Fit]) -> String {
         let Some(fabric) = made(p.name).filter(|_| crate::sim::falls(p.name)) else { continue };
         let mut one = format!("{}={} {:.0}g/m2", p.name, Fabric::name(fabric), 1000.0 * fabric.feel().weight);
         if let Some(f) = fits.iter().find(|f| f.part == k) {
-            let how = match f.tight { t if t > 0.8 => "too tight", t if t > 0.4 => "tight", t if t > 0.12 => "close", _ => "easy" };
-            one += &format!(" {how}");
+            one += &format!(" {}", how(f.tight));
             if f.tight > 0.12 {
                 let [a, b] = f.drawn.map(|d| 100.0 * d);
                 one += &format!(" at the {} ({:.0}N/m, drawn {:.1}% round {:.1}% along)", place(&m.bones[f.at as usize].name), f.pull, a, b);

@@ -44,7 +44,9 @@ impl Baked {
     /// The colours of the garment with the light and dark of its threads.
     pub fn dyed(&self, i: &Image) -> Option<Image> {
         let g = self.grain.as_ref().filter(|_| i.holes().is_none())?;
-        Some(i.over(|u, v, c| { let k = g.sample(u, v)[0] * 255.0 / 128.0; c.map(|c| (c * k).min(1.0)) }))
+        if (g.w, g.h) != (i.w, i.h) { return Some(i.over(|u, v, c| { let k = g.sample(u, v)[0] * 255.0 / 128.0; c.map(|c| (c * k).min(1.0)) })) }
+        let px = i.pixels().iter().zip(g.pixels()).map(|(c, k)| { let of = |c: u8| ((u32::from(c) * u32::from(k[0]) + 64) / 128).min(255) as u8; [of(c[0]), of(c[1]), of(c[2]), 255] }).collect();
+        Some(Image::from_rgba(i.w, i.h, px))
     }
 }
 
@@ -193,9 +195,9 @@ pub fn open(m: &Model) -> Vec<Vec<f32>> {
         .collect()
 }
 
-/// The maps of every garment for a file: threads and seams, and the folds that the cloth falls into when
-/// the figure stands at ease.
-pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>> {
+/// The maps of every garment for a file: seams, the folds that the cloth falls into when the figure stands
+/// at ease, and its `threads`, unless whoever shows it draws those by itself.
+pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)], threads: bool) -> Vec<Option<Baked>> {
     let open = open(m);
     let mut out: Vec<Option<Baked>> = vec![None; m.toons.len()];
     for (k, part) in m.parts.iter().enumerate() {
@@ -210,7 +212,7 @@ pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>>
         }
         let size = spread(&part.mesh);
         let mut grain = None;
-        if let Some((l, t)) = map.laid.as_ref().and_then(|l| l.fabric.tile().map(|t| (l, t))) {
+        if let Some((l, t)) = map.laid.as_ref().filter(|_| threads).and_then(|l| l.fabric.tile().map(|t| (l, t))) {
             // As fine as a dot of the picture tells it.
             let wide = (size[0] / w as f64).max(size[1] / h as f64).clamp(1e-5, 0.01);
             let mut tone = vec![[128_u8; 3]; w * h];

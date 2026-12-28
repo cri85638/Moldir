@@ -26,7 +26,7 @@ export class Stage {
     /** Helpers of the tools: drawn over the figure, never in a picture. */
     this.over = new THREE.Group(); this.scene.add(this.over);
     this.loader = new GLTFLoader(); this.loader.register((p) => new VRMLoaderPlugin(p));
-    this.pictures = new Map(); this.toons = []; this.pieces = []; this.meshes = []; this.vrm = null; this.loose = null; this.solo = ''; this.wire = false;
+    this.pictures = new Map(); this.tiles = new Map(); this.threads = []; this.tension = false; this.toons = []; this.pieces = []; this.meshes = []; this.vrm = null; this.loose = null; this.solo = ''; this.wire = false;
     this.size = { top: 1.6, chin: 1.35 }; this.framed = ''; this.arms = false; this.light = { ...LIGHT }; this.bloom = null; this.fitted = [0, 0];
     this.at0 = new THREE.Vector3(); this.ray_ = new THREE.Raycaster(); this.at = new THREE.Vector2();
   }
@@ -73,12 +73,26 @@ export class Stage {
         if (Boolean(m.normalMap) !== Boolean(weave)) m.needsUpdate = true; m.normalMap = m.shadingShiftTexture = weave; m.shadingShiftTextureScale = SHUT;
       }
     }
-    this.shade.tune([...this.meshes, ...loose]); this.shown();
+    this.thread(); this.strain(this.tension); this.shade.tune([...this.meshes, ...loose]); this.shown();
   }
-  /** The maps of the clothes, which the engine tells after the figure: slopes of threads, seams and folds, and what lies deep. */
-  woven({ said, data }) { for (const w of said.weaves) { const t = this.toons[w.toon]; if (t?.name !== w.name) continue; if (w.at && !this.pictures.has(w.id)) this.pictures.set(w.id, this.picture(bytes(data, w.at).slice(), w.w, w.h, false)); t.weave = w.id; } this.dress(); this.tidy(); }
-  /** One piece alone, or all of them, and of a garment that moves only the one that does; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
-  shown() { for (const { mesh, name } of this.meshes) { const on = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh), { moves } = mesh.userData; mesh.visible = on && !moves; if (moves) moves.visible = on; } if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
+  /** The maps of the clothes, which the engine tells after the figure: slopes of seams and folds, and what lies deep; the
+   *  scans they are woven of, and where on its cloth every corner lies. */
+  woven({ said, data }) {
+    for (const w of said.weaves) { const t = this.toons[w.toon]; if (t?.name !== w.name) continue; if (w.at && !this.pictures.has(w.id)) this.pictures.set(w.id, this.picture(bytes(data, w.at).slice(), w.w, w.h, false)); t.weave = w.id; }
+    for (const t of said.tiles) { if (t.at && !this.tiles.has(t.name)) { const p = this.picture(bytes(data, t.at).slice(), t.w, t.h, false); p.wrapT = THREE.RepeatWrapping; p.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); this.tiles.set(t.name, { ...t, picture: p }); } }
+    this.threads = said.woven.map((w) => ({ ...w, at: floats(data, w.at).slice() })); this.dress(); this.tidy();
+  }
+  /** Gives every garment its threads. */
+  thread() {
+    for (const { name, nth, tile, at } of this.threads) {
+      const mesh = this.meshes.find((m) => m.name === name && m.nth === nth)?.mesh, t = this.tiles.get(tile), g = mesh?.geometry; if (!t || g?.attributes.position.count * 2 !== at.length) continue;
+      if (g.attributes.cloth?.array !== at) g.setAttribute('cloth', new THREE.BufferAttribute(at, 2)); for (const m of [mesh.material].flat()) if (m.uniforms?.tile_) { m.uniforms.tile_.value = t.picture; m.uniforms.steep_.value = m.normalMap ? t.steep : 0; }
+    }
+  }
+  /** Shows how tightly the clothes are held instead of their colours. */
+  strain(on) { this.tension = on; for (const { mesh, name, nth } of this.meshes) { const worn = on && this.toonOf(name, nth)?.weave; for (const m of [mesh.material].flat()) if (m.uniforms?.strain_) m.uniforms.strain_.value = worn ? 1 : 0; } }
+  /** One piece alone, or all of them; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
+  shown() { for (const { mesh, name } of this.meshes) { mesh.visible = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh); } if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
   tidy() { const used = new Set(this.toons.flatMap((t) => [t.map, t.mask, t.weave])); for (const [id, t] of this.pictures) if (!used.has(id)) { t.dispose(); this.pictures.delete(id); } }
   hang(all, data) {
     const like = [this.meshes.find((m) => m.name === 'hair')?.mesh.material ?? []].flat(), seen = {}; this.unhang(); this.loose = new THREE.Group();

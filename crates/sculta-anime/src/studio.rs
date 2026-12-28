@@ -38,7 +38,7 @@ pub struct Answer {
 }
 
 impl Answer {
-    fn of(said: Value) -> Self {
+    pub(crate) fn of(said: Value) -> Self {
         Self { said, data: Vec::new() }
     }
 
@@ -70,7 +70,7 @@ impl Pack {
         json!([at, b.len()])
     }
 
-    fn floats(&mut self, x: impl Iterator<Item = f64>) -> Value {
+    pub fn floats(&mut self, x: impl Iterator<Item = f64>) -> Value {
         let b: Vec<u8> = x.flat_map(|x| (x as f32).to_le_bytes()).collect();
         self.put(&b)
     }
@@ -217,6 +217,8 @@ pub struct Desk {
     pub(crate) model: Model,
     seen: Option<Seen>,
     live: Option<Live>,
+    /// Its clothes in motion.
+    pub(crate) swing: Option<crate::sim::live::Live>,
     /// The way of the lock that is being drawn, on the head before it is bent.
     way: Vec<Vec3>,
     /// The lines of all locks made by hand, on the figure.
@@ -391,6 +393,8 @@ impl Desk {
             }
             "count" => self.count(),
             "weave" => self.weave(&r),
+            "hang" => self.hang(),
+            "swing" => self.swing(&r),
             "take" => self.take(&r),
             "pick" => self.pick(&r),
             "colour" => self.colour(&r),
@@ -538,6 +542,8 @@ impl Desk {
         let mut said = json!({ "kind": kind });
         if kind == "all" {
             said["file"] = b.put(&vrm::write_blank(m));
+            // Clothes that were hung on the figure before it are not its own.
+            self.swing = None;
         }
         if kind == "hair" {
             let own: Vec<Value> = m.parts.iter().filter(|p| hairy(p.name)).map(|p| { let mut g = b.mesh(&p.mesh); g["toon"] = json!(p.toon); g["name"] = json!(p.name); g }).collect();

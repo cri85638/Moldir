@@ -326,6 +326,8 @@ impl<'a> Tailor<'a> {
 
     /// Binds a skirt to hips, spine and thighs.
     pub(super) fn bind_skirt(&self, m: &mut Mesh, band: f64) {
+        // A long one is pushed by the shins too.
+        if self.outfit.hem < 0.235 { return self.weigh_skirt(m, band) }
         let f = self.fig;
         let id = |n: &str| self.bones.iter().position(|b| b.name == n).expect("bone") as u8;
         let (hips, left, right, spine) = (id("hips"), id("leftUpperLeg"), id("rightUpperLeg"), id("spine"));

@@ -33,6 +33,8 @@ pub struct Figure {
     /// The same with clothes that have fallen, once somebody looks: in haste, and with all their folds.
     fallen: [std::sync::OnceLock<(Model, Vec<crate::sim::Fit>)>; 2],
     baked: std::sync::OnceLock<Vec<Option<crate::maps::Baked>>>,
+    /// The folds of its clothes when it stands at ease, see [`crate::sim::folds`].
+    folds: std::sync::OnceLock<Vec<(usize, Mesh, Vec<f32>)>>,
 }
 
 /// Everything a character is made of.
@@ -97,7 +99,7 @@ impl Figure {
         let (bent, stand) = parts::standing(&rest, &asked)?;
         let place = (from_scene(look.at), look.turn);
         let shown = put(bent.clone(), look.show, place)?;
-        Ok(Self { rest, shown, stand, design, bent, show: look.show.into(), place, fallen: Default::default(), baked: Default::default() })
+        Ok(Self { rest, shown, stand, design, bent, show: look.show.into(), place, fallen: Default::default(), baked: Default::default(), folds: Default::default() })
     }
 
     /// The posed character with its clothes as they hang, lie and fold in the pose. Large pictures and
@@ -152,6 +154,7 @@ impl Figure {
         if o.track {
             self.design.character.track(&mut m);
         }
+        if o.maps { crate::sim::laid_in_folds(&mut m, self.folds()) }
         if o.swing {
             crate::dangle::hang(&mut m, &self.design.character.wall());
         }
@@ -165,10 +168,18 @@ impl Figure {
 
     /// The maps of its clothes, with the folds they fall into when it stands at ease.
     pub fn maps(&self) -> &Vec<Option<crate::maps::Baked>> {
-        self.baked.get_or_init(|| {
+        self.baked.get_or_init(|| crate::maps::baked(&self.rest, self.folds(), true))
+    }
+
+    /// The same without its threads, for a page that draws those by itself.
+    pub fn plain_maps(&self) -> Vec<Option<crate::maps::Baked>> {
+        crate::maps::baked(&self.rest, self.folds(), false)
+    }
+
+    fn folds(&self) -> &[(usize, Mesh, Vec<f32>)] {
+        self.folds.get_or_init(|| {
             let c = &self.design.character;
-            let folds = if c.drape.on { crate::sim::folds(&self.rest, &c.wall(), &c.drape, &c.feels()) } else { Vec::new() };
-            crate::maps::baked(&self.rest, &folds)
+            if c.drape.on { crate::sim::folds(&self.rest, &c.wall(), &c.drape, &c.feels()) } else { Vec::new() }
         })
     }
 

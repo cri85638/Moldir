@@ -129,7 +129,7 @@ export const photoPages = {
   },
   moves(app) {
     const l = app.live, p = app.photo; return [part('Movimiento', null, picks('', MOVES, l.film ? '-' : l.move, (k) => { l.start(k); app.foot(); p.show(); app.draw(); }), row(act('Abrir un .vrma', () => p.play(), { ic: 'load' }), act(p.taping ? 'Terminar' : `Grabar ${p.shot.seconds} s a .vrma`, () => { if (p.taping) p.taping = false; else p.record(p.shot.seconds); }, { ic: p.taping ? 'stop' : 'rec', bad: p.taping, off: !l.busy && !p.taping })), slider({ label: 'Duración (s)', low: 1, high: 30, step: 1, value: p.shot.seconds, input: (x) => { p.shot.seconds = x; }, done: () => redo(app) })),
-      part('Física', null, flag({ label: 'Manos y piernas no atraviesan el cuerpo', value: l.wish.firm, input: (x) => { l.wish.firm = x; l.solid?.reset(); } }), flag({ label: 'La ropa se mueve aparte del cuerpo', value: l.wish.loose, input: (x) => { l.wish.loose = x; if (l.cloth) { l.cloth.on = x; l.cloth.slow = 0; l.cloth.reset(); } } }), hint('Para cambiar cómo rebota el pelo ve a Pelo, Rebote.'), row(act('Ajustar el rebote', () => app.visit('pelo', 'rebote'))))];
+      part('Física', null, flag({ label: 'Manos y piernas no atraviesan el cuerpo', value: l.wish.firm, input: (x) => { l.wish.firm = x; l.solid?.reset(); } }), flag({ label: 'La ropa se mueve aparte del cuerpo', value: l.wish.loose, input: (x) => { l.wish.loose = x; if (l.cloth) { l.cloth.on = x; if (!x) l.cloth.reset(); } } }), hint('Para cambiar cómo rebota el pelo ve a Pelo, Rebote.'), row(act('Ajustar el rebote', () => app.visit('pelo', 'rebote'))))];
   },
   shoot(app) {
     const p = app.photo, s = p.shot, set = (fn, end) => { fn(); app.dirty = true; p.fit(); if (end) redo(app); };

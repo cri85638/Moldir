@@ -1,4 +1,4 @@
-//! Bones for what hangs: short skirts, the tails of coats, capes and aprons. A file carries no
+//! Bones for what hangs: skirts, the tails of coats, capes, aprons and wide sleeves. A file carries no
 //! cloth that falls by itself, but every viewer swings chains of bones and keeps them out of round
 //! things. So a piece that hangs gets chains all round, and hips, thighs and shins get capsules as
 //! thick as they are. Only files have them: here cloth falls as cloth (see [`crate::sim`]).
@@ -22,6 +22,9 @@ struct Kind {
     /// How much is worn between it and the skin, in metres.
     over: f64,
 }
+
+/// How the names of bones begin that something hangs from and that turn with another bone all round.
+pub const HALF: &str = "hang_";
 
 const KINDS: [Kind; 4] = [
     Kind { name: "skirt", from: "hips", round: 16, down: 3, free: 0.10, stiffness: 0.85, drag: 0.42, gravity: 0.22, over: 0.0 },
@@ -59,10 +62,11 @@ fn legs(m: &Model, skin: &Mesh) -> Vec<Ball> {
 /// Gives what hangs in a model its chains, as many as there is room for: a file knows 256 bones.
 pub fn hang(m: &mut Model, skin: &Mesh) {
     let pieces: Vec<(usize, &Kind)> = m.parts.iter().enumerate().filter_map(|(i, p)| Some((i, KINDS.iter().find(|k| k.name == p.name)?))).filter(|(i, _)| !m.parts[*i].mesh.pos.is_empty() && m.parts[*i].mesh.skin.len() == m.parts[*i].mesh.pos.len()).collect();
+    let first = m.balls.len();
     if pieces.is_empty() {
+        sleeves(m, first);
         return;
     }
-    let first = m.balls.len();
     m.balls.extend(legs(m, skin));
     let legs_end = m.balls.len();
     let body: Vec<usize> = (0..first).filter(|i| ["hips", "spine", "chest", "upperChest"].contains(&m.bones[m.balls[*i].bone].name.as_str())).collect();
@@ -73,15 +77,14 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
         let g = &m.parts[part].mesh;
         let (low, high) = g.pos.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
         let top = high - k.free * (high - low);
-        // Below the knee a shin finds its way between chains: long skirts do better when each half goes
-        // with the leg that is under it, as they are bound already.
+        // Below the knee a shin would find its way between chains that hang from the hips alone. So those of
+        // a long skirt hang from two bones that turn a good part of the way with the thighs, and only the
+        // ones in the middle, before and behind, from the hips.
         let knee = m.bones.iter().find(|b| b.name == "leftLowerLeg").map_or(0.0, |b| b.at.y);
-        if k.name.ends_with("skirt") && low < knee {
-            continue;
-        }
+        let long = k.name.ends_with("skirt") && low < knee;
         // Chains fall away where there is no room for all of them; with less than six it is not worth it.
         let room = 254_usize.saturating_sub(m.bones.len()) / (many - n);
-        let down = if (top - low) > 0.62 { k.down + 1 } else { k.down };
+        let down = if long { 5 } else if (top - low) > 0.62 { k.down + 1 } else { k.down };
         let mut round = k.round;
         while round * (down + 1) > room { round -= 1 }
         if round < 6 || top - low < 0.10 {
@@ -110,12 +113,21 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
         if made.len() < 3 {
             continue;
         }
+        let halves = long.then(|| {
+            ["left", "right"].map(|side| {
+                let thigh = format!("{side}UpperLeg");
+                let at = m.bones.iter().find(|b| b.name == thigh).map_or(axis, |b| b.at);
+                m.bones.push(Bone { name: format!("{HALF}{}_{side}", k.name), parent: Some(root), at, human: false, follows: Some((thigh, 0.85)) });
+                m.bones.len() - 1
+            })
+        });
         let mut starts = Vec::new();
         for (line, c) in &made {
             let start = m.bones.len();
             starts.push(start);
             for (j, p) in line.iter().enumerate() {
-                let parent = if j == 0 { root } else { m.bones.len() - 1 };
+                let side = p.x - axis.x;
+                let parent = if j > 0 { m.bones.len() - 1 } else { halves.filter(|_| side.abs() > 0.10 * side.far(p.z - axis.z)).map_or(root, |h| h[usize::from(side < 0.0)]) };
                 m.bones.push(Bone { name: format!("{}{c}_{j}", k.name), parent: Some(parent), at: *p, human: false, follows: None });
             }
             // Half the way to its neighbour on either side is its to keep clear, as far as there is room at
@@ -136,14 +148,15 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
             }
             let mut own: Vec<f64> = line[1..].iter().zip(&half).map(|(p, h)| meets.iter().map(|b| m.balls[*b].off(*p)).fold(*h, f64::min).max(0.004)).collect();
             own.push(0.0);
-            m.springs.push(Spring { name: format!("{}{c}", k.name), bones: (start..start + line.len()).collect(), stiffness: k.stiffness, drag: k.drag, gravity: k.gravity, limit: 62.0, room: own, meets });
+            m.springs.push(Spring { name: format!("{}{c}", k.name), bones: (start..start + line.len()).collect(), stiffness: if long { 0.55 * k.stiffness } else { k.stiffness }, drag: k.drag, gravity: if long { 1.6 * k.gravity } else { k.gravity }, limit: 62.0, room: own, meets });
         }
         // Each point goes with the two chains beside it and the two joints above and below it; so does
         // what is sewn on.
         let legs: Vec<usize> = ["leftUpperLeg", "rightUpperLeg", "hips"].iter().filter_map(|n| m.bones.iter().position(|b| b.name == *n)).collect();
         let hung = |p: Vec3, s: &crate::mesh::Skin| -> Option<crate::mesh::Skin> {
             let t = (top - p.y) / (top - low) * down as f64;
-            let free = ramp(-0.35, 0.30, t);
+            // What is long goes with the legs for the greater part, or a wide step would come through it.
+            let free = ramp(-0.35, 0.30, t) * if long { 0.35 } else { 1.0 };
             if free <= 0.0 {
                 return None;
             }
@@ -174,6 +187,65 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
                 let own = i == part || s.iter().filter(|e| legs.contains(&usize::from(e.0))).map(|e| e.1).sum::<f32>() > 0.6;
                 if let Some(new) = own.then(|| hung(*q, s)).flatten() { *s = new }
             }
+        }
+    }
+    sleeves(m, first);
+}
+
+/// Chains for wide sleeves: a few along the forearm on each side, that hang down from it.
+fn sleeves(m: &mut Model, first: usize) {
+    const ALONG: usize = 5;
+    const DOWN: usize = 3;
+    let Some(part) = m.parts.iter().position(|p| p.name == "sleeves") else { return };
+    if 2 * ALONG * (DOWN + 1) + m.bones.len() > 254 { return }
+    let at = |m: &Model, n: &str| m.bones.iter().position(|b| b.name == n);
+    let near: Vec<usize> = (0..m.balls.len()).filter(|i| *i >= first || m.bones.get(m.balls[*i].bone).is_some_and(|b| ["hips", "spine", "chest"].contains(&b.name.as_str()))).collect();
+    for (name, s) in [("left", 1.0), ("right", -1.0)] {
+        let (Some(upper), Some(lower)) = (at(m, &format!("{name}UpperArm")), at(m, &format!("{name}LowerArm"))) else { continue };
+        let (arm, elbow) = (m.bones[upper].at, m.bones[lower].at);
+        let g = &m.parts[part].mesh;
+        let mine: Vec<Vec3> = g.pos.iter().filter(|p| p.x * s > 0.0).copied().collect();
+        let (lo, hi) = mine.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.x * s), a.1.max(p.x * s)));
+        // How far it hangs below the arm there, and where its middle is from front to back.
+        let deep = |x: f64| {
+            let there: Vec<&Vec3> = mine.iter().filter(|p| (p.x * s - x).abs() < 0.6 * (hi - lo) / ALONG as f64).collect();
+            let low = there.iter().map(|p| p.y).fold(arm.y, f64::min);
+            let z = there.iter().filter(|p| p.y < arm.y - 0.3 * (arm.y - low)).map(|p| p.z).sum::<f64>() / there.iter().filter(|p| p.y < arm.y - 0.3 * (arm.y - low)).count().max(1) as f64;
+            (arm.y - low, z)
+        };
+        if mine.len() < 12 || hi - lo < 0.05 { continue }
+        let place = |k: usize| lo + (hi - lo) * (k as f64 + 0.5) / ALONG as f64;
+        let hang: Vec<(f64, f64)> = (0..ALONG).map(|k| deep(place(k))).collect();
+        if hang.iter().all(|h| h.0 < 0.09) { continue }
+        let mut starts = Vec::new();
+        for (k, (d, z)) in hang.iter().enumerate() {
+            let start = m.bones.len();
+            starts.push(start);
+            let x = place(k);
+            for j in 0..=DOWN {
+                let t = j as f64 / DOWN as f64;
+                let parent = if j > 0 { m.bones.len() - 1 } else if x > elbow.x * s { lower } else { upper };
+                m.bones.push(Bone { name: format!("sleeve_{name}{k}_{j}"), parent: Some(parent), at: v(x * s, arm.y - 0.012 - (d - 0.012).max(0.03) * t, mix(arm.z, *z, t)), human: false, follows: None });
+            }
+            let mut room: Vec<f64> = (1..=DOWN).map(|_| 0.010).collect();
+            room.push(0.0);
+            m.springs.push(Spring { name: format!("sleeve_{name}{k}"), bones: (start..=start + DOWN).collect(), stiffness: 0.22, drag: 0.42, gravity: 0.55, limit: 120.0, room, meets: near.clone() });
+        }
+        let g = &mut m.parts[part].mesh;
+        for (p, w) in g.pos.iter().zip(&mut g.skin).filter(|(p, _)| p.x * s > 0.0) {
+            let a = ((p.x * s - lo) / (hi - lo) * ALONG as f64 - 0.5).clamp(0.0, ALONG as f64 - 1.0);
+            let (c, f) = ((a as usize).min(ALONG - 2), a - (a as usize).min(ALONG - 2) as f64);
+            let d = mix(hang[c].0, hang[c + 1].0, f);
+            let t = (arm.y - 0.012 - p.y) / (d - 0.012).max(0.03) * DOWN as f64;
+            let free = ramp(0.10, 1.10, t);
+            if free <= 0.0 { continue }
+            let j = (t - 0.5).clamp(0.0, DOWN as f64 - 1.0);
+            let (i, h) = ((j as usize).min(DOWN - 1), j.fract());
+            let mut new: Vec<(u8, f64)> = w.iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1) * (1.0 - free))).collect();
+            for (n, k) in [(starts[c], 1.0 - f), (starts[c + 1], f)] {
+                for (joint, l) in [(i, 1.0 - h), ((i + 1).min(DOWN - 1), h)] { new.push(((n + joint) as u8, free * k * l)) }
+            }
+            *w = crate::body::pack(new);
         }
     }
 }

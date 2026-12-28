@@ -97,8 +97,10 @@ fn cloth_falls_on_the_body_and_not_into_it() {
                     assert!(b.mesh.pos.iter().all(|p| p.to_array().iter().all(|c| c.is_finite())), "{who}, {}: a place is lost", b.name);
                     let most = a.mesh.pos.iter().zip(&b.mesh.pos).map(|(p, q)| (*p - *q).len()).fold(0.0, f64::max);
                     // Skin, hair and all that is no cloth stay as they are.
-                    let hard = a.name.starts_with("hair") || matches!(a.name, "body" | "face" | "neck" | "iris" | "shoes");
-                    assert!(if hard { most == 0.0 } else { most < 0.60 }, "{who}, {}: moved by {most:.3} m", a.name);
+                    let hard = a.name.starts_with("hair") || matches!(a.name, "face" | "neck" | "iris" | "shoes");
+                    // Skin gives way by a hair's breadth where it would look through the cloth over it.
+                    let room = if hard { 0.0 } else if a.name == "body" { 0.010 } else { 0.60 };
+                    assert!(most <= room, "{who}, {}: moved by {most:.3} m", a.name);
                 }
             });
         }

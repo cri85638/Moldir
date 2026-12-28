@@ -169,6 +169,23 @@ impl Tile {
     }
 }
 
+impl Tile {
+    /// The piece as a picture for whoever draws it: how it rises to the right in red and upwards in green, both
+    /// around the middle, and in blue how light its threads are, half as they are dyed. Also how steep the
+    /// brightest red is. `grain` is how much of its light and dark shows.
+    pub fn picture(&self, grain: f64) -> (crate::paint::Image, f64) {
+        let dot = self.side / SIDE as f64;
+        let at = |i: usize| [((i % SIDE) as f64 + 0.5) * dot, (SIDE as f64 - (i / SIDE) as f64 - 0.5) * dot];
+        let all: Vec<[f64; 2]> = (0..SIDE * SIDE).map(|i| self.slope(at(i), dot)).collect();
+        let mut far: Vec<f64> = all.iter().step_by(7).flat_map(|s| s.map(f64::abs)).collect();
+        far.sort_by(f64::total_cmp);
+        let steep = (1.3 * far[far.len() * 99 / 100]).max(1e-3);
+        let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let px = all.iter().enumerate().map(|(i, s)| [byte(0.5 + 0.5 * s[0] / steep), byte(0.5 + 0.5 * s[1] / steep), byte(0.5 * (grain * self.tone(at(i), dot)).exp()), 255]).collect();
+        (crate::paint::Image::from_rgba(SIDE, SIDE, px), steep)
+    }
+}
+
 /// The scan of that name; it is unpacked when it is first asked for.
 pub fn tile(name: &str) -> Option<&'static Tile> {
     static DATA: &[u8] = include_bytes!("../data/cloth.bin");

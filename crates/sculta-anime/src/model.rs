@@ -36,7 +36,7 @@ pub struct Bone {
     pub at: Vec3,
     pub human: bool,
     /// It turns along the arm by itself, by a share of what another bone does: that bone's name and
-    /// the share.
+    /// the share. Bones that clothes hang from ([`crate::dangle::HALF`]) turn with it every way.
     pub follows: Option<(String, f64)>,
 }
 

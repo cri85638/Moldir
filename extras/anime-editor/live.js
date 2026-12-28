@@ -27,7 +27,7 @@ export class Live {
   }
   wake() {
     const { vrm, stage } = this; clearTimeout(this.later); if (!vrm) return; this.woken = true;
-    if (!this.made) { vrm.humanoid.resetNormalizedPose(); this.home(); vrm.scene.updateMatrixWorld(true); this.solid = new Solid(vrm); this.joints = facing(vrm, this.solid.rig, this.solid); covered(vrm); this.cloth = new Cloth(vrm, this.solid, this.joints); this.cloth.on = this.wish.loose; this.made = true; this.pose(0); vrm.springBoneManager?.reset(); this.cloth.reset(); }
+    if (!this.made) { vrm.humanoid.resetNormalizedPose(); this.home(); vrm.scene.updateMatrixWorld(true); this.solid = new Solid(vrm); this.joints = facing(vrm, this.solid.rig, this.solid); covered(vrm); this.cloth = new Cloth(vrm, stage, stage.engine); this.cloth.on = this.wish.loose; this.cloth.tension = this.stage.tension; this.cloth.told = this.told; this.made = true; this.pose(0); vrm.springBoneManager?.reset(); }
     stage.shown(); this.watch();
   }
   home() { const g = this.vrm.scene; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); }
@@ -70,6 +70,6 @@ export class Live {
     if (!acts && this.wish.blink && !own.blink && !mine.some(([n, k]) => SHUT.includes(n) && k > 0.4) && !(film && 'blink' in film)) e.setValue('blink', t % 4.1 < 0.12 ? 1 : 0);
     vrm.update(dt);
     const far = this.stage.cam.position.distanceTo(vrm.humanoid.getRawBoneNode('head').getWorldPosition(this.eyes)); if (f) (this.details ??= new Details(vrm, this.joints)).draw(f, t - this.since, far); else if (this.details) this.details.clear();
-    const c = this.cloth; if (c) { if (w) c.wind.set(2.2 * w * (1 + 0.6 * Math.sin(t * 2.3)), 0.4 * w, -0.8 * w * Math.sin(t * 1.7)); else { const g = 1 + 0.5 * Math.sin(t * 2.3) + 0.2 * Math.sin(t * 5.1); c.wind.set(ax * g * 2.4, ay * g * 2.4, az * g * 2.4); } c.seen(far); c.step(dt); }
+    const c = this.cloth; if (c) { if (w) c.wind.set(2.2 * w * (1 + 0.6 * Math.sin(t * 2.3)), 0.4 * w, -0.8 * w * Math.sin(t * 1.7)); else { const g = 1 + 0.5 * Math.sin(t * 2.3) + 0.2 * Math.sin(t * 5.1); c.wind.set(ax * g * 2.4, ay * g * 2.4, az * g * 2.4); } c.step(dt); }
   }
 }

@@ -129,7 +129,8 @@ fn written(m: &Model, o: &FileOptions, face: Option<&Image>, blank: bool) -> Vec
                 n["children"] = json!(kids);
             }
             if let Some(from) = bone.follows.as_ref().filter(|_| !o.old).and_then(|(name, share)| Some((m.bones.iter().position(|b| b.name == *name)?, share))) {
-                n["extensions"] = json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": { "roll": { "source": from.0, "rollAxis": "X", "weight": from.1 } } } });
+                let how = if bone.name.starts_with(crate::dangle::HALF) { json!({ "rotation": { "source": from.0, "weight": from.1 } }) } else { json!({ "roll": { "source": from.0, "rollAxis": "X", "weight": from.1 } }) };
+                n["extensions"] = json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": how } });
             }
             n
         })

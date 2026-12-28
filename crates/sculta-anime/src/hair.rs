@@ -1695,6 +1695,27 @@ fn drawn_locks(spiky: f64) -> Vec<[u8; 3]> {
         let own = r(70) - 0.5;
         // A step in the band where two strands of the lock part.
         let split = mix(0.34, 0.66, r(71));
+        // The teeth of every patch stand still all the way down: they are drawn once for each column.
+        let combs: Vec<Vec<[f64; 2]>> = (0..patches.len())
+            .map(|k| {
+                (0..STRIP)
+                    .map(|i| {
+                        let x = (i as f64 + 0.5) / STRIP as f64;
+                        let seed = (n * 40 + 7 * k) as i64 + usize::from(x > split) as i64 * 3;
+                        [teeth(x, 6.0, seed), teeth(x, 7.0, seed + 40)]
+                    })
+                    .collect()
+            })
+            .collect();
+        let band: Vec<[f64; 3]> = (0..STRIP)
+            .map(|i| {
+                let x = (i as f64 + 0.5) / STRIP as f64;
+                let half = usize::from(x > split) as i64;
+                let lens = (1.0 - (2.0 * x - 1.0).powi(2)).max(0.0).raised(0.5);
+                let at = 0.540 + 0.030 * own + 0.014 * (hash(n as i64 * 7 + half) - 0.5) + 0.020 * (2.0 * x - 1.0).powi(2);
+                [at, 0.030 + 0.046 * lens * teeth(x, 6.0, n as i64 * 71 + half), 0.036 + 0.120 * lens * teeth(x, 8.0, n as i64 * 77 + 30 + half)]
+            })
+            .collect();
         let mut out = Vec::with_capacity(STRIP * H);
         for j in 0..H {
             let d = shine_d(1.0 - (j as f64 + 0.5) / H as f64);
@@ -1727,16 +1748,13 @@ fn drawn_locks(spiky: f64) -> Vec<[u8; 3]> {
                     }
                     let seed = (n * 40 + 7 * k) as i64 + half * 3;
                     let shift = 0.07 * (hash(seed + 11) - 0.5);
-                    let top = d - (at + shift - tall * 0.55 - 0.20 * long * teeth(x, 6.0, seed));
-                    let low = (at + shift + tall * 0.55 + 0.26 * long * teeth(x, 7.0, seed + 40)) - d;
+                    let top = d - (at + shift - tall * 0.55 - 0.20 * long * combs[k][i][0]);
+                    let low = (at + shift + tall * 0.55 + 0.26 * long * combs[k][i][1]) - d;
                     light = light.max(much * edge(-top, 0.05 * long) * edge(-low, 0.09 * long) * part);
                 }
                 light *= ramp(0.05, 0.18, side);
                 // The bright band: a lens on every lock, crisp above, fading below.
-                let lens = (1.0 - (2.0 * x - 1.0).powi(2)).max(0.0).raised(0.5);
-                let at = 0.540 + 0.030 * own + 0.014 * (hash(n as i64 * 7 + half) - 0.5) + 0.020 * (2.0 * x - 1.0).powi(2);
-                let up = 0.030 + 0.046 * lens * teeth(x, 6.0, n as i64 * 71 + half);
-                let down = 0.036 + 0.120 * lens * teeth(x, 8.0, n as i64 * 77 + 30 + half);
+                let [at, up, down] = band[i];
                 let gloss = if under { 0.0 } else { edge(at - up - d, grain) * edge(d - at - down, 0.022) * ramp(0.05, 0.16, side) * part * mix(1.0, 0.62, ramp(-0.4, 1.0, (d - at) / down)) };
                 let calm = if under { 0.6 } else { 1.0 - 0.25 * spiky };
                 out.push([deep * if under { 0.8 } else { 1.0 }, light * calm, gloss].map(|k| (k.clamp(0.0, 1.0) * 255.0).round() as u8));

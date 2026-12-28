@@ -1,7 +1,8 @@
 // Everything that can be chosen, with its name in Spanish, and where it stands in the editor.
 
 const COLOR = ['color', 'Color'];
-const CLOTH = ['fabric', 'Tela', { cotton: 'Algodón', linen: 'Lino', denim: 'Mezclilla', twill: 'Gabardina', wool: 'Lana', knit: 'Tejido', corduroy: 'Pana', fleece: 'Felpa', silk: 'Seda', satin: 'Satén', velvet: 'Terciopelo', leather: 'Cuero' }];
+export const FABRICS = { cotton: 'Algodón', jersey: 'Punto de camiseta', sweat: 'Felpa de sudadera', linen: 'Lino', denim: 'Mezclilla', twill: 'Gabardina', wool: 'Lana', tweed: 'Tweed', knit: 'Tejido de punto', corduroy: 'Pana', fleece: 'Polar', silk: 'Seda', satin: 'Satén', velvet: 'Terciopelo', leather: 'Cuero', suede: 'Ante', lycra: 'Licra' };
+const CLOTH = ['fabric', 'Tela', FABRICS];
 /** [key, label, low, high, step] for numbers, [key, label] for colours, [key, label, 'flag'] for switches,
  *  [key, label, {value: text}] for choices. Where the engine keeps a measure in narrower limits those count. */
 const FRINGE = { straight: 'Recto', swept: 'De lado', parted: 'Partido', spiky: 'Picos', none: 'Sin fleco' };
@@ -112,7 +113,8 @@ export const AREAS = [
     { id: 'abajo', name: 'Abajo', blocks: [block('bottom', 'Abajo')] },
     { id: 'pies', name: 'Pies', blocks: [block('socks', 'Calcetas'), block('shoes', 'Zapatos')] },
     { id: 'encima', name: 'Encima', draw: 'over' },
-    { id: 'adornos', name: 'Adornos', draw: 'trims' }] },
+    { id: 'adornos', name: 'Adornos', draw: 'trims' },
+    { id: 'ajuste', name: 'Ajuste', draw: 'fit' }] },
   { id: 'accesorios', name: 'Accesorios', icon: 'hat', view: 'all', pages: [{ id: 'puestos', name: 'Accesorios', draw: 'things' }, { id: 'propios', name: 'Objetos propios', draw: 'props' }] },
   { id: 'look', name: 'Look', icon: 'shade', view: 'all', pages: [{ id: 'linea', name: 'Línea y luz', draw: 'toon' }, { id: 'color', name: 'Color', draw: 'tone' }] },
   { id: 'texturas', name: 'Texturas', icon: 'brush', view: 'all', pages: [{ id: 'pintar', name: 'Pintar', draw: 'paint', mode: 'paint' }] },
