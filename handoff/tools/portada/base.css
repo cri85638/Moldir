@@ -1,0 +1,6 @@
+@font-face{font-family:Dela;src:url(deps/node_modules/@fontsource/dela-gothic-one/files/dela-gothic-one-latin-400-normal.woff2)}
+@font-face{font-family:MP;font-weight:500;src:url(deps/node_modules/@fontsource/m-plus-1/files/m-plus-1-latin-500-normal.woff2)}
+@font-face{font-family:MP;font-weight:700;src:url(deps/node_modules/@fontsource/m-plus-1/files/m-plus-1-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0}body{height:100vh;background:#f6faff;position:relative;overflow:hidden;font-family:MP;color:#1b2140}
+.l{position:absolute;left:0;right:0;height:2px;background:#a9cdf0}.l b{position:absolute;left:26px;bottom:6px;font:500 24px/1 MP;color:#4a7fb8}
+.l.suelo{height:4px;background:#1b2140}.f{position:absolute;transform:translateX(-50%)}

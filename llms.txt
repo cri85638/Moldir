@@ -11,7 +11,8 @@
 - [skills/sculta-organic/SKILL.md](skills/sculta-organic/SKILL.md): Agent Skill (`name: sculta-organic`) for people, animals and other soft shapes: staged workflow, ready-made bodies, and fixes for common problems
 - [examples/organic](examples/organic/README.md): Four figures as scripts (hiker, fox, lion, octopus)
 - [docs/agent-setup.md](docs/agent-setup.md): Step-by-step agent-driven setup runbook (interactive install, MCP wiring, skill install, and verified smoke test)
-- [README.md](README.md): Overview, quickstart, npm/CLI/MCP usage, and full 12-model / 9-lab benchmarks
+- [README.md](README.md): Moldir, the anime character maker built on this engine (in Spanish)
+- [docs/sculta-engine.md](docs/sculta-engine.md): Engine overview, quickstart, npm/CLI/MCP usage, and full 12-model / 9-lab benchmarks
 - [AGENTS.md](AGENTS.md): Step-by-step integration guide for AI agents (MCP, CLI, constrained decoding, feedback loop)
 - [grammar/sculta_pipe.gbnf](grammar/sculta_pipe.gbnf): Formal GBNF grammar for zero-syntax-error constrained decoding (llama.cpp, vLLM, XGrammar)
 - [crates/sculta-core](crates/sculta-core): Pure-Rust double-precision polyhedral mesh kernel, BVH booleans, bevel, shell, subsurf, gear, loft, thread, sweep, text3d, spatial queries, pure-Rust PNG/SVG renderer, and universal 20-format converter (GLB/glTF, analytic B-Rep STEP, 3MF, STL, OBJ, PLY, OFF, OpenUSD USDA/USDZ, Collada DAE, AMF, X3D, VRML WRL, FBX, MagicaVoxel VOX, 2D↔3D DXF/SVG, Blend bridge)
