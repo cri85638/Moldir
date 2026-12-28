@@ -12,7 +12,7 @@ fn main() {
     if std::env::var("GRID").is_ok() {
         // Our head as a grid of points for fithead.py: row, column, position. Plain face, plain neck.
         let f = sculta_anime::head::Face::default();
-        let h = sculta_anime::head::Head { face: &f, neck: [sculta_anime::head::NECK; 3], tuck: 0.0 };
+        let h = sculta_anime::head::Head::plain(&f);
         for j in 0..=38 { let r = 0.5 * j as f64; for (i, a) in sculta_anime::head::Head::columns().iter().take(23).enumerate() { let p = h.at(*a, r); println!("{j} {i} {:.6} {:.6} {:.6}", p.x, p.y, p.z); } }
         return;
     }

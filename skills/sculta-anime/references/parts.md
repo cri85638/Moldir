@@ -12,7 +12,9 @@ Choose each on its own; changing one never touches the others.
 
 | Layer | Part | Families |
 | --- | --- | --- |
-| Form of the face | `head(chin=1.1, point=0.6, width=0.97, cheeks=1.05, jaw=1.1)` | One type of face for everybody, with round cheeks and chin. A grown man gets a longer chin and a stronger jaw, never another type of face |
+| Face | `head("...")`, 12, on any base | finished heads: `soft` (if none is named) `plain sharp lively doll keen`, `little` (a child's, only for `"girl"` and `"boy"`); made of what sets those apart: `mature elegant feline merry gentle`. Each brings lashes and brows of its own; `eyes("...")`, `lashes("...")` and `brows("...")` replace them. `much=0..1.2` is how much of it |
+| Everyday people | `head("...")`, 10, on any base | whole faces for ordinary people, with eyes, brows, nose and mouth of their own; say them first, what comes later has the last word: `quiet` (calm, small eyes), `kind` (soft, large eyes), `strong` (firm jaw), `broad` (wide, thick brows), `serious` (thin, heavy lids), `simple` (plain, almond eyes), `sunny` (goes with `mark("freckles")`), `poised` (grown-up; painted lips on a woman), `round` (full cheeks), `fine` (slanted eyes, small mouth) |
+| Form of the face | `head("keen", chin=1.1, point=0.6, width=0.97, cheeks=1.05, jaw=1.1)` | small steps on top of any face. A grown man gets a longer chin and a stronger jaw |
 | Shape of the lids, with lashes that suit it | `eyes("...")`, 41 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren phoenix languid lady glam diva smoky`; heroes: `hero hooded flat` |
 | Other lashes on any shape | `lashes("...")`, 18 | thick `wedge heavy smoky bar`, winged `wing liner fang burst`, single `hairs glam feather split`, playful `cloud thorns crown`, least `line` |
 | Colour | `iris("...")`, 40 | one tone `sky emerald amber ruby`, two tones `sunset ocean candy aurora forest`, special `galaxy flame white neon`; then `style=`, `pupil=`, `light=`, and `left="ruby"` for one odd eye |
@@ -92,8 +94,8 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 
 | Wish | Change |
 | --- | --- |
-| Younger, cuter | `body(heads=6.2)`, `eyes("round")`, `head(blush=0.55, chin=0.92)` |
-| Older, cooler | base `"woman"` or `"man"`, `eyes("sharp")`, `eyes("siren")` or `eyes("blade")` |
+| Younger, cuter | `body(heads=6.2)`, `head("doll", blush=0.55)`, `eyes("round")` |
+| Older, cooler | base `"woman"` or `"man"`, `head("mature")` or `head("elegant")`, `eyes("sharp")`, `eyes("siren")` or `eyes("blade")` |
 | Dreamy or magical eyes | `iris("galaxy", light="sparkle")`, `eyes("magical")` |
 | Cat or monster eyes | `iris("amber", pupil="slit")`, `eyes("vixen")` or `eyes("serpent")` |
 | Make-up | `eyes("diva", shadow="#b0708a")`, `lashes("glam")`, `mouth(lips="#c8505a")` |
@@ -131,7 +133,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | A strand of its own | `lock(angle=35, length=0.8, width=0.03, sweep=8, lift=0.03)` |
 | Looser clothes | `wear("hoodie", fit=1.3)` |
 | Long coat, traveller, mage | `wear("tunic")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")` |
-| Same style, another person | `hair(seed=)`, `head(...)`, `eyes(gap=, tilt=)` |
+| Same style, another person | another `head("...")`, `hair(seed=)`, `eyes(gap=, tilt=)` |
 
 ## Props
 
@@ -141,7 +143,7 @@ Model them around their own origin with ordinary parts and `mat()` colours, keep
 
 - `character(...) | move(...)`, `| mat(...)` or a boolean leaves a plain mesh without rig. Use `at=`, `rot=` and the parts.
 - Do not judge a character by `WT` or lint: it is skin and cloth, not a solid. Judge the picture.
-- Two characters with the same base and only other colours are the same person. Change the head, brows, nose and mouth a little too: `head(width=0.97, chin=1.1, point=0.8)`, `eyes("regal")`, `brows("wistful")`, `mouth(width=0.85)`.
+- Two characters with the same base and only other colours are the same person. Give them another face, and change brows, nose and mouth a little too: `head("sharp", width=0.97, chin=1.1)`, `eyes("regal")`, `brows("wistful")`, `mouth(width=0.85)`.
 - Look at the head at 45 degrees and from behind, not only from the front.
 - Do not name every key. Values you did not choose on purpose make characters look random.
 - It draws stylised people in the garments listed. Armour and robots need props or are outside what it does.

@@ -84,8 +84,7 @@ impl Figure {
     pub fn new(design: Design, look: &Look) -> Result<Self, String> {
         let c = &design.character;
         // A look at the body alone shows it as a plain mannequin.
-        // A face without its hair lies in no shade of it.
-        let mut rest = match look.show { "body" => c.mannequin(), "bald" => Character { hair: crate::hair::Hair { own: false, free: Vec::new(), combs: Vec::new(), strands: Vec::new(), extra: Vec::new(), drawn: None, bangs: crate::hair::Bangs::None, ..c.hair.clone() }, ..c.clone() }.build(), _ => c.build() };
+        let mut rest = match look.show { "body" => c.mannequin(), "bald" => c.without_hair().build(), _ => c.build() };
         let mut grips = Vec::new();
         for (anchor, mesh) in &design.props {
             fix(&mut rest, anchor, mesh)?;

@@ -1,0 +1,9 @@
+// asomaojo: cuanto sale el globo del ojo por delante de la piel al mirar a los lados, por cara (mm)
+use sculta_anime::{body::Figure, looks::LOOKS, mesh::Mesh, model::Model, parts::{base, looking, Part}};
+use sculta_core::math::Vec3;
+fn front(face: &Mesh, p: Vec3) -> Option<f64> { face.triangles().filter_map(|t| { let [a, b, c] = t.map(|i| face.pos[i as usize]); let d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y); if d.abs() < 1e-14 { return None; } let u = ((p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)) / d; let v = ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)) / d; (u >= -1e-6 && v >= -1e-6 && u + v <= 1.0 + 1e-6).then(|| a.z + u * (b.z - a.z) + v * (c.z - a.z)) }).filter(|z| *z > p.z - 0.012).fold(None, |m: Option<f64>, z| Some(m.map_or(z, |m| m.max(z)))) }
+fn main() { for who in ["girl", "boy", "woman", "man"] { for l in &LOOKS { if l.young && who.contains("man") { continue; } let mut c = base(who).unwrap(); c.apply(&Part::new("head", Some(l.name.into()), vec![]).unwrap()).unwrap(); let c = c.settled(); let f = Figure::new(c.shape);
+  let mut m = Model { bones: f.bones(), ..Default::default() }; c.head(&mut m, &f, 0.001, [0.2; 3]); let mut worst = (0.0f64, [0.0; 2], "", Vec3::ZERO);
+  for to in [[0.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0], [1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] { let p = looking(&m, "t", "calm", &[], to).unwrap(); let part = |n: &str| p.parts.iter().find(|x| x.name == n).unwrap().mesh.clone(); let face = part("face");
+    for n in ["eye_white", "iris"] { let g = part(n); for q in &g.quads { let c = q.iter().fold(Vec3::ZERO, |a, i| a + g.pos[*i as usize]) * 0.25; if let Some(z) = front(&face, c) { if c.z - z > worst.0 { worst = (c.z - z, to, n, c); } } } } }
+  println!("{who:6} {:8} {:5.2} mm  mirando {:?} {} en ({:.3} {:.3})", l.name, 1000.0 * worst.0, worst.1, worst.2, worst.3.x, worst.3.y); } } }

@@ -5,6 +5,6 @@
 const Y=1200,K=4.05,add=(h)=>document.body.insertAdjacentHTML('beforeend',h);
 for(const c of [50,100,150,200])add(`<div class=l style="top:${Y-c*K}px"><b>${c} cm</b></div>`);
 add('<div class=w>Moldir</div>');add(`<div class="l suelo" style="top:${Y}px"></div>`);
-for(const [n,x] of [['aoi',222],['kimono',424],['cascos',616],['yuki',806],['azul',1026],['ryu',1262],['caballero',2232],['bruja',1480],['zorro',1722],['kai',1968]])add(`<img class=f src="p/h_${n}.png" style="left:${x}px;top:${Y-210*K}px;width:${220*K}px">`);
-add('<div class=t>Personajes anime en 3D, hechos por piezas<span>Motor en Rust, editor web y archivos .vrm</span></div>');
+for(const [n,x] of [['aoi',222],['lazo',428],['yuki',630],['gata',822],['azul',1064],['ryu',1290],['caballero',2232],['bruja',1508],['gorro',1738],['kai',1968]])add(`<img class=f src="p/h_${n}.png" style="left:${x}px;top:${Y-210*K}px;width:${220*K}px">`);
+add('<div class=t>3D anime characters, made out of parts<span>Rust engine, web editor and .vrm files</span></div>');
 </script>

@@ -346,7 +346,9 @@ fn sink(f: &Face, e: [f64; 2]) -> f64 {
     // Under the lids it falls away, so that a turning eye stays below the skin.
     // The wider the eye, the further its corners swing out.
     let wide = (f.eye_width - 1.0).max(0.0);
-    let under = if e[0] < 0.0 { 0.068 } else { 0.115 } * (1.0 + 3.0 * wide) * (e[0].abs() - 0.95 + 1.1 * wide).max(0.0) + 0.055 * (e[1].abs() - 0.82).max(0.0);
+    // Full cheeks slope up to the lower lid.
+    let full = (f.cheeks - 1.0).max(0.0);
+    let under = if e[0] < 0.0 { 0.068 } else { 0.115 } * (1.0 + 3.0 * wide) * (e[0].abs() - 0.95 + 1.1 * wide).max(0.0) + 0.055 * (e[1].abs() - 0.82).max(0.0) + full * (-0.40 - e[1]).max(0.0) * e[0].clamp(0.0, 1.0);
     0.0045 + 0.0060 * (0.85 * e[0] * e[0] + 0.32 * e[1] * e[1]).min(1.35) + under
 }
 
@@ -405,7 +407,7 @@ impl Head<'_> {
         let ([c, r], [_, half]) = (iris_at(f), eye(f.kin));
         let k = half[1] * f.eye_height / (half[0] * f.eye_width);
         let (s, q) = f.eye_tilt.to_radians().sin_cos();
-        let (x, y) = (x * r[0], y * r[1] * k);
+        let [x, y] = crate::looks::iris(f.look, f.much, f.kin, [x * r[0], y * r[1] * k]);
         [c[0] + x * q + y * s, c[1] + (y * q - x * s) / k]
     }
 
@@ -559,11 +561,12 @@ impl Head<'_> {
             return self.drawn(side, e, d);
         }
         let [at, half] = kin.eye;
+        let lash = crate::looks::lashes(f.look, f.kin).unwrap_or(&kin.lash);
         let calm: Vec<[[f64; 2]; 2]> = (0..=48).map(|i| { let t = f64::from(i) / 6.0; [spline(&kin.upper, t), spline(&kin.lower, t)] }).collect();
         let now: Vec<[[f64; 2]; 2]> = (0..=48).map(|i| self.lids(e, f64::from(i) / 48.0)).collect();
         let open = e.eyes.clamp(0.0, 1.0);
         let mut m = Mesh::default();
-        for p in &kin.lash.at {
+        for p in &lash.at {
             let q = [(p[0] - at[0]) / half[0], (p[1] - at[1]) / half[1]];
             let far = |i: usize, k: usize| { let l = calm[i][k]; (l[0] - q[0]).far((l[1] - q[1]) * half[1] / half[0]) };
             let best = |k: usize| (0..calm.len()).min_by(|a, b| far(*a, k).total_cmp(&far(*b, k))).unwrap_or(0);
@@ -579,7 +582,7 @@ impl Head<'_> {
             let s = self.eye_at(side, [now[i][k][0] + off[0], now[i][k][1] + off[1]]);
             m.vert(self.beside(s[0], s[1]) + Vec3::Z * if k == 0 { 0.0075 } else { 0.004 }, [0.5, 0.5]);
         }
-        for t in &kin.lash.tris {
+        for t in &lash.tris {
             if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
         }
         m
@@ -587,7 +590,8 @@ impl Head<'_> {
 
     pub(crate) fn brow(&self, side: f64, e: &Expression) -> Mesh {
         let (kin, f) = (near(self.face.kin), self.face);
-        let (all, b) = (&kin.brow.at, &f.brow_cut);
+        let brow = crate::looks::brows(f.look, f.kin).unwrap_or(&kin.brow);
+        let (all, b) = (&brow.at, &f.brow_cut);
         let (x0, x1) = all.iter().fold((1.0, 0.0), |a: (f64, f64), p| (a.0.min(p[0]), a.1.max(p[0])));
         let level = all.iter().map(|p| p[1]).sum::<f64>() / all.len() as f64;
         // A bend that rises to its highest place and falls behind it.
@@ -642,7 +646,7 @@ impl Head<'_> {
             let y = mix(mid, own(t), b.own) + (p[1] - mid) * thick(t) * even + moved(x, t);
             m.vert(self.on_face(side * x, y) + Vec3::Z * 0.005, [0.5, 0.5]);
         }
-        for t in &kin.brow.tris {
+        for t in &brow.tris {
             if side > 0.0 { m.tri(t[0], t[1], t[2]) } else { m.tri(t[1], t[0], t[2]) }
         }
         m

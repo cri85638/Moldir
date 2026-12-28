@@ -159,6 +159,8 @@ pub struct Hair {
     pub extra: Vec<Extra>,
     /// Whether the locks of the style grow, or only the hair close to the head is left of it.
     pub own: bool,
+    /// The head is looked at without it, so it throws no shade either.
+    pub unseen: bool,
     /// Locks and groups of locks made by hand, and how they move.
     pub free: Vec<Tress>,
     pub combs: Vec<Comb>,
@@ -210,6 +212,7 @@ impl Default for Hair {
             strands: Vec::new(),
             extra: Vec::new(),
             own: true,
+            unseen: false,
             free: Vec::new(),
             combs: Vec::new(),
             bounce: Vec::new(),

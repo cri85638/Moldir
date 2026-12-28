@@ -11,6 +11,7 @@ use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, 
 use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
 use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
 use crate::lashes;
+use crate::looks::{self, LOOKS};
 use crate::marks::{self, Mark};
 use crate::model::Model;
 use crate::paint::{hex, mix3, times, Rgb};
@@ -44,7 +45,7 @@ pub struct Part {
 pub const KINDS: [(&str, &[&str], &[&str]); 38] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under", "nails"]),
     ("tan_lines", &["bikini", "none"], &["color"]),
-    ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush", "hatch"]),
+    ("head", &LOOK_NAMES, &["much", "width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush", "hatch"]),
     ("eyes", &SHAPE_NAMES, &["color", "width", "height", "gap", "y", "tilt", "lid", "peak", "top", "bottom", "inner", "outer", "iris", "pupil", "shine", "lash", "flick", "lash_color", "fold", "shadow"]),
     ("lashes", &INK_NAMES, &["color", "size", "flick", "band", "wing", "long", "lower"]),
     ("iris", &PALETTE_NAMES, &["color", "second", "night", "left", "style", "pupil", "light"]),
@@ -95,6 +96,15 @@ const STICKER_NAMES: [&str; SHAPES.len()] = {
     out
 };
 
+const LOOK_NAMES: [&str; LOOKS.len()] = {
+    let mut n = [""; LOOKS.len()];
+    let mut i = 0;
+    while i < n.len() {
+        n[i] = LOOKS[i].name;
+        i += 1;
+    }
+    n
+};
 const SHAPE_NAMES: [&str; eyes::SHAPES.len()] = {
     let mut out = [""; eyes::SHAPES.len()];
     let mut i = 0;
@@ -484,7 +494,21 @@ impl Character {
                 paint("color", self.tan.get_or_insert(mix3(f.skin, [1.0, 0.95, 0.88], 0.62)))
             }
             "head" => {
+                if let Some(l) = name.and_then(looks::named) {
+                    if LOOKS[l].young && s.adult {
+                        return Err(format!("\"{}\" is the face of a child: it is for the bases \"girl\" and \"boy\"", LOOKS[l].name));
+                    }
+                    (f.look, f.much) = (l, 1.0);
+                    let man = s.male > 0.5;
+                    for (kind, word, keys, lips) in LOOKS[l].with {
+                        let paint = lips.filter(|_| !man).map(|c| ("lips".to_string(), Arg::Text(c.into())));
+                        let args = keys.iter().map(|(k, v)| ((*k).to_string(), Arg::Num(*v))).chain(paint).collect();
+                        self.apply(&Part::new(kind, (!word.is_empty()).then(|| (*word).into()), args)?)?;
+                    }
+                }
+                let f = &mut self.face;
                 numbers(part, &mut [
+                ("much", &mut f.much, 0.0, looks::MOST),
                 ("width", &mut f.width, 0.8, 1.2),
                 ("depth", &mut f.depth, 0.8, 1.2),
                 ("crown", &mut f.crown, 0.8, 1.25),

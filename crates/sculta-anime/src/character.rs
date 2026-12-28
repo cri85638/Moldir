@@ -173,6 +173,9 @@ impl Character {
         // Whatever was asked for in whatever order: nobody but a grown-up goes without clothes.
         let mut outfit = self.outfit.clone();
         let mut tan = self.tan;
+        if shape.adult && crate::looks::LOOKS[face.look].young {
+            face.look = 0;
+        }
         if !Figure::new(shape).whole() {
             (outfit.swim, tan) = (None, None);
             if outfit.top == Top::None {
@@ -319,6 +322,13 @@ impl Character {
         m
     }
 
+    /// The same person as a head without hair, whose face lies in no shade of it.
+    #[must_use]
+    pub fn without_hair(&self) -> Self {
+        let hair = crate::hair::Hair { own: false, unseen: true, free: Vec::new(), combs: Vec::new(), strands: Vec::new(), extra: Vec::new(), drawn: None, bangs: crate::hair::Bangs::None, ..self.hair.clone() };
+        Self { hair, ..self.clone() }
+    }
+
     /// The body without clothes or hair as a grey mannequin, to judge proportions.
     pub fn mannequin(&self) -> Model {
         self.settled().bare()
@@ -453,7 +463,7 @@ impl Character {
             let flat = |c: Rgb| Image::flat(c);
             // Each picture is painted again only when something it shows has changed.
             let kept = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {of:?}"), paint);
-            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {of:?}", f.gaze), paint);
+            let kept_iris = |paint: &dyn Fn() -> Image| painted_once(&format!("{name} {:?} {} {} {of:?}", f.gaze, f.look, f.much), paint);
             let (image, shade, line, mask) = match name {
                 // The light throws no shade on a face and the neck under it: all of it is painted.
                 "face" => {
@@ -668,7 +678,9 @@ impl Character {
                 *s = s.filter(|s| s.0 != k).map(|(c, t)| (c - usize::from(c > k), t));
             }
         }
-        self.shade_face(m, &std::iter::once(&h.hair).chain(h.dyed.iter().map(|d| &d.0)).collect::<Vec<_>>());
+        if !self.hair.unseen {
+            self.shade_face(m, &std::iter::once(&h.hair).chain(h.dyed.iter().map(|d| &d.0)).collect::<Vec<_>>());
+        }
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
         // A hat presses it down.

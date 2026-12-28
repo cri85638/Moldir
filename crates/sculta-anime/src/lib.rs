@@ -27,6 +27,7 @@ pub mod head;
 pub mod kin;
 pub mod lashes;
 pub mod light;
+pub mod looks;
 pub mod maps;
 pub mod marks;
 pub mod mesh;

@@ -37,6 +37,7 @@
 | `node cerca.mjs`, `node fotos.mjs` | primeros planos de pintura sobre mangas y tablones; capturas del editor para enseñar |
 | `node separado.mjs` | un peinado separado en mechones se ve como antes de separarlo (en % de la imagen) |
 | `node grosor.mjs` | grosor, raíz y punta de los mechones sacados de un peinado |
+| `node caras.mjs` | las doce caras: a quién se ofrece cada una, que todas cambian la cara, y proyectos viejos |
 | `node nova.mjs` | el ejemplo Nova en el editor, su receta y la imagen que da en la línea de comandos |
 | `node tiempo.mjs` | cuánto tarda un cambio, del control a la pantalla |
 | `node final.mjs [bust\|falda\|cara]` | la página con su luz nueva y la «Foto final» del motor, con un personaje vestido, y cuánto tarda |

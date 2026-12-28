@@ -1,6 +1,6 @@
 //! A face after a picture. What was seen comes as labels on a net over the face: skin, white,
 //! coloured, dark, brow, hair; with the outline of the jaw and a few places. Here those measures of
-//! our one type of face are searched whose drawing covers it best. Every try is a face as it would
+//! our own type of face are searched whose drawing covers it best. Every try is a face as it would
 //! be built, within the limits all faces have, so what comes out is always one of ours.
 //!
 //! Lengths are in head heights from the tip of the chin, to the viewer's right and up, and at a
