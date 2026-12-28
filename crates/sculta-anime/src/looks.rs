@@ -48,6 +48,7 @@ enum Ink {
 
 /// A look for a woman's head or for a man's: the nets it is made of, and the lashes and brows that
 /// go with it, or those of our heads.
+#[derive(Clone, Copy)]
 struct Side {
     nets: &'static [(Net, f64)],
     lash: Option<Ink>,
@@ -60,10 +61,17 @@ pub struct Look {
     his: Side,
     /// Taken from the head of a child: not for grown-ups.
     pub young: bool,
+    /// How much of its nets makes the whole of it.
+    much: f64,
+    /// What else belongs to it: parts with their word and measures, said before anything asked for.
+    pub with: &'static [Said],
 }
 
+/// A part of a character as a table has it: its name, word, measures and colour for the lips.
+pub type Said = (&'static str, &'static str, &'static [(&'static str, f64)], Option<&'static str>);
+
 const fn look(name: &'static str, her: Side, his: Side) -> Look {
-    Look { name, her, his, young: false }
+    Look { name, her, his, young: false, much: 1.0, with: &[] }
 }
 
 /// A side with lashes and brows of one head.
@@ -76,9 +84,9 @@ const fn ours(nets: &'static [(Net, f64)]) -> Side {
     Side { nets, lash: None, brow: None }
 }
 
-/// Every look. The first is that of our two heads as they are. A single net at 1 is a finished head
+/// The looks taken from finished heads. The first is that of our two heads as they are. A single net at 1 is a finished head
 /// point by point; the others are made of what sets such heads apart.
-pub const LOOKS: [Look; 12] = [
+const HEADS: [Look; 12] = [
     look("soft", ours(&[]), ours(&[])),
     look("plain", of(&[(HerPlain, 1.0)], Ink::Plain), ours(&[(HisPlain, 1.0)])),
     look("sharp", of(&[(HerSharp, 1.0)], Ink::Sharp), ours(&[(HisPlain, 1.0), (HisSharp, 1.1)])),
@@ -92,6 +100,29 @@ pub const LOOKS: [Look; 12] = [
     look("merry", of(&[(HerLively, 0.7), (HerDoll, 0.6)], Ink::Lively), ours(&[(HisPlain, 0.6), (HisLively, 0.5), (HisDoll, 0.8)])),
     look("gentle", of(&[(HerDoll, 0.8), (HerKeen, 1.2)], Ink::Doll), Side { nets: &[(HisDoll, 1.2), (HisKeen, 0.5)], lash: Some(Ink::Keen), brow: None }),
 ];
+
+/// The face of somebody one could meet in the street: some of a finished head, and what goes with it.
+const fn person(name: &'static str, of: usize, much: f64, with: &'static [Said]) -> Look {
+    Look { name, much, with, ..HEADS[of] }
+}
+
+/// Every look: those of finished heads, then everyday people made of them.
+pub const LOOKS: [Look; 22] = {
+    let [a, b, c, d, e, f, g, h, i, j, k, l] = HEADS;
+    [
+        a, b, c, d, e, f, g, h, i, j, k, l,
+        person("quiet", 1, 0.8, &[("head", "", &[("width", 1.02), ("jaw", 1.08)], None), ("eyes", "narrow", &[("width", 0.92), ("height", 0.95)], None), ("brows", "straight", &[], None), ("nose", "", &[("size", 1.3)], None), ("mouth", "", &[("width", 1.05)], None)]),
+        person("kind", 11, 1.0, &[("head", "", &[("width", 1.02)], None), ("eyes", "gentle", &[("width", 0.92), ("height", 0.85)], None), ("brows", "soft", &[], None), ("nose", "", &[("size", 1.1)], None)]),
+        person("strong", 6, 1.0, &[("head", "", &[("width", 1.04), ("jaw", 1.17), ("chin", 1.04)], None), ("eyes", "almond", &[("width", 0.94), ("height", 0.8), ("tilt", 2.0)], None), ("brows", "thick", &[], None), ("nose", "", &[("size", 1.45)], None), ("mouth", "", &[("width", 1.12)], None)]),
+        person("broad", 10, 1.0, &[("head", "", &[("width", 1.05), ("cheeks", 1.07), ("jaw", 1.1), ("chin", 0.95), ("point", 0.1)], None), ("eyes", "smiling", &[("width", 0.92), ("height", 0.85)], None), ("brows", "bushy", &[], None), ("nose", "", &[("size", 1.5)], None), ("mouth", "", &[("width", 1.02)], None)]),
+        person("serious", 2, 1.0, &[("head", "", &[("width", 0.94), ("cheeks", 0.93), ("chin", 1.14), ("point", 0.5)], None), ("eyes", "sleepy", &[("width", 0.95), ("height", 0.85)], None), ("brows", "flat", &[], None), ("nose", "", &[("size", 1.35)], None), ("mouth", "", &[("width", 0.95)], None)]),
+        person("simple", 1, 0.8, &[("eyes", "almond", &[("width", 0.95), ("height", 0.85)], None), ("brows", "natural", &[], None), ("nose", "", &[("size", 1.15)], None), ("mouth", "", &[("width", 1.05)], None)]),
+        person("sunny", 11, 1.0, &[("head", "", &[("width", 1.04), ("cheeks", 1.08)], None), ("eyes", "gentle", &[("width", 0.94), ("height", 0.88)], None), ("brows", "soft", &[], None), ("nose", "", &[("size", 1.1)], None)]),
+        person("poised", 7, 1.0, &[("head", "", &[("jaw", 1.05)], None), ("eyes", "hooded", &[("width", 0.96), ("height", 0.88)], None), ("brows", "arched", &[], None), ("nose", "", &[("size", 1.3)], None), ("mouth", "", &[("width", 1.1), ("full", 0.9)], Some("#c8746a"))]),
+        person("round", 3, 1.0, &[("head", "", &[("width", 1.07), ("cheeks", 1.1), ("jaw", 1.04), ("chin", 0.9), ("point", 0.0)], None), ("eyes", "round", &[("width", 0.88), ("height", 0.8)], None), ("brows", "round", &[], None), ("nose", "", &[("size", 1.25)], None), ("mouth", "", &[("width", 1.15)], None)]),
+        person("fine", 2, 0.6, &[("head", "", &[("cheeks", 1.05)], None), ("eyes", "narrow", &[("width", 0.98), ("height", 0.95), ("tilt", 4.0)], None), ("brows", "straight", &[], None), ("nose", "", &[("size", 1.1)], None), ("mouth", "", &[("width", 0.92)], None)]),
+    ]
+};
 
 /// As much of a look as a face can take.
 pub const MOST: f64 = 1.2;
@@ -132,12 +163,49 @@ pub struct Field {
     iris: [[f64; 2]; 2],
     /// How much wider and higher the eyes get.
     pub eyes: [f64; 2],
-    /// Depth of the plain face around the left eye.
-    front: Vec<f64>,
+    front: Rc<Front>,
 }
+
+/// Depth of the plain face around the left eye.
+pub(crate) struct Front(Vec<f64>);
 
 /// Where that depth is known: from, to and how many places, sideways and upwards.
 const AROUND: [(f64, f64, usize); 2] = [(0.02, 0.36, 18), (0.24, 0.56, 17)];
+
+impl Front {
+    /// That of a head `kin` of the way from a woman to a man.
+    pub(crate) fn of(kin: f64) -> Rc<Self> {
+        thread_local!(static MADE: RefCell<Vec<(u64, Rc<Front>)>> = const { RefCell::new(Vec::new()) });
+        MADE.with(|m| {
+            let mut m = m.borrow_mut();
+            if let Some((_, f)) = m.iter().find(|k| k.0 == kin.to_bits()) {
+                return Rc::clone(f);
+            }
+            let plain = Face { kin, ..Face::default() };
+            let head = Head::plain(&plain);
+            let [wide, high] = AROUND.map(|(from, to, n)| (0..n).map(move |i| from + (to - from) * i as f64 / (n - 1) as f64));
+            let new = Rc::new(Self(high.flat_map(|y| wide.clone().map(move |x| (x, y))).map(|(x, y)| head.on_face(x, y).z).collect()));
+            if m.len() >= 12 {
+                m.remove(0);
+            }
+            m.push((kin.to_bits(), Rc::clone(&new)));
+            new
+        })
+    }
+
+    /// Around the eyes everything goes with the skin before or behind it, whatever its depth: lids
+    /// with their walls, lashes and the ball. Elsewhere a place goes by its own.
+    pub(crate) fn depth(&self, x: f64, y: f64, z: f64) -> f64 {
+        let near = [x, y].iter().zip(AROUND).map(|(c, (from, to, _))| ramp(0.0, 0.04, (c - from).min(to - c))).fold(1.0, f64::min);
+        if near == 0.0 {
+            return z;
+        }
+        let [(i, f), (j, g)] = [(x, AROUND[0]), (y, AROUND[1])].map(|(c, (from, to, n))| { let u = (c - from) / (to - from) * (n - 1) as f64; let i = (u as usize).min(n - 2); (i, u - i as f64) });
+        let row = |j: usize| { let k = j * AROUND[0].2 + i; mix(self.0[k], self.0[k + 1], f) };
+        let skin = mix(row(j), row(j + 1), g);
+        mix(z, skin, near * ramp(skin - 0.18, skin - 0.10, z))
+    }
+}
 
 impl Field {
     /// The moves of a look, `much` of the way, for something `kin` of the way from a woman to a man;
@@ -165,10 +233,10 @@ impl Field {
 
     fn sum(look: usize, much: f64, kin: f64) -> Self {
         let f = file();
-        let mut new = Self { knots: f.knots, at: vec![[0.0; 3]; f.knots.iter().product()], iris: [[1.0, 0.0], [0.0, 1.0]], eyes: [1.0; 2], front: Vec::new() };
+        let mut new = Self { knots: f.knots, at: vec![[0.0; 3]; f.knots.iter().product()], iris: [[1.0, 0.0], [0.0, 1.0]], eyes: [1.0; 2], front: Front::of(kin) };
         let mut size = [0.0; 2];
         for (share, side) in [(1.0 - kin, &LOOKS[look].her), (kin, &LOOKS[look].his)] {
-            for (n, k) in side.nets.iter().map(|(n, k)| (*n as usize, k * share * much)) {
+            for (n, k) in side.nets.iter().map(|(n, k)| (*n as usize, k * share * (much * LOOKS[look].much))) {
                 for (a, b) in new.at.iter_mut().zip(&f.nets[n]) {
                     (0..3).for_each(|c| a[c] += k * b[c]);
                 }
@@ -179,8 +247,6 @@ impl Field {
         const FAR: f64 = 0.045;
         let ([[x, y], [half, _]], plain) = (eye(kin), Face { kin, ..Face::default() });
         let head = Head::plain(&plain);
-        let [wide, high] = AROUND.map(|(from, to, n)| (0..n).map(move |i| from + (to - from) * i as f64 / (n - 1) as f64));
-        new.front = high.flat_map(|y| wide.clone().map(move |x| (x, y))).map(|(x, y)| head.on_face(x, y).z).collect();
         let to = |dx: f64, dy: f64| { let p = head.on_face(x - 0.18 * half + dx, y + dy); p + new.at(p) };
         let across = (to(FAR, 0.0) - to(-FAR, 0.0)) / (2.0 * FAR);
         let up = (to(0.0, FAR) - to(0.0, -FAR)) / (2.0 * FAR);
@@ -191,23 +257,10 @@ impl Field {
         new
     }
 
-    /// Around the eyes everything goes with the skin before or behind it, whatever its depth: lids
-    /// with their walls, lashes and the ball. Elsewhere a place goes by its own.
-    fn depth(&self, x: f64, y: f64, z: f64) -> f64 {
-        let near = [x, y].iter().zip(AROUND).map(|(c, (from, to, _))| ramp(0.0, 0.04, (c - from).min(to - c))).fold(1.0, f64::min);
-        if near == 0.0 || self.front.is_empty() {
-            return z;
-        }
-        let [(i, f), (j, g)] = [(x, AROUND[0]), (y, AROUND[1])].map(|(c, (from, to, n))| { let u = (c - from) / (to - from) * (n - 1) as f64; let i = (u as usize).min(n - 2); (i, u - i as f64) });
-        let row = |j: usize| { let k = j * AROUND[0].2 + i; mix(self.front[k], self.front[k + 1], f) };
-        let skin = mix(row(j), row(j + 1), g);
-        mix(z, skin, near * ramp(skin - 0.18, skin - 0.10, z))
-    }
-
     /// Where a place goes, as a way from where it is.
     pub fn at(&self, p: Vec3) -> Vec3 {
         let x = p.x.abs();
-        let q = [x, p.y, self.depth(x, p.y, p.z)];
+        let q = [x, p.y, self.front.depth(x, p.y, p.z)];
         let mut first = [0; 3];
         let mut share = [[0.0; 4]; 3];
         for c in 0..3 {

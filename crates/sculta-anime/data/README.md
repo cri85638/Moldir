@@ -23,7 +23,7 @@ Seven more finished heads in 234 kB, which `src/looks.rs` reads. All of these he
 | `plain` (man) | Base Male by pixiv | CC0 1.0 |
 | `keen` (man) | HairSample Male by pixiv | CC0 1.0 |
 
-`mature`, `elegant`, `feline`, `merry` and `gentle` are sums of these. The files are in [`madjin/vrm-samples`](https://github.com/madjin/vrm-samples) under `vroid/beta` and in [VRoid Studio CC0 models](https://opengameart.org/content/vroid-studio-cc0-models) on OpenGameArt, whose page says that pixiv released them under CC0. The samples of the stable VRoid Studio (AvatarSample A to Z) are not CC0 and nothing here comes from them.
+`mature`, `elegant`, `feline`, `merry` and `gentle` are sums of these. The ten everyday people (`quiet` to `fine`) are these same faces with measures, eyes and brows of our own: nothing in them comes from any other model. The files are in [`madjin/vrm-samples`](https://github.com/madjin/vrm-samples) under `vroid/beta` and in [VRoid Studio CC0 models](https://opengameart.org/content/vroid-studio-cc0-models) on OpenGameArt, whose page says that pixiv released them under CC0. The samples of the stable VRoid Studio (AvatarSample A to Z) are not CC0 and nothing here comes from them.
 
 # bodies.bin
 

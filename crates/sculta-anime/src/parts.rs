@@ -498,7 +498,14 @@ impl Character {
                         return Err(format!("\"{}\" is the face of a child: it is for the bases \"girl\" and \"boy\"", LOOKS[l].name));
                     }
                     (f.look, f.much) = (l, 1.0);
+                    let man = s.male > 0.5;
+                    for (kind, word, keys, lips) in LOOKS[l].with {
+                        let paint = lips.filter(|_| !man).map(|c| ("lips".to_string(), Arg::Text(c.into())));
+                        let args = keys.iter().map(|(k, v)| ((*k).to_string(), Arg::Num(*v))).chain(paint).collect();
+                        self.apply(&Part::new(kind, (!word.is_empty()).then(|| (*word).into()), args)?)?;
+                    }
                 }
+                let f = &mut self.face;
                 numbers(part, &mut [
                 ("much", &mut f.much, 0.0, looks::MOST),
                 ("width", &mut f.width, 0.8, 1.2),

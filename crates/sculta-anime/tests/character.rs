@@ -2278,6 +2278,26 @@ fn no_two_looks_are_alike() {
     }
 }
 
+/// The faces of everyday people say in one word what it takes several parts to say, and whatever is
+/// asked for later has the last word.
+#[test]
+fn everyday_faces_come_whole() {
+    for (who, word, said) in [
+        ("man", "quiet", &["head plain much=0.8 width=1.02 jaw=1.08", "eyes narrow width=0.92 height=0.95", "brows straight", "nose size=1.3", "mouth width=1.05"][..]),
+        ("boy", "kind", &["head gentle width=1.02", "eyes gentle width=0.92 height=0.85", "brows soft", "nose size=1.1"]),
+        ("woman", "poised", &["head mature jaw=1.05", "eyes hooded width=0.96 height=0.88", "brows arched", "nose size=1.3", "mouth width=1.1 full=0.9 lips=#c8746a"]),
+    ] {
+        let [a, b] = [head(who, &[&format!("head {word}")]), head(who, said)];
+        for part in ["face", "iris", "lash", "brow", "mouth"] {
+            assert!(alike(&a, &b, part), "{who}, {word}: {part}");
+        }
+    }
+    let c = design("man", &["head strong", "head jaw=1", "eyes round", "nose size=0.9"]);
+    assert_eq!([c.face.jaw, c.face.nose, c.face.width], [1.0, 0.9, 1.04]);
+    // No paint on the lips of a man.
+    assert!(design("woman", &["head poised"]).face.lips.is_some() && design("man", &["head poised"]).face.lips.is_none());
+}
+
 /// Whatever a look does to the lids, the iris between them stands upright, round or a little higher
 /// than wide as in the finished heads, and alike on both sides.
 #[test]
@@ -2294,7 +2314,9 @@ fn an_iris_stays_round_in_every_look() {
         for w in words("head") {
             let m = head(who, &[&format!("head {w}")]);
             let [a, b] = [true, false].map(|left| ratio(&m, left));
-            assert!((0.97..1.50).contains(&a[0]), "{who}, {w}: {:.2} times as high as wide", a[0]);
+            // Those who bring eyes of their own have some lower ones, whose lids hide it above and below.
+            let least = if sculta_anime::looks::LOOKS[sculta_anime::looks::named(w).expect("a look")].with.is_empty() { 0.97 } else { 0.85 };
+            assert!((least..1.50).contains(&a[0]), "{who}, {w}: {:.2} times as high as wide", a[0]);
             assert!(a[1].abs() < 0.13 && (a[0] - b[0]).abs() < 1e-6, "{who}, {w}: leans {:.2}", a[1]);
         }
     }
@@ -2304,7 +2326,8 @@ fn an_iris_stays_round_in_every_look() {
 #[test]
 fn eyes_work_in_every_look() {
     for who in ["girl", "boy"] {
-        for w in words("head") {
+        // Cheeks come and go close to the eyes.
+        for w in words("head").iter().chain(&["soft cheeks=1.12", "soft cheeks=0.9"]) {
             let m = head(who, &[&format!("head {w}")]);
             let seen = |m: &Model| {
                 let (face, iris) = (piece(m, "face"), &piece(m, "iris").pos);

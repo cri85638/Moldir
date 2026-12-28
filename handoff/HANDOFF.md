@@ -38,9 +38,21 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
 | Doce caras (ronda 27) | **Aprobadas** |
+| Diez caras de gente normal (ronda 29) | **Aprobadas** |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 29: diez caras de gente normal. APROBADAS
+
+> «Va a ser para un programa de modelado estilo anime open source»
+> «Apruebo todas las caras, súbelo al tepo»
+
+- **Qué hay:** `head("quiet|kind|strong|broad|serious")` (hombres, A a E) y `head("simple|sunny|poised|round|fine")` (mujeres, F a J). En el editor, Cara → Cabeza → «Gente normal»: Tranquila, Amable, Fuerte, Ancha, Seria, Sencilla, Pecosa, Serena, Redonda, Fina. Se pueden poner en las cuatro bases; **las aprobadas son las de su sexo**, y el sorteo solo usa esas.
+- **De dónde salen:** de las doce de la ronda 27 con medidas nuestras. Nada de otros modelos. Tabla en `looks.rs` (`person`); las recetas que vio, con piel e iris, en `handoff/tools/gente.json`.
+- **Cara entera:** traen ojos, cejas, nariz y boca. Lo que se diga después manda. En el editor, al elegir una se quitan los ojos, cejas, nariz y boca que hubiera y se conservan sus colores (`person()` en `app.js`); «Pecosa» añade las pecas como una marca más, que se puede quitar.
+- **Arreglado de paso:** con «Mejillas» distinto de 1 el globo del ojo asomaba hasta 7 mm por el párpado al mirar de lado, en cualquier cara. Ahora el ojo va con la piel que tiene delante (`Front` en `looks.rs`, `skull` en `bend.rs`, `sink` en `eyes.rs`). Se mide con `lab/examples/asomaojo` y lo vigila `eyes_work_in_every_look`. Los personajes con mejillas a 1 salen idénticos.
+- Pendiente del dueño: si quiere que se escriba a pixiv para pedir licencia, y si baja la «少女A» (n.º 15).
 
 ### Ronda 28: caras de Karindou. ELIMINADAS por el dueño
 
@@ -56,7 +68,6 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - Lo que ya llevamos se queda: es de los modelos de muestra de la propia pixiv, y su ayuda (`vroid.pixiv.help`, artículos «Sendagaya Shino» y «New model») dice que renunció a todos los derechos. Leído a través del buscador, porque la página pide demostrar que eres una persona.
 - Mirados también, sin nada que sirva: `XN-PHL/XNP-AnimeBase-CC0` (una máscara sin ojos) y `Biozedd/free-anime-3d-assets-` (vacío). BlendSwap tiene cabezas CC0 (`/blend/7404`, `/blend/13616`, `/blend/3092`), pero pide cuenta.
 - La vista sin pelo (`show="bald"`) ya no lleva pintada la sombra del pelo: `Character::without_hair`, con su prueba `a_bald_head_lies_in_no_shade`. Los personajes con pelo salen iguales.
-- **Propuesta enseñada:** diez caras de gente normal (A a J), hechas solo con nuestro motor sobre las doce aprobadas. Las recetas están en `handoff/tools/gente.json`. **Sin revisar**; no están en el editor ni en el sorteo.
 
 **Búsqueda de gente normal (28 de diciembre).**
 
@@ -615,6 +626,7 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 26 | Pelo, ropa y texturas de calidad profesional | Hecha; **sin revisar** |
 | 27 | Doce caras de cabezas profesionales libres, para mujer y hombre | **Aprobada** |
 | 28 | Cuatro caras de los modelos de Karindou | **Eliminada**: «no me gustaron» |
+| 29 | Diez caras de gente normal, hechas con nuestro motor | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)

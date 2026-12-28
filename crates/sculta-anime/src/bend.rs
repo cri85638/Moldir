@@ -12,7 +12,7 @@
 use crate::mesh::Far;
 use crate::eyes::{BrowCut, Cut};
 use crate::head::{eye, Face, Head};
-use crate::looks::{brows, Field};
+use crate::looks::{brows, Field, Front};
 use crate::mesh::{mix, ramp, v};
 use sculta_core::math::Vec3;
 
@@ -23,6 +23,8 @@ pub struct Bend {
     lip: f64,
     /// Another face than that of our heads.
     look: Option<std::rc::Rc<Field>>,
+    /// Where the skin around the eyes lies, if the cheeks beside them move.
+    front: Option<std::rc::Rc<Front>>,
     /// Nothing is changed, so nothing needs to be worked out.
     still: bool,
 }
@@ -43,7 +45,7 @@ impl Bend {
         let plain = Face::default();
         let forms = |f: &Face| [f.width, f.depth, f.crown, f.cheeks, f.jaw, f.chin, f.nose, f.nose_y, f.mouth, f.mouth_y, f.eye_gap, f.eye_y, f.point];
         let look = Field::of(f.look, f.much, f.kin);
-        Self { f: *f, eye: eye(f.kin)[0], lip: mix(0.1345, 0.1565, f.kin), still: look.is_none() && forms(f) == forms(&plain), look }
+        Self { f: *f, eye: eye(f.kin)[0], lip: mix(0.1345, 0.1565, f.kin), still: look.is_none() && forms(f) == forms(&plain), look, front: (f.cheeks != 1.0).then(|| Front::of(f.kin)) }
     }
 
     /// How far a place moves to have the look of another head.
@@ -62,8 +64,9 @@ impl Bend {
         // The crown, from the brows up.
         let high = (f.crown - 1.0) * beyond(p.y - 0.50);
         // The cheeks stand out forwards and to the side, the corner of the jaw to the side and, on
-        // a strong one, down.
-        let cheek = 0.36 * (f.cheeks - 1.0) * pull(q, [0.285, 0.225, -0.070], 0.02, 0.27);
+        // a strong one, down. An eye goes with the skin before it, or it would come through.
+        let beside = v(q.x, q.y, self.front.as_ref().map_or(q.z, |d| d.depth(q.x, q.y, q.z)));
+        let cheek = 0.36 * (f.cheeks - 1.0) * pull(beside, [0.285, 0.225, -0.070], 0.02, 0.27);
         // A strong one widens all of the lower face, a slender one is drawn in below the ears.
         let jaw = if f.jaw > 1.0 { 0.30 * (f.jaw - 1.0) * pull(q, [0.250, 0.115, -0.190], 0.03, 0.26) } else { 0.27 * (f.jaw - 1.0) * pull(q, [0.275, 0.160, -0.200], 0.02, 0.215) };
         v(s * (wide + 0.93 * cheek + jaw), high - 0.22 * jaw, deep + 0.36 * cheek)

@@ -146,17 +146,19 @@ const RARE_IRIS = ['sunset', 'ocean', 'aurora', 'galaxy', 'candy', 'flame', 'for
 // ---- who ----
 /** A mood decides eyes, brows, face and pose together. Lists for women and girls, then men and boys. */
 const MOODS = {
-  cheerful: { heads: 'merry lively doll soft', eyes: ['round bright doe smiling idol fluffy', 'round bright simple almond'], brows: ['high arched ribbon bow', 'natural arched straight'], face: ['happy', 'smile', 'laugh', 'grin'], pose: ['wave peace relaxed', 'wave casual relaxed'], mouth: [1.0, 1.2] },
-  gentle: { heads: 'gentle doll soft plain', eyes: ['gentle droopy doe smiling lady', 'droopy hooded almond simple'], brows: ['soft gentle wistful round', 'soft gentle natural'], face: ['smile', 'relaxed', 'calm'], pose: ['relaxed stand', 'relaxed casual'], mouth: [0.9, 1.1] },
-  cool: { heads: 'elegant keen mature sharp', eyes: ['sharp elegant siren phoenix regal upturned', 'sharp stern blade narrow hero'], brows: ['straight tapered leaf angled', 'straight stern slash flat'], face: ['calm', 'smug', 'calm', 'relaxed'], pose: ['hips stand hip', 'casual stand hip'], mouth: [0.85, 1.0] },
-  fierce: { heads: 'feline sharp keen lively', eyes: ['cat fox upturned vixen', 'hero stern blade serpent'], brows: ['angled sharp slash', 'fierce angled thick slash'], face: ['calm', 'angry', 'grin'], pose: ['hips stand hip', 'strong casual stand'], mouth: [0.95, 1.15] },
-  shy: { heads: 'doll gentle plain soft', eyes: ['doe droopy round doll', 'droopy round simple'], brows: ['wistful worried comma', 'worried soft'], face: ['shy', 'calm'], pose: ['stand relaxed', 'stand relaxed'], mouth: [0.8, 0.95] },
-  dreamy: { heads: 'gentle mature soft doll', eyes: ['sleepy languid magical doll', 'sleepy languid hooded'], brows: ['thin high round', 'natural flat'], face: ['relaxed', 'calm'], pose: ['relaxed stand', 'relaxed stand'], mouth: [0.85, 1.0] },
-  playful: { heads: 'feline lively merry sharp', eyes: ['vixen sly cat bambi diva', 'sly fox upturned'], brows: ['arched bow leaf', 'arched slit corner'], face: ['wink', 'smug', 'pout', 'grin'], pose: ['peace hips hip', 'casual wave hip'], mouth: [1.0, 1.2] },
+  cheerful: { heads: 'merry lively doll soft kind sunny round broad', eyes: ['round bright doe smiling idol fluffy', 'round bright simple almond'], brows: ['high arched ribbon bow', 'natural arched straight'], face: ['happy', 'smile', 'laugh', 'grin'], pose: ['wave peace relaxed', 'wave casual relaxed'], mouth: [1.0, 1.2] },
+  gentle: { heads: 'gentle doll soft plain kind simple quiet broad', eyes: ['gentle droopy doe smiling lady', 'droopy hooded almond simple'], brows: ['soft gentle wistful round', 'soft gentle natural'], face: ['smile', 'relaxed', 'calm'], pose: ['relaxed stand', 'relaxed casual'], mouth: [0.9, 1.1] },
+  cool: { heads: 'elegant keen mature sharp serious fine poised', eyes: ['sharp elegant siren phoenix regal upturned', 'sharp stern blade narrow hero'], brows: ['straight tapered leaf angled', 'straight stern slash flat'], face: ['calm', 'smug', 'calm', 'relaxed'], pose: ['hips stand hip', 'casual stand hip'], mouth: [0.85, 1.0] },
+  fierce: { heads: 'feline sharp keen lively strong serious', eyes: ['cat fox upturned vixen', 'hero stern blade serpent'], brows: ['angled sharp slash', 'fierce angled thick slash'], face: ['calm', 'angry', 'grin'], pose: ['hips stand hip', 'strong casual stand'], mouth: [0.95, 1.15] },
+  shy: { heads: 'doll gentle plain soft simple quiet sunny', eyes: ['doe droopy round doll', 'droopy round simple'], brows: ['wistful worried comma', 'worried soft'], face: ['shy', 'calm'], pose: ['stand relaxed', 'stand relaxed'], mouth: [0.8, 0.95] },
+  dreamy: { heads: 'gentle mature soft doll poised fine quiet', eyes: ['sleepy languid magical doll', 'sleepy languid hooded'], brows: ['thin high round', 'natural flat'], face: ['relaxed', 'calm'], pose: ['relaxed stand', 'relaxed stand'], mouth: [0.85, 1.0] },
+  playful: { heads: 'feline lively merry sharp round broad strong', eyes: ['vixen sly cat bambi diva', 'sly fox upturned'], brows: ['arched bow leaf', 'arched slit corner'], face: ['wink', 'smug', 'pout', 'grin'], pose: ['peace hips hip', 'casual wave hip'], mouth: [1.0, 1.2] },
 };
 const words = (s) => s.split(' ');
 /** Faces for everybody; `little`, a child's, is left to those who ask for it. */
-const HEADS = words('soft plain sharp lively doll keen mature elegant feline merry gentle');
+const HEADS = words('soft plain sharp lively doll keen mature elegant feline merry gentle quiet kind strong broad serious simple sunny poised round fine');
+/** Those that are whole, for women and girls and for men and boys: eyes, brows, nose and mouth come with them. */
+const PEOPLE = ['simple sunny poised round fine', 'quiet kind strong broad serious'].map(words);
 const STYLES = {
   modern: ['bob long hime wavy messy twin_tails low_twin ponytail buns braid twin_braids half_up wolf curly', 'short messy spiky undercut slick wolf curly short messy'].map(words),
   old: ['crown_braid maiden temple_braids long_braids coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine half_up braid', 'page norman viking suebian squire messy wolf slick'].map(words),
@@ -221,19 +223,21 @@ function design(lot, wish) {
   parts.push(call('body', build, { height: build ? undefined : lot.between(...tall), skin }));
   // A face of its own: one of the finished heads, then small steps in several measures, which say more than one large one.
   // The bag is one for the whole batch: nobody gets a face again before the others have been given.
-  const head = lot.fitting('head', HEADS, (h) => words(m.heads).includes(h));
+  const head = lot.fitting('head', HEADS, (h) => words(m.heads).includes(h) && !PEOPLE[female ? 1 : 0].includes(h));
+  const whole = PEOPLE.flat().includes(head);
   parts.push(call('head', head === 'soft' ? '' : head, {
-    width: lot.between(0.95, 1.05), chin: lot.between(0.91, 1.09), cheeks: lot.between(0.95, 1.05), jaw: female ? undefined : lot.between(0.94, 1.12), point: lot.chance(0.45) ? lot.between(0.2, 0.75) : undefined,
+    ...(whole ? {} : { width: lot.between(0.95, 1.05), chin: lot.between(0.91, 1.09), cheeks: lot.between(0.95, 1.05), jaw: female ? undefined : lot.between(0.94, 1.12), point: lot.chance(0.45) ? lot.between(0.2, 0.75) : undefined }),
     elf: lot.chance(ELVES[theme] ?? 0) ? lot.between(0.8, 1.35) : undefined,
     blush: female && !grown ? lot.between(0.3, 0.55) : undefined }));
   const lips = who === 'woman' ? lot.chance(0.55) : female && ['gothic', 'demon', 'fancy'].includes(theme) && lot.chance(0.3);
   const rouge = lips ? mix(lot.pick(['#c8505a', '#b8405a', '#d87078', '#a03848', '#c86a60']), skin, lot.between(0.10, 0.45)) : undefined;
-  parts.push(call('nose', '', { size: lot.between(0.82, 1.20) }), call('mouth', '', { width: lot.between(...m.mouth), lips: rouge }));
+  if (!whole) parts.push(call('nose', '', { size: lot.between(0.82, 1.20) }));
+  if (!whole || rouge) parts.push(call('mouth', '', { width: whole ? undefined : lot.between(...m.mouth), lips: rouge }));
   // One in twenty-five has eyes of two colours.
   const other = lot.chance(0.04) ? lot.pick(IRIS.filter(([n]) => n !== iris))[0] : undefined;
   // Some keep the eyes, lashes and brows that came with the head.
-  const own = head !== 'soft' && lot.chance(0.3);
-  parts.push(call('eyes', own ? '' : lot.bag(`eyes ${mood} ${female}`, words(of(m.eyes))), { gap: lot.between(0.98, 1.03), height: lot.chance(0.5) ? lot.between(0.93, 1.07) : undefined, tilt: lot.chance(0.4) ? lot.between(-2, 3, 1) : undefined }), call('iris', iris, { left: other, light: lot.pick(['oval', 'double', 'triple', undefined, undefined]) }));
+  const own = whole || (head !== 'soft' && lot.chance(0.3));
+  parts.push(call('eyes', own ? '' : lot.bag(`eyes ${mood} ${female}`, words(of(m.eyes))), { gap: lot.between(0.98, 1.03), height: !whole && lot.chance(0.5) ? lot.between(0.93, 1.07) : undefined, tilt: !whole && lot.chance(0.4) ? lot.between(-2, 3, 1) : undefined }), call('iris', iris, { left: other, light: lot.pick(['oval', 'double', 'triple', undefined, undefined]) }));
   if (!own) parts.push(call('brows', lot.bag(`brows ${mood} ${female}`, words(of(m.brows)))));
 
   // What is worn on the head comes before the hair: not every style goes under a hat.
@@ -524,7 +528,7 @@ function design(lot, wish) {
     if (who === 'man' && lot.chance(0.3)) parts.push(call('mark', theme === 'medieval' || theme === 'traveller' ? lot.pick(['beard', 'goatee', 'stubble']) : lot.pick(['stubble', 'stubble', 'goatee']), {}));
     if (mood === 'fierce' && !female && lot.chance(0.35)) parts.push(call('mark', 'scar', {}));
     else if (lot.chance(0.16)) parts.push(call('mark', 'mole', { x: lot.pick([0.17, -0.17, 0.09]), y: lot.pick([0.27, 0.13]) }));
-    else if (lot.chance(0.10)) parts.push(call('mark', 'freckles', {}));
+    else if (lot.chance(head === 'sunny' ? 0.8 : 0.10)) parts.push(call('mark', 'freckles', {}));
     else if (['street', 'casual', 'beast'].includes(theme) && lot.chance(0.10)) parts.push(call('mark', 'bandage', {}));
     else if (theme === 'beast' && lot.chance(0.3)) parts.push(call('mark', 'whiskers', { color: eye }));
     else if (['fancy', 'fairy', 'demon'].includes(theme) && lot.chance(0.18)) parts.push(call('mark', lot.pick(['star', 'heart', 'drop', 'diamond']), { color: accent }));

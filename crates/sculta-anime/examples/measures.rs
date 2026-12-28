@@ -180,7 +180,7 @@ fn main() {
             "poses": poses,
             "adult": base(b).expect("base").shape.adult,
             "body": words("body", &["body"]),
-            "head": words("head", &["head", "eyes", "lashes"]),
+            "head": words("head", &["head", "eyes", "lashes", "brows", "nose", "mouth"]),
             "eyes": words("eyes", &["eyes", "lashes"]),
             "lashes": words("lashes", &["lashes"]),
             "iris": words("iris", &["iris"]),

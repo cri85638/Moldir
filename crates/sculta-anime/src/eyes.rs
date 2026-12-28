@@ -346,7 +346,9 @@ fn sink(f: &Face, e: [f64; 2]) -> f64 {
     // Under the lids it falls away, so that a turning eye stays below the skin.
     // The wider the eye, the further its corners swing out.
     let wide = (f.eye_width - 1.0).max(0.0);
-    let under = if e[0] < 0.0 { 0.068 } else { 0.115 } * (1.0 + 3.0 * wide) * (e[0].abs() - 0.95 + 1.1 * wide).max(0.0) + 0.055 * (e[1].abs() - 0.82).max(0.0);
+    // Full cheeks slope up to the lower lid.
+    let full = (f.cheeks - 1.0).max(0.0);
+    let under = if e[0] < 0.0 { 0.068 } else { 0.115 } * (1.0 + 3.0 * wide) * (e[0].abs() - 0.95 + 1.1 * wide).max(0.0) + 0.055 * (e[1].abs() - 0.82).max(0.0) + full * (-0.40 - e[1]).max(0.0) * e[0].clamp(0.0, 1.0);
     0.0045 + 0.0060 * (0.85 * e[0] * e[0] + 0.32 * e[1] * e[1]).min(1.35) + under
 }
 

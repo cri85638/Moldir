@@ -1,5 +1,5 @@
 // The editor page: nine areas of tools round one figure. What is chosen goes into a recipe, the engine makes the figure from it.
-import { AREAS, BASES, FACES, MOVES, PARTS } from './catalog.js';
+import { AREAS, BASES, FACES, MOVES, PARTS, PEOPLE } from './catalog.js';
 import { adult, calls, copy, decent, fresh, GROWN, moved, room, values } from './recipe.js';
 import { $, act, colour, el, flag, hint, icon, link, measure, menu, part, pick, picks, tool } from './ui.js';
 import { Engine } from './engine.js';
@@ -113,7 +113,7 @@ class App {
       const set = (x) => this.edit((s) => { const o = (s[p] ??= {}); if (x === undefined || (x === null && k !== 'shadow' && k !== 'lips')) delete o[k]; else o[k] = x === null ? 'none' : x; });
       return measure(r, { value: p === 'eyes' && k === 'shadow' ? own[k] ?? 'none' : v[p][k], own: k in own, room: way, input: set, done: () => { this.commit(); if (['pattern', 'height', 'bare', 'window'].includes(k) || low === 'maybe') this.draw(); }, reset: () => { set(undefined); this.commit(); this.draw(); } });
     });
-    const said = p === 'head' && hint('Cada tipo trae sus pestañas y sus cejas. Si eliges otras en Ojos, Pestañas o Cejas, mandan esas.');
+    const said = p === 'head' && hint('Cada tipo trae sus pestañas y sus cejas; los de gente normal, también ojos, nariz y boca. Lo que elijas después en otra parte manda.');
     return [last || '', part(title, Object.keys(own).length ? [link('Restablecer', () => { this.edit((s) => { delete s[p]; }, { done: true }); this.draw(); })] : null, rows, said)];
   }
   base() { return part('Base', null, el('div', { className: 'picks' }, Object.entries(BASES).map(([b, t]) => pick(t, b === this.doc.base, () => this.rebase(b)))), hint('El cuerpo aprobado del que parte el personaje. Al cambiarlo se conservan pelo, ropa y accesorios.')); }
@@ -128,8 +128,18 @@ class App {
   }
   /** A new shape, style or garment brings its own measures: single changes to them are dropped. */
   choose(p, w) {
+    if (p === 'head' && w in PEOPLE) return this.person(w);
     const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'dye', 'locks'], top: w === 'swimsuit' ? ['neckwear', 'bottom', 'socks'] : ['neckwear'], eyes: ['lashes'] }[p] ?? [], kept = { body: ['skin'], head: ['width', 'depth', 'crown', 'cheeks', 'jaw', 'chin', 'point', 'ears', 'elf', 'blush', 'hatch'], hair: ['color', 'tips', 'metal', 'ahoge', 'seed'], eyes: ['gap', 'y'], lashes: ['color'], brows: ['color'], iris: ['left', 'pupil', 'light'] }[p] ?? [];
     this.edit((s) => { const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
+  }
+  /** A whole face takes the place of what was chosen for eyes, brows, nose and mouth, but not of their colours. */
+  person(w) {
+    const only = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => keys.includes(k)));
+    this.edit((s) => {
+      s.head = { ...only(s.head, ['depth', 'crown', 'ears', 'elf', 'blush', 'hatch']), word: w };
+      for (const [p, keys] of Object.entries({ eyes: [], lashes: ['color'], brows: ['color'], nose: [], mouth: ['lips'] })) { const kept = only(s[p], keys); if (Object.keys(kept).length) s[p] = kept; else delete s[p]; }
+      if (w === 'sunny' && !s.marks?.some((m) => m.word === 'freckles')) (s.marks ??= []).push({ word: 'freckles' });
+    }, { done: true });
   }
   /** Everything off or on at once; what was chosen is kept. */
   dressing() {
