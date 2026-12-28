@@ -7,8 +7,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { bytes, floats, whole } from './engine.js';
 import { LIGHT, pieceName, UNPAINTED } from './catalog.js';
+import { lit, Shade } from './light.js';
 
 const FOV = 22;
+/** How much sooner the deepest furrow of cloth turns to shade than the cloth around it, as in the engine's files. */
+const SHUT = 0.45;
 export const HAIRY = (n) => /^hair(_ties|_gold|_pearls|_\d)?$/.test(n);
 /** The usual light: a key light over the viewer's right shoulder, and enough in the shade. */
 export { LIGHT };
@@ -19,13 +22,13 @@ export class Stage {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, canvas, powerPreference: 'high-performance' }); r.setClearColor(0, 0);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
     this.orbit = new OrbitControls(this.cam, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.12; this.orbit.minDistance = 0.25; this.orbit.maxDistance = 40;
-    this.key = new THREE.DirectionalLight(); this.fill = new THREE.AmbientLight(); this.scene.add(this.key, this.fill);
+    this.key = new THREE.DirectionalLight(); this.fill = new THREE.AmbientLight(); this.scene.add(this.key, this.key.target, this.fill); this.shade = new Shade(r, this.key);
     /** Helpers of the tools: drawn over the figure, never in a picture. */
     this.over = new THREE.Group(); this.scene.add(this.over);
     this.loader = new GLTFLoader(); this.loader.register((p) => new VRMLoaderPlugin(p));
     this.pictures = new Map(); this.toons = []; this.pieces = []; this.meshes = []; this.vrm = null; this.loose = null; this.solo = ''; this.wire = false;
     this.size = { top: 1.6, chin: 1.35 }; this.framed = ''; this.arms = false; this.light = { ...LIGHT }; this.bloom = null; this.fitted = [0, 0];
-    this.ray_ = new THREE.Raycaster(); this.at = new THREE.Vector2();
+    this.at0 = new THREE.Vector3(); this.ray_ = new THREE.Raycaster(); this.at = new THREE.Vector2();
   }
 
   /** Shows what an answer of the engine has changed. Tells whether there is a new figure. */
@@ -34,7 +37,10 @@ export class Stage {
     for (const p of said.pictures ?? []) { this.pictures.get(p.id)?.dispose(); this.pictures.set(p.id, this.picture(bytes(data, p.at).slice(), p.w, p.h, !masks.has(p.id))); }
     const all = said.kind === 'all'; let old;
     if (all) old = await this.load(bytes(data, said.file).slice().buffer);
-    if (said.toons) { this.toons = said.toons; this.pieces = said.pieces; }
+    if (said.toons) {
+      // Its maps are made later: until then it keeps the ones it had.
+      const old = new Map(this.toons.map((t) => [t.name, t.weave])); for (const t of said.toons) t.weave = old.get(t.name); this.toons = said.toons; this.pieces = said.pieces;
+    }
     if (said.kind === 'hair') this.hang(said.hair, data); else if (all) this.unhang();
     if (said.toons) this.dress();
     if (old) { this.scene.remove(old.scene); VRMUtils.deepDispose(old.scene); this.scene.add(this.vrm.scene); } else if (all) this.scene.add(this.vrm.scene);
@@ -50,7 +56,7 @@ export class Stage {
     const say = console.warn; console.warn = (...a) => { if (!/VRMC_springBone_limit/.test(a[0])) say(...a); }; let g; try { g = await this.loader.parseAsync(buffer, ''); } finally { console.warn = say; } const old = this.vrm, seen = {};
     this.vrm = g.userData.vrm; this.vrm.scene.updateMatrixWorld(true); this.meshes = [];
     this.vrm.scene.traverse((o) => { if (!o.isMesh) return; o.frustumCulled = false; this.meshes.push({ mesh: o, k: g.parser.associations.get(o)?.meshes ?? 0 }); });
-    this.meshes.sort((a, b) => a.k - b.k); for (const m of this.meshes) { m.name = [m.mesh.material].flat()[0].name; m.nth = seen[m.name] = (seen[m.name] ?? -1) + 1; }
+    this.meshes.sort((a, b) => a.k - b.k); for (const m of this.meshes) { m.name = [m.mesh.material].flat()[0].name; m.nth = seen[m.name] = (seen[m.name] ?? -1) + 1; lit(m.mesh, m.name); }
     return old;
   }
   /** The toon of the piece with this name. */
@@ -58,24 +64,27 @@ export class Stage {
   dress() {
     const loose = this.loose?.children.map((mesh) => ({ mesh, name: mesh.userData.name, nth: mesh.userData.nth })) ?? [];
     for (const { mesh, name, nth } of [...this.meshes, ...loose]) {
-      const t = this.toonOf(name, nth); if (!t) continue; const map = this.pictures.get(t.map), mask = t.mask ? this.pictures.get(t.mask) : null;
+      const t = this.toonOf(name, nth); if (!t) continue; const map = this.pictures.get(t.map), mask = t.mask ? this.pictures.get(t.mask) : null, weave = this.pictures.get(t.weave) ?? null;
       for (const m of [mesh.material].flat()) {
         if (!m.isMToonMaterial) continue; m.map = map ?? null; m.shadeMultiplyTexture = map ?? null; if (mask || !m.outlineWidthMultiplyTexture) m.outlineWidthMultiplyTexture = mask;
         m.shadeColorFactor.setRGB(...t.shade); m.shadingShiftFactor = t.shift; m.shadingToonyFactor = t.toony; m.parametricRimColorFactor.setRGB(...t.rim); m.parametricRimFresnelPowerFactor = t.narrow; m.rimLightingMixFactor = t.rim.some(Boolean) ? 0.5 : 0;
         m.emissive.setRGB(...t.glow); m.outlineWidthFactor = t.line; m.outlineColorFactor.setRGB(...t.ink); m.outlineLightingMixFactor = 0;
-        if (m.isOutline) m.visible = !this.wire; else m.wireframe = this.wire;
+        if (m.isOutline) { m.visible = !this.wire; continue; } m.wireframe = this.wire;
+        if (Boolean(m.normalMap) !== Boolean(weave)) m.needsUpdate = true; m.normalMap = m.shadingShiftTexture = weave; m.shadingShiftTextureScale = SHUT;
       }
     }
-    this.shown();
+    this.shade.tune([...this.meshes, ...loose]); this.shown();
   }
+  /** The maps of the clothes, which the engine tells after the figure: slopes of threads, seams and folds, and what lies deep. */
+  woven({ said, data }) { for (const w of said.weaves) { const t = this.toons[w.toon]; if (t?.name !== w.name) continue; if (w.at && !this.pictures.has(w.id)) this.pictures.set(w.id, this.picture(bytes(data, w.at).slice(), w.w, w.h, false)); t.weave = w.id; } this.dress(); this.tidy(); }
   /** One piece alone, or all of them; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
   shown() { for (const { mesh, name } of this.meshes) mesh.visible = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh); if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
-  tidy() { const used = new Set(this.toons.flatMap((t) => [t.map, t.mask])); for (const [id, t] of this.pictures) if (!used.has(id)) { t.dispose(); this.pictures.delete(id); } }
+  tidy() { const used = new Set(this.toons.flatMap((t) => [t.map, t.mask, t.weave])); for (const [id, t] of this.pictures) if (!used.has(id)) { t.dispose(); this.pictures.delete(id); } }
   hang(all, data) {
     const like = [this.meshes.find((m) => m.name === 'hair')?.mesh.material ?? []].flat(), seen = {}; this.unhang(); this.loose = new THREE.Group();
     for (const p of all) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(floats(data, p.pos).slice(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(floats(data, p.nrm).slice(), 3)); g.setAttribute('uv', new THREE.BufferAttribute(floats(data, p.uv).slice(), 2)); g.setIndex(new THREE.BufferAttribute(whole(data, p.index).slice(), 1));
-      const mats = like.map((m) => m.clone()); mats.forEach((_, i) => g.addGroup(0, Infinity, i)); const mesh = new THREE.Mesh(g, mats); mesh.frustumCulled = false; mesh.userData = { name: p.name, nth: seen[p.name] = (seen[p.name] ?? -1) + 1 }; this.loose.add(mesh);
+      const mats = like.map((m) => m.clone()); mats.forEach((_, i) => g.addGroup(0, Infinity, i)); const mesh = new THREE.Mesh(g, mats); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { name: p.name, nth: seen[p.name] = (seen[p.name] ?? -1) + 1 }; this.loose.add(mesh);
     }
     this.scene.add(this.loose);
   }
@@ -126,9 +135,11 @@ export class Stage {
   grain(p) { return 2 * this.half * this.cam.position.distanceTo(p) / this.canvas.clientHeight; }
 
   lamp() {
-    const l = this.light, m = this.cam.matrixWorld, [a, b] = [l.side, l.high].map((x) => x * Math.PI / 180), k = this.key.position, x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(); m.extractBasis(x, y, z);
+    const l = this.light, m = this.cam.matrixWorld, [a, b] = [l.side, l.high].map((x) => x * Math.PI / 180), k = this.way ??= new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(); m.extractBasis(x, y, z);
     // It goes with the viewer unless it has been given a place of its own.
-    if (l.fixed) k.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); else if (l.side === LIGHT.side && l.high === LIGHT.high) k.copy(this.cam.position).add(new THREE.Vector3(0.5, 0.9, 0)); else k.set(0, 0, 0).addScaledVector(x, Math.sin(a) * Math.cos(b)).addScaledVector(y, Math.sin(b)).addScaledVector(z, Math.cos(a) * Math.cos(b));
+    if (l.fixed) k.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); else if (l.side === LIGHT.side && l.high === LIGHT.high) k.copy(z).addScaledVector(x, 0.42).addScaledVector(y, 0.52); else k.set(0, 0, 0).addScaledVector(x, Math.sin(a) * Math.cos(b)).addScaledVector(y, Math.sin(b)).addScaledVector(z, Math.cos(a) * Math.cos(b));
+    // Shadows are as fine as what is seen of them: the closer the view, the smaller the place they are made for.
+    const { top } = this.size, seen = this.half * this.cam.position.distanceTo(this.orbit.target) * Math.max(1, this.cam.aspect) * 1.25, all = seen > 0.62 * top + 0.4, mid = this.mid_ ??= new THREE.Vector3(); if (all) mid.set(0, top * 0.52, 0).add(this.vrm?.scene.position ?? this.at0); else mid.copy(this.orbit.target); this.shade.aim(k, mid, all ? 0.62 * top + 0.4 : seen);
     this.key.color.set(l.color); this.key.intensity = Math.PI * 0.62 * l.strength; this.fill.intensity = Math.PI * 0.36 * l.fill; this.fill.color.set(0xffffff).lerp(new THREE.Color(l.color), 0.35);
   }
   /** Glow around what is bright on the figure, whatever is behind it: { strength, from }, or null. */

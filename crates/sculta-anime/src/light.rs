@@ -538,7 +538,6 @@ fn raised(g: &Mesh, high: &crate::paint::Image, deep: f64, view: &View, [w, h]: 
     if 0.20 * deep * view.k < 1.0 {
         return None;
     }
-    const MOST: usize = 6;
     let mut out = Mesh { skin: Vec::new(), quads: Vec::new(), ..g.clone() };
     let lift = |uv: [f64; 2]| (high.sample(uv[0], uv[1])[0] - 0.5) * deep;
     // Where two parts of the picture meet nothing moves, or the cloth would gape there.
@@ -556,12 +555,19 @@ fn raised(g: &Mesh, high: &crate::paint::Image, deep: f64, view: &View, [w, h]: 
         let p = t.map(|i| view.place(g.pos[i as usize]));
         // What is not in the picture is left as it is.
         let off = |k: usize, most: f64| p.iter().all(|q| q[k] < -8.0) || p.iter().all(|q| q[k] > most + 8.0);
-        let long = (0..3).map(|i| (p[i][0] - p[(i + 1) % 3][0]).far(p[i][1] - p[(i + 1) % 3][1])).fold(0.0, f64::max);
-        let n = if off(0, w) || off(1, h) { 1 } else { ((long / 5.0) as usize).clamp(1, MOST) };
+        // How finely an edge is cut depends on it alone, and each cut is half of the last: so two faces
+        // meet in the same points along it, and nothing shows through between them.
+        let cut = [0, 1, 2].map(|q| {
+            let (a, b) = (p[(q + 1) % 3], p[(q + 2) % 3]);
+            match (a[0] - b[0]).far(a[1] - b[1]) / 5.0 { l if l < 1.5 => 1, l if l < 3.0 => 2, l if l < 6.0 => 4, _ => 8_usize }
+        });
+        let n = if off(0, w) || off(1, h) { 1 } else { cut[0].max(cut[1]).max(cut[2]) };
         if n == 1 {
             out.tri(t[0], t[1], t[2]);
             continue;
         }
+        let steps = n;
+        let places = |i: usize| g.pos[i].to_array().map(|c| (c * 1e7).round() as i64);
         let mut rows: Vec<Vec<u32>> = Vec::with_capacity(n + 1);
         for j in 0..=n {
             rows.push(
@@ -575,6 +581,18 @@ fn raised(g: &Mesh, high: &crate::paint::Image, deep: f64, view: &View, [w, h]: 
                         let uv = [0, 1].map(|c| (0..3).map(|q| k[q] * f64::from(g.uv[t[q] as usize][c])).sum::<f64>());
                         let n = sum(&|i| g.nrm[i]).normalized();
                         out.nrm.push(n);
+                        // On an edge that is cut less finely a point lies between two of its own.
+                        if let Some(q) = (0..3).find(|q| k[*q] == 0.0 && cut[*q] < steps) {
+                            let (a, b, m) = (t[(q + 1) % 3] as usize, t[(q + 2) % 3] as usize, cut[q] as f64);
+                            // From the same end for both faces.
+                            let (a, b, s) = if places(a) < places(b) { (a, b, k[(q + 2) % 3]) } else { (b, a, k[(q + 1) % 3]) };
+                            let at = |s: f64| {
+                                let uv = [0, 1].map(|c| mix(f64::from(g.uv[a][c]), f64::from(g.uv[b][c]), s));
+                                g.pos[a].lerp(g.pos[b], s) + g.nrm[a].lerp(g.nrm[b], s).normalized() * (lift(uv) * mix(own[a], own[b], s))
+                            };
+                            let low = (s * m).floor().min(m - 1.0);
+                            return out.vert(at(low / m).lerp(at((low + 1.0) / m), s * m - low), uv.map(|c| c as f32));
+                        }
                         let free = (0..3).map(|q| k[q] * own[t[q] as usize]).sum::<f64>();
                         out.vert(sum(&|i| g.pos[i]) + n * (lift(uv) * free), uv.map(|c| c as f32))
                     })

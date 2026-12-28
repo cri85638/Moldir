@@ -20,7 +20,7 @@ use crate::hair::{Hair, Zone};
 use crate::mesh::Mesh;
 use crate::model::Model;
 use crate::paint::{Image, Rgb};
-use crate::parts::{base, Arg, Part};
+use crate::parts::{Arg, Part};
 use crate::pose::Pose;
 use crate::worn::Press;
 use crate::{reach, vrm, vrma};
@@ -58,10 +58,10 @@ impl Answer {
 
 /// Collects bytes and says where each piece of them went.
 #[derive(Default)]
-struct Pack(Vec<u8>);
+pub(crate) struct Pack(pub Vec<u8>);
 
 impl Pack {
-    fn put(&mut self, b: &[u8]) -> Value {
+    pub fn put(&mut self, b: &[u8]) -> Value {
         while self.0.len() % 4 != 0 {
             self.0.push(0);
         }
@@ -214,7 +214,7 @@ pub struct Desk {
     /// The same with its measures settled, as it is built.
     set: Option<Character>,
     props: Vec<(String, Arc<PolyMesh>)>,
-    model: Model,
+    pub(crate) model: Model,
     seen: Option<Seen>,
     live: Option<Live>,
     /// The way of the lock that is being drawn, on the head before it is bent.
@@ -225,11 +225,11 @@ pub struct Desk {
     assets: HashMap<String, Vec<u8>>,
 }
 
-fn number(v: &Value) -> Option<f64> {
+pub(crate) fn number(v: &Value) -> Option<f64> {
     v.as_f64().filter(|n| n.is_finite())
 }
 
-fn numbers<const N: usize>(v: &Value) -> Option<[f64; N]> {
+pub(crate) fn numbers<const N: usize>(v: &Value) -> Option<[f64; N]> {
     let a = v.as_array().filter(|a| a.len() >= N)?;
     let mut out = [0.0; N];
     for (o, v) in out.iter_mut().zip(a) {
@@ -238,7 +238,7 @@ fn numbers<const N: usize>(v: &Value) -> Option<[f64; N]> {
     Some(out)
 }
 
-fn place(v: &Value) -> Option<Vec3> {
+pub(crate) fn place(v: &Value) -> Option<Vec3> {
     numbers::<3>(v).map(Vec3::from_array)
 }
 
@@ -355,6 +355,7 @@ fn thinned(p: &[[f64; 3]], off: f64) -> Vec<[f64; 3]> {
 impl Desk {
     /// Answers a question. `do` is one of
     /// `make` (`base`, `parts`, `hair`), `again` (everything anew), `asset` (`name`, `data`), `file`, `count`,
+    /// `weave` (`folds`, `known`), `take` (a picture: `base`, `parts`, `joints`, `face`, `look`, `eye`, `at`, `lens`, `w`, `h`),
     /// `pick` (`ray`, `on`), `colour`, `net` (`on`), `paint` (`phase`, `on`, `layer`, `part`, `rays` or `uv`),
     /// `guide` (`lift`), `draw` (`start`, `rays`, `lift`, `part`), `lock` (`part`, `change`), `strand` (`ray`),
     /// `strands`, `stamp` (`word`, `size`), `loosen` (`group`), `reach` (`grip`, `to`, `pose`), `motion` (`frames`) and `play` (`data`).
@@ -389,6 +390,8 @@ impl Desk {
                 Ok(Answer { said: json!({}), data: f.file() })
             }
             "count" => self.count(),
+            "weave" => self.weave(&r),
+            "take" => self.take(&r),
             "pick" => self.pick(&r),
             "colour" => self.colour(&r),
             "net" => self.net(&r),
@@ -414,7 +417,7 @@ impl Desk {
         }
     }
 
-    fn who(&self) -> Result<&Character, String> {
+    pub(crate) fn who(&self) -> Result<&Character, String> {
         self.who.as_ref().ok_or_else(|| "there is no character on the desk yet".into())
     }
 
@@ -425,15 +428,7 @@ impl Desk {
     }
 
     fn make(&mut self, r: &Value) -> Result<Answer, String> {
-        let mut c = base(r["base"].as_str().unwrap_or("girl"))?;
-        let mut props = Vec::new();
-        for p in r["parts"].as_array().unwrap_or(&Vec::new()) {
-            if p[0] == "prop" {
-                props.push(self.prop(p)?);
-                continue;
-            }
-            c.apply(&self.part(p)?).map_err(|e| format!("{}: {e}", p[0].as_str().unwrap_or_default()))?;
-        }
+        let (c, props) = self.sitter(r)?;
         let mut m = crate::paint::drafting(r["draft"] == true, || c.build());
         for (at, mesh) in &props {
             avatar::fix(&mut m, at, mesh)?;
@@ -466,7 +461,7 @@ impl Desk {
     }
 
     /// A part whose picture may be one that the page has brought: `"image": "@name"`.
-    fn part(&self, v: &Value) -> Result<Part, String> {
+    pub(crate) fn part(&self, v: &Value) -> Result<Part, String> {
         let mut part = part_of(v)?;
         for (_, a) in part.args.iter_mut().filter(|a| a.0 == "image") {
             if let Arg::Text(t) = a {
@@ -479,7 +474,7 @@ impl Desk {
     }
 
     /// `["prop", "head", {"file": name, "at": , "turn": , "size": }]`: something the page has brought.
-    fn prop(&self, p: &Value) -> Result<(String, Arc<PolyMesh>), String> {
+    pub(crate) fn prop(&self, p: &Value) -> Result<(String, Arc<PolyMesh>), String> {
         let (at, a) = (p[1].as_str().unwrap_or("head"), &p[2]);
         let name = a["file"].as_str().ok_or("prop: takes file=")?;
         let data = self.assets.get(name).ok_or_else(|| format!("prop: there is no file \"{name}\""))?;
@@ -587,7 +582,7 @@ impl Desk {
     }
 
     /// The finished character with its pose, for its file.
-    fn figure(&self, r: &Value) -> Result<Shown, String> {
+    pub(crate) fn figure(&self, r: &Value) -> Result<Shown, String> {
         let text = |k: &str, usual: &str| r[k].as_str().unwrap_or(usual).to_string();
         let design = Design { character: self.who()?.clone(), props: self.props.clone(), pose: text("pose", "relaxed"), face: text("face", "calm"), look: [0.0; 2], hands: Default::default() };
         Shown::new(design, &Look { show: "all", at: Vec3::ZERO, turn: 0.0 })

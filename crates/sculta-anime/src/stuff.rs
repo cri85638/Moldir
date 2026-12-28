@@ -42,7 +42,7 @@ pub struct Stuff {
 
 impl Stuff {
     pub const CLOTH: Self = Self { flat: false, face: false, hair: false, skin: 0.0, turn: 0.10, edge: 0.24, deep: 1.0, hollow: [0.62, 0.58, 0.72], shade: [0.76, 0.72, 0.84], form: 0.17, shine: 0.02, tight: 14.0, metal: 0.0, sheen: 0.10, rim: 0.85, hour: 0.5, bump: 0.0 };
-    pub const SKIN: Self = Self { skin: 1.0, turn: 0.12, edge: 0.34, deep: 1.25, hollow: [0.86, 0.62, 0.58], shade: [0.965, 0.810, 0.785], bump: 0.0065, form: 0.040, shine: 0.070, tight: 30.0, sheen: 0.03, rim: 1.0, ..Self::CLOTH };
+    pub const SKIN: Self = Self { skin: 1.0, turn: 0.12, edge: 0.34, deep: 1.05, hollow: [0.88, 0.71, 0.68], shade: [0.965, 0.810, 0.785], bump: 0.0065, form: 0.040, shine: 0.070, tight: 30.0, sheen: 0.03, rim: 1.0, ..Self::CLOTH };
     /// Its light and dark are painted: what falls on it is softer.
     pub const FACE: Self = Self { face: true, bump: 0.0, turn: -0.02, edge: 0.42, deep: 0.80, form: 0.030, shine: 0.060, tight: 34.0, rim: 0.8, ..Self::SKIN };
     pub const HAIR: Self = Self { hair: true, turn: 0.06, edge: 0.20, deep: 0.92, hollow: [0.66, 0.60, 0.72], form: 0.08, shine: 0.10, tight: 22.0, sheen: 0.0, rim: 1.25, ..Self::CLOTH };

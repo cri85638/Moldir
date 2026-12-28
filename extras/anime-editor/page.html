@@ -130,6 +130,8 @@ kbd{font:inherit;padding:1px 6px;border:1px solid var(--edge);border-bottom-widt
 details.more>summary{cursor:pointer;color:var(--blue);padding:6px 0;list-style:none}
 details.more>summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 2px 2px;border-right:1.6px solid;border-bottom:1.6px solid;transform:rotate(-45deg)}
 details.more[open]>summary::before{transform:rotate(45deg)}
+.final{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:12px;background:#e9eef7f2}
+#stage .final canvas{position:static;inset:auto;width:auto;height:auto;max-width:100%;max-height:calc(100% - 52px);min-height:0;border:1px solid var(--edge);background:repeating-conic-gradient(#dfe5f0 0 25%,#fff 0 50%) 0 0/20px 20px}
 #flat{position:absolute;inset:0;display:none;background:#e9eef7}
 #flat.on{display:block}
 #flat canvas{touch-action:none}

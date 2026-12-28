@@ -39,6 +39,7 @@ pub mod seen;
 pub mod sim;
 pub mod skin;
 pub mod slim;
+pub mod still;
 pub mod stickers;
 pub mod studio;
 pub mod stuff;

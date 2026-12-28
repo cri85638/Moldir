@@ -344,6 +344,7 @@ impl Cloth {
     /// Lays the net out evenly over the skin where `soft` says so, 0 to 1. A body has knots of tiny faces
     /// where its form asks for them; cloth is woven the same everywhere.
     pub fn spread(&mut self, rounds: usize, soft: impl Fn(&Point) -> f64) {
+        const KEEP: f64 = 0.75;
         let k: Vec<f64> = self.points.iter().map(soft).collect();
         let mut near: Vec<Vec<u32>> = vec![Vec::new(); self.points.len()];
         let mut rim = vec![false; self.points.len()];
@@ -355,7 +356,10 @@ impl Cloth {
             }
         }
         near.iter_mut().for_each(|n| n.sort_unstable());
-        for _ in 0..rounds {
+        for round in 0..rounds {
+            if round % 10 == 0 {
+                self.outwards();
+            }
             let old: Vec<(Vec3, f64, f64, f64)> = self.points.iter().map(|p| (p.skin, p.way, p.share, p.arm)).collect();
             for i in (0..old.len()).filter(|i| k[*i] > 0.0 && !near[*i].is_empty() && !rim[*i]) {
                 let line = old[i].0.x == 0.0;
@@ -366,7 +370,9 @@ impl Cloth {
                     n += w;
                 }
                 let (t, p) = (0.5 * k[i], &mut self.points[i]);
-                let q = old[i].0.lerp(sum.0 / n, t);
+                // Along the skin freely, out of it hardly: a chest keeps its form.
+                let step = (sum.0 / n - old[i].0) * t;
+                let q = old[i].0 + step - p.out * (KEEP * step.dot(p.out));
                 p.skin = if line { v(0.0, q.y, q.z) } else { q };
                 if !line { p.way = old[i].1 + (sum.1 / n - old[i].1) * t }
                 p.share = old[i].2 + (sum.2 / n - old[i].2) * t;

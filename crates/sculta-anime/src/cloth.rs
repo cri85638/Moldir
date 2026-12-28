@@ -426,6 +426,20 @@ fn usual(t: Top) -> Fabric {
     }
 }
 
+impl Outfit {
+    /// What each garment is made of: the top, what is worn on the legs, what is worn over the top,
+    /// and coat, cape and apron.
+    pub fn fabric_of(&self, which: usize) -> Fabric {
+        let o = self;
+        o.fabric[which].unwrap_or(match which {
+            0 => usual(o.top),
+            1 => match o.bottom { Bottom::Hose => Fabric::Linen, Bottom::Wrap => self.fabric_of(0), Bottom::Skirt if o.dress => self.fabric_of(0), _ => Fabric::Twill },
+            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Fleece, Some(Over::Denim) => Fabric::Denim, _ => Fabric::Wool },
+            _ => if o.apron.is_some() { Fabric::Cotton } else { Fabric::Wool },
+        })
+    }
+}
+
 impl Tailor<'_> {
     /// The surface of a top of this cloth.
     fn top_of(&self, fabric: Fabric) -> Relief {
@@ -438,16 +452,8 @@ impl Tailor<'_> {
         Flat { fabric, size: size.map(|v| v * metre) }
     }
 
-    /// What each garment is made of: the top, what is worn on the legs, what is worn over the top,
-    /// and coat, cape and apron.
     fn fabric(&self, which: usize) -> Fabric {
-        let o = self.outfit;
-        o.fabric[which].unwrap_or(match which {
-            0 => usual(o.top),
-            1 => match o.bottom { Bottom::Hose => Fabric::Linen, Bottom::Wrap => self.fabric(0), Bottom::Skirt if o.dress => self.fabric(0), _ => Fabric::Twill },
-            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Fleece, Some(Over::Denim) => Fabric::Denim, _ => Fabric::Wool },
-            _ => if o.apron.is_some() { Fabric::Cotton } else { Fabric::Wool },
-        })
+        self.outfit.fabric_of(which)
     }
 
     /// What a finished piece is made of, by its name; none for what is no cloth.
