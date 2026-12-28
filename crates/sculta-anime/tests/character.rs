@@ -898,6 +898,22 @@ fn one_part_can_be_looked_at_alone() {
     assert!(left("clothes").contains(&"top") && !left("clothes").contains(&"face"));
 }
 
+/// Without hair there is nothing to throw a shade: no edge of one crosses the forehead.
+#[test]
+fn a_bald_head_lies_in_no_shade() {
+    for base in ["woman", "man"] {
+        let step = |c: &Character| {
+            let m = c.build();
+            let face = &m.toons.iter().find(|t| t.name == "face").expect("face").image;
+            let up: Vec<_> = (0..40).map(|i| face.sample(0.5, 0.58 + 0.01 * f64::from(i))).collect();
+            up.windows(2).flat_map(|w| (0..3).map(move |i| (w[1][i] - w[0][i]).abs())).fold(0.0, f64::max)
+        };
+        let c = design(base, &["hair bare"]);
+        let [with, without] = [step(&c), step(&c.without_hair())];
+        assert!(with > 0.05 && without < 0.02, "{base}: {with:.3} with hair, {without:.3} without");
+    }
+}
+
 #[test]
 fn the_file_is_a_valid_vrm() {
     let m = design("girl", &["hair twin_tails"]).build();

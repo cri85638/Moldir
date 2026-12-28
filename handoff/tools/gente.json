@@ -1,0 +1,12 @@
+{
+  "A": {"base": "man", "parts": "body(skin=\"#f3d3bd\"), head(\"plain\", much=0.8, width=1.02, jaw=1.08), eyes(\"narrow\", width=0.92, height=0.95), iris(\"coffee\"), brows(\"straight\", color=\"#3a2a22\"), nose(size=1.3), mouth(width=1.05)"},
+  "B": {"base": "boy", "parts": "body(skin=\"#f6d9c4\"), head(\"gentle\", width=1.02), eyes(\"gentle\", width=0.92, height=0.85), iris(\"brown\"), brows(\"soft\", color=\"#4a3528\"), nose(size=1.1)"},
+  "C": {"base": "man", "parts": "body(skin=\"#d9a27c\"), head(\"keen\", width=1.04, jaw=1.17, chin=1.04), eyes(\"almond\", width=0.94, height=0.8, tilt=2), iris(\"coffee\"), brows(\"thick\", color=\"#2c211c\"), nose(size=1.45), mouth(width=1.12)"},
+  "D": {"base": "man", "parts": "body(skin=\"#efc9ad\"), head(\"merry\", width=1.05, cheeks=1.07, jaw=1.1, chin=0.95, point=0.1), eyes(\"smiling\", width=0.92, height=0.85), iris(\"brown\"), brows(\"bushy\", color=\"#4a3020\"), nose(size=1.5), mouth(width=1.02)"},
+  "E": {"base": "man", "parts": "body(skin=\"#f4d8c8\"), head(\"sharp\", width=0.94, cheeks=0.93, chin=1.14, point=0.5), eyes(\"sleepy\", width=0.95, height=0.85), iris(\"black\"), brows(\"flat\", color=\"#26222a\"), nose(size=1.35), mouth(width=0.95)"},
+  "F": {"base": "woman", "parts": "body(skin=\"#f5d6c3\"), head(\"plain\", much=0.8), eyes(\"almond\", width=0.95, height=0.85), iris(\"coffee\"), brows(\"natural\", color=\"#3d2b24\"), nose(size=1.15), mouth(width=1.05)"},
+  "G": {"base": "girl", "parts": "body(skin=\"#f7dcc8\"), head(\"gentle\", width=1.04, cheeks=1.08), eyes(\"gentle\", width=0.94, height=0.88), iris(\"brown\"), brows(\"soft\", color=\"#6b4630\"), nose(size=1.1), mark(\"freckles\")"},
+  "H": {"base": "woman", "parts": "body(skin=\"#e3b08c\"), head(\"mature\", jaw=1.05), eyes(\"hooded\", width=0.96, height=0.88), iris(\"brown\"), brows(\"arched\", color=\"#33241e\"), nose(size=1.3), mouth(width=1.1, lips=\"#c8746a\", full=0.9)"},
+  "I": {"base": "woman", "parts": "body(skin=\"#f3cdb4\"), head(\"lively\", width=1.07, cheeks=1.1, jaw=1.04, chin=0.9, point=0), eyes(\"round\", width=0.88, height=0.8), iris(\"honey\"), brows(\"round\", color=\"#5a3b2a\"), nose(size=1.25), mouth(width=1.15)"},
+  "J": {"base": "woman", "parts": "body(skin=\"#f6dfcd\"), head(\"sharp\", much=0.6, cheeks=1.05), eyes(\"narrow\", width=0.98, height=0.95, tilt=4), iris(\"black\"), brows(\"straight\", color=\"#221d22\"), nose(size=1.1), mouth(width=0.92)"}
+}

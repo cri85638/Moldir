@@ -51,7 +51,14 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Lo que busca:** cabezas de gente normal, no de fantasía.
 - El código sigue en el historial, en `a319c37`: `strange_net` en `campos.py` lee cabezas de la versión estable de VRoid, que llevan otra malla y el mismo mapa de la piel. Sirve si aparece otra de esa clase.
 
-**Búsqueda de gente normal (28 de diciembre).** Nada copiado aún: falta que el dueño elija y diga si el programa será solo para él.
+**Decidido por el dueño:** «Va a ser para un programa de modelado estilo anime open source». Por la norma de abajo, **las cabezas de VRoid hechas por usuarios quedan fuera**, digan CC0 o no, mientras pixiv no dé una licencia. No se copian ni se miden; tampoco se calcan de sus fotos.
+
+- Lo que ya llevamos se queda: es de los modelos de muestra de la propia pixiv, y su ayuda (`vroid.pixiv.help`, artículos «Sendagaya Shino» y «New model») dice que renunció a todos los derechos. Leído a través del buscador, porque la página pide demostrar que eres una persona.
+- Mirados también, sin nada que sirva: `XN-PHL/XNP-AnimeBase-CC0` (una máscara sin ojos) y `Biozedd/free-anime-3d-assets-` (vacío). BlendSwap tiene cabezas CC0 (`/blend/7404`, `/blend/13616`, `/blend/3092`), pero pide cuenta.
+- La vista sin pelo (`show="bald"`) ya no lleva pintada la sombra del pelo: `Character::without_hair`, con su prueba `a_bald_head_lies_in_no_shade`. Los personajes con pelo salen iguales.
+- **Propuesta enseñada:** diez caras de gente normal (A a J), hechas solo con nuestro motor sobre las doce aprobadas. Las recetas están en `handoff/tools/gente.json`. **Sin revisar**; no están en el editor ni en el sorteo.
+
+**Búsqueda de gente normal (28 de diciembre).**
 
 - **Norma de pixiv que manda aquí** (`vroid.com/en/studio/guidelines`, leída entera): no se puede hacer un programa que genere avatares con mallas o texturas hechas en VRoid Studio sin una licencia aparte de pixiv, **salvo que el programa sea solo para uso propio**. También dice que los modelos base de VRoid Studio no son CC0, así que el CC0 que pone un usuario en su personaje no cubre la malla de la cara.
 - Nuestras bases, pelos y las doce caras salen de modelos que **la propia pixiv** publicó como CC0. Eso es distinto, pero la ayuda de pixiv sobre la beta antigua lleva una frase parecida y no se pudo abrir (muro contra robots). Antes de publicar el programa hay que preguntar a pixiv. El repositorio es privado.

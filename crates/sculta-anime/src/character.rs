@@ -305,6 +305,13 @@ impl Character {
         m
     }
 
+    /// The same person as a head without hair, whose face lies in no shade of it.
+    #[must_use]
+    pub fn without_hair(&self) -> Self {
+        let hair = crate::hair::Hair { own: false, unseen: true, free: Vec::new(), combs: Vec::new(), strands: Vec::new(), extra: Vec::new(), drawn: None, bangs: crate::hair::Bangs::None, ..self.hair.clone() };
+        Self { hair, ..self.clone() }
+    }
+
     /// The body without clothes or hair as a grey mannequin, to judge proportions.
     pub fn mannequin(&self) -> Model {
         self.settled().bare()
@@ -619,7 +626,9 @@ impl Character {
                 *s = s.filter(|s| s.0 != k).map(|(c, t)| (c - usize::from(c > k), t));
             }
         }
-        self.shade_face(m, &std::iter::once(&h.hair).chain(h.dyed.iter().map(|d| &d.0)).collect::<Vec<_>>());
+        if !self.hair.unseen {
+            self.shade_face(m, &std::iter::once(&h.hair).chain(h.dyed.iter().map(|d| &d.0)).collect::<Vec<_>>());
+        }
         // The hair takes the form of the head under it.
         let bend = Bend::new(&self.face);
         // A hat presses it down.
