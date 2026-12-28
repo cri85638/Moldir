@@ -62,6 +62,12 @@ pub struct Model {
     pub balls: Vec<Ball>,
     /// How light falls on each of `toons`, where it is not the usual way.
     pub lights: Vec<Light>,
+    /// What each of `toons` is made of, where it is not what its name says.
+    pub stuffs: Vec<Option<crate::stuff::Stuff>>,
+    /// How high the places of each of `toons` stand, where it is cloth.
+    pub maps: Vec<Option<crate::maps::Maps>>,
+    /// The same as a file holds them, once they are made.
+    pub baked: Vec<Option<crate::maps::Baked>>,
     /// A picture of its own for the shade of each of `toons`, where they have one.
     pub shades: Vec<Image>,
     /// Pieces that are painted on, by their number in `parts`, with what lies under the paint.
@@ -105,8 +111,9 @@ impl Ball {
 }
 
 impl Model {
+    /// How light falls on a surface in a viewer: as it was asked for, or as its stuff takes it.
     pub fn light(&self, toon: usize) -> Light {
-        self.lights.get(toon).copied().unwrap_or_default()
+        self.lights.get(toon).copied().unwrap_or_else(|| self.toons.get(toon).map_or(Light::default(), |t| self.stuff(toon, t).viewed()))
     }
 
     pub fn triangles(&self) -> usize {

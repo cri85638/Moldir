@@ -369,16 +369,27 @@ fn muscles_show_on_chest_and_arms() {
     let round = |f: &Figure, t: f64| (0..20).map(|k| f.arm(t, f64::from(k), 0.0)).map(|p| p - f.shoulder()).map(|p| p.y.hypot(p.z)).sum::<f64>() / 20.0;
     assert!(round(&g, 0.35) > 1.3 * round(&f, 0.35), "upper arm {:.3} and {:.3}", round(&g, 0.35), round(&f, 0.35));
     assert!(round(&g, 0.62) > 1.2 * round(&f, 0.62) && round(&g, 0.98) < 1.05 * round(&f, 0.98), "the forearm swells, the wrist does not");
-    let shirt = |c: &Character| {
-        let m = c.build();
-        piece(&m, "top").pos.iter().filter(|p| (0.04..0.09).contains(&p.x) && (0.735..0.765).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max)
+    // How far a piece stands out on the chest, over the whole of it: nets differ from piece to piece.
+    let chest = |c: &Character, g: &sculta_anime::mesh::Mesh| {
+        let all: Vec<f64> = (0..=10).flat_map(|i| (0..=6).map(move |j| (0.04 + 0.005 * f64::from(i), 0.735 + 0.005 * f64::from(j)))).map(|(x, y)| front(g, x, y * c.shape.height)).collect();
+        1000.0 * all.iter().sum::<f64>() / all.len() as f64
     };
-    let bare = |c: &Character| {
-        let m = c.mannequin();
-        piece(&m, "body").pos.iter().filter(|p| (0.04..0.09).contains(&p.x) && (0.735..0.765).contains(&(p.y / c.shape.height))).map(|p| p.z).fold(f64::MIN, f64::max)
-    };
-    let (cloth, chest) = (1000.0 * (shirt(&strong) - shirt(&soft)), 1000.0 * (bare(&strong) - bare(&soft)));
-    assert!(chest > 5.0 && cloth > 0.75 * chest, "the chest stands out {chest:.1} mm further and the shirt over it {cloth:.1}");
+    let shirt = |c: &Character| chest(c, piece(&c.build(), "top"));
+    let bare = |c: &Character| chest(c, piece(&c.mannequin(), "body"));
+    let (cloth, skin) = (shirt(&strong) - shirt(&soft), bare(&strong) - bare(&soft));
+    assert!(skin > 5.0 && cloth > 0.75 * skin, "the chest stands out {skin:.1} mm further and the shirt over it {cloth:.1}");
+}
+
+/// How far to the front a piece reaches at this place of a figure seen from there.
+fn front(g: &sculta_anime::mesh::Mesh, x: f64, y: f64) -> f64 {
+    g.triangles()
+        .filter_map(|t| {
+            let p = t.map(|i| g.pos[i as usize]);
+            let area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
+            let k = [(1, 2), (2, 0), (0, 1)].map(|(a, b): (usize, usize)| ((p[b].x - p[a].x) * (y - p[a].y) - (x - p[a].x) * (p[b].y - p[a].y)) / area);
+            (area.abs() > 1e-12 && k.iter().all(|k| *k >= 0.0)).then(|| k[0] * p[0].z + k[1] * p[1].z + k[2] * p[2].z)
+        })
+        .fold(f64::MIN, f64::max)
 }
 
 /// From the side: the neck leans forward out of a rounded upper back into a head that sits over

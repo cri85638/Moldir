@@ -217,6 +217,28 @@ impl Mesh {
     }
 
     /// Leaves out the vertices no face uses.
+    /// Where a ring closes on itself the picture goes on beyond its end instead of running all the way
+    /// back: `turn` is how much of the picture one round takes.
+    pub fn close_rings(&mut self, turn: f32) {
+        let mut twin: HashMap<u32, u32> = HashMap::new();
+        for q in 0..self.quads.len() {
+            let high = self.quads[q].iter().map(|i| self.uv[*i as usize][0]).fold(f32::MIN, f32::max);
+            for c in 0..4 {
+                let i = self.quads[q][c];
+                if high - self.uv[i as usize][0] <= 0.5 * turn { continue }
+                let n = *twin.entry(i).or_insert_with(|| {
+                    let k = i as usize;
+                    self.pos.push(self.pos[k]);
+                    self.uv.push([self.uv[k][0] + turn, self.uv[k][1]]);
+                    if k < self.nrm.len() { self.nrm.push(self.nrm[k]) }
+                    if k < self.skin.len() { self.skin.push(self.skin[k]) }
+                    self.pos.len() as u32 - 1
+                });
+                self.quads[q][c] = n;
+            }
+        }
+    }
+
     pub fn compact(&mut self) {
         let mut to = vec![u32::MAX; self.pos.len()];
         let mut from = Vec::new();

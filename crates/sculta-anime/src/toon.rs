@@ -21,6 +21,56 @@ pub struct Shot {
     pub tall: f64,
 }
 
+/// The camera of a shot over a canvas of so many samples.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct View {
+    pub right: Vec3,
+    pub up: Vec3,
+    /// Towards the viewer.
+    pub back: Vec3,
+    pub at: Vec3,
+    /// Samples to the metre, and how far off the camera stands.
+    pub k: f64,
+    eye: f64,
+    mid: [f64; 2],
+}
+
+impl View {
+    pub fn new(photo: &Photo, s: &Shot, w: usize, h: usize) -> Self {
+        let (sa, ca) = s.around.to_radians().sin_cos();
+        let (se, ce) = s.up.to_radians().sin_cos();
+        let back = v(sa * ce, se, ca * ce);
+        let right = v(ca, 0.0, -sa);
+        // How far off the camera stands for this angle of view.
+        let eye = if photo.lens > 0.0 { 0.5 * s.tall / (0.5 * photo.lens.to_radians()).tan() } else { f64::INFINITY };
+        Self { right, up: back.cross(right), back, at: s.at, k: h as f64 / s.tall, eye, mid: [w as f64 / 2.0, h as f64 / 2.0] }
+    }
+
+    /// How much larger things are at a depth than in the middle.
+    pub fn nearer(&self, near: f64) -> f64 {
+        if self.eye.is_finite() { self.eye / (self.eye - near).max(0.05 * self.eye) } else { 1.0 }
+    }
+
+    /// Where a place lies on the canvas, y down, and how near it is.
+    pub fn place(&self, p: Vec3) -> [f64; 3] {
+        let d = p - self.at;
+        let near = d.dot(self.back);
+        let k = if self.eye.is_finite() { self.k * self.eye / (self.eye - near).max(0.05 * self.eye) } else { self.k };
+        [self.mid[0] + d.dot(self.right) * k, self.mid[1] - d.dot(self.up) * k, near]
+    }
+
+    /// The place that is seen there, so near.
+    pub fn world(&self, x: f64, y: f64, near: f64) -> Vec3 {
+        let k = self.k * self.nearer(near);
+        self.at + self.right * ((x - self.mid[0]) / k) + self.up * ((self.mid[1] - y) / k) + self.back * near
+    }
+
+    /// The way from a place to the viewer.
+    pub fn eye_at(&self, p: Vec3) -> Vec3 {
+        if self.eye.is_finite() { (self.at + self.back * self.eye - p).normalized() } else { self.back }
+    }
+}
+
 struct Canvas {
     w: usize,
     h: usize,
@@ -106,32 +156,25 @@ pub fn draw(m: &Model, s: &Shot, w: usize, h: usize) -> Vec<Rgb> {
 
 /// The same in a studio: colours with how solid each pixel is.
 pub fn draw_in(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb, f64)> {
+    if photo.flat { drawn_flat(m, photo, s, w, h) } else { crate::light::draw(m, photo, s, w, h) }
+}
+
+/// In two flat tones, as a plain anime viewer shows it.
+fn drawn_flat(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb, f64)> {
     let (fw, fh) = (w * FINE, h * FINE);
     let mut c = Canvas { w: fw, h: fh, px: Vec::with_capacity(fw * fh), z: vec![f32::MIN; fw * fh] };
     for y in 0..fh {
         let p = photo.wall(y as f64 / fh as f64).map(|c| c as f32);
         c.px.extend(std::iter::repeat_n(p, fw));
     }
-    let (sa, ca) = s.around.to_radians().sin_cos();
-    let (se, ce) = s.up.to_radians().sin_cos();
-    let back = v(sa * ce, se, ca * ce);
-    let right = v(ca, 0.0, -sa);
-    let up = back.cross(right);
+    let view = View::new(photo, s, fw, fh);
+    let View { right, up, back, k, .. } = view;
     // The key light comes over the viewer's right shoulder in every shot.
     let light = photo.light.map_or((right * 0.42 + up * 0.52 + back).normalized(), |[side, high]| {
         let ((ss, cs), (sh, ch)) = (side.to_radians().sin_cos(), high.to_radians().sin_cos());
         right * (ss * ch) + up * sh + back * (cs * ch)
     });
     let studio = (!photo.usual_light()).then_some(photo);
-    // How far off the camera stands for this angle of view.
-    let eye = if photo.lens > 0.0 { 0.5 * s.tall / (0.5 * photo.lens.to_radians()).tan() } else { f64::INFINITY };
-    let k = fh as f64 / s.tall;
-    let place = |p: Vec3| {
-        let d = p - s.at;
-        let near = d.dot(back);
-        let k = if eye.is_finite() { k * eye / (eye - near).max(0.05 * eye) } else { k };
-        (fw as f64 / 2.0 + d.dot(right) * k, fh as f64 / 2.0 - d.dot(up) * k, near)
-    };
     // What lets light through is drawn over the rest.
     let clear = |p: &&crate::model::Part| m.toons[p.toon].image.holes() == Some(true);
     for part in m.parts.iter().filter(|p| !clear(p)).chain(m.parts.iter().filter(clear)) {
@@ -139,7 +182,7 @@ pub fn draw_in(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(R
         let (by, holes) = (m.lights.get(part.toon), t.image.holes().is_some());
         let dots: Vec<Dot> = (0..g.pos.len())
             .map(|i| {
-                let (x, y, z) = place(g.pos[i]);
+                let [x, y, z] = view.place(g.pos[i]);
                 Dot { x, y, z, n: g.nrm[i], uv: g.uv[i].map(f64::from) }
             })
             .collect();
@@ -149,7 +192,7 @@ pub fn draw_in(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(R
             (0..g.pos.len())
                 .map(|i| {
                     let on = t.line_mask.as_ref().map_or(1.0, |m| m.sample(dots[i].uv[0], dots[i].uv[1])[1]);
-                    let (x, y, z) = place(g.pos[i] + g.nrm[i] * (wide * on));
+                    let [x, y, z] = view.place(g.pos[i] + g.nrm[i] * (wide * on));
                     Dot { x, y, z: if on > 0.5 { z } else { f64::from(f32::MIN) }, ..dots[i] }
                 })
                 .collect()

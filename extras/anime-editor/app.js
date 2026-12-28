@@ -27,7 +27,7 @@ class App {
   async start() {
     this.bars(); this.tabs(); this.pointers(); this.keys(); this.sizes();
     const saved = await this.store.load(); if (saved) this.doc = moved(saved); this.look = this.store.look(); this.adopt(); this.draw(); await this.assets(); this.commit(true); this.rebuild();
-    let before = performance.now(); this.stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); before = now; this.tick(dt); });
+    let before = performance.now(); this.stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - before) / 1000, 0.05); this.stage.shade.pace(now - before); before = now; this.tick(dt); });
   }
   tick(dt) {
     const s = this.stage; if (!this.photo.dragging) s.orbit.update(); if (this.live.vrm) { if (!this.live.still) this.live.pose(dt); this.rig.draw(); this.photo.tick(); } this.tool?.tick?.(); this.hair.strands?.prepare(s.cam); s.render(); this.photo.after();
@@ -73,10 +73,12 @@ class App {
     const run = async () => {
       const all = await this.stage.apply(r), v = values(this.doc), h = v.body.height, s = this.stage; s.size = { top: h, chin: h - h / v.body.heads };
       if (all) { this.hair.dispose(); this.live.wear(s.vrm); if (!s.framed) s.frame(this.area.view); this.hair.comb(); }
-      else if (r.said.kind !== 'same') this.live.details?.take(); if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.sorry ?? this.advice(r.said.warn ?? []), Boolean(this.sorry)); this.sorry = null; this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); this.isReady();
+      else if (r.said.kind !== 'same') this.live.details?.take(); if (r.said.kind !== 'same') this.hair.dyed(); this.note(this.sorry ?? this.advice(r.said.warn ?? []), Boolean(this.sorry)); this.sorry = null; this.tool?.fresh?.(r.said.kind); this.paint.fresh(); this.photo.fresh(all); if (r.said.kind !== 'same') this.weave(); this.isReady();
     };
     this.chain = this.chain.then(run, run); return this.chain;
   }
+  /** The maps of the clothes take longer than the figure, so they come when nothing is being changed. */
+  weave() { clearTimeout(this.loom); clearTimeout(this.calm); this.loom = setTimeout(async () => { if (this.busy || this.pending || this.rough) { this.weave(); return; } try { const r = await this.engine.ask({ do: 'weave', known: [...this.stage.pictures.keys()].filter((k) => k[0] === 'w') }); this.chain = this.chain.then(() => this.stage.woven(r)); if (!mobile()) { clearTimeout(this.calm); this.calm = setTimeout(() => this.photo.dark.folds(), 1600); } } catch { /* The figure is there without them. */ } }, 320); }
   patch(r) { this.chain = this.chain.then(() => this.stage.patch(r)); return this.chain; }
   /** The engine's remarks on proportions, in the page's language. */
   advice(all) { const w = all.join(' '); return /legs are/.test(w) ? 'Piernas fuera de lo habitual para esa cantidad de cabezas' : /heads tall/.test(w) ? 'Lo habitual son 6 a 7.5 cabezas' : /startled/.test(w) ? 'Ojos más altos que anchos: la mirada se ve asustada' : ''; }

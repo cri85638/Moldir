@@ -62,7 +62,7 @@ export function room(v, p, k) {
     if (k === 'hem') return w === 'dress' ? [0.04, 0.51] : SKIRTED.includes(w) ? [0.03, 0.55] : [0.58, 0.74];
   }
   if (p === 'bottom') {
-    if (['none', 'hose', 'wrap'].includes(w)) return k === 'word' || (k === 'color' && w === 'hose') ? undefined : null;
+    if (['none', 'hose', 'wrap'].includes(w)) return k === 'word' || (['color', 'fabric'].includes(k) && w === 'hose') ? undefined : null;
     if (k === 'pleats') return w === 'skirt' ? undefined : null; if (k === 'hem' && w === 'pants') return null; if (k === 'ink' && ['plain', 'plaid'].includes(v.bottom.pattern)) return null;
   }
   if (p === 'shoes') { if (k === 'height') return w === 'boots' ? undefined : null; if (k === 'trim') return ['sandals', 'rubber_boots'].includes(w) || (w === 'boots' && v.shoes.height === 'knee') ? undefined : null; if (k === 'color' && w === 'barefoot') return null; }
@@ -142,7 +142,7 @@ export function calls(doc, lifted) {
 
 const lit = (x) => typeof x === 'string' ? `"${near(x)}"` : Array.isArray(x) ? `(${x.map(lit).join(', ')})` : typeof x === 'number' ? String(+x.toFixed(5)) : String(x);
 /** The studio as the language has it. A picture behind the figure, the wind and the frame stay on the page. */
-function studio({ behind, a, b, light = {}, glow = {}, lens }) {
+export function studio({ behind, a, b, light = {}, glow = {}, lens }) {
   const out = {}, l = { ...LIGHT, ...light }; if (behind === 'clear') out.background = 'clear'; if (behind === 'plain') out.background = a; if (behind === 'two') out.background = `${a} ${b}`;
   if (l.side !== LIGHT.side || l.high !== LIGHT.high) out.light = [l.side, l.high]; if (l.color !== LIGHT.color) out.light_color = l.color; for (const k of ['strength', 'fill']) if (l[k] !== 1) out[k] = l[k];
   if (glow.strength) Object.assign(out, { bloom: glow.strength, bloom_from: glow.from }); if (lens && lens !== 22) out.lens = lens; return out;

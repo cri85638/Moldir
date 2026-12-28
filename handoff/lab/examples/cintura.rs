@@ -1,0 +1,9 @@
+// cintura: cuánto se mueven, respecto a los huesos, el borde de abajo del torso del abrigo y el de arriba de su faldón (mm). Solo números.
+use sculta_anime::parts::{base, standing, Arg, Part, Stand};
+fn part(call: &str) -> Part { let mut w = call.split_whitespace(); let name = w.next().unwrap(); let (k, word): (Vec<&str>, Vec<&str>) = w.partition(|w| w.contains('=')); Part::new(name, word.first().map(|w| w.to_string()), k.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| (k.to_string(), v.parse().map_or_else(|_| Arg::Text(v.into()), Arg::Num))).collect()).unwrap() }
+fn main() { let mut c = base("boy").unwrap(); for p in std::env::args().skip(1) { c.apply(&part(&p)).unwrap(); } let m = c.build();
+  let (mut p, stand) = standing(&m, &Stand { pose: "relaxed", face: "calm", grips: &[], hands: ["", ""], look: [0.0; 2], joints: &[], taken: &[] }).unwrap(); let b = p.clone();
+  sculta_anime::sim::drape(&m, &c.wall(), &stand, &mut p, &sculta_anime::sim::Drape { edge: 0.0, ..Default::default() }, &c.feels());
+  let at = |n: &str| m.bones.iter().find(|b| b.name == n).unwrap().at.y; println!("cadera {:.3} muslo {:.3}", at("hips"), at("leftUpperLeg"));
+  for n in ["coat", "coat_skirt"] { let k = m.parts.iter().position(|p| p.name == n).unwrap(); let r = &m.parts[k].mesh; let (lo, hi) = r.pos.iter().fold((9.0_f64, 0.0_f64), |a, p| (a.0.min(p.y), a.1.max(p.y))); println!("{n}: {lo:.3}..{hi:.3}");
+    for band in 0..7 { let y = if n == "coat" { lo + 0.015 * band as f64 } else { hi - 0.015 * band as f64 }; let v: Vec<f64> = (0..r.pos.len()).filter(|i| (r.pos[*i].y - y).abs() < 0.0075).map(|i| 1000.0 * (p.parts[k].mesh.pos[i] - b.parts[k].mesh.pos[i]).len()).collect(); if !v.is_empty() { println!("  y={y:.3}: {} puntos, media {:.1}, max {:.1}", v.len(), v.iter().sum::<f64>() / v.len() as f64, v.iter().copied().fold(0.0, f64::max)); } } } }

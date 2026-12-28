@@ -42,7 +42,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 38] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under", "nails"]),
     ("tan_lines", &["bikini", "none"], &["color"]),
     ("head", &LOOK_NAMES, &["much", "width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush", "hatch"]),
@@ -64,7 +64,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("strand", &["lock", "tail", "free"], &["points", "width", "lift", "layer", "mirror", "behind", "depth", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips", "zone", "follow"]),
     ("strands", &COMBS, &["from", "to", "count", "start", "length", "uneven", "sweep", "spread", "lift", "full", "curl", "seed", "mirror", "layer", "width", "thick", "section", "twist", "root", "taper", "end", "wave", "curls", "fine", "color", "tips"]),
     ("swing", &ZONE_NAMES, &["stiff", "drag", "gravity", "limit", "bones", "fixed", "room"]),
-    ("wear", &GARMENTS, &["color", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
+    ("wear", &GARMENTS, &["color", "fabric", "trim", "sleeves", "fit", "hem", "pattern", "flare", "height", "size", "neckline", "pleats", "puff", "at", "ink", "kind", "move", "turn", "bone", "neck", "back", "straps", "legs", "window_width", "window_height", "window_drop", "seam"]),
     ("print", &["top", "sleeves", "bottom"], &["points", "color"]),
     ("prop", &[], &["at", "turn", "size"]),
     ("layer", &["none", "body", "face", "hair", "iris", "top", "sleeves", "skirt", "trousers", "socks", "shoes"], &["name", "blend", "opacity", "locked", "hidden"]),
@@ -78,7 +78,8 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("expression", &["none", "happy", "angry", "sad", "relaxed", "surprised", "smile"], &["eyes", "joy", "mouth", "round", "smile", "brow", "slant", "wink", "squint", "puff", "iris", "wave", "wide", "narrow", "aside", "teeth", "tongue", "cheek", "sneer"]),
     ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
     ("reach", &crate::reach::GRIPS, &["at"]),
-    ("photo", &[], &["background", "light", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("photo", &[], &["look", "background", "light", "shadow", "soft", "skin", "shine", "rim", "occlusion", "relief", "floor", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("drape", &["none", "quick", "fine", "usual"], &["wind", "folds", "weight"]),
     ("file", &[], &crate::file::KEYS),
 ];
 
@@ -1065,17 +1066,45 @@ impl Character {
                 let o = &mut self.photo;
                 match get("background") {
                     None => {}
-                    Some(Arg::Text(t)) => o.behind = crate::photo::Photo::backdrop(t)?,
-                    Some(a) => { let c = color("background", a)?; o.behind = Some([c, c]) }
+                    Some(Arg::Text(t)) => (o.behind, o.own_wall) = (crate::photo::Photo::backdrop(t)?, false),
+                    Some(a) => { let c = color("background", a)?; (o.behind, o.own_wall) = (Some([c, c]), false) }
+                }
+                match get("look") {
+                    None => {}
+                    Some(Arg::Text(t)) if t == "flat" || t == "studio" => o.flat = t == "flat",
+                    Some(_) => return Err("look= takes \"studio\", with shadows and skin that light goes into, or \"flat\", two plain tones".into()),
+                }
+                if let Some(a) = get("floor") {
+                    let Arg::Flag(on) = a else { return Err("floor= takes true or false".into()) };
+                    o.floor = *on;
                 }
                 match get("light") {
                     None => {}
                     Some(Arg::Points(p)) if p.len() == 1 && p[0][0].abs() <= 180.0 && p[0][1].abs() <= 90.0 => o.light = Some([p[0][0], p[0][1]]),
-                    Some(_) => return Err("light= takes (degrees to the viewer's right, degrees up)".into()),
+                    Some(Arg::Text(t)) => match crate::light::MOODS.iter().position(|m| m.name == t) {
+                        Some(k) => (o.mood, o.light) = (k, None),
+                        None => return Err(format!("light=\"{t}\" is not one of {}, nor (degrees to the viewer's right, degrees up)", crate::light::MOODS.map(|m| m.name).join("|"))),
+                    },
+                    Some(_) => return Err("light= takes the name of a light such as \"sunset\", or (degrees to the viewer's right, degrees up)".into()),
                 }
-                numbers(part, &mut [("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
+                numbers(part, &mut [("shadow", &mut o.shadow, 0.0, 1.5), ("soft", &mut o.soft, 0.2, 4.0), ("skin", &mut o.skin, 0.0, 3.0), ("shine", &mut o.shine, 0.0, 3.0), ("rim", &mut o.rim, 0.0, 3.0), ("occlusion", &mut o.occlusion, 0.0, 1.5), ("relief", &mut o.relief, 0.0, 3.0), ("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
                 paint("light_color", &mut o.light_color)?;
                 paint("bloom_color", &mut o.bloom_color)
+            }
+            "drape" => {
+                let d = &mut self.drape;
+                match name {
+                    None => d.on = true,
+                    Some("none") => d.on = false,
+                    Some(n) => (d.on, d.fine_always) = (true, match n { "fine" => Some(true), "quick" => Some(false), _ => None }),
+                }
+                match get("wind") {
+                    None => {}
+                    // Told in the scene, in metres a second and second.
+                    Some(Arg::Points(p)) if p.len() == 1 && p[0].iter().all(|c| c.abs() <= 60.0) => d.wind = [p[0][0], p[0][2], -p[0][1]],
+                    Some(_) => return Err("wind= takes (x, y, z), how hard it blows towards the character's left, its back and up, each up to 60; 9.8 is as strong as weight".into()),
+                }
+                numbers(part, &mut [("folds", &mut d.folds, 0.0, 2.5), ("weight", &mut d.weight, 0.2, 4.0)])
             }
             "layer" | "brush" | "erase" | "blur" | "bucket" | "sticker" => self.painted(part),
             "tone" => {
@@ -1214,11 +1243,39 @@ impl Character {
         out
     }
 
+    /// Which of the fabrics of an outfit a garment is made of.
+    fn cloth_of(name: &str) -> Option<usize> {
+        Some(match name {
+            "top" | "dress" | "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "kimono" | "tunic" | "gown" | "tabard" => 0,
+            "skirt" | "shorts" | "pants" | "hose" => 1,
+            "jacket" | "cardigan" | "vest" => 2,
+            "coat" | "cape" | "apron" => 3,
+            _ => return None,
+        })
+    }
+
     fn dress(&mut self, name: &str, part: &Part) -> Result<(), String> {
+        let (cloth, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| a.0 == "fabric");
+        let kind = |o: &crate::cloth::Outfit| (o.top, o.bottom, o.layer.map(|l| l.kind));
+        let was = kind(&self.outfit);
+        self.put_on(name, &Part { args: rest, ..part.clone() })?;
+        // Another garment brings its own cloth.
+        let now = kind(&self.outfit);
+        let f = &mut self.outfit.fabric;
+        if was.0 != now.0 { f[0] = None }
+        if was.1 != now.1 { f[1] = None }
+        if was.2 != now.2 { f[2] = None }
+        let Some((_, a)) = cloth.first() else { return Ok(()) };
+        let Some(which) = Self::cloth_of(name) else { return Err(format!("\"{name}\" takes no fabric=")) };
+        f[which] = Some(word("fabric", a, &crate::fabric::FABRICS)?);
+        Ok(())
+    }
+
+    fn put_on(&mut self, name: &str, part: &Part) -> Result<(), String> {
         let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
         let only = |keys: &[&str]| match part.args.iter().find(|a| !keys.contains(&a.0.as_str())) {
             Some((k, _)) if keys.is_empty() => Err(format!("\"{name}\" takes no {k}=")),
-            Some((k, _)) => Err(format!("\"{name}\" takes no {k}= (valid: {})", keys.join(", "))),
+            Some((k, _)) => Err(format!("\"{name}\" takes no {k}= (valid: {}{})", keys.join(", "), if Self::cloth_of(name).is_some() { ", fabric" } else { "" })),
             None => Ok(()),
         };
         let paint = |k: &str, slot: &mut Rgb| -> Result<(), String> {

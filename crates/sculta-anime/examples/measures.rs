@@ -3,13 +3,18 @@
 
 use sculta_anime::body::{Figure, Shape};
 use sculta_anime::character::Character;
-use sculta_anime::cloth::{Pattern, Shoes, SwimCut, Top, Weave, WEAVES};
+use sculta_anime::cloth::{Outfit, Pattern, Shoes, SwimCut, Top, Weave, WEAVES};
+use sculta_anime::fabric::FABRICS;
 use sculta_anime::hair::free::{Comb, Form, COMBS, SECTIONS, ZONES};
 use sculta_anime::parts::{base, kind, Arg, Part, BASES};
 use serde_json::{json, Map, Value};
 
 fn weave(w: Weave) -> &'static str {
     WEAVES.iter().find(|x| x.1 == w).map_or("plain", |x| x.0)
+}
+
+fn cloth(o: &Outfit, which: usize) -> &'static str {
+    FABRICS.iter().find(|f| f.1 == o.fabric_of(which)).map_or("cotton", |f| f.0)
 }
 
 /// What is the same for everybody: what can be worn beside the clothes, looks, groups of locks, stickers.
@@ -40,7 +45,7 @@ fn common() -> Value {
             "apron" => o.apron.map(|c| json!({ "color": hex(c.color), "trim": hex(c.trim), "hem": c.hem })),
             "belt" => o.belt.map(|c| json!({ "color": hex(c) })),
             _ => o.layer.map(|l| json!({ "color": hex(l.color), "trim": hex(l.trim), "fit": l.fit, "hem": l.hem, "sleeves": l.sleeve })),
-        }.expect("a layer")
+        }.map(|mut v| { if w != "belt" { v["fabric"] = json!(cloth(o, if o.layer.is_some() { 2 } else { 3 })) } v }).expect("a layer")
     };
     let trims: Map<_, _> = [("ruffles", vec!["hem", "tiers", "neck", "cuffs", "front"]), ("buttons", vec!["front", "double"]), ("pockets", vec!["hips", "chest"]), ("ribbon", vec!["chest", "waist", "back", "hem"]), ("sash", vec!["back", "side", "front", "plain"])]
         .into_iter().map(|(w, at)| (w.to_string(), json!(at))).collect();
@@ -95,6 +100,8 @@ fn values(c: &Character) -> Value {
         "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else if o.shoes == Shoes::Rubber { "rubber_boots".to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color), "trim": hex(if o.shoes == Shoes::Rubber { o.sole_color } else { o.boot_straps.unwrap_or([0.81, 0.66, 0.47]) }), "height": if o.boot_straps.is_some() { "knee" } else { "usual" } },
         "neckwear": { "word": format!("{:?}", o.neck).to_lowercase(), "color": hex(o.neck_color), "size": o.neck_size }
     });
+    out["top"]["fabric"] = json!(cloth(o, 0));
+    out["bottom"]["fabric"] = json!(cloth(o, 1));
     // A swimsuit comes in place of a top and has measures of its own.
     let mut cut = o.swim.map_or(SwimCut::default(), |s| s.cut);
     for (slot, (k, ..)) in cut.slots().into_iter().zip(SwimCut::ENDS) {

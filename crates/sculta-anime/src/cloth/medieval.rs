@@ -3,11 +3,11 @@
 //! belt in soft folds.
 
 use crate::mesh::Far;
-use super::{Cut, Fabric, FINE, shade_of, spot, Piece, Spot, Tailor, Top};
+use super::{FINE, shade_of, spot, Piece, Spot, Tailor, Top};
 use crate::body::{Form, LIMB};
 use crate::garment::Cloth;
 use crate::mesh::{mix, ramp, v, Mesh, Skin};
-use crate::paint::{edge, hash, hex, mix3, oval, times, tint, Image, Rgb};
+use crate::paint::{edge, hex, mix3, oval, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
@@ -204,13 +204,12 @@ impl Tailor<'_> {
         self.border(out, &m, |p| self.neckline(p, HIGH[0], HIGH[1], HIGH[2], HIGH[3]), ground);
         m.hem(0.0032, |p| if p.arm > 0.05 { 0.030 } else { 0.012 });
         let mesh = self.top_mesh(&m, false);
-        let folds = self.folds(11, Fabric::COTTON, &Cut { hem: waist, loose: 0.45, sleeve: end, ..self.cut() }, &form, [false, true, true], base);
+        let folds = self.top_of(self.fabric(0));
         let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
             let mut p = base;
             match s {
                 Spot::Torso(a, y) => {
-                    p = self.gathers(p, dark, a, y, waist);
                     // Embroidery round the neck and down the slit.
                     let q = form.at(a, f.y(y));
                     let far = self.neckline(q, HIGH[0], HIGH[1], HIGH[2], HIGH[3]) / f.g(0.0125);
@@ -263,13 +262,12 @@ impl Tailor<'_> {
         m.hem(0.0032, |p| if p.arm > 0.3 { 0.004 } else { 0.012 });
         m.line(0.0034, |p| p.arm > 0.47);
         let mesh = self.top_mesh(&m, true);
-        let folds = self.folds(23, Fabric::COTTON, &Cut { hem: waist, loose: 0.05, sleeve: end + 0.2, ..self.cut() }, &form, [false, true, false], base);
+        let folds = self.top_of(self.fabric(0));
         let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
             let mut p = base;
             match s {
                 Spot::Torso(a, y) => {
-                    p = self.gathers(p, dark, a, y, waist);
                     let q = form.at(a, f.y(y));
                     let far = self.neckline(q, line[0], line[1], line[2], line[3]) / f.g(0.0125);
                     // Laced down the front over linen.
@@ -295,8 +293,6 @@ impl Tailor<'_> {
                     p = mix3(p, dark, 0.7 * edge((t - 0.035).abs() * 0.3 - 0.0007, 0.0014));
                     // A band above the elbow, folds that open below it.
                     let y = (t - 0.385) / 0.045;
-                    let ray = ((k * 26.0 + 1.3 * (k * 7.0).sin()).cos() * 0.5 + 0.5).powi(3);
-                    p = mix3(p, dark, 0.8 * ray * ramp(0.46, 0.66, t));
                     if (0.0..1.0).contains(&y) {
                         p = braid(k * 9.0, y, ground, o.trim);
                     }
@@ -309,17 +305,6 @@ impl Tailor<'_> {
         let fall = Fall { top: waist + 0.006, hem: if o.top_hem > 0.0 { o.top_hem } else { 0.040 }, wide: [0.15, 0.19, 0.13].map(|w| w * o.fit.powi(2).clamp(0.5, 2.0)), folds: 17.0, deep: 0.0170 };
         self.falls(out, &fall, base, ground);
         self.belt(out, &fall, waist, ground, o.trim, false);
-    }
-
-    /// Small folds above a belt that draws the cloth in.
-    fn gathers(&self, p: Rgb, dark: Rgb, a: f64, y: f64, waist: f64) -> Rgb {
-        let up = (y - waist) / 0.060;
-        if !(0.0..1.0).contains(&up) {
-            return p;
-        }
-        let ray = ((a * 11.0 + 1.1 * (a * 4.0 + 0.5).sin()).cos() * 0.5 + 0.5).powi(4);
-        let long = 0.45 + 0.55 * hash((a * 11.0 / (2.0 * PI)).round() as i64 + 71);
-        mix3(p, dark, 0.85 * ray * (1.0 - up / long).max(0.0))
     }
 
     /// Where a skirt hangs: a point of it by its way round the body from the front, its position on
@@ -377,22 +362,13 @@ impl Tailor<'_> {
         self.weigh_skirt(&mut m, fall.top);
         let tall = (f.y(fall.top) - f.y(fall.hem)) / f.girth;
         let band = 0.0175;
-        let folds = super::relief::Hanging::new([0.62, fall.top - fall.hem], Fabric { many: 0.45, ..Fabric::COTTON }, 73, true, c);
+        let folds = self.flat_of(self.fabric(0), [0.62, fall.top - fall.hem]);
         let image = Image::paint(FINE, 1024, |u, w| {
-            let a = (u - 0.5) * 2.0 * PI;
-            let k = 1.0 - w;
-            let wave = fall.wave(a);
-            // Valleys lie in shade: narrow and sharp near the belt, broad at the hem.
-            let deep = ramp(mix(0.14, 0.34, k), 0.0, wave);
-            let open = ramp(0.02, 0.20, k);
-            let lee = (fall.wave(a + 0.01) - wave) / 0.01 / 9.0;
-            let mut p = folds.on(c, u, w, [mix(0.2, 1.6 * wave - 1.0 + 0.5 * k, open), 0.7 * lee.clamp(-1.0, 1.0) * open]);
-            let line = ramp(0.075, 0.0, wave) * ramp(0.0, 0.10, k) * ramp(1.02, 0.55, k);
-            p = mix3(p, times(c, 0.50), 0.75 * line);
+            let mut p = folds.on(c, u, w);
             // Embroidery along the hem.
             let y = (w * tall - 0.0060) / band;
             if (0.0..1.0).contains(&y) {
-                p = mix3(braid(u * 78.0, y, ground, o.trim), shade_of(ground), 0.35 * deep);
+                p = braid(u * 78.0, y, ground, o.trim);
             }
             p
         });
@@ -521,11 +497,11 @@ impl Tailor<'_> {
         ));
         let c = o.bottom_color;
         let (dark, ink) = (shade_of(c), times(c, 0.55));
-        let folds = super::relief::Legs::new(Fabric { high: 0.55, many: 0.8, ..Fabric::COTTON }, 0.05, 3, c);
+        let folds = self.flat_of(self.fabric(1), [0.20, 0.80]);
         let image = Image::paint(1024, 1024, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
             let q = [k * 0.10, s];
-            let mut p = folds.on(c, 0.15 + 0.5 * k, s);
+            let mut p = folds.on(c, k, w);
             p = mix3(p, dark, 0.8 * edge((0.1 - q[0]).abs() - 0.0006, 0.0012) * ramp(0.54, 0.50, s));
             if s > band - 0.016 { mix3(times(c, 0.90), ink, edge((s - band + 0.016).abs() - 0.0008, 0.0012)) } else { p }
         });

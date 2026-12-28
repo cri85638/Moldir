@@ -16,7 +16,12 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 1. Proyecto
 
-- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- Repositorio `lucasliconaguilar-hash/Moldir` (antes `sculta-anime`; el dueño le cambió el nombre), rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- **Por ahora solo cambió el nombre del repositorio.** El dueño no ha pedido renombrar el motor, que se sigue llamando Sculta: paquetes `sculta-*`, comandos, archivos `.sculta` y paquete de npm. Los enlaces a `wrong-nebula/sculta` son del proyecto de origen y se quedan como están.
+- **La portada del repo es de Moldir y está en inglés** (`README.md`, y también el texto de sus imágenes): el dueño dijo «Cambia el idioma del repo a inglés, que lo que lean cuando entren este todo en inlgles». Lo nuevo que se vea al entrar va en inglés; estas notas y el editor siguen en español. Antes fue en español; la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
+- **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
+- **Las rondas 28 a 30 (las caras) también** (28 de diciembre de 2026, desde `claude/focused-volta-2ijzbb`): a «¿Quieres que pase estos cambios a la rama `god`?» el dueño dijo «Si». En los mensajes de los commits de esa rama las doce caras son la ronda 27 y las de Karindou la 28: allí se numeraron aparte.
+- **Será un programa open source** (palabras del dueño: «un programa de modelado estilo anime open source»). Solo entra lo que se pueda publicar sin condiciones; la norma de pixiv está en la ronda 29.
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
 - **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
@@ -37,29 +42,29 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Parte | Estado |
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
-| Doce caras (ronda 27) | **Aprobadas** |
-| Diez caras de gente normal (ronda 29) | **Aprobadas** |
+| Doce caras (ronda 28) | **Aprobadas** |
+| Diez caras de gente normal (ronda 30) | **Aprobadas** |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 29: diez caras de gente normal. APROBADAS
+### Ronda 30: diez caras de gente normal. APROBADAS
 
 > «Va a ser para un programa de modelado estilo anime open source»
 > «Apruebo todas las caras, súbelo al tepo»
 
 - **Qué hay:** `head("quiet|kind|strong|broad|serious")` (hombres, A a E) y `head("simple|sunny|poised|round|fine")` (mujeres, F a J). En el editor, Cara → Cabeza → «Gente normal»: Tranquila, Amable, Fuerte, Ancha, Seria, Sencilla, Pecosa, Serena, Redonda, Fina. Se pueden poner en las cuatro bases; **las aprobadas son las de su sexo**, y el sorteo solo usa esas.
-- **De dónde salen:** de las doce de la ronda 27 con medidas nuestras. Nada de otros modelos. Tabla en `looks.rs` (`person`); las recetas que vio, con piel e iris, en `handoff/tools/gente.json`.
+- **De dónde salen:** de las doce de la ronda 28 con medidas nuestras. Nada de otros modelos. Tabla en `looks.rs` (`person`); las recetas que vio, con piel e iris, en `handoff/tools/gente.json`.
 - **Cara entera:** traen ojos, cejas, nariz y boca. Lo que se diga después manda. En el editor, al elegir una se quitan los ojos, cejas, nariz y boca que hubiera y se conservan sus colores (`person()` en `app.js`); «Pecosa» añade las pecas como una marca más, que se puede quitar.
 - **Arreglado de paso:** con «Mejillas» distinto de 1 el globo del ojo asomaba hasta 7 mm por el párpado al mirar de lado, en cualquier cara. Ahora el ojo va con la piel que tiene delante (`Front` en `looks.rs`, `skull` en `bend.rs`, `sink` en `eyes.rs`). Se mide con `lab/examples/asomaojo` y lo vigila `eyes_work_in_every_look`. Los personajes con mejillas a 1 salen idénticos.
 - Pendiente del dueño: si quiere que se escriba a pixiv para pedir licencia, y si baja la «少女A» (n.º 15).
 
-### Ronda 28: caras de Karindou. ELIMINADAS por el dueño
+### Ronda 29: caras de Karindou. ELIMINADAS por el dueño
 
 > «Apruebo todas, te adjunto la descarga de itch io»
 > «Estas últimas cabezas no me gustaron no las apruebo, mejor busca más paquetes de cabezas, de preferencia que no sean de fantasía»
 
-- Lo primero aprueba las **doce caras de la ronda 27**. Lo segundo es por cuatro que se sacaron de su descarga (Fleur, Vanasya, Yuèji y Vulpek: `tender pensive stately cunning`). Se quitaron enteras: motor, editor, sorteo y guía. **No las ofrezcas ni las rehagas.**
+- Lo primero aprueba las **doce caras de la ronda 28**. Lo segundo es por cuatro que se sacaron de su descarga (Fleur, Vanasya, Yuèji y Vulpek: `tender pensive stately cunning`). Se quitaron enteras: motor, editor, sorteo y guía. **No las ofrezcas ni las rehagas.**
 - **Lo que busca:** cabezas de gente normal, no de fantasía.
 - El código sigue en el historial, en `a319c37`: `strange_net` en `campos.py` lee cabezas de la versión estable de VRoid, que llevan otra malla y el mismo mapa de la piel. Sirve si aparece otra de esa clase.
 
@@ -106,7 +111,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - La 15 no parece hecha con VRoid; la 8 y la 26, quizá tampoco. Las demás sí.
 - Descartados: Broadside2037 (todos la misma cara calva con cresta), `MJMoonbow/VRMavatars` (monstruos hechos con IA), Mal 14.16 (realista) y los personajes copiados de series.
 
-### Ronda 27: doce caras sacadas de cabezas profesionales libres (rama `claude/focused-volta-2ijzbb`, sale de `god`). APROBADAS («Apruebo todas»)
+### Ronda 28: doce caras sacadas de cabezas profesionales libres (rama `claude/focused-volta-2ijzbb`, sale de `god`). APROBADAS («Apruebo todas»)
 
 > «Quiero que reúnas muchas cabezas de modelos profesionales tipo anime de hombre y mujer de uso libre para copiar y adaptar a nuestros modelos, agregando más variedad»
 
@@ -125,6 +130,44 @@ Diseño: `docs/superpowers/specs/2026-12-27-cabezas-libres-design.md`. Origen y 
 - **Error de las copias contra el original:** entre 0,03 y 0,13 % del alto de la cabeza de media (0,1 a 0,3 mm).
 - **Tamaño:** `wasm/sculta.wasm` pesa 5,3 MB (antes 5,05); el editor, 6,2 MB.
 - **Siguiente paso posible, sin pedir:** `picture.py face` sigue ajustando solo la cara suave. Podría elegir entre las doce la que mejor cubre el dibujo.
+
+### Ronda 27: tela con física, mapas de la ropa, luz de estudio y piel con profundidad (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
+
+> «Quiero que te pongas a trabajar sobre la ropa de este repo, que tenga mecánicas y texturas bien hechas, que tenga colisiones con el personaje y todo, investiga por sistemas para ropa ya hecho open source o cómo hacer el tuyo propio , también quiero que mejores los renders finales y la iluminación para que se vea mejor, investiga por posibilidad de darle profundidad a la piel para que con la luz y shaders se pueda ver mejor»
+
+> «Agrega ambient oclucion, normal map, bump map y displacement map para la ropa, elimina las arrugas prehechas de la textura»
+
+El diseño, con los sistemas libres que se miraron y por qué se hizo uno propio, está en `docs/superpowers/specs/2026-12-27-tela-luz-piel-design.md`.
+
+**Qué se hizo:**
+
+- **Tela (`sim.rs`)**: solucionador propio en Rust (XPBD con pasos pequeños). La figura va del reposo a la postura y la tela cae sobre la malla real del cuerpo, por capas, contra sí misma y con rozamiento. Primero con la malla gruesa y luego con una fina (`Drape::edge`, 13,5 mm) si la imagen es de 600 o más o es un primer plano. `drape("usual|fine|quick|none", wind=, folds=, weight=)`.
+- **Topes** (`reach`, `rise`, `mid`, `drop`): cada punto tiene un sitio del que no se aleja. El borde de una falda no sube más de un tercio de lo que cubre su corte y no se mete entre las piernas, sople lo que sople (`no_wind_uncovers_anybody`). Lo que cuelga de los hombros baja 1 cm como mucho.
+- **Doce telas (`fabric.rs`)**, `fabric=` en cualquier prenda: hilo, brillo y caída.
+- **Ropa sin arrugas pintadas.** La imagen de color es limpia; el relieve se pinta aparte (`paint::raising`, `cloth/relief.rs`) y `maps.rs` hace alturas (bump y desplazamiento), normales y oclusión, con los pliegues de la tela caída. Van en el `.vrm` 1.0 (`normalTexture`, `occlusionTexture`, `extras.displacementTexture`, `shadingShiftTexture`) y en el 0.0 (`_BumpMap`, `_ShadingGradeTexture`). `file(maps=false)` los quita.
+- **Pecho de las prendas:** la malla heredaba los nudos de la piel y sin arrugas pintadas se veían marcas. `untie`, `spread` y `lay_picture` (`garment.rs`) la emparejan sin aplanar la forma. No quites eso.
+- **Luz (`light.rs`, `stuff.rs`)**: sombras con penumbra, oclusión, brillo por material, luz de contorno, sombra en el suelo y ocho ambientes (`photo(light="studio|soft|sun|sunset|window|night|stage|noir")`). `photo(look="flat")` es la imagen de antes.
+- **Piel con profundidad**: la luz se reparte bajo la piel por colores (el rojo llega más lejos), atraviesa orejas y dedos y se enrojece donde pasa a sombra. No se tocó ninguna textura ni malla de la piel.
+- **`.vrm`**: cadenas de huesos en faldas por encima de la rodilla, capas, faldones y delantales (`dangle.rs`), con choques de piernas. PNG con Huffman dinámico (`png.rs`), un tercio de lo que pesaban.
+- **Editor**: mapas y sombras en vivo (`light.js`), «Tela» en cada prenda, sombras y profundidad de la piel en Fotos, Estudio, y **«Foto final»** en Fotos, Cámara (`darkroom.js`): la hace el motor en un segundo proceso con la postura y el encuadre que se ven.
+- **Fallos viejos que salieron a la luz y se arreglaron:** la página dibujaba cada prenda dos veces, la que se mueve y la quieta (de ahí las rayas rotas en faldas y suéteres); la sudadera, el saco y la falda atravesaban el abrigo; el bolsillo de la sudadera, la chamarra; la pretina, el chaleco.
+
+**Lo que es aproximado o queda flojo:**
+
+- En vivo la página sigue con su propia tela (`cloth.js`). La del motor cuesta unos 25 ms por cuadro con cuatro procesadores y el navegador le da uno.
+- Las faldas largas no llevan huesos en el `.vrm`: con ellos atravesaban más las piernas. Las mangas del kimono tampoco.
+- VRM no tiene desplazamiento: el mapa va en `extras` y lo usa quien lo sepa leer (Blender, Unity a mano). Nuestras imágenes sí lo usan.
+- Visto al hacer la portada: de frente, una falda larga tableada (`skirt` del tema `shrine`) deja un tablón arrugado junto al centro, y el cruce del kimono, una raya oscura rota de arriba abajo. `drape("fine")` y `drape(folds=0.6)` no lo quitan.
+- Con el brazo muy doblado la manga del suéter deja un borde irregular en el codo. La sisa del chaleco, igual.
+- Alguna pierna de pantalón y manga muy doblada queda con unos pocos puntos dentro del cuerpo (menos del 1 %, no se ven).
+
+**Comprobado:** pruebas de Rust de personajes (137 grupos con `clothes.rs`, nueva, y tres pruebas más en `studio.rs` y `character.rs`), lenguaje y CLI: todo bien salvo los fallos de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`, `ledger_cli…`; en el espacio completo también `mcp_jsonrpc_lists…`, `text3d_names…` y, si la máquina va cargada, `test_seeded_extreme…` y `rfc_013_50k…`, que miden tiempo). `npm test`: bien. Página: `todas.sh` completo sin errores; el `.vrm` de la página y el de la línea de comandos son iguales. Una prueba cambió: `muscles_show_on_chest_and_arms` medía puntos sueltos de la malla y ahora mide la superficie.
+
+**Tiempos y pesos:** un personaje con la skill, 19 s (antes 10). Foto final en la página, de 10 a 20 s. `wasm/sculta.wasm`, 6,8 MB (antes 5,05): `sculta-anime` va compilado para velocidad dentro de él (`Cargo.toml`), porque para tamaño tardaba 42 s. `check_budgets.py` ya fallaba antes por ese archivo.
+
+**Al mirar la tela:** sirve `S/tools/foto.sh salida ancho vistas "girl | wear … | wear …"` (siempre vestidos; dice cuántos puntos quedan dentro del cuerpo). `quien`, `chaleco`, `cintura`, `viento` y `pecho` (en `S/lab`) miden lo que cada nombre dice, solo con números.
+
+**Falta:** que el dueño lo vea. Si le gusta, juntar la rama con `god`.
 
 ### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `god`). SIN REVISAR por el dueño
 
@@ -155,7 +198,7 @@ Diseño: `docs/superpowers/specs/2026-12-27-cabezas-libres-design.md`. Origen y 
 
 **Sin hacer:** al dueño se le preguntó si quiere rehacer el gesto «Vergüenza» con el estudio de `handoff/animacion/ESTUDIO.md`; no ha contestado. No lo empieces sin respuesta.
 
-**Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
+**Lo que queda flojo:** botones y zapatos no se tocaron. (Los pliegues pintados de esta ronda ya no existen: la 27 los quitó.)
 
 ### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `god`). SIN REVISAR por el dueño
 
@@ -624,9 +667,10 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 25 | Las herramientas de VRoid Studio, en Rust y en el editor web | Hecha; **sin revisar** |
 | 26 | Pelo, ropa y texturas de calidad profesional | Hecha; **sin revisar** |
-| 27 | Doce caras de cabezas profesionales libres, para mujer y hombre | **Aprobada** |
-| 28 | Cuatro caras de los modelos de Karindou | **Eliminada**: «no me gustaron» |
-| 29 | Diez caras de gente normal, hechas con nuestro motor | **Aprobada** |
+| 27 | Tela con física, mapas de la ropa, luz de estudio y piel con profundidad | Hecha; **sin revisar** |
+| 28 | Doce caras de cabezas profesionales libres, para mujer y hombre | **Aprobada** |
+| 29 | Cuatro caras de los modelos de Karindou | **Eliminada**: «no me gustaron» |
+| 30 | Diez caras de gente normal, hechas con nuestro motor | **Aprobada** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -689,7 +733,12 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `skin.rs` | Pinta la piel: tonos, marcas (`Marks`) y capa base (`under`) |
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
 | `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
-| `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
+| `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT` |
+| `sim.rs` | La tela que cae: hilos, capas, choques y topes |
+| `fabric.rs`, `cloth/relief.rs`, `maps.rs` | Las doce telas; relieve de hilos y costuras; mapas de alturas, normales y oclusión |
+| `light.rs`, `stuff.rs` | Luz de estudio, piel con profundidad y desplazamiento en las imágenes; cómo es cada material |
+| `dangle.rs`, `png.rs` | Huesos de faldas y capas en el archivo; PNG pequeños |
+| `still.rs` | Lo que el editor pide cuando nadie toca nada: mapas y foto final |
 | `cloth/drawn.rs`, `weave.rs`, `trims.rs`, `layers.rs`, `kimono.rs`, `coat.rs`, `medieval.rs` | Tops de cualquier escote y vestidos; telas; volantes, lazos, botones; chaquetas, capa y delantal; kimono; abrigo; ropa medieval |
 | `worn.rs`, `worn/limbs.rs` | Lo que se lleva además de la ropa: en la cabeza (`Seat`, `Press`), y en cuello, manos y espalda |
 | `faces.rs`, `marks.rs`, `seen.rs` | Expresiones y seguimiento facial; marcas de la cara; ajuste de nuestra cara a un dibujo |
@@ -769,4 +818,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/focused-volta-2ijzbb` (sale de `god` y la contiene entera). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto Moldir (repositorio `lucasliconaguilar-hash/Moldir`) en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

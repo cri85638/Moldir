@@ -19,6 +19,9 @@ pub fn slimmed(mut m: Model, o: &FileOptions) -> Model {
         for t in &mut m.toons {
             t.image = smaller(&t.image, o.texture);
         }
+        for k in m.baked.iter_mut().flatten() {
+            for i in [&mut k.normal, &mut k.height, &mut k.occlusion] { *i = smaller(i, o.texture) }
+        }
     }
     m
 }

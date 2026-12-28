@@ -40,6 +40,12 @@
 | `node caras.mjs` | las doce caras: a quién se ofrece cada una, que todas cambian la cara, y proyectos viejos |
 | `node nova.mjs` | el ejemplo Nova en el editor, su receta y la imagen que da en la línea de comandos |
 | `node tiempo.mjs` | cuánto tarda un cambio, del control a la pantalla |
+| `node final.mjs [bust\|falda\|cara]` | la página con su luz nueva y la «Foto final» del motor, con un personaje vestido, y cuánto tarda |
+| `node paso.mjs pagina.html salida.png caminar` | la ropa de la página en movimiento a 60 cuadros por segundo de verdad (reloj propio), en una tira de seis. Úsala siempre en vez de mirar la página en marcha: sin tarjeta gráfica el navegador de pruebas va a saltos y la tela parece rota |
+| `node borde.mjs`, `node falda.mjs pagina.html salida.png` | primer plano de la cintura; una página contra otra |
+| `node visor.mjs archivo.html salida.png [2] [x,y,ancho,alto]` | la página que hace la skill con `anime page`, con un personaje vestido |
+| `node ventana.mjs fotos camara salida.png` | una captura del editor en el área y la página que se pidan |
+| `node anda.mjs salida.png a.vrm…` | un `.vrm` caminando en three-vrm y cuántos puntos de la pierna asoman por la falda |
 
 3. Del motor:
 

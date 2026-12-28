@@ -71,6 +71,10 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Characters take seconds, not milliseconds: here speed is worth its bytes.
+[profile.wasm-release.package.sculta-anime]
+opt-level = 2
+
 [profile.static-release]
 inherits = "release"
 lto = true

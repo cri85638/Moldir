@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=base.css><style>
+.w{position:absolute;left:112px;top:-46px;font:400 602px/1.2 Dela;letter-spacing:-.012em;color:#2a5bd7;white-space:nowrap}
+.t{position:absolute;left:96px;right:96px;bottom:36px;display:flex;justify-content:space-between;align-items:baseline;font:700 46px/1.1 MP}.t span{font:500 32px/1.1 MP;color:#44507a}
+</style><body><script>
+const Y=1200,K=4.05,add=(h)=>document.body.insertAdjacentHTML('beforeend',h);
+for(const c of [50,100,150,200])add(`<div class=l style="top:${Y-c*K}px"><b>${c} cm</b></div>`);
+add('<div class=w>Moldir</div>');add(`<div class="l suelo" style="top:${Y}px"></div>`);
+for(const [n,x] of [['aoi',222],['lazo',428],['yuki',630],['gata',822],['azul',1064],['ryu',1290],['caballero',2232],['bruja',1508],['gorro',1738],['kai',1968]])add(`<img class=f src="p/h_${n}.png" style="left:${x}px;top:${Y-210*K}px;width:${220*K}px">`);
+add('<div class=t>3D anime characters, made out of parts<span>Rust engine, web editor and .vrm files</span></div>');
+</script>

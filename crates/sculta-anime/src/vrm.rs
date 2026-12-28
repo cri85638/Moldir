@@ -68,6 +68,9 @@ impl Buffer {
     }
 }
 
+/// How much sooner the deepest furrow of cloth turns to shade than the cloth around it.
+pub const SHUT: f64 = 0.45;
+
 /// The name of a movement in the list of expressions: those of face tracking start with a capital there.
 fn listed(name: &str) -> String {
     if faces::TRACKED.iter().any(|t| t.0 == name) { name[..1].to_uppercase() + &name[1..] } else { name.into() }
@@ -227,6 +230,16 @@ fn written(m: &Model, o: &FileOptions, face: Option<&Image>, blank: bool) -> Vec
         if let Some(i) = mask {
             mat["extensions"]["VRMC_materials_mtoon"]["outlineWidthMultiplyTexture"] = i;
         }
+        // What clothes have besides their colours. Their occlusion also draws the furrows into the shade
+        // of viewers with two tones; the format knows no displacement, so that is told apart.
+        if let Some(k) = m.baked.get(n).and_then(Option::as_ref).filter(|_| !blank) {
+            let mut own = |i: &Image, what: &str| put(i, format!("{}_{what}", t.name), &mut b, &mut images)["index"].clone();
+            let (normal, occlusion, height) = (own(&k.normal, "normal"), own(&k.occlusion, "occlusion"), own(&k.height, "displacement"));
+            mat["normalTexture"] = json!({ "index": normal, "scale": 1.0 });
+            mat["occlusionTexture"] = json!({ "index": occlusion, "strength": 1.0 });
+            mat["extras"] = json!({ "displacementTexture": { "index": height }, "displacementScale": k.deep, "displacementBias": -0.5 * k.deep });
+            mat["extensions"]["VRMC_materials_mtoon"]["shadingShiftTexture"] = json!({ "index": occlusion, "scale": SHUT });
+        }
         if let Some(half) = t.image.holes() {
             mat["alphaMode"] = json!(if half { "BLEND" } else { "MASK" });
             if half {
@@ -235,9 +248,11 @@ fn written(m: &Model, o: &FileOptions, face: Option<&Image>, blank: bool) -> Vec
                 mat["alphaCutoff"] = json!(0.5);
             }
         }
-        if let Some(l) = m.lights.get(n) {
+        {
+            let l = m.light(n);
             let toon = &mut mat["extensions"]["VRMC_materials_mtoon"];
-            (toon["shadingShiftFactor"], toon["shadingToonyFactor"]) = (json!(l.shift), json!(1.0 - l.soft));
+            let mapped = !toon["shadingShiftTexture"].is_null();
+            (toon["shadingShiftFactor"], toon["shadingToonyFactor"]) = (json!(l.shift - if mapped { SHUT } else { 0.0 }), json!(1.0 - l.soft));
             if l.rim != [0.0; 3] {
                 (toon["parametricRimColorFactor"], toon["parametricRimFresnelPowerFactor"], toon["rimLightingMixFactor"]) = (json!(linear(l.rim)), json!(l.narrow), json!(0.5));
             }

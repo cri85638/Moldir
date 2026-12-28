@@ -295,6 +295,131 @@ impl Cloth {
         }
     }
 
+    /// Takes knots out of the net where `there` says so: edges shorter than `least` are drawn together,
+    /// the shortest first, as long as the cloth stays one sheet.
+    pub fn untie(&mut self, least: f64, there: impl Fn(&Point) -> bool) {
+        let mut stuck: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+        loop {
+            let edges = self.edges();
+            let mut rim = vec![false; self.points.len()];
+            for ((a, b), f) in &edges {
+                if f.len() == 1 && ![a, b].iter().all(|i| self.points[**i as usize].skin.x == 0.0) {
+                    (rim[*a as usize], rim[*b as usize]) = (true, true);
+                }
+            }
+            let long = |e: &(u32, u32)| (self.points[e.0 as usize].skin - self.points[e.1 as usize].skin).len();
+            let next = edges
+                .keys()
+                .filter(|e| !stuck.contains(*e) && [e.0, e.1].iter().all(|i| !rim[*i as usize] && there(&self.points[*i as usize])))
+                .map(|e| (long(e), *e))
+                .filter(|e| e.0 < least)
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let Some((_, (a, b))) = next else { break };
+            // Whoever neighbours both must share a triangle with them, and no face may hold both apart.
+            let beside = |i: u32| -> Vec<u32> { edges.keys().filter_map(|e| if e.0 == i { Some(e.1) } else if e.1 == i { Some(e.0) } else { None }).collect() };
+            let near = beside(b);
+            let good = beside(a).into_iter().filter(|c| near.contains(c)).all(|c| self.faces.iter().any(|f| f.len() == 3 && f.contains(&a) && f.contains(&b) && f.contains(&c)))
+                && self.faces.iter().filter(|f| f.contains(&a) && f.contains(&b)).count() == edges[&(a, b)].len();
+            let line = [a, b].map(|i| self.points[i as usize].skin.x == 0.0);
+            if !good || (line[0] && line[1]) {
+                stuck.insert((a, b));
+                continue;
+            }
+            let (p, q) = (&self.points[a as usize], &self.points[b as usize]);
+            let one = if line[0] { p.clone() } else if line[1] { q.clone() } else { Point::mixed(&[(p, 0.5), (q, 0.5)]) };
+            self.points[a as usize] = one;
+            for f in &mut self.faces {
+                if f.contains(&b) {
+                    f.iter_mut().filter(|i| **i == b).for_each(|i| *i = a);
+                    f.dedup();
+                    if f.len() > 1 && f[0] == f[f.len() - 1] { f.pop(); }
+                }
+            }
+            self.faces.retain(|f| f.len() > 2);
+        }
+        self.tidy();
+        self.outwards();
+    }
+
+    /// Lays the net out evenly over the skin where `soft` says so, 0 to 1. A body has knots of tiny faces
+    /// where its form asks for them; cloth is woven the same everywhere.
+    pub fn spread(&mut self, rounds: usize, soft: impl Fn(&Point) -> f64) {
+        const KEEP: f64 = 0.75;
+        let k: Vec<f64> = self.points.iter().map(soft).collect();
+        let mut near: Vec<Vec<u32>> = vec![Vec::new(); self.points.len()];
+        let mut rim = vec![false; self.points.len()];
+        for ((a, b), faces) in &self.edges() {
+            near[*a as usize].push(*b);
+            near[*b as usize].push(*a);
+            if faces.len() == 1 && ![a, b].iter().all(|i| self.points[**i as usize].skin.x == 0.0) {
+                (rim[*a as usize], rim[*b as usize]) = (true, true);
+            }
+        }
+        near.iter_mut().for_each(|n| n.sort_unstable());
+        for round in 0..rounds {
+            if round % 10 == 0 {
+                self.outwards();
+            }
+            let old: Vec<(Vec3, f64, f64, f64)> = self.points.iter().map(|p| (p.skin, p.way, p.share, p.arm)).collect();
+            for i in (0..old.len()).filter(|i| k[*i] > 0.0 && !near[*i].is_empty() && !rim[*i]) {
+                let line = old[i].0.x == 0.0;
+                let (mut sum, mut n) = ((Vec3::ZERO, 0.0, 0.0, 0.0), 0.0);
+                for j in &near[i] {
+                    let (o, w) = (&old[*j as usize], if line && old[*j as usize].0.x != 0.0 { 2.0 } else { 1.0 });
+                    sum = (sum.0 + o.0 * w, sum.1 + o.1 * w, sum.2 + o.2 * w, sum.3 + o.3 * w);
+                    n += w;
+                }
+                let (t, p) = (0.5 * k[i], &mut self.points[i]);
+                // Along the skin freely, out of it hardly: a chest keeps its form.
+                let step = (sum.0 / n - old[i].0) * t;
+                let q = old[i].0 + step - p.out * (KEEP * step.dot(p.out));
+                p.skin = if line { v(0.0, q.y, q.z) } else { q };
+                if !line { p.way = old[i].1 + (sum.1 / n - old[i].1) * t }
+                p.share = old[i].2 + (sum.2 / n - old[i].2) * t;
+                p.arm = old[i].3 + (sum.3 / n - old[i].3) * t;
+            }
+        }
+        for p in &mut self.points { p.at = p.skin }
+        self.outwards();
+    }
+
+    /// Lays the picture smoothly over the cloth where `there` says so, from the way it lies all round:
+    /// threads and stripes run on across a knot of the net as if it were not there.
+    pub fn lay_picture(&mut self, rounds: usize, there: impl Fn(&Point) -> bool) {
+        let free: Vec<bool> = self.points.iter().map(there).collect();
+        let mut pull: HashMap<(u32, u32), f64> = HashMap::new();
+        for f in &self.faces {
+            for i in 1..f.len() - 1 {
+                let t = [f[0], f[i], f[i + 1]];
+                for k in 0..3 {
+                    // Across from each corner, the more the wider it opens the less it holds.
+                    let (o, a, b) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                    let p = |i: u32| self.points[i as usize].at;
+                    let (u, w) = (p(a) - p(o), p(b) - p(o));
+                    *pull.entry((a.min(b), a.max(b))).or_insert(0.0) += u.dot(w) / u.cross(w).len().max(1e-9);
+                }
+            }
+        }
+        let mut near: Vec<Vec<(u32, f64)>> = vec![Vec::new(); self.points.len()];
+        let mut all: Vec<_> = pull.into_iter().collect();
+        all.sort_unstable_by_key(|e| e.0);
+        for ((a, b), w) in all {
+            let w = w.clamp(0.05, 8.0);
+            near[a as usize].push((b, w));
+            near[b as usize].push((a, w));
+        }
+        for _ in 0..rounds {
+            for i in (0..self.points.len()).filter(|i| free[*i] && !near[*i].is_empty()) {
+                let line = self.points[i].skin.x == 0.0;
+                let sum = near[i].iter().fold([0.0; 3], |s, (j, w)| { let p = &self.points[*j as usize]; let w = if line && p.skin.x != 0.0 { 2.0 * w } else { *w }; [s[0] + p.way * w, s[1] + p.share * w, s[2] + w] });
+                let p = &mut self.points[i];
+                // A little further than the mean, to be there sooner.
+                if !line { p.way += 1.6 * (sum[0] / sum[2] - p.way) }
+                p.share += 1.6 * (sum[1] / sum[2] - p.share);
+            }
+        }
+    }
+
     /// Edges that belong to one face alone, as that face runs, without the middle line.
     fn rim(&self) -> Vec<(u32, u32)> {
         let mut used: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();

@@ -1,23 +1,24 @@
 // The photo studio: poses by hand, hands and faces, light, wind and what is behind, pictures, video and movements as files.
 import * as THREE from 'three';
-import { FACES, GRIPS, HANDS, LOOK, MOVES, POSES } from './catalog.js';
+import { FACES, GRIPS, HANDS, LOOK, MOODS, MOVES, POSES } from './catalog.js';
 import { FINGER, NAMES, TOE, ZONES, about, label, parts } from './bones.js';
 import { act, ask, base64, choose, colour, download, el, flag, hint, link, measure, mini, more, part, pick, picks, row, slider, text } from './ui.js';
 import { LIGHT } from './stage.js';
+import { Darkroom } from './darkroom.js';
 import { copy } from './recipe.js';
 
 const deg = THREE.MathUtils.radToDeg, flip = (n, t) => parts(n)[0] === 'right' ? [t[0], -t[1], -t[2]] : t, near = (t, k = 10) => t.map((a) => Math.round(a * k) / k);
 const BONE = { hand_l: 'leftHand', hand_r: 'rightHand', elbow_l: 'leftLowerArm', elbow_r: 'rightLowerArm', foot_l: 'leftFoot', foot_r: 'rightFoot', knee_l: 'leftLowerLeg', knee_r: 'rightLowerLeg', head: 'head', chest: 'upperChest', hips: 'hips' };
 const SIZES = { square: ['Cuadrada', 1080, 1080], portrait: ['Retrato', 1080, 1350], story: ['Vertical', 1080, 1920], wide: ['Horizontal', 1920, 1080], sheet: ['Hoja A4', 2480, 3508], own: ['Otra medida', 1500, 1500] };
-const SHOT = { behind: 'table', a: '#cfe0ff', b: '#fff4ec', image: '', light: { ...LIGHT }, glow: { strength: 0, from: 0.8 }, wind: [0, 0, 0], size: 'portrait', w: 1500, h: 1500, frame: true, seconds: 5, lens: 22 };
+const SHOT = { behind: 'table', a: '#cfe0ff', b: '#fff4ec', image: '', light: { ...LIGHT }, glow: { strength: 0, from: 0.8 }, wind: [0, 0, 0], size: 'portrait', w: 1500, h: 1500, frame: true, seconds: 5, lens: 22, cast: 1, deep: 1, final: { mood: 'studio', shadow: 1, skin: 1, relief: 1, occlusion: 1, shine: 1, folds: 1 } };
 
 export class PhotoDesk {
   constructor(app) {
-    Object.assign(this, { app, grips: true, dragging: false, at: { zone: 'Tronco', side: 'left' }, hand: 'both', face: 'happy', saved: [] }); const stage = document.querySelector('#stage');
+    Object.assign(this, { app, grips: true, dragging: false, at: { zone: 'Tronco', side: 'left' }, hand: 'both', face: 'happy', saved: [], dark: new Darkroom(app) }); const stage = document.querySelector('#stage');
     this.holds = Object.entries(GRIPS).map(([g, t]) => { const b = el('button', { type: 'button', title: t, 'aria-label': t, className: 'grip', style: `position:absolute;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid ${/_l$/.test(g) ? '#2a5fd4' : /_r$/.test(g) ? '#cf3b2b' : '#252a37'};background:#ffffffb8;touch-action:none;cursor:grab;display:none` }); b.dataset.grip = g; stage.append(b); this.held(b, g); return b; });
     this.frame = document.querySelector('#frame');
   }
-  get shot() { return Object.assign(this.app.doc.shot, { ...copy(SHOT), ...this.app.doc.shot }); }
+  get shot() { const s = this.app.doc.shot; return Object.assign(s, { ...copy(SHOT), ...s, final: { ...SHOT.final, ...s.final } }); }
   get page() { return this.app.area.id === 'fotos' ? this.app.page.id : ''; }
   adopt() { this.lit(); }
   fresh() { this.show(); }
@@ -51,7 +52,7 @@ export class PhotoDesk {
   // Light and what is behind.
   /** The studio is set up only while one is in it: elsewhere the figure stands on the light table. */
   get set() { return this.app.area.id === 'fotos' ? this.shot : SHOT; }
-  lit() { const s = this.set, { stage, live } = this.app; stage.light = { ...LIGHT, ...s.light }; stage.glow(s.glow.strength ? s.glow : null); live.air = s.wind; if (stage.cam.fov !== s.lens) { stage.cam.fov = s.lens; stage.cam.updateProjectionMatrix(); } this.backdrop(); }
+  lit() { const s = this.set, { stage, live } = this.app; stage.light = { ...LIGHT, ...s.light }; stage.glow(s.glow.strength ? s.glow : null); Object.assign(stage.shade, { wanted: s.cast, skin: s.deep }); stage.dress(); live.air = s.wind; if (stage.cam.fov !== s.lens) { stage.cam.fov = s.lens; stage.cam.updateProjectionMatrix(); } this.backdrop(); }
   async backdrop() {
     const s = this.set, st = this.app.stage, key = JSON.stringify([s.behind, s.a, s.b, s.image, ['two', 'image'].includes(s.behind) ? st.fitted : 0]); if (key === this.done) return; this.done = key; if (s.behind === 'table') { this.floor(''); st.behind('clear'); return; }
     if (s.behind === 'clear') { st.behind('clear'); this.floor('repeating-conic-gradient(#dfe5f0 0 25%,#fff 0 50%) 0 0/20px 20px'); return; } this.floor(''); if (s.behind === 'plain') st.behind(new THREE.Color(s.a)); else { const t = await this.painted(...st.fitted, false, s); if (this.done === key) st.behind(t); else t.dispose(); }
@@ -123,7 +124,7 @@ export const photoPages = {
   light(app) {
     const p = app.photo, s = p.shot, l = s.light, set = (fn, end) => { fn(); p.lit(); app.dirty = true; if (end) { app.commit(); app.draw(); } }, num = (label, o, k, low, high, step, unit) => slider({ label, low, high, step, unit, value: o[k], input: (x) => set(() => { o[k] = x; }), done: () => app.commit() });
     return [part('Fondo', null, picks('', { table: 'Mesa de luz', clear: 'Transparente', plain: 'Un color', two: 'Degradado', image: 'Imagen' }, s.behind, async (k) => { if (k === 'image' && !s.image) { const id = await app.paint.bring(true); if (!id) return; s.image = id; } set(() => { s.behind = k; }, true); }), ['plain', 'two'].includes(s.behind) ? colour({ label: s.behind === 'two' ? 'Arriba' : 'Color', value: s.a, input: (c) => set(() => { s.a = c; }), done: () => app.commit() }) : '', s.behind === 'two' ? colour({ label: 'Abajo', value: s.b, input: (c) => set(() => { s.b = c; }), done: () => app.commit() }) : '', s.behind === 'image' ? row(act('Cambiar imagen', async () => { const id = await app.paint.bring(true); if (id) set(() => { s.image = id; }, true); }, { ic: 'load' })) : ''),
-      part('Luz', [link('Restablecer', () => set(() => { s.light = { ...LIGHT }; }, true))], num('Hacia los lados', l, 'side', -180, 180, 1, '°'), num('Altura', l, 'high', -80, 89, 1, '°'), flag({ label: 'Se queda fija al girar la vista', value: l.fixed, input: (x) => set(() => { l.fixed = x; }, true) }), colour({ label: 'Color de la luz', value: l.color, input: (c) => set(() => { l.color = c; }), done: () => app.commit() }), num('Intensidad', l, 'strength', 0, 2.5, 0.02), num('Luz en la sombra', l, 'fill', 0, 2.5, 0.02)),
+      part('Luz', [link('Restablecer', () => set(() => { s.light = { ...LIGHT }; }, true))], num('Hacia los lados', l, 'side', -180, 180, 1, '°'), num('Altura', l, 'high', -80, 89, 1, '°'), flag({ label: 'Se queda fija al girar la vista', value: l.fixed, input: (x) => set(() => { l.fixed = x; }, true) }), colour({ label: 'Color de la luz', value: l.color, input: (c) => set(() => { l.color = c; }), done: () => app.commit() }), num('Intensidad', l, 'strength', 0, 2.5, 0.02), num('Luz en la sombra', l, 'fill', 0, 2.5, 0.02), num('Sombras que proyecta', s, 'cast', 0, 1.15, 0.01), num('Profundidad de la piel', s, 'deep', 0, 2.5, 0.02), p.app.stage.shade.tired ? row(act('Volver a poner las sombras', () => { p.app.stage.shade.tired = false; p.app.stage.shade.firm = true; app.draw(); })) : ''),
       part('Resplandor', null, num('Fuerza', s.glow, 'strength', 0, 1.5, 0.01), num('A partir de qué brillo', s.glow, 'from', 0, 1, 0.01)), part('Viento', s.wind.some(Boolean) ? [link('Parar', () => set(() => { s.wind = [0, 0, 0]; }, true))] : null, ['Hacia los lados', 'Hacia arriba', 'Hacia el frente'].map((t, i) => slider({ label: t, low: -1.5, high: 1.5, step: 0.02, value: s.wind[i], input: (x) => set(() => { s.wind[i] = Math.abs(x) < 0.04 ? 0 : x; }), done: () => app.commit() })))];
   },
   moves(app) {
@@ -133,6 +134,7 @@ export const photoPages = {
   shoot(app) {
     const p = app.photo, s = p.shot, set = (fn, end) => { fn(); app.dirty = true; p.fit(); if (end) redo(app); };
     return [part('Foto', null, picks('Tamaño', Object.fromEntries(Object.entries(SIZES).map(([k, [t]]) => [k, t])), s.size, (k) => set(() => { s.size = k; }, true)), s.size === 'own' ? [['w', 'Ancho'], ['h', 'Alto']].map(([k, t]) => slider({ label: `${t} (px)`, low: 256, high: 4096, step: 1, value: s[k], input: (x) => set(() => { s[k] = x; }), done: () => app.commit() })) : hint(`${p.measure.join(' × ')} píxeles`), slider({ label: 'Lente', low: 8, high: 70, step: 1, unit: '°', value: s.lens, input: (x) => { const st = app.stage, old = st.cam.fov, d = st.cam.position.clone().sub(st.orbit.target); s.lens = x; app.dirty = true; st.cam.fov = x; st.cam.updateProjectionMatrix(); st.cam.position.copy(st.orbit.target).add(d.multiplyScalar(Math.tan(old * Math.PI / 360) / Math.tan(x * Math.PI / 360))); }, done: () => app.commit() }), flag({ label: 'Ver el encuadre', value: s.frame, input: (x) => set(() => { s.frame = x; }) }), row(act('Tomar foto', async () => { const b = await p.take(false); download(b, `${p.name}.png`); app.note('Foto guardada'); }, { ic: 'camera', main: true }), act('Sin fondo', async () => { const b = await p.take(true); download(b, `${p.name}-sin-fondo.png`); app.note('Foto guardada'); }, { ic: 'save' }))),
+      part('Foto final', s.final.mood !== 'studio' || Object.entries(s.final).some(([k, x]) => k !== 'mood' && x !== 1) ? [link('Restablecer', () => set(() => { s.final = { ...SHOT.final }; }, true))] : null, hint('La hace el motor con la postura, la cara y el encuadre que ves. La tela cae y se arruga sobre el cuerpo, con sombras suaves y luz que entra en la piel. Tarda unos segundos.'), picks('Luz', MOODS, s.final.mood, (k) => set(() => { s.final.mood = k; }, true)), [['shadow', 'Sombras', 1.5], ['skin', 'Profundidad de la piel', 3], ['shine', 'Brillos', 3], ['folds', 'Arrugas de la tela', 2.5], ['relief', 'Relieve de hilos y costuras', 3], ['occlusion', 'Oscuridad en los huecos', 1.5]].map(([k, t, high]) => slider({ label: t, low: 0, high, step: 0.05, value: s.final[k], input: (x) => { s.final[k] = x; app.dirty = true; }, done: () => app.commit() })), row(act('Hacer la foto final', () => p.dark.open(), { ic: 'camera', main: true, off: p.dark.busy }))),
       part('Video', null, slider({ label: 'Duración (s)', low: 1, high: 30, step: 1, value: s.seconds, input: (x) => { s.seconds = x; }, done: () => redo(app) }), row(act(p.rec ? 'Detener' : 'Grabar video', () => p.film(), { ic: p.rec ? 'stop' : 'rec', bad: true })), hint('Graba lo que se ve en el encuadre, con el movimiento, el viento y la luz que hayas elegido.'))];
   },
   /** Expressions changed one by one, or new ones. */

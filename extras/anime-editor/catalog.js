@@ -1,6 +1,7 @@
 // Everything that can be chosen, with its name in Spanish, and where it stands in the editor.
 
 const COLOR = ['color', 'Color'];
+const CLOTH = ['fabric', 'Tela', { cotton: 'Algodón', linen: 'Lino', denim: 'Mezclilla', twill: 'Gabardina', wool: 'Lana', knit: 'Tejido', corduroy: 'Pana', fleece: 'Felpa', silk: 'Seda', satin: 'Satén', velvet: 'Terciopelo', leather: 'Cuero' }];
 /** [key, label, low, high, step] for numbers, [key, label] for colours, [key, label, 'flag'] for switches,
  *  [key, label, {value: text}] for choices. Where the engine keeps a measure in narrower limits those count. */
 const FRINGE = { straight: 'Recto', swept: 'De lado', parted: 'Partido', spiky: 'Picos', none: 'Sin fleco' };
@@ -22,8 +23,8 @@ export const PARTS = {
   hairback: [['length', 'Largo', 0.3, 4, 0.02], ['width', 'Grosor de mechón', 0.6, 1.8, 0.02]],
   tails: [['word', 'Tipo', { none: 'Ninguna', twin: 'Dos altas', low_twin: 'Dos bajas', pony: 'Una alta', low: 'Una baja', half_up: 'Media coleta', buns: 'Chongos', front: 'Dos al frente', side: 'En la sien', bun: 'Moño bajo', horns: 'Caracoles', nets: 'Redecillas', temples: 'Trenzas de sien', loops: 'En lazo', crown: 'Recogido en corona' }], ['length', 'Largo', 0.4, 4, 0.02], ['width', 'Grosor', 0.5, 1.76, 0.02], ['y', 'Altura', -0.4, 0.15, 0.01], ['braided', 'Trenzadas', 'flag'], ['wrapped', 'Con cinta', 'flag'], ['knotted', 'Con nudo', 'flag'], ['back', 'Hacia atrás', 0, 1, 0.02], ['mirror', 'Del otro lado', 'flag'], ['tie', 'Color propio de la liga', 'maybe', '#26262c']],
   braids: [['word', 'Tipo', { none: 'Ninguna', band: 'Diadema', thin: 'Finas a los lados', rows: 'Pegadas', crown: 'Corona' }], ['width', 'Grosor', 0.5, 1.6, 0.02]],
-  top: [['word', 'Moderna', { none: 'Sin prenda', sailor: 'Marinero', shirt: 'Camisa', tshirt: 'Playera', sweater: 'Suéter', hoodie: 'Sudadera', blazer: 'Saco', top: 'Blusa', dress: 'Vestido' }], ['word', 'De época', { kimono: 'Kimono', tunic: 'Túnica', gown: 'Vestido medieval', tabard: 'Tabardo' }], ['word', 'De playa', { swimsuit: 'Traje de baño' }], COLOR, ['trim', 'Detalles'], ['neckline', 'Escote', { crew: 'Redondo', scoop: 'Amplio', v: 'En V', boat: 'Barco', square: 'Cuadrado', sweetheart: 'Corazón', straps: 'Tirantes' }], ['sleeves', 'Largo de mangas', 0.2, 1, 0.01], ['bare', 'Sin mangas', 'flag'], ['puff', 'Mangas abombadas', 0, 1.6, 0.05], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde de abajo', 0.03, 0.55, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02], ['pleats', 'Tablones', 'flag'], ['pattern', 'Estampado', PATTERNS], ['ink', 'Color del estampado'], ['seam', 'Ancho de la costura', 0.5, 2.5, 0.05], ['neck', 'Escote al frente', 0, 1, 0.02], ['back', 'Escote en la espalda', 0, 1, 0.02], ['straps', 'Ancho de tirantes', 0.6, 1.6, 0.02], ['legs', 'Corte de pierna', 0, 1, 0.02], ['window', 'Abertura al frente', 'flag'], ['window_width', 'Ancho de la abertura', 0.4, 1.15, 0.01], ['window_height', 'Alto de la abertura', 0.4, 1.15, 0.01], ['window_drop', 'Bajar la abertura', 0, 1, 0.02]],
-  bottom: [['word', 'Prenda', { none: 'Sin prenda', skirt: 'Falda', pants: 'Pantalón', shorts: 'Short', hose: 'Calzas' }], COLOR, ['pattern', 'Estampado', { ...PATTERNS, hem: 'Línea en el borde' }], ['ink', 'Color del estampado'], ['hem', 'Altura del borde', 0.04, 0.51, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02], ['pleats', 'Tablones', 'flag']],
+  top: [['word', 'Moderna', { none: 'Sin prenda', sailor: 'Marinero', shirt: 'Camisa', tshirt: 'Playera', sweater: 'Suéter', hoodie: 'Sudadera', blazer: 'Saco', top: 'Blusa', dress: 'Vestido' }], ['word', 'De época', { kimono: 'Kimono', tunic: 'Túnica', gown: 'Vestido medieval', tabard: 'Tabardo' }], ['word', 'De playa', { swimsuit: 'Traje de baño' }], COLOR, ['trim', 'Detalles'], CLOTH, ['neckline', 'Escote', { crew: 'Redondo', scoop: 'Amplio', v: 'En V', boat: 'Barco', square: 'Cuadrado', sweetheart: 'Corazón', straps: 'Tirantes' }], ['sleeves', 'Largo de mangas', 0.2, 1, 0.01], ['bare', 'Sin mangas', 'flag'], ['puff', 'Mangas abombadas', 0, 1.6, 0.05], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde de abajo', 0.03, 0.55, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02], ['pleats', 'Tablones', 'flag'], ['pattern', 'Estampado', PATTERNS], ['ink', 'Color del estampado'], ['seam', 'Ancho de la costura', 0.5, 2.5, 0.05], ['neck', 'Escote al frente', 0, 1, 0.02], ['back', 'Escote en la espalda', 0, 1, 0.02], ['straps', 'Ancho de tirantes', 0.6, 1.6, 0.02], ['legs', 'Corte de pierna', 0, 1, 0.02], ['window', 'Abertura al frente', 'flag'], ['window_width', 'Ancho de la abertura', 0.4, 1.15, 0.01], ['window_height', 'Alto de la abertura', 0.4, 1.15, 0.01], ['window_drop', 'Bajar la abertura', 0, 1, 0.02]],
+  bottom: [['word', 'Prenda', { none: 'Sin prenda', skirt: 'Falda', pants: 'Pantalón', shorts: 'Short', hose: 'Calzas' }], COLOR, CLOTH, ['pattern', 'Estampado', { ...PATTERNS, hem: 'Línea en el borde' }], ['ink', 'Color del estampado'], ['hem', 'Altura del borde', 0.04, 0.51, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02], ['pleats', 'Tablones', 'flag']],
   socks: [['height', 'Altura', 0, 0.6, 0.01], COLOR],
   shoes: [['word', 'Tipo', { barefoot: 'Descalzo', loafers: 'Mocasines', sneakers: 'Tenis', boots: 'Botas', sandals: 'Sandalias', turnshoes: 'De punta', riding_boots: 'Botas altas', rubber_boots: 'Botas de hule' }], COLOR, ['height', 'Caña', { usual: 'Corta', knee: 'A la rodilla' }], ['trim', 'Correas o suela']],
   neckwear: [['word', 'Tipo', { none: 'Nada', bow: 'Moño', tie: 'Corbata', scarf: 'Bufanda' }], COLOR, ['size', 'Tamaño del moño', 0.5, 1.8, 0.02]],
@@ -31,14 +32,14 @@ export const PARTS = {
 
 /** The faces of everyday people, which are whole: they bring eyes, brows, nose and mouth too. */
 export const PEOPLE = PARTS.head.find(([, label]) => label === 'Gente normal')[2];
-/** Worn over the top: name, kinds, and measures beside colour and trim. */
+/** Worn over the top: name, kinds, and measures beside colour, trim and cloth. */
 export const OVER = {
-  jacket: ['Chamarra', { bomber: 'Bomber', varsity: 'Universitaria', denim: 'Mezclilla' }, [['sleeves', 'Largo de mangas', 0.3, 1, 0.01], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005]]],
-  cardigan: ['Cárdigan', null, [['sleeves', 'Largo de mangas', 0.3, 1, 0.01], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005]]],
-  vest: ['Chaleco', null, [['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005]]],
-  coat: ['Abrigo largo', null, [['fit', 'Holgura', 0.7, 1.6, 0.02], ['hem', 'Borde', 0.12, 0.5, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02]]],
-  cape: ['Capa', null, [['hem', 'Borde', 0.05, 0.62, 0.005], ['flare', 'Vuelo', 0.4, 1.8, 0.02]]],
-  apron: ['Delantal', null, [['hem', 'Borde', 0.1, 0.52, 0.005]]],
+  jacket: ['Chamarra', { bomber: 'Bomber', varsity: 'Universitaria', denim: 'Mezclilla' }, [['sleeves', 'Largo de mangas', 0.3, 1, 0.01], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005], CLOTH]],
+  cardigan: ['Cárdigan', null, [['sleeves', 'Largo de mangas', 0.3, 1, 0.01], ['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005], CLOTH]],
+  vest: ['Chaleco', null, [['fit', 'Holgura', 0.6, 1.8, 0.02], ['hem', 'Borde', 0.52, 0.72, 0.005], CLOTH]],
+  coat: ['Abrigo largo', null, [['fit', 'Holgura', 0.7, 1.6, 0.02], ['hem', 'Borde', 0.12, 0.5, 0.005], ['flare', 'Vuelo', 0.4, 2, 0.02], CLOTH]],
+  cape: ['Capa', null, [['hem', 'Borde', 0.05, 0.62, 0.005], ['flare', 'Vuelo', 0.4, 1.8, 0.02], CLOTH]],
+  apron: ['Delantal', null, [['hem', 'Borde', 0.1, 0.52, 0.005], CLOTH]],
   belt: ['Cinturón', null, []],
 };
 export const TRIMS = { ruffles: ['Volantes', { hem: 'Borde', tiers: 'Toda la falda', neck: 'Cuello', cuffs: 'Puños', front: 'Frente' }], buttons: ['Botones', { front: 'Una fila', double: 'Dos filas' }], pockets: ['Bolsillos', { hips: 'Cadera', chest: 'Pecho' }], ribbon: ['Listón', { chest: 'Pecho', waist: 'Cintura', back: 'Espalda', hem: 'Borde' }], sash: ['Faja', { back: 'Moño atrás', side: 'A un lado', front: 'Al frente', plain: 'Sin moño' }] };
@@ -84,6 +85,8 @@ export const POSES = { t: 'En T', relaxed: 'Relajada', stand: 'De pie', casual: 
 export const HANDS = { relaxed: 'Relajada', open: 'Abierta', fist: 'Puño', point: 'Señalar', peace: 'Paz', thumbs_up: 'Pulgar arriba', ok: 'OK', rock: 'Rock', grab: 'Agarrar' };
 export const GRIPS = { hand_l: 'Mano izquierda', hand_r: 'Mano derecha', elbow_l: 'Codo izquierdo', elbow_r: 'Codo derecho', foot_l: 'Pie izquierdo', foot_r: 'Pie derecho', knee_l: 'Rodilla izquierda', knee_r: 'Rodilla derecha', head: 'Cabeza', chest: 'Pecho', hips: 'Cadera' };
 /** The light of the studio as it stands: degrees to the side and up. */
+/** Lights of the engine's studio, for a final picture. */
+export const MOODS = { studio: 'Estudio', soft: 'Suave', sun: 'Sol', sunset: 'Atardecer', window: 'Ventana', night: 'Noche', stage: 'Escenario', noir: 'Contraste', own: 'La de la página' };
 export const LIGHT = { side: 24, high: 40, color: '#ffffff', strength: 1, fill: 1 };
 /** Bones something can be fixed to. */
 export const HOLDS = { head: 'Cabeza', neck: 'Cuello', upperChest: 'Pecho', spine: 'Cintura', hips: 'Cadera', leftUpperArm: 'Brazo izquierdo', rightUpperArm: 'Brazo derecho', leftLowerArm: 'Antebrazo izquierdo', rightLowerArm: 'Antebrazo derecho', leftHand: 'Mano izquierda', rightHand: 'Mano derecha', leftUpperLeg: 'Muslo izquierdo', rightUpperLeg: 'Muslo derecho', leftLowerLeg: 'Pierna izquierda', rightLowerLeg: 'Pierna derecha', leftFoot: 'Pie izquierdo', rightFoot: 'Pie derecho' };

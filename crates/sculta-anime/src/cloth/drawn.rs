@@ -277,24 +277,21 @@ impl<'a> Tailor<'a> {
         let dress = o.dress;
         let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(super::beside(c)));
         let round = cover.far(0.5 * PI, f.y(super::mix(o.hem, band, 0.4)));
-        let folds = super::relief::Hanging::new([0.60, tall], super::Fabric { many: 0.55, ..super::Fabric::COTTON }, 71, true, c);
+        let folds = self.flat_of(self.fabric(1), [0.60, tall]);
         let image = Image::paint(super::FINE, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
-            let far = ramp(1.0, 0.0, w);
-            let wave = (9.0 * a + 0.8 * (2.0 * a).sin()).cos();
             let mut p = if weave == super::Weave::Plain { c } else { super::weave::woven(weave, [a * round, w * tall * f.y(1.0)], c, print) };
             if o.pattern == super::Pattern::Hem {
                 for (at, half) in [(0.030, 0.0035), (0.042, 0.0012)] {
                     p = mix3(p, print, edge((w * tall - at).abs() - half, 0.0012));
                 }
             }
-            let open = ramp(0.05, 0.50, far) * (deep / 0.030).min(1.0);
-            p = folds.on(p, u, w, [wave * open, 0.6 * open * (9.0 * a + 0.8 * (2.0 * a).sin()).sin()]);
+            p = folds.on(p, u, w);
             p = super::seam(p, w * tall - 0.012, a * 0.09, true);
             if dress {
                 p = mix3(p, dark, 0.8 * edge((w - 0.985).abs() - 0.002, 0.003));
             } else if w * tall > tall - 0.020 {
-                p = mix3(times(c, 0.90), ink, edge((w * tall - tall + 0.020).abs() - 0.0007, 0.001));
+                p = mix3(p, ink, 0.6 * edge((w * tall - tall + 0.020).abs() - 0.0007, 0.001));
             }
             p
         });

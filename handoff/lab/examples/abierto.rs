@@ -1,0 +1,3 @@
+use sculta_anime::parts::{base, Part};
+fn main() { let mut c = base("woman").unwrap(); for (a, b) in [("wear", "sweater"), ("wear", "pants")] { c.apply(&Part::new(a, Some(b.into()), vec![]).unwrap()).unwrap(); } let m = c.build(); let o = sculta_anime::maps::open(&m);
+    let k = m.parts.iter().position(|p| p.name == "trousers").unwrap(); let g = &m.parts[k].mesh; for (i, p) in g.pos.iter().enumerate().filter(|(_, p)| p.x > 0.0 && p.y > 0.55 && p.y < 0.60).take(18) { println!("{:.3} {:.3} {:.3}  n {:.2} {:.2} {:.2}  uv {:.3} {:.3}  abierto {:.2}", p.x, p.y, p.z, g.nrm[i].x, g.nrm[i].y, g.nrm[i].z, g.uv[i][0], g.uv[i][1], o[k][i]); } }
