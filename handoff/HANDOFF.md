@@ -16,8 +16,10 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 ## 1. Proyecto
 
-- Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
-- **La ronda 27 está en la rama `claude/determined-meitner-mrw6jw`**, que sale de `god` y lleva todo lo suyo. Falta juntarla con `god`: lo decide el dueño.
+- Repositorio `lucasliconaguilar-hash/Moldir` (antes `sculta-anime`; el dueño le cambió el nombre), rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- **Por ahora solo cambió el nombre del repositorio.** El dueño no ha pedido renombrar el motor, que se sigue llamando Sculta: paquetes `sculta-*`, comandos, archivos `.sculta` y paquete de npm. Los enlaces a `wrong-nebula/sculta` son del proyecto de origen y se quedan como están.
+- **La portada del repo es de Moldir y está en español** (`README.md`); la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
+- **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
 - **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
@@ -723,4 +725,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/determined-meitner-mrw6jw` (sale de `god`). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto Moldir (repositorio `lucasliconaguilar-hash/Moldir`) en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

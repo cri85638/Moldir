@@ -34,6 +34,8 @@ flowchart LR
   K --> O2
 ```
 
+For the overview with quickstart, format tables and benchmarks, read [the engine page](sculta-engine.md).
+
 ## Choose a starting point
 
 | If you want to... | Start here |

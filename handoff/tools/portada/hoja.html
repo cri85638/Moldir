@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=base.css><style>.n{position:absolute;transform:translateX(-50%);bottom:30px;font:500 32px/1 MP;color:#44507a}</style><body><script>
+const Y=1010,K=6,add=(h)=>document.body.insertAdjacentHTML('beforeend',h);
+for(const c of [50,100,150])add(`<div class=l style="top:${Y-c*K}px"><b>${c} cm</b></div>`);add(`<div class="l suelo" style="top:${Y}px"></div>`);
+for(const [r,x,t] of [[0,430,'Frente'],[40,960,'Tres cuartos'],[90,1470,'Perfil'],[180,1970,'Espalda']])add(`<img class=f src="p/g_${r}.png" style="left:${x}px;top:${Y-163*K}px;width:${170*K}px"><div class=n style="left:${x}px">${t}</div>`);
+</script>
