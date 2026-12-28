@@ -124,6 +124,17 @@ fn reach(name: &str, p: F, a: &Marks) -> f32 {
     }
 }
 
+/// How far the hem of what hangs round the hips may rise, whatever blows or pushes: by a share of what
+/// its cut covers beyond the shorts worn under it, or beyond the crotch, and never so far as to show them.
+fn rise(name: &str, g: &Mesh, m: &Model, a: &Marks) -> f32 {
+    if !matches!(name, "skirt" | "coat_skirt" | "apron") {
+        return f32::MAX;
+    }
+    let low = |g: &Mesh| g.pos.iter().map(|p| p.y as f32).fold(f32::MAX, f32::min);
+    let under = m.parts.iter().find(|p| p.name == "undershorts").map_or(a.thigh - 0.05 * a.k, |p| low(&p.mesh));
+    0.002 + 0.30 * (under - low(g)).max(0.0)
+}
+
 /// Things that keep cloth out: the skin and what is worn under it, as faces with an outside.
 #[derive(Default)]
 struct Wall {
@@ -313,6 +324,10 @@ struct Sheet {
     /// Points of the lining, with the outer face that each goes with and the place on it.
     lining: Vec<(u32, u32, [f32; 3])>,
     room: Vec<f32>,
+    /// How far it may rise over where the bones carry it, and the middle that it hangs round: a skirt does
+    /// not blow in between the legs.
+    rise: f32,
+    mid: Option<[f32; 2]>,
     /// The two points beside each point of an edge, along that edge.
     rim: Vec<(u32, u32, u32)>,
     limb: Vec<u8>,
@@ -421,7 +436,7 @@ impl Sim {
         for (_, part) in order {
             let p = &m.parts[part];
             if p.mesh.skin.len() != p.mesh.pos.len() || p.mesh.pos.is_empty() { continue }
-            sheets.push(Sheet::new(p.name, part, p.mesh.clone(), &marks, &names, (plan.feel)(p.name), &outward));
+            sheets.push(Sheet { rise: rise(p.name, &p.mesh, m, &marks), ..Sheet::new(p.name, part, p.mesh.clone(), &marks, &names, (plan.feel)(p.name), &outward) });
         }
         // How things lie at rest is how near they may come: nothing is pushed out of its cut.
         for k in 0..sheets.len() {
@@ -704,7 +719,7 @@ impl Sheet {
             gone.push((gone[a] + gone[b]) * 0.5);
         }
         let shell = fine.from.iter().map(|t| self.shell[*t as usize]).collect();
-        Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel)
+        Self { rise: self.rise, ..Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel) }
     }
 
     /// A net from a mesh, with what is known of each corner of it.
@@ -804,7 +819,7 @@ impl Sheet {
         let mut mean: Vec<f32> = threads.iter().map(|t| t.2).collect();
         mean.sort_by(f32::total_cmp);
         let thick = (0.55 * mean.get(mean.len() / 4).copied().unwrap_or(0.006)).clamp(0.0025, 0.0060);
-        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rim, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
+        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, rim, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
     }
 
     /// How far a place on one of its outer faces has gone from where the bones carry it.
@@ -922,6 +937,10 @@ impl Sheet {
         let mut s = std::mem::take(&mut self.s);
         carried(&self.rest, &self.skin, bones, &mut s);
         self.s = s;
+        if matches!(self.name, "skirt" | "coat_skirt") {
+            let sum = self.s.iter().fold(F::default(), |a, p| a + *p) * (1.0 / self.s.len().max(1) as f32);
+            self.mid = Some([sum.0[0], sum.0[2]]);
+        }
         let n = self.x.len();
         self.meet(w, boxes);
         let below = self.over(under);
@@ -1018,6 +1037,13 @@ impl Sheet {
         let d = x - to;
         let (l, room) = (d.len(), self.room[i]);
         if l > room { x = to + d * (room / l) }
+        if x.0[1] > to.0[1] + self.rise { x.0[1] = to.0[1] + self.rise }
+        if let Some(mid) = self.mid {
+            let r = [to.0[0] - mid[0], to.0[2] - mid[1]];
+            let l = r[0].hypot(r[1]).max(1e-6);
+            let deep = -((x.0[0] - to.0[0]) * r[0] + (x.0[2] - to.0[2]) * r[1]) / l - 0.35 * l;
+            if deep > 0.0 { x.0[0] += r[0] / l * deep; x.0[2] += r[1] / l * deep }
+        }
         // Skin of others, then cloth, then its own limb: the last has the last word.
         for kind in [1, 2, 0] {
             if kind == 2 {

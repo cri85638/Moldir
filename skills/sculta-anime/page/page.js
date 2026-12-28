@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { act, blow, hang } from '../../../extras/anime-editor/moves.js';
+import { lit, Shade } from '../../../extras/anime-editor/light.js';
 
 const $ = (id) => document.getElementById(id);
 const MOVES = { quieto: 'Quieto', girar: 'Girar', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', viento: 'Viento' };
@@ -16,10 +17,8 @@ const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), orbit = new OrbitContr
 orbit.enableDamping = true;
 // The key light hangs on the camera, so every side is lit as in Sculta's own pictures.
 const key = new THREE.DirectionalLight(0xffffff, Math.PI * 0.62);
-key.position.set(0.42, 0.52, 1);
-cam.add(key, key.target);
-key.target.position.set(0, 0, -1);
-scene.add(cam, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
+scene.add(cam, key, key.target, new THREE.AmbientLight(0xffffff, Math.PI * 0.36));
+const shade = new Shade(draw, key), way = new THREE.Vector3(), mid = new THREE.Vector3();
 
 function fit() {
   const [w, h] = [innerWidth, innerHeight];
@@ -39,7 +38,7 @@ async function start() {
   const vrm = gltf.userData.vrm;
   VRMUtils.rotateVRM0(vrm);
   scene.add(vrm.scene);
-  vrm.scene.traverse((o) => { o.frustumCulled = false; });
+  vrm.scene.traverse((o) => { o.frustumCulled = false; if (o.isMesh) lit(o, [o.material].flat()[0].name, true); });
   vrm.scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(vrm.scene), tall = box.max.y - box.min.y;
   const look = (near) => {
@@ -104,6 +103,11 @@ async function start() {
     }
     vrm.update(dt);
     orbit.update();
+    cam.updateMatrixWorld();
+    // Over the viewer's right shoulder, with shadows as fine as what is seen of them.
+    const seen = Math.tan((cam.fov * Math.PI) / 360) * cam.position.distanceTo(orbit.target) * Math.max(1, cam.aspect) * 1.25, all = Math.min(seen, 0.62 * tall + 0.4);
+    if (all < seen) mid.set(0, tall * 0.52, 0).add(vrm.scene.position); else mid.copy(orbit.target);
+    shade.aim(way.set(0.42, 0.52, 1).transformDirection(cam.matrixWorld), mid, all);
     draw.render(scene, cam);
   });
 }

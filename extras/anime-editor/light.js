@@ -8,21 +8,21 @@ const SKIN = ['body', 'neck', 'face', 'tan_lines'], DRAWN = ['eye_white', 'iris'
 const share = (n) => n === 'face' ? 0.62 : HAIR.test(n) ? 0.5 : SKIN.includes(n) ? 0.9 : 0.82;
 
 /** Changes of the toon's program. One that is not found, in another edition of three-vrm, leaves it as it is. */
-const EDITS = [
+const EDITS = (file) => [
   ['struct MToonMaterial {', 'uniform float depth_; uniform float cast_;\nstruct MToonMaterial {'],
   // A shadow turns to shade what is lit, and makes nothing darker that lies in the shade already.
   ['  shading *= shadow;\n  return shading;', '  return min( shading, 1.0 - cast_ * ( 1.0 - shadow ) );'],
   ['vec3 col = lightColor * BRDF_Lambert( mix( material.shadeColor, material.diffuseColor, shading ) );', 'float turn = 4.0 * shading * ( 1.0 - shading );\n  vec3 body = mix( material.shadeColor, material.diffuseColor, shading );\n  body += material.diffuseColor * vec3( 0.085, -0.030, -0.050 ) * ( turn * depth_ );\n  vec3 col = lightColor * BRDF_Lambert( max( body, vec3( 0.0 ) ) );'],
-  // One picture holds the slopes and, where it would be clear, how open a place is.
-  ['material.shadingShift += texture2D( shadingShiftTexture, shadingShiftTextureUv ).r * shadingShiftTextureScale;', 'float open_ = texture2D( shadingShiftTexture, shadingShiftTextureUv ).a;\n    material.shadingShift += ( open_ - 1.0 ) * shadingShiftTextureScale;\n    vec3 shut_ = mix( vec3( 0.60, 0.57, 0.66 ), vec3( 1.0 ), open_ );\n    material.diffuseColor *= shut_; material.shadeColor *= shut_;'],
+  // How open a place is lies where the picture of slopes would be clear; a file has a grey picture of its own for it, and its shift allows for that.
+  ['material.shadingShift += texture2D( shadingShiftTexture, shadingShiftTextureUv ).r * shadingShiftTextureScale;', `float open_ = texture2D( shadingShiftTexture, shadingShiftTextureUv ).${file ? 'r' : 'a'};\n    material.shadingShift += ${file ? 'open_' : '( open_ - 1.0 )'} * shadingShiftTextureScale;\n    vec3 shut_ = mix( vec3( 0.60, 0.57, 0.66 ), vec3( 1.0 ), open_ );\n    material.diffuseColor *= shut_; material.shadeColor *= shut_;`],
 ];
 
-/** Prepares the materials of a piece. */
-export function lit(mesh, name) {
+/** Prepares the materials of a piece; `file` for those of a file as they are. */
+export function lit(mesh, name, file = false) {
   const all = [mesh.material].flat(), drawn = DRAWN.includes(name);
   for (const m of all) {
     if (!m.isMToonMaterial || m.isOutline || m.uniforms.cast_) continue; let f = m.fragmentShader;
-    if (EDITS.some(([a]) => !f.includes(a))) continue; for (const [a, b] of EDITS) f = f.replace(a, () => b);
+    if (EDITS(file).some(([a]) => !f.includes(a))) continue; for (const [a, b] of EDITS(file)) f = f.replace(a, () => b);
     m.fragmentShader = f; m.uniforms.depth_ = { value: SKIN.includes(name) ? 1 : 0 }; m.uniforms.cast_ = { value: share(name) }; m.needsUpdate = true;
   }
   mesh.castShadow = !drawn && !all.some((m) => m.transparent); mesh.receiveShadow = !drawn;

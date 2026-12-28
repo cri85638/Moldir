@@ -29,7 +29,7 @@ Write them from the inside out; each line needs the one above it.
 | Layer | Parts |
 | --- | --- |
 | 1 Garment | tops `shirt tshirt sweater hoodie blazer sailor`, `top` (no collar, `neckline=`), `dress`, `kimono`, medieval `tunic gown tabard`; below `skirt pants shorts`; `socks`, shoes `loafers sneakers boots sandals riding_boots` |
-| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)` |
+| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)`; `fabric="cotton|linen|denim|twill|wool|knit|corduroy|fleece|silk|satin|velvet|leather"` for its threads, its shine and how it falls |
 | 3 Sleeves | `sleeves="short|long|puff"`, `puff=0.4` to `1.6` for full ones |
 | 4 Sewn on | `ruffles` (`at="hem|tiers|neck|cuffs|front"`), `sash`, `ribbon`, `buttons`, `pockets`; as many as you like, each with `color=`, `size=` |
 | 5 Over it | `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `apron`, `cape`, `coat` |
@@ -58,8 +58,9 @@ A word first, then these for what makes the character unlike any other. `example
 | A face no word has | `expression("nova", joy=0.2, smile=1.2, mouth=0.35, wink=1)`, then `face="nova"`; mixed ones are `face="happy:0.5 aa:0.3"` |
 | Another pose | the nearest `pose=`, then `joint("head", z=8)` or `reach("hand_l", at=(0.2,-0.25,1.3))`, metres, `-y` in front |
 | An accessory elsewhere | `wear("glasses", move=(0,-0.012,0.098), turn=(-24,0,0))` is up in the hair; `bone="leftHand"` fixes it to another bone |
-| Light and background of the picture | `photo(background="#dff5f2 #8fb4e8", light=(35,30), bloom=0.3)` |
-| A program that takes only old or light files | `file(version="0.0", atlas=2048, hair=0.5, bones=40)`; `file(title=, author=, trade="personal", credit=true)` for the terms |
+| Light and background of the picture | `photo(light="sunset")`: `studio soft sun sunset window night stage noir`, each with a wall of its own; by hand `photo(background="#dff5f2 #8fb4e8", light=(35,30), bloom=0.3)`; `shadow=`, `skin=`, `shine=`, `rim=`, `relief=` make shadows, light in the skin, gloss, light along the edge and threads stronger or weaker; `look="flat"` is two plain tones |
+| Cloth in the wind, more or fewer folds | `drape(wind=(6,2,1))`, `drape(folds=1.6)`, `drape("fine")` for a close look; clothes fall, fold and lie on the body by themselves |
+| A program that takes only old or light files | `file(version="0.0", atlas=2048, hair=0.5, bones=40)`; `maps=false` leaves out the normal, height and occlusion maps of the clothes, `swing=false` the bones of short skirts and capes; `file(title=, author=, trade="personal", credit=true)` for the terms |
 
 ## What professional anime figures share
 

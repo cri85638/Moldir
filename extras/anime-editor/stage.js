@@ -77,8 +77,8 @@ export class Stage {
   }
   /** The maps of the clothes, which the engine tells after the figure: slopes of threads, seams and folds, and what lies deep. */
   woven({ said, data }) { for (const w of said.weaves) { const t = this.toons[w.toon]; if (t?.name !== w.name) continue; if (w.at && !this.pictures.has(w.id)) this.pictures.set(w.id, this.picture(bytes(data, w.at).slice(), w.w, w.h, false)); t.weave = w.id; } this.dress(); this.tidy(); }
-  /** One piece alone, or all of them; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
-  shown() { for (const { mesh, name } of this.meshes) mesh.visible = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh); if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
+  /** One piece alone, or all of them, and of a garment that moves only the one that does; and the hair as it is worked on, or combed into fine strands, in place of the one that hangs on bones. */
+  shown() { for (const { mesh, name } of this.meshes) { const on = (!this.solo || name === this.solo) && !(this.loose && HAIRY(name)) && !this.under?.has(mesh), { moves } = mesh.userData; mesh.visible = on && !moves; if (moves) moves.visible = on; } if (this.loose) this.loose.visible = !this.solo || HAIRY(this.solo); }
   tidy() { const used = new Set(this.toons.flatMap((t) => [t.map, t.mask, t.weave])); for (const [id, t] of this.pictures) if (!used.has(id)) { t.dispose(); this.pictures.delete(id); } }
   hang(all, data) {
     const like = [this.meshes.find((m) => m.name === 'hair')?.mesh.material ?? []].flat(), seen = {}; this.unhang(); this.loose = new THREE.Group();

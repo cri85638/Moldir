@@ -77,7 +77,7 @@ mio = character("girl", [
 
 ## Deliver
 
-- Show the picture and give the `.vrm`. It holds skeleton, expressions, toon materials and hair that swings, always in T-pose, for VRM apps, Unity, Blender and VRChat tools.
+- Show the picture and give the `.vrm`. It holds skeleton, expressions, toon materials, clothes with normal, occlusion and displacement maps, and hair, short skirts and capes that swing, always in T-pose, for VRM apps, Unity, Blender and VRChat tools.
 - `anime page hero.vrm` writes `hero.html`: one file that opens on a phone or computer without internet, to turn the character round, make it walk and change its face. Offer it whenever the person has no 3D program.
 - Keep the recipe with them: "longer hair" or "blue eyes" is then one line, and everything else stays as it was.
 

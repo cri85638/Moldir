@@ -1,0 +1,286 @@
+//! Clothes: cloth that falls stays off the body and covers it, whatever blows; colours without painted
+//! folds, and maps of threads, seams and folds instead of them; fabrics; and pictures in a light.
+
+use sculta_anime::avatar::{Design, Figure, Look};
+use sculta_anime::character::Character;
+use sculta_anime::fabric::FABRICS;
+use sculta_anime::mesh::Mesh;
+use sculta_anime::model::Model;
+use sculta_anime::parts::{base, standing, Arg, Part, Stand};
+use sculta_anime::sim;
+use sculta_core::math::Vec3;
+use sculta_core::scene::Avatar;
+use serde_json::Value;
+
+/// A part from its call: `wear skirt hem=0.4`, `drape quick wind=0,0,60`.
+fn part(call: &str) -> Part {
+    let mut words = call.split_whitespace();
+    let name = words.next().expect("a name");
+    let (keys, word): (Vec<&str>, Vec<&str>) = words.partition(|w| w.contains('='));
+    let args = keys.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| {
+        let arg = match v {
+            "true" | "false" => Arg::Flag(v == "true"),
+            t if t.contains(',') => {
+                let mut place = [0.0; 3];
+                place.iter_mut().zip(t.split(',')).for_each(|(c, t)| *c = t.parse().expect("a number"));
+                Arg::Points(vec![place])
+            }
+            t => t.parse().map_or_else(|_| Arg::Text(t.into()), Arg::Num),
+        };
+        (k.to_string(), arg)
+    });
+    Part::new(name, word.first().map(|w| (*w).to_string()), args.collect()).unwrap_or_else(|e| panic!("{call}: {e}"))
+}
+
+fn design(who: &str, parts: &[&str]) -> Character {
+    let mut c = base(who).expect("base");
+    for p in parts {
+        c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    }
+    c
+}
+
+fn figure(c: Character, pose: &str) -> Figure {
+    let d = Design { character: c, props: Vec::new(), pose: pose.into(), face: "calm".into(), look: [0.0; 2], hands: Default::default() };
+    Figure::new(d, &Look { show: "all", at: Vec3::ZERO, turn: 0.0 }).expect("figure")
+}
+
+fn piece<'a>(m: &'a Model, name: &str) -> &'a Mesh {
+    &m.parts.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no {name}")).mesh
+}
+
+/// What a file says of itself, and its bytes.
+fn read(file: &[u8]) -> (Value, &[u8]) {
+    let n = u32::from_le_bytes(file[12..16].try_into().expect("four")) as usize;
+    (serde_json::from_slice(&file[20..20 + n]).expect("json"), &file[28 + n..])
+}
+
+/// The picture with this number in a file.
+fn picture(doc: &Value, bytes: &[u8], texture: &Value) -> sculta_core::picture::Picture {
+    let i = doc["textures"][texture["index"].as_u64().expect("texture") as usize]["source"].as_u64().expect("source") as usize;
+    let v = &doc["bufferViews"][doc["images"][i]["bufferView"].as_u64().expect("view") as usize];
+    let at = v["byteOffset"].as_u64().unwrap_or(0) as usize;
+    sculta_core::picture::read_png(&bytes[at..at + v["byteLength"].as_u64().expect("length") as usize]).expect("a png")
+}
+
+fn material<'a>(doc: &'a Value, name: &str) -> &'a Value {
+    doc["materials"].as_array().expect("materials").iter().find(|m| m["name"] == name).unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// Cloth that has fallen lies outside of the body, and its threads are about as long as they were.
+#[test]
+fn cloth_falls_on_the_body_and_not_into_it() {
+    let looks: [(&str, &str, &[&str]); 6] = [
+        ("girl", "relaxed", &["wear sweater", "wear skirt pattern=plaid"]),
+        ("girl", "peace", &["wear sailor", "wear skirt"]),
+        ("boy", "walk", &["wear hoodie", "wear pants"]),
+        ("woman", "wave", &["wear dress hem=0.12"]),
+        ("woman", "hips", &["wear kimono"]),
+        ("man", "casual", &["wear tshirt", "wear pants fabric=denim", "wear cape"]),
+    ];
+    std::thread::scope(|s| {
+        for (who, pose, parts) in looks {
+            s.spawn(move || {
+                let c = design(who, parts);
+                let m = c.build();
+                let ask = Stand { pose, face: "calm", grips: &[], hands: ["", ""], look: [0.0; 2], joints: &[], taken: &[] };
+                let (mut shown, stand) = standing(&m, &ask).expect("a pose");
+                let before = shown.clone();
+                let quick = sim::Drape { edge: 0.0, ..Default::default() };
+                let said = sim::drape(&m, &c.wall(), &stand, &mut shown, &quick, &c.feels());
+                assert!(!said.is_empty(), "{who}: nothing has fallen");
+                for (name, many, inside, deep, _) in said {
+                    assert!(inside * 100 <= many && deep < 0.025, "{who} {pose}, {name}: {inside} of {many} points lie in the body, by up to {:.1} mm", 1000.0 * deep);
+                }
+                for (a, b) in before.parts.iter().zip(&shown.parts) {
+                    assert_eq!((a.name, a.mesh.quads.len(), &a.mesh.uv), (b.name, b.mesh.quads.len(), &b.mesh.uv), "{who}: its cut has changed");
+                    assert!(b.mesh.pos.iter().all(|p| p.to_array().iter().all(|c| c.is_finite())), "{who}, {}: a place is lost", b.name);
+                    let most = a.mesh.pos.iter().zip(&b.mesh.pos).map(|(p, q)| (*p - *q).len()).fold(0.0, f64::max);
+                    // Skin, hair and all that is no cloth stay as they are.
+                    let hard = a.name.starts_with("hair") || matches!(a.name, "body" | "face" | "neck" | "iris" | "shoes");
+                    assert!(if hard { most == 0.0 } else { most < 0.60 }, "{who}, {}: moved by {most:.3} m", a.name);
+                }
+            });
+        }
+    });
+}
+
+/// The same recipe gives the same folds.
+#[test]
+fn cloth_falls_the_same_way_every_time() {
+    let one = || {
+        let f = figure(design("girl", &["wear hoodie", "wear skirt pleats=false", "drape quick"]), "walk");
+        f.dressed(false).parts.iter().flat_map(|p| p.mesh.pos.iter().flat_map(|p| p.to_array())).collect::<Vec<f64>>()
+    };
+    let (a, b) = std::thread::scope(|s| { let (a, b) = (s.spawn(one), s.spawn(one)); (a.join().expect("a"), b.join().expect("b")) });
+    assert!(a == b);
+}
+
+/// No wind blows a hem up further than its cut allows, nor in between the legs: all round the hips it
+/// hangs lower than the shorts under it, as it does in still air.
+#[test]
+fn no_wind_uncovers_anybody() {
+    let low = |f: &Figure, m: &Model| {
+        let hips = f.rest().bones.iter().find(|b| b.name == "hips").expect("hips").at;
+        let mut out = [f64::MAX; 16];
+        let g = piece(m, "skirt");
+        for t in g.triangles() {
+            for (i, j) in (0..=3).flat_map(|i| (0..=3 - i).map(move |j| (i, j))) {
+                let k = [f64::from(i) / 3.0, f64::from(j) / 3.0, f64::from(3 - i - j) / 3.0];
+                let p = g.pos[t[0] as usize] * k[0] + g.pos[t[1] as usize] * k[1] + g.pos[t[2] as usize] * k[2];
+                let s = (((p.x - hips.x).atan2(p.z - hips.z) / std::f64::consts::TAU + 1.0).fract() * 16.0) as usize % 16;
+                out[s] = f64::min(out[s], p.y);
+            }
+        }
+        out.into_iter().fold(f64::MIN, f64::max)
+    };
+    std::thread::scope(|s| {
+        for (who, hem) in [("girl", 0.42), ("girl", 0.51), ("woman", 0.47)] {
+            let still = design(who, &[&format!("wear skirt hem={hem}"), "drape none"]);
+            let f = figure(still, "relaxed");
+            let (calm, crotch) = (low(&f, f.dressed(false)), f.dressed(false).bones.iter().find(|b| b.name == "leftUpperLeg").expect("leg").at.y);
+            for wind in ["0,0,60", "0,-60,30", "0,60,40", "60,0,30"] {
+                s.spawn(move || {
+                    let f = figure(design(who, &[&format!("wear skirt hem={hem}"), &format!("drape quick wind={wind}")]), "relaxed");
+                    let up = low(&f, f.dressed(false)) - calm;
+                    let room = (crotch - calm).max(0.0);
+                    assert!(up < 0.012 + 0.40 * room, "{who}, hem={hem}: a wind of {wind} lifts it by {:.0} mm", 1000.0 * up);
+                });
+            }
+        }
+    });
+}
+
+/// Folds are not painted: across a top of one colour the picture is as light in one place as in another.
+#[test]
+fn colours_have_no_folds_painted_on() {
+    std::thread::scope(|s| {
+        for (who, wear, name) in [("girl", "wear tshirt color=#c0c8d8", "top"), ("boy", "wear hoodie color=#c0c8d8", "top"), ("man", "wear pants color=#c0c8d8", "trousers"), ("woman", "wear dress color=#c0c8d8 pleats=false", "skirt")] {
+            s.spawn(move || {
+                let m = design(who, &[wear]).build();
+                let p = m.parts.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no {name}"));
+                let i = &m.toons[p.toon].image;
+                // The middle of the picture, in squares of a hand's breadth: collars, cuffs and hems lie outside.
+                let (n, px) = (i.w / 32, i.pixels());
+                let light: Vec<f64> = (0..32 * i.h / i.w)
+                    .flat_map(|y| (0..32).map(move |x| (x, y)))
+                    .filter(|(x, y)| (3..13).contains(x) && (0.40..0.62).contains(&(*y as f64 * n as f64 / i.h as f64)))
+                    .map(|(x, y)| {
+                        let all: Vec<f64> = (0..n * n).map(|k| { let c = px[(y * n + k / n) * i.w + x * n + k % n]; f64::from(c[0]) + f64::from(c[1]) + f64::from(c[2]) }).collect();
+                        all.iter().sum::<f64>() / all.len() as f64 / 765.0
+                    })
+                    .collect();
+                let mean = light.iter().sum::<f64>() / light.len() as f64;
+                let off = (light.iter().map(|l| (l - mean).powi(2)).sum::<f64>() / light.len() as f64).sqrt();
+                assert!(light.len() > 8 && off < 0.022, "{who}, {name}: patches differ by {off:.3} in {} places", light.len());
+            });
+        }
+    });
+}
+
+/// A file has the maps of the clothes: slopes, heights, and where it is dark, each as large as it says.
+#[test]
+fn files_have_maps_of_the_clothes() {
+    let parts = ["wear sweater", "wear skirt pattern=plaid"];
+    let file = figure(design("girl", &parts), "relaxed").file();
+    let (doc, bytes) = read(&file);
+    for name in ["top", "skirt"] {
+        let m = material(&doc, name);
+        let [n, o, h] = [&m["normalTexture"], &m["occlusionTexture"], &m["extras"]["displacementTexture"]].map(|t| picture(&doc, bytes, t));
+        assert!(n.w >= 512 && [&o, &h].iter().all(|p| (p.w, p.h) == (n.w, n.h)), "{name}: {}x{}", n.w, n.h);
+        let deep = m["extras"]["displacementScale"].as_f64().expect("scale");
+        assert!((0.0005..0.03).contains(&deep), "{name}: {deep} m deep");
+        assert!((m["extras"]["displacementBias"].as_f64().expect("bias") + 0.5 * deep).abs() < 1e-6);
+        // Slopes point out of the cloth, and there are some.
+        let px = &n.px;
+        assert!(px.iter().all(|p| p[2] > 127), "{name}: a slope looks into the cloth");
+        let steep = px.iter().filter(|p| p[0].abs_diff(128) > 12 || p[1].abs_diff(128) > 12).count();
+        assert!(steep * 20 > px.len(), "{name}: only {steep} places of {} lean", px.len());
+        let toon = &m["extensions"]["VRMC_materials_mtoon"]["shadingShiftTexture"];
+        assert!(toon["index"] == m["occlusionTexture"]["index"] && toon["scale"].as_f64() > Some(0.0));
+    }
+    assert!(material(&doc, "face")["normalTexture"].is_null() && material(&doc, "body")["normalTexture"].is_null(), "skin keeps its pictures");
+    let with = |more: &str| read(&figure(design("girl", &[&parts[..], &[more]].concat()), "relaxed").file()).0;
+    let (none, old) = std::thread::scope(|s| { let (a, b) = (s.spawn(|| with("file maps=false")), s.spawn(|| with("file version=0.0"))); (a.join().expect("a"), b.join().expect("b")) });
+    assert!(none["materials"].as_array().expect("materials").iter().all(|m| m["normalTexture"].is_null()));
+    let old = old["extensions"]["VRM"]["materialProperties"].as_array().expect("properties").iter().find(|m| m["name"] == "top").expect("top");
+    assert!(old["textureProperties"]["_BumpMap"].is_number() && old["textureProperties"]["_ShadingGradeTexture"].is_number());
+}
+
+/// A short skirt swings on bones of its own that keep out of the legs; a long one goes with the body.
+#[test]
+fn short_skirts_swing_in_files() {
+    let springs = |parts: &[&str]| {
+        let (doc, _) = read(&figure(design("girl", parts), "relaxed").file());
+        let all = doc["extensions"]["VRMC_springBone"]["springs"].as_array().expect("springs").clone();
+        let first = |s: &Value| doc["nodes"][s["joints"][0]["node"].as_u64().expect("node") as usize]["name"].as_str().unwrap_or_default().to_string();
+        all.iter().filter(|s| !first(s).starts_with("hair")).map(|s| (s["joints"].as_array().map_or(0, Vec::len), s["colliderGroups"].as_array().map_or(0, Vec::len))).collect::<Vec<_>>()
+    };
+    let [short, long, off, cape] = std::thread::scope(|s| {
+        [vec!["wear skirt hem=0.45"], vec!["wear dress hem=0.08"], vec!["wear skirt hem=0.45", "file swing=false"], vec!["wear pants", "wear cape hem=0.3"]].map(|p| s.spawn(move || springs(&p))).map(|h| h.join().expect("a file"))
+    });
+    assert!(short.len() >= 6 && short.iter().all(|s| s.0 >= 2 && s.1 >= 1), "{short:?}");
+    assert!(long.is_empty() && off.is_empty(), "{long:?} {off:?}");
+    assert!(cape.len() >= 4, "{cape:?}");
+}
+
+/// Each fabric has a surface of its own and falls its own way; what is no cloth takes none.
+#[test]
+fn every_fabric_is_another_one() {
+    // Silk and satin are as smooth as each other and shine differently.
+    let seen: Vec<(&str, u64, String)> = std::thread::scope(|s| {
+        FABRICS.map(|(name, _)| s.spawn(move || {
+            let m = design("woman", &[&format!("wear skirt pleats=false fabric={name}")]).build();
+            let toon = m.parts.iter().find(|p| p.name == "skirt").expect("skirt").toon;
+            (name, m.map(toon).unwrap_or_else(|| panic!("{name}: no heights")).height.digest(), format!("{:?}", m.stuff(toon, &m.toons[toon])))
+        })).into_iter().map(|h| h.join().expect("a garment")).collect()
+    });
+    for (i, a) in seen.iter().enumerate() {
+        assert!(seen[..i].iter().all(|b| (a.1, &a.2) != (b.1, &b.2)), "{} is like another one of {seen:?}", a.0);
+    }
+    assert!(seen.iter().map(|s| s.1).collect::<std::collections::HashSet<_>>().len() >= FABRICS.len() - 1);
+    let feel = |f: &str| design("woman", &[&format!("wear skirt fabric={f}")]).feels()("skirt");
+    let (silk, leather) = (feel("silk"), feel("leather"));
+    assert!(silk.fold < leather.fold && silk.weight < leather.weight, "silk is softer and lighter than leather");
+    let mut c = base("girl").expect("base");
+    let e = c.apply(&part("wear skirt fabric=tin")).expect_err("no such cloth");
+    assert!(e.contains("cotton") && e.contains("leather"), "{e}");
+    assert!(c.apply(&part("wear loafers fabric=silk")).expect_err("no cloth").contains("fabric"));
+    // Another garment brings its own cloth.
+    let m = |parts: &[&str]| design("girl", parts).build().toons.iter().map(|t| t.image.digest()).collect::<Vec<_>>();
+    assert!(m(&["wear shirt fabric=velvet", "wear hoodie"]) == m(&["wear hoodie"]));
+}
+
+/// Lights by name change the picture, `flat` gives two plain tones, and skin takes light in.
+#[test]
+fn a_picture_has_its_light() {
+    let shot = |parts: &[&str]| figure(design("girl", &[parts, &["drape none"]].concat()), "relaxed").picture(&[], &[], "front@0,0,1.28,0.75", 200).expect("a picture");
+    let all: Vec<Vec<u8>> = std::thread::scope(|s| {
+        let asked: [&[&str]; 9] = [&[], &["photo look=flat"], &["photo light=sunset"], &["photo light=night"], &["photo light=30,40"], &["photo shadow=0"], &["photo skin=0"], &["photo occlusion=0"], &["photo floor=false background=clear"]];
+        asked.map(|p| s.spawn(move || shot(p))).into_iter().map(|h| h.join().expect("a picture")).collect()
+    });
+    for (i, a) in all.iter().enumerate() {
+        assert!(all[..i].iter().all(|b| a != b), "picture {i} is the same as one before");
+        assert!(sculta_core::picture::read_png(a).is_ok(), "picture {i} cannot be read");
+    }
+    let mut c = base("girl").expect("base");
+    assert!(c.apply(&part("photo light=candle")).expect_err("no such light").contains("sunset"));
+    assert!(c.apply(&part("photo look=oil")).expect_err("no such look").contains("flat"));
+    assert!(c.apply(&part("drape wind=0,0,90")).is_err() && Part::new("drape", Some("gone".into()), Vec::new()).is_err());
+}
+
+/// What is written as a picture is read as the same one: with and without holes, and grey.
+#[test]
+fn pictures_are_written_without_loss() {
+    use sculta_anime::paint::Image;
+    let (w, h) = (97, 61);
+    for kind in 0..4_usize {
+        let px: Vec<[u8; 4]> = (0..w * h).map(|i| {
+            let (x, y) = (i % w, i / w);
+            let n = ((i as u32).wrapping_mul(2_654_435_761) >> 13) as u8;
+            match kind { 0 => [n, n, n, 255], 1 => [(x * 2) as u8, (y * 4) as u8, n, 255], 2 => [n, 7, (x + y) as u8, n | 1], _ => [40, 80, 120, 255] }
+        }).collect();
+        let p = sculta_core::picture::read_png(&Image::from_rgba(w, h, px.clone()).png()).expect("a png");
+        assert!((p.w, p.h) == (w, h) && p.px == px, "kind {kind}");
+    }
+}

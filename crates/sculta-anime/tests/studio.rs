@@ -340,3 +340,46 @@ fn questions_that_make_no_sense_are_answered_with_words() {
     assert!(bad(json!({ "do": "make", "parts": [["prop", "head", { "file": "hat.glb" }]] })).contains("hat.glb"));
     assert!(bad(json!({ "do": "sing" })).contains("sing"));
 }
+
+#[test]
+fn the_desk_tells_the_maps_of_the_clothes() {
+    let mut d = Desk::default();
+    make(&mut d, &[json!(["wear", "sweater", {}]), json!(["wear", "skirt", {}])], false);
+    let (r, data) = ask(&mut d, json!({ "do": "weave" }));
+    let all = r["weaves"].as_array().expect("maps").clone();
+    let top = all.iter().find(|w| w["name"] == "top").expect("top");
+    let (at, n, side) = (top["at"][0].as_u64().expect("place") as usize, top["at"][1].as_u64().expect("length") as usize, |k: &str| top[k].as_u64().expect("side") as usize);
+    assert_eq!(n, 4 * side("w") * side("h"));
+    let px: Vec<&[u8]> = data[at..at + n].chunks_exact(4).collect();
+    // Slopes look out of the cloth; how open a place is differs from one to the next.
+    assert!(px.iter().all(|p| p[2] > 127) && px.iter().any(|p| p[3] > 240) && px.iter().any(|p| p[3] < 200));
+    // What the page has is not sent again.
+    let known: Vec<Value> = all.iter().map(|w| w["id"].clone()).collect();
+    let (again, data) = ask(&mut d, json!({ "do": "weave", "known": known }));
+    assert!(data.is_empty() && again["weaves"].as_array().expect("maps").iter().all(|w| w["at"].is_null()));
+}
+
+#[test]
+fn the_desk_takes_a_final_picture() {
+    let d = &mut Desk::default();
+    // The camera is told from the hips. Nothing has to be on the desk.
+    let q = |more: Value| {
+        let mut q = json!({ "do": "take", "base": "girl", "parts": [["wear", "tshirt", {}], ["wear", "shorts", {}], ["photo", Value::Null, { "background": "clear" }], ["drape", "quick", {}]], "joints": [["leftUpperArm", 0, 0, -70], ["rightUpperArm", 0, 0, 70]], "eye": [0.4, 0.1, 4.6], "at": [0, -0.1, 0], "lens": 22, "w": 90, "h": 120 });
+        more.as_object().expect("keys").iter().for_each(|(k, v)| q[k] = v.clone());
+        q
+    };
+    let (r, a) = ask(d, q(json!({})));
+    assert_eq!((r["w"].as_u64(), r["h"].as_u64(), a.len()), (Some(90), Some(120), 4 * 90 * 120));
+    let solid = |a: &[u8]| a.chunks_exact(4).map(|p| p[3] > 128).collect::<Vec<bool>>();
+    let there = solid(&a);
+    let row = |y: usize| there[y * 90..(y + 1) * 90].iter().filter(|p| **p).count();
+    assert!(!there[0] && there[60 * 90 + 45] && row(2) == 0 && (0..120).any(|y| row(y) > 12), "the figure stands in the middle");
+    // From nearer it fills more of the picture; another pose is another picture.
+    let (_, near) = ask(d, q(json!({ "eye": [0.2, 0.1, 2.3] })));
+    assert!(solid(&near).iter().filter(|p| **p).count() > 2 * there.iter().filter(|p| **p).count());
+    let (_, up) = ask(d, q(json!({ "joints": [["leftUpperArm", 0, 0, 40]] })));
+    assert!(solid(&up) != there);
+    for bad in [json!({ "eye": [0, 0, 0], "at": [0, 0, 0] }), json!({ "w": 4096, "h": 4096 }), json!({ "eye": "there" }), json!({ "joints": [[1, 2]] })] {
+        assert!(d.call(&q(bad.clone()).to_string()).is_err(), "{bad}");
+    }
+}
