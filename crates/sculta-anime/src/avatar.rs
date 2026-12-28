@@ -133,6 +133,9 @@ impl Figure {
         if o.track {
             self.design.character.track(&mut m);
         }
+        if o.swing {
+            crate::dangle::hang(&mut m, &self.design.character.wall());
+        }
         // One picture for everything has no room for maps.
         if o.maps && o.atlas == 0 {
             m.baked = self.maps().clone();

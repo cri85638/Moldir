@@ -9,6 +9,7 @@ pub mod cache;
 pub mod canvas;
 pub mod character;
 pub mod cloth;
+pub mod dangle;
 pub mod drape;
 pub mod eyes;
 pub mod fabric;
