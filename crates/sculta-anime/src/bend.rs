@@ -65,7 +65,7 @@ impl Bend {
         let high = (f.crown - 1.0) * beyond(p.y - 0.50);
         // The cheeks stand out forwards and to the side, the corner of the jaw to the side and, on
         // a strong one, down. An eye goes with the skin before it, or it would come through.
-        let beside = v(q.x, q.y, self.front.as_ref().map_or(q.z, |d| d.depth(q.x, q.y, q.z)));
+        let beside = v(q.x, q.y, self.front.as_ref().map_or(q.z, |d| d.depth(q.x, q.y, q.z).max(q.z)));
         let cheek = 0.36 * (f.cheeks - 1.0) * pull(beside, [0.285, 0.225, -0.070], 0.02, 0.27);
         // A strong one widens all of the lower face, a slender one is drawn in below the ears.
         let jaw = if f.jaw > 1.0 { 0.30 * (f.jaw - 1.0) * pull(q, [0.250, 0.115, -0.190], 0.03, 0.26) } else { 0.27 * (f.jaw - 1.0) * pull(q, [0.275, 0.160, -0.200], 0.02, 0.215) };
