@@ -21,7 +21,12 @@ pub struct Point {
     pub arm: f64,
     pub leg: f64,
     pub pull: Vec<(u8, f64)>,
+    /// Where it lies in the flat panels it is part of, in metres, once they are laid out.
+    pub flat: [[f64; 2]; PANELS],
 }
+
+/// Front and back of the trunk with the legs, front and back of a sleeve.
+pub const PANELS: usize = 4;
 
 impl Point {
     /// Adds up pulls of the same bone.
@@ -53,7 +58,7 @@ impl Point {
         // Round a leg the way may pass its end.
         let first = of[0].0.leg;
         let near = |a: f64| a - ((a - first) / std::f64::consts::TAU).round() * std::f64::consts::TAU;
-        Self { at: place(&|p| p.at), skin: place(&|p| p.skin), out: place(&|p| p.out), way: sum(&|p| p.way), share: sum(&|p| p.share), arm: sum(&|p| p.arm), leg: sum(&|p| near(p.leg)), pull }
+        Self { at: place(&|p| p.at), skin: place(&|p| p.skin), out: place(&|p| p.out), way: sum(&|p| p.way), share: sum(&|p| p.share), arm: sum(&|p| p.arm), leg: sum(&|p| near(p.leg)), pull, flat: std::array::from_fn(|k| [0, 1].map(|c| sum(&|p| p.flat[k][c]))) }
     }
 }
 
@@ -80,6 +85,7 @@ impl Cloth {
                 arm: net.arm[i],
                 leg: net.turn[i][1],
                 pull: net.skin[i].iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1))).collect(),
+                flat: [[0.0; 2]; PANELS],
             })
             .collect();
         let faces = net.faces.iter().filter(|q| q.iter().all(|i| keep(&points[*i as usize]))).map(|q| if q[2] == q[3] { q[..3].to_vec() } else { q.to_vec() }).collect();
@@ -420,6 +426,67 @@ impl Cloth {
         }
     }
 
+    /// Spreads each panel out flat, as a pattern for sewing is: no thread gets longer than another, so
+    /// that a print is as large on a shoulder as on the back. `panel` sorts the faces and `start` says
+    /// roughly where a point lies in one. The middle line stays straight.
+    pub fn flatten(&mut self, panel: impl Fn(&[&Point]) -> usize, start: impl Fn(usize, &Point) -> [f64; 2]) {
+        struct Face { n: [usize; 3], flat: [[f64; 2]; 3], much: f64 }
+        let sorted: Vec<usize> = self.faces.iter().map(|f| panel(&f.iter().map(|i| &self.points[*i as usize]).collect::<Vec<_>>())).collect();
+        for k in 0..PANELS {
+            let mut faces: Vec<Face> = Vec::new();
+            for f in self.faces.iter().zip(&sorted).filter(|(_, p)| **p == k).map(|(f, _)| f) {
+                for i in 1..f.len() - 1 {
+                    let n = [f[0], f[i], f[i + 1]].map(|i| i as usize);
+                    let p = n.map(|i| self.points[i].skin);
+                    let (a, b) = (p[1] - p[0], p[2] - p[0]);
+                    let (l, area) = (a.len(), a.cross(b).len());
+                    if l < 1e-7 || area < 1e-10 { continue }
+                    faces.push(Face { n, flat: [[0.0, 0.0], [l, 0.0], [a.dot(b) / l, area / l]], much: area.sqrt() });
+                }
+            }
+            if faces.is_empty() { continue }
+            let mut at: Vec<[f64; 2]> = self.points.iter().map(|p| start(k, p)).collect();
+            // Panels are seen from outside, or their faces would have to turn over.
+            let way: f64 = faces.iter().map(|f| { let q = f.n.map(|i| at[i]); ((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])).signum() * f.much }).sum::<f64>().signum();
+            faces.iter_mut().for_each(|f| f.flat[2][1] *= way);
+            let line: Vec<bool> = self.points.iter().map(|p| p.skin.x == 0.0).collect();
+            let mean = |at: &[[f64; 2]]| { let (s, n) = faces.iter().flat_map(|f| f.n).fold((0.0, 0.0), |(s, n), i| (s + at[i][1], n + 1.0)); s / n };
+            let high = mean(&at);
+            let mut old = at.clone();
+            for round in 0..140 {
+                let mut sum = vec![[0.0_f64; 3]; at.len()];
+                for f in &faces {
+                    let q = f.n.map(|i| at[i]);
+                    let mid = |p: &[[f64; 2]; 3]| [0, 1].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.0);
+                    let (c, d) = (mid(&q), mid(&f.flat));
+                    let (mut re, mut im) = (0.0, 0.0);
+                    for (q, x) in q.iter().zip(&f.flat) {
+                        let (a, b) = ([q[0] - c[0], q[1] - c[1]], [x[0] - d[0], x[1] - d[1]]);
+                        re += a[0] * b[0] + a[1] * b[1];
+                        im += a[1] * b[0] - a[0] * b[1];
+                    }
+                    let l = re.hypot(im).max(1e-18);
+                    let (re, im) = (re / l, im / l);
+                    for (i, x) in f.n.iter().zip(&f.flat) {
+                        let b = [x[0] - d[0], x[1] - d[1]];
+                        let s = &mut sum[*i];
+                        s[0] += f.much * (c[0] + re * b[0] - im * b[1]);
+                        s[1] += f.much * (c[1] + im * b[0] + re * b[1]);
+                        s[2] += f.much;
+                    }
+                }
+                let swing = if round < 125 { 0.85 } else { 0.0 };
+                for (((p, s), o), line) in at.iter_mut().zip(&sum).zip(&mut old).zip(&line).filter(|x| x.0.0.1[2] > 0.0) {
+                    let go = [s[0] / s[2], s[1] / s[2]];
+                    let new = [if *line { 0.0 } else { go[0] + swing * (p[0] - o[0]) }, go[1] + swing * (p[1] - o[1])];
+                    (*o, *p) = (*p, new);
+                }
+            }
+            let off = high - mean(&at);
+            for f in &faces { for i in f.n { self.points[i].flat[k] = [at[i][0], at[i][1] + off] } }
+        }
+    }
+
     /// Edges that belong to one face alone, as that face runs, without the middle line.
     fn rim(&self) -> Vec<(u32, u32)> {
         let mut used: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
@@ -536,7 +603,10 @@ impl Cloth {
     }
 
     /// Lifts it off what it lies on.
-    pub fn raise(&mut self, by: f64) {
+    pub fn raise(&mut self, by: f64) { self.raise_as(|_| by) }
+
+    /// The same by as much as `by` says for each point.
+    pub fn raise_as(&mut self, by: impl Fn(&Point) -> f64) {
         let mut sum = vec![Vec3::ZERO; self.points.len()];
         for f in &self.faces {
             let p: Vec<Vec3> = f.iter().map(|i| self.points[*i as usize].at).collect();
@@ -544,7 +614,7 @@ impl Cloth {
             f.iter().for_each(|i| sum[*i as usize] += n);
         }
         for (p, n) in self.points.iter_mut().zip(sum) {
-            let q = p.at + n.normalized() * by;
+            let q = p.at + n.normalized() * by(p);
             p.at = if p.at.x == 0.0 { v(0.0, q.y, q.z) } else { q };
         }
     }

@@ -135,6 +135,7 @@ impl Default for Character {
                 apron: None,
                 cape: None,
                 swim: None,
+                suits: [None; 2],
             },
             glasses: None,
             cat_ears: false,
@@ -177,7 +178,7 @@ impl Character {
             face.look = 0;
         }
         if !Figure::new(shape).whole() {
-            (outfit.swim, tan) = (None, None);
+            (outfit.swim, outfit.suits, tan) = (None, [None; 2], None);
             if outfit.top == Top::None {
                 outfit.top = Top::Shirt;
             }
@@ -230,7 +231,8 @@ impl Character {
         let whole = fig.whole();
         let collar = self.collar(&fig);
         let (body, patches) = made_once(format!("skin {:?} {:?} {collar:?}", self.shape, self.outfit.in_form()), || {
-            let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot() || tailor.own_feet(), &collar, |p| whole || tailor.shows_skin(p));
+            let suits = tailor.fits();
+            let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot() || tailor.own_feet(), &collar, |p| if whole { !tailor.suited(&suits, p) } else { tailor.shows_skin(p) });
             if tailor.own_feet() {
                 tailor.into_shoes(&mut body);
             }

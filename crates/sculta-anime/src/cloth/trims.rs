@@ -385,7 +385,7 @@ impl Tailor<'_> {
 
     /// A bow on `at` facing `n`, with two ends that hang from its knot along `falls`: where a place
     /// lies `t` of the way down on one side.
-    fn tied(at: Vec3, n: Vec3, r: f64, wide: f64, falls: &dyn Fn(f64, f64, f64) -> Vec3) -> Mesh {
+    pub(super) fn tied(at: Vec3, n: Vec3, r: f64, wide: f64, falls: &dyn Fn(f64, f64, f64) -> Vec3) -> Mesh {
         let x = Vec3::Y.cross(n).normalized();
         let up = n.cross(x);
         let mut m = bow(Vec3::ZERO, r).mapped(|p| at + x * p.x + up * p.y + n * p.z);
@@ -412,7 +412,7 @@ impl Tailor<'_> {
     }
 
     /// The colour of a bow with creases that fan out from its knot; its ends lie at the left.
-    fn tied_image(c: Rgb) -> Image {
+    pub(super) fn tied_image(c: Rgb) -> Image {
         let dark = shade_of(c);
         Image::paint(256, 256, move |u, w| {
             if u < 0.13 {

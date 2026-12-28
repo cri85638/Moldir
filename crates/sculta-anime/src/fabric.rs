@@ -25,9 +25,12 @@ pub enum Fabric {
     Tweed,
     Suede,
     Lycra,
+    Neoprene,
+    Terry,
+    Crochet,
 }
 
-pub const FABRICS: [(&str, Fabric); 17] = [
+pub const FABRICS: [(&str, Fabric); 20] = [
     ("cotton", Fabric::Cotton),
     ("linen", Fabric::Linen),
     ("denim", Fabric::Denim),
@@ -45,6 +48,9 @@ pub const FABRICS: [(&str, Fabric); 17] = [
     ("tweed", Fabric::Tweed),
     ("suede", Fabric::Suede),
     ("lycra", Fabric::Lycra),
+    ("neoprene", Fabric::Neoprene),
+    ("terry", Fabric::Terry),
+    ("crochet", Fabric::Crochet),
 ];
 
 pub const NAMES: [&str; FABRICS.len()] = {
@@ -67,7 +73,8 @@ impl Fabric {
 
     /// The scan of it.
     pub fn tile(self) -> Option<&'static crate::weave::Tile> {
-        crate::weave::tile(self.name())
+        // Those without a scan of their own show the threads of what comes nearest.
+        crate::weave::tile(match self { Fabric::Neoprene => "jersey", Fabric::Terry => "fleece", Fabric::Crochet => "knit", f => f.name() })
     }
 
     /// How much of the light and dark of the threads of its scan shows in its colour: scans of dyed cloth
@@ -108,6 +115,9 @@ impl Fabric {
             Fabric::Sweat => Stuff { sheen: 0.14, edge: 0.30, shine: 0.0, ..s },
             Fabric::Tweed => Stuff { sheen: 0.16, edge: 0.28, shine: 0.0, ..s },
             Fabric::Suede => Stuff { sheen: 0.34, edge: 0.28, shine: 0.0, ..s },
+            Fabric::Neoprene => Stuff { sheen: 0.08, edge: 0.20, form: 0.16, shine: 0.10, tight: 9.0, metal: 0.05, ..s },
+            Fabric::Terry => Stuff { sheen: 0.22, edge: 0.36, shine: 0.0, ..s },
+            Fabric::Crochet => Stuff { sheen: 0.10, edge: 0.28, shine: 0.0, ..s },
             Fabric::Lycra => Stuff { sheen: 0.05, edge: 0.18, form: 0.20, shine: 0.26, tight: 18.0, metal: 0.25, ..s },
         }
     }
@@ -134,6 +144,9 @@ impl Fabric {
             Fabric::Sweat => f(0.224, [45.0, 210.0, 20.0], 7.0, 0.00180, 0.50, 0.15, [0.130, 0.040]),
             Fabric::Tweed => f(0.360, [600.0, 800.0, 45.0], 22.0, 0.00140, 0.50, 0.50, [0.070, 0.014]), // *
             Fabric::Suede => f(0.500, [2000.0, 2000.0, 400.0], 45.0, 0.00090, 0.55, 0.60, [0.060, 0.008]), // *
+            Fabric::Neoprene => f(0.620, [90.0, 160.0, 60.0], 60.0, 0.00300, 0.50, 0.30, [0.0, 0.0]), // *
+            Fabric::Terry => f(0.420, [400.0, 600.0, 40.0], 20.0, 0.00300, 0.60, 0.30, [0.090, 0.022]), // *
+            Fabric::Crochet => f(0.240, [40.0, 120.0, 18.0], 4.0, 0.00250, 0.50, 0.10, [0.130, 0.040]), // *
             Fabric::Lycra => f(0.204, [44.0, 150.0, 30.0], 10.0, 0.00060, 0.35, 0.05, [0.0, 0.0]),
         }
     }

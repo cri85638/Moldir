@@ -10,17 +10,20 @@ use crate::paint::{edge, hex, mix3, oval, stroke, times, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
+mod beach;
 mod coat;
 mod drawn;
 mod kimono;
 mod layers;
 mod medieval;
 pub mod relief;
+mod suit;
 mod swim;
 mod trims;
 mod weave;
 pub use drawn::{Cloth as On, Neckline, Print};
 pub use layers::{Apron, Cape, Layer, Over};
+pub use suit::{suit_colors, Suit, BOTTOMS as SWIM_BOTTOMS, RASH, TOPS as SWIM_TOPS, TRUNKS, WETSUITS, WHOLE};
 pub use swim::{Swim, SwimCut};
 pub use trims::{beside, Kind, Place, Trim, PLACES};
 pub(crate) use trims::{frilled, ruffle};
@@ -167,6 +170,8 @@ pub struct Outfit {
     pub cape: Option<Cape>,
     /// A swimsuit on the skin, under everything else.
     pub swim: Option<Swim>,
+    /// The same for all other cuts: what covers the chest, or all of the body, and what is worn below.
+    pub suits: [Option<Suit>; 2],
     /// What top, bottom, jacket and coat (or cape, or apron) are made of; none for the usual cloth.
     pub fabric: [Option<Fabric>; 4],
 }
@@ -191,7 +196,8 @@ impl Outfit {
             coat: self.coat.map(|c| Coat { color: GREY, trim: GREY, ..c }),
             belt: self.belt.map(|_| GREY),
             sole_color: GREY,
-            swim: self.swim.map(|s| Swim { color: GREY, trim: GREY, ..s }),
+            swim: self.swim.map(|s| Swim { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..s }),
+            suits: self.suits.map(|s| s.map(|s| Suit { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..s })),
             trims: self.trims.iter().map(|t| Trim { color: GREY, ..*t }).collect(),
             layer: self.layer.map(|l| Layer { color: GREY, trim: GREY, ..l }),
             apron: self.apron.map(|a| Apron { color: GREY, trim: GREY, ..a }),
@@ -217,7 +223,8 @@ impl Outfit {
             coat: self.coat.map(|c| Coat { color: NO, trim: NO, ..c }),
             belt: self.belt.map(|_| NO),
             sole_color: NO,
-            swim: self.swim.map(|s| Swim { color: NO, trim: NO, ..s }),
+            swim: self.swim.map(|s| Swim { color: NO, trim: NO, ink: None, ..s }),
+            suits: self.suits.map(|s| s.map(|s| Suit { color: NO, trim: NO, ink: None, ..s })),
             trims: self.trims.iter().map(|t| Trim { color: NO, ..*t }).collect(),
             layer: self.layer.map(|l| Layer { color: NO, trim: NO, ..l }),
             apron: self.apron.map(|a| Apron { color: NO, trim: NO, ..a }),
@@ -829,9 +836,16 @@ impl Tailor<'_> {
     }
 
     /// Both halves of what was cut from the left half of the skin.
-    fn both(&self, mut m: Mesh) -> Mesh {
+    fn both(&self, m: Mesh) -> Mesh {
+        let mut other = m.clone();
+        other.uv.iter_mut().for_each(|u| u[0] = 1.0 - u[0]);
+        self.halves(m, other)
+    }
+
+    /// The same for two that need not be alike: both are given as left halves.
+    fn halves(&self, mut m: Mesh, mut other: Mesh) -> Mesh {
         // The middle line belongs to both: pulled by one side more, it would open in a pose.
-        for (s, _) in m.skin.iter_mut().zip(&m.pos).filter(|(_, p)| p.x == 0.0) {
+        for (s, _) in [&mut m, &mut other].into_iter().flat_map(|m| m.skin.iter_mut().zip(&m.pos)).filter(|(_, p)| p.x == 0.0) {
             let mut w: Vec<(u8, f64)> = Vec::new();
             for (b, k) in s.iter().flat_map(|e| [(e.0, f64::from(e.1)), (self.pair(e.0), f64::from(e.1))]) {
                 match w.iter_mut().find(|e| e.0 == b) {
@@ -841,8 +855,7 @@ impl Tailor<'_> {
             }
             *s = crate::body::pack(w);
         }
-        let mut other = m.mirrored();
-        other.uv.iter_mut().for_each(|u| u[0] = 1.0 - u[0]);
+        let mut other = other.mirrored();
         other.skin.iter_mut().for_each(|s| s.iter_mut().for_each(|e| e.0 = self.pair(e.0)));
         m.append(&other);
         m
@@ -912,7 +925,7 @@ impl Tailor<'_> {
         let trunk = format!("{:?}", Outfit { flare: 1.0, hem: 0.0, socks: 0.0, shoes: Shoes::None, ..o.in_form() });
         let legs = format!("{:?}", Outfit { sleeve: 0.0, puff: 0.0, fit: 1.0, neckline: None, ..o.in_form() });
         let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {}", match what { "upper" => &trunk, "lower" => &legs, _ => &form }), || sew(&mut out));
-        step("swimsuit", format!("{:?}", o.swim), &|out| self.swimsuit(out));
+        step("swimsuit", format!("{:?} {:?}", o.swim, o.suits), &|out| self.suits(out));
         step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
         step("lower", format!("{:?}", (o.bottom_color, o.ink[1])), &|out| self.lower(out));
         step("upper", format!("{:?}", (o.top_color, o.trim, o.neck_color, o.ink[0], o.bottom_color, o.belt)), &|out| self.upper(out));

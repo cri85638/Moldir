@@ -74,9 +74,12 @@ impl Flat {
         [u * self.size[0], w * self.size[1]]
     }
 
+    /// What a picture says that shows it.
+    pub(super) fn told(&self) -> Laid { Laid { fabric: self.fabric, way: Way::Flat(*self) } }
+
     /// A colour of the cloth, where its threads show.
     pub(super) fn on(&self, p: Rgb) -> Rgb {
-        crate::weave::note(Laid { fabric: self.fabric, way: Way::Flat(*self) });
+        crate::weave::note(self.told());
         self.fabric.on(p)
     }
 }
