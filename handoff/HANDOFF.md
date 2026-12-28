@@ -73,7 +73,9 @@ El diseño está en `docs/superpowers/specs/2026-12-28-ropa-real-design.md`, con
 
 - Un vestido largo y estrecho no da para pasos de 30° por pierna: en vivo la tela se estira más de lo que aguantaría una de verdad (se ve roja en «Ajuste»).
 
-**Comprobado:** 196 tandas de pruebas de `sculta-anime` y `sculta-lang`; fallan solo las cuatro de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`). `npm test`, bien. La página (`todas.sh` y `viva.mjs`), @@PAGINA@@.
+**Comprobado:** 196 tandas de pruebas de `sculta-anime` y `sculta-lang`; fallan solo las cuatro de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`). `npm test`, bien. La página: `viva.mjs` y las 26 de `todas.sh`, sin errores; `fino.mjs` pasa sola y se queda sin tiempo si corre con otras dos (también con la página de la ronda 27). El `.vrm` de la página y el de la línea de comandos **ya no son idénticos**: los pliegues de la tela van en la malla y la aritmética del navegador los deja hasta 4 mm distintos. Es normal, no un fallo.
+
+**Ya estaba así y sigue pendiente:** con el traje de baño, al correr, `traje.mjs` cuenta hasta 11 de 82 puntos donde la piel cambia el color de la tela que tiene delante. Con reloj fijo da lo mismo, punto por punto, en la página de la ronda 27; en esos puntos la malla del traje está por delante de la piel, así que puede ser el contorno o la sombra, pero no se ha buscado.
 
 **Tiempos y pesos:** la skill con un personaje medieval (semilla `prueba`), en la misma máquina: 32 s con la ronda 27 y 19 s ahora. No se llegó a los 10 s que se buscaban; lo que queda está repartido entre pintar, la tela y la luz, sin un culpable claro. `wasm/sculta.wasm`, 7,9 MB (antes 6,8; las telas escaneadas son 0,8).
 
