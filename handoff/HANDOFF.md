@@ -71,7 +71,13 @@ El diseño, con los sistemas libres que se miraron y por qué se hizo uno propio
 - Con el brazo muy doblado la manga del suéter deja un borde irregular en el codo. La sisa del chaleco, igual.
 - Alguna pierna de pantalón y manga muy doblada queda con unos pocos puntos dentro del cuerpo (menos del 1 %, no se ven).
 
-@@CHECKS@@
+**Comprobado:** pruebas de Rust de personajes (137 grupos con `clothes.rs`, nueva, y tres pruebas más en `studio.rs` y `character.rs`), lenguaje y CLI: todo bien salvo los fallos de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`, `ledger_cli…`; en el espacio completo también `mcp_jsonrpc_lists…`, `text3d_names…` y, si la máquina va cargada, `test_seeded_extreme…` y `rfc_013_50k…`, que miden tiempo). `npm test`: bien. Página: `todas.sh` completo sin errores; el `.vrm` de la página y el de la línea de comandos son iguales. Una prueba cambió: `muscles_show_on_chest_and_arms` medía puntos sueltos de la malla y ahora mide la superficie.
+
+**Tiempos y pesos:** un personaje con la skill, 19 s (antes 10). Foto final en la página, de 10 a 20 s. `wasm/sculta.wasm`, 6,8 MB (antes 5,05): `sculta-anime` va compilado para velocidad dentro de él (`Cargo.toml`), porque para tamaño tardaba 42 s. `check_budgets.py` ya fallaba antes por ese archivo.
+
+**Al mirar la tela:** sirve `S/tools/foto.sh salida ancho vistas "girl | wear … | wear …"` (siempre vestidos; dice cuántos puntos quedan dentro del cuerpo). `quien`, `chaleco`, `cintura`, `viento` y `pecho` (en `S/lab`) miden lo que cada nombre dice, solo con números.
+
+**Falta:** que el dueño lo vea. Si le gusta, juntar la rama con `god`.
 
 ### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `god`). SIN REVISAR por el dueño
 

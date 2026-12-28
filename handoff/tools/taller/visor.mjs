@@ -1,0 +1,4 @@
+// La página de la skill con un personaje vestido: node visor.mjs archivo.html salida.png [escala] [x,y,ancho,alto del recorte]
+import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); const [page, out, k = '1', clip] = process.argv.slice(2);
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: +k }); p.on('pageerror', (e) => console.log('ERROR', e.message)); await p.goto(`file://${page}`); await p.waitForTimeout(+k > 1 ? 14000 : 7000);
+const [x, y, width, height] = (clip ?? '0,0,900,900').split(',').map(Number); await p.screenshot({ path: out, clip: { x, y, width, height } }); await b.close();

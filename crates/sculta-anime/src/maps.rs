@@ -203,7 +203,9 @@ pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>>
         // Furrows of threads, valleys of folds, and what stands before the cloth.
         let (near, wide) = (soft(&z, w, h, (w / 340).max(1)), soft(&z, w, h, (w / 60).max(2)));
         let round = soft(&laid(&part.mesh, &open[k], w, h, 1.0), w, h, (w / 128).max(1));
-        let occlusion = (0..w * h).map(|i| grey((1.0 - 620.0 * (near[i] - z[i]).max(0.0) - 210.0 * (wide[i] - z[i]).max(0.0)).max(0.25) * round[i])).collect();
+        // A viewer with two tones shows a dark valley as a stain, so folds hardly darken: their slopes draw them.
+        let valley = |i: usize| { let d = 160.0 * (wide[i] - z[i]).max(0.0); 0.20 * d / (0.35 + d) };
+        let occlusion = (0..w * h).map(|i| grey((1.0 - 620.0 * (near[i] - z[i]).max(0.0) - valley(i)).max(0.25) * round[i])).collect();
         out[part.toon] = Some(Baked { normal: Image::from_rgba(w, h, normal), height, deep: f64::from(deep), occlusion: Image::from_rgba(w, h, occlusion) });
     }
     out
