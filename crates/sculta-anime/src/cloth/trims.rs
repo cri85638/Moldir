@@ -166,10 +166,18 @@ impl Tailor<'_> {
             let cover = self.pleated();
             return Some(Box::new(move |a, s| cover.at(a, f.y(s))));
         }
-        let (cover, deep, band) = (self.smooth_cover(), self.smooth_folds(), self.band());
+        Some(Box::new(self.smooth_face()))
+    }
+
+    /// Where something lies that is worn over the skirt: on its waves, not in them.
+    pub(super) fn over_skirt(&self) -> Option<Box<dyn Fn(f64, f64) -> Vec3 + '_>> {
+        let (f, o) = (self.fig, self.outfit);
+        let face = self.skirt_face()?;
+        if !o.smooth { return Some(face) }
+        let (cover, deep, band) = (self.smooth_cover(), self.smooth_folds().1, self.band());
         Some(Box::new(move |a, s| {
-            let wave = (9.0 * a + 0.8 * (2.0 * a).sin()).cos();
-            cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * (cover.far(a, f.y(s)) * deep * ramp(band - 0.030, o.hem, s) * wave)
+            let down = ((0.600_f64.min(band - 0.010) - s) / (0.600 - o.hem).max(0.02)).clamp(0.0, 1.0).raised(0.75);
+            cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * (cover.far(a, f.y(s)) * 0.9 * deep * down)
         }))
     }
 

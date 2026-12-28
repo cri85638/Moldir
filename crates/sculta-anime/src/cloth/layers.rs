@@ -249,7 +249,7 @@ impl Tailor<'_> {
         let (f, o) = (self.fig, self.outfit);
         let worn = matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard | Top::None);
         let top = if worn { None } else { self.form(c).4 };
-        let skirt = (o.bottom == Bottom::Skirt && !worn).then(|| if o.smooth { (self.smooth_cover(), 1.0 + self.smooth_folds()) } else { (self.pleated(), 1.0) });
+        let skirt = (o.bottom == Bottom::Skirt && !worn).then(|| if o.smooth { (self.smooth_cover(), 1.0 + 1.4 * self.smooth_folds().1) } else { (self.pleated(), 1.0) });
         let mut seat = f.torso(0.0082);
         seat.0.iter_mut().for_each(|r| r[1] += 0.002);
         let seat = crate::drape::Cover::of(f, &seat);
@@ -417,13 +417,13 @@ impl Tailor<'_> {
         // The side towards the back has the colour of the lining.
         m.uv[n..].iter_mut().for_each(|u| u[1] = 0.5 - (u[1] - 0.5) - 0.001);
         self.fall_behind(&mut m, top);
-        let folds = self.flat_of(self.fabric(3), [0.45, (top - k.hem).max(0.1)]);
+        let folds = self.flat_of(self.fabric(3), [0.45, (top - k.hem).max(0.1)]).laid(super::Lay::Halves);
         out.push(Piece {
             name: "cape",
             mesh: m,
-            image: Image::paint(1024, 1024, |u, w| {
+            image: Image::paint(1024, 1024, |_, w| {
                 let (inside, h) = (w < 0.5, (w - 0.5).abs() * 2.0);
-                let p = folds.on(if inside { trim } else { base }, u, h);
+                let p = folds.on(if inside { trim } else { base });
                 if inside { p } else { mix3(p, trim, edge(h - 0.012, 0.004)) }
             }),
             double_sided: true,
@@ -466,7 +466,7 @@ impl Tailor<'_> {
         let c = self.cut();
         let form = if matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard | Top::None) { f.torso(0.0120) } else { self.form(&c) };
         let band = self.band();
-        let skirt = self.skirt_face();
+        let skirt = self.over_skirt();
         let more = if o.trims.iter().any(|t| t.at == super::Place::Tiers) { f.g(0.017) } else { 0.0 };
         let legs = self.hang(&self.hung(0.0140, 0.45), k.hem, [0.06, 0.08, 0.05], 0.0);
         let on = |a: f64, s: f64, off: f64| -> Vec3 {
@@ -482,13 +482,15 @@ impl Tailor<'_> {
         // The panel is round at its lower corners.
         let half = |s: f64| { let t = ((s - hem) / (0.30 * (band - hem))).clamp(0.0, 1.0); 0.98 * (1.0 - (1.0 - t).powi(2)).max(0.10).sqrt().max(0.42) };
         let grid = |low: f64, high: f64, wide: &dyn Fn(f64) -> f64, nj: i32, ni: i32, off: f64| {
-            let rows: Vec<Vec<Vec3>> = (0..=nj).map(|j| { let s = mix(low, high, f64::from(j) / f64::from(nj)); (0..=ni).map(|i| on((f64::from(i) / f64::from(ni) * 2.0 - 1.0) * wide(s), s, off)).collect() }).collect();
-            let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, (j as f64 / f64::from(nj)) as f32]);
+            // Closer rows where the corners of the panel are round.
+            let share = |j: i32| (f64::from(j) / f64::from(nj)).raised(if off > 0.0059 { 1.7 } else { 1.0 });
+            let rows: Vec<Vec<Vec3>> = (0..=nj).map(|j| { let s = mix(low, high, share(j)); (0..=ni).map(|i| on((f64::from(i) / f64::from(ni) * 2.0 - 1.0) * wide(s), s, off)).collect() }).collect();
+            let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, share(j as i32) as f32]);
             m.thicken(0.0020);
             m
         };
-        let cloth = |size: [f64; 2]| { let folds = self.flat_of(self.fabric(3), size); Image::paint(1024, 1024, move |u, w| { let p = folds.on(k.color, u, w); let d = (0.5 - (u - 0.5).abs()).min(1.0 - w).min(w); super::seam(p, (d - 0.030) * size[0], if (u - 0.5).abs() > 0.4 { w * size[1] } else { u * size[0] }, true) }) };
-        let mut m = grid(hem, band + 0.004, &half, 14, 28, 0.0060);
+        let cloth = |size: [f64; 2]| { let folds = self.flat_of(self.fabric(3), size); Image::paint(1024, 1024, move |u, w| { let p = folds.on(k.color); let d = (0.5 - (u - 0.5).abs()).min(1.0 - w).min(w); super::seam(p, (d - 0.030) * size[0], if (u - 0.5).abs() > 0.4 { w * size[1] } else { u * size[0] }, true) }) };
+        let mut m = grid(hem, band + 0.004, &half, 22, 28, 0.0060);
         if skirt.is_some() { self.bind_skirt(&mut m, band) } else { self.weigh_skirt(&mut m, band) }
         out.push(Piece { name: "apron", mesh: m, image: cloth([0.22, (band - hem).max(0.08)]), double_sided: true });
         let bib = |s: f64| form.angle(f.g(mix(0.050, 0.0545, ramp(band, 0.862, s))), f.y(s));
@@ -537,7 +539,8 @@ impl Tailor<'_> {
                 // From the band down one side, along the hem to the middle.
                 let t = f64::from(i) / 60.0;
                 let (a, s) = if t < 0.60 { let s = mix(band - 0.004, hem, (t / 0.60).raised(0.8)); (half(s), s) } else { (mix(half(hem), 0.0, (t - 0.60) / 0.40), hem) };
-                let p = on(a, s, 0.0070);
+                // It comes out from under the edge.
+                let p = on(a * (1.0 - 0.045 * ramp(0.70, 0.55, t)), s + 0.003 * ramp(0.50, 0.64, t), 0.0048);
                 let out = v(a.sin(), 0.0, a.cos());
                 let side = v(a.cos(), 0.0, -a.sin());
                 let turn = ramp(0.42, 0.64, t);

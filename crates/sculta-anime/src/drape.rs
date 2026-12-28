@@ -277,8 +277,8 @@ impl Figure {
             .fallen(self.y(top) - 0.004, |a, y| {
                 let (sn, c) = a.sin_cos();
                 let open = flare[1] * sn * sn + if c > 0.0 { flare[0] } else { flare[2] } * c * c;
-                // It hangs straight from the hips and opens on its way.
-                open * ramp(hip + self.g(0.030), hip - self.g(0.110), y)
+                // From where the hips are widest it falls in one straight line.
+                open * ramp(hip + self.g(0.050), hip - self.g(0.010), y)
             })
             .even(10, [self.y(LOW), self.y(top) - 0.010])
     }

@@ -111,7 +111,7 @@ impl Tailor<'_> {
             image: Image::paint(FINE, 1024, |u, w| {
                 let at = [u * 1.15, w * tall + 5.0];
                 let p = woven(o.weave, if o.weave == Weave::Stripes { [at[1], at[0]] } else { at }, base, ink);
-                let p = folds.on(p, u, w);
+                let p = folds.on(p);
                 mix3(p, times(base, 0.45), 0.75 * edge(u * 1.15 - 0.0030, 0.0015))
             }),
             double_sided: true,
@@ -202,7 +202,7 @@ impl Tailor<'_> {
             let low = ramp(0.36, 0.66, (p.x.abs() - joint.x) / f.arm_length()) * (1.0 - 0.88 * ramp(0.0, 0.75, deep));
             crate::body::pack(vec![(id(format!("{side}UpperArm")), 1.0 - low), (id(format!("{side}LowerArm")), low)])
         });
-        let folds = self.flat_of(self.fabric(0), [0.24, 0.16]);
+        let folds = self.flat_of(self.fabric(0), [0.24, 0.16]).laid(super::Lay::Hung);
         out.push(Piece {
             name: "sleeves",
             mesh: m,
@@ -214,7 +214,7 @@ impl Tailor<'_> {
                 let at = [u * 0.62 + 1.0, round * 0.5 * (long + 0.05) + if w > 0.5 { 0.9 } else { 0.0 }];
                 // Stripes run along the arm, as they do on the sleeve it hangs from.
                 let p = woven(o.weave, at, base, ink);
-                let p = folds.on(p, 2.0 * u, 0.5 - 0.5 * round);
+                let p = folds.on(p);
                 mix3(p, lining, edge(0.4965 - u, 0.004))
             }),
             double_sided: true,

@@ -25,7 +25,7 @@ pub use swim::{Swim, SwimCut};
 pub use trims::{beside, Kind, Place, Trim, PLACES};
 pub(crate) use trims::{frilled, ruffle};
 use crate::fabric::Fabric;
-use relief::{Flat, Relief};
+use relief::{Flat, Lay, Relief};
 pub use weave::{Weave, WEAVES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -417,7 +417,8 @@ pub struct Tailor<'a> {
 /// What a top is usually made of.
 fn usual(t: Top) -> Fabric {
     match t {
-        Top::Hoodie => Fabric::Fleece,
+        Top::Hoodie => Fabric::Sweat,
+        Top::TShirt => Fabric::Jersey,
         Top::Sweater => Fabric::Knit,
         Top::Blazer => Fabric::Wool,
         Top::Tunic | Top::Gown => Fabric::Linen,
@@ -434,7 +435,7 @@ impl Outfit {
         o.fabric[which].unwrap_or(match which {
             0 => usual(o.top),
             1 => match o.bottom { Bottom::Hose => Fabric::Linen, Bottom::Wrap => self.fabric_of(0), Bottom::Skirt if o.dress => self.fabric_of(0), _ => Fabric::Twill },
-            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Fleece, Some(Over::Denim) => Fabric::Denim, _ => Fabric::Wool },
+            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Wool, Some(Over::Denim) => Fabric::Denim, _ => Fabric::Wool },
             _ => if o.apron.is_some() { Fabric::Cotton } else { Fabric::Wool },
         })
     }
@@ -449,7 +450,7 @@ impl Tailor<'_> {
     /// The surface of cloth that is laid flat, by how many shares of the height of the figure it takes.
     fn flat_of(&self, fabric: Fabric, size: [f64; 2]) -> Flat {
         let metre = self.fig.y(1.0) - self.fig.y(0.0);
-        Flat { fabric, size: size.map(|v| v * metre) }
+        Flat { fabric, size: size.map(|v| v * metre), lay: Lay::Whole }
     }
 
     fn fabric(&self, which: usize) -> Fabric {
@@ -466,7 +467,9 @@ impl Tailor<'_> {
             "coat" | "coat_skirt" | "cape" | "cape_yoke" | "apron" | "apron_bib" | "apron_straps" => self.fabric(3),
             "tie" | "bow" | "ribbon" | "sash_bow" => Fabric::Satin,
             "sash" => Fabric::Silk,
-            "scarf" | "socks" => Fabric::Knit,
+            "scarf" | "scarf_end" => Fabric::Knit,
+            "socks" => Fabric::Jersey,
+            "collar" | "shirt" | "dickey" | "cuffs" => match self.outfit.top { Top::Tunic | Top::Gown => Fabric::Linen, Top::Shirt | Top::Kimono => self.fabric(0), _ => Fabric::Cotton },
             _ => return None,
         })
     }
@@ -605,9 +608,9 @@ impl Tailor<'_> {
     /// The outside of a pleated skirt.
     fn pleated(&self) -> crate::drape::Cover {
         let (f, o) = (self.fig, self.outfit);
-        let open = 0.30 * o.flare + 0.12 * (o.flare - 1.0).max(0.0);
+        let open = 0.11 * o.flare + 0.27 * (o.flare - 1.0).max(0.0);
         let band = self.band();
-        f.skirt_cover(band, 0.0055, [0.80 * open, open, 0.62 * open]).each(|_, y, r| r * (1.0 + 0.060 * ramp(f.y(band - 0.018), f.y(o.hem), y)))
+        f.skirt_cover(band, 0.0055, [0.80 * open, open, 0.62 * open]).each(|_, y, r| r * (1.0 + 0.050 * ramp(f.y(band - 0.015), f.y(band - 0.085), y)))
     }
 
     fn weigh(&self, m: &mut Mesh) {
@@ -912,7 +915,22 @@ impl Tailor<'_> {
         step("trims", all, &|out| self.trims(out));
         step("layers", format!("{:?}", (o.layer, o.apron, o.cape)), &|out| self.layered(out));
         step("coat", format!("{:?} {:?}", o.coat, o.belt), &|out| { self.coat(out); self.hip_belt(out) });
+        step("threads", format!("{o:?}"), &|out| self.threads(out));
         out
+    }
+
+    /// Gives small pieces the threads of their cloth: collars, lapels, flaps, ribbons and the like.
+    fn threads(&self, out: &mut [Piece]) {
+        for p in out.iter_mut().filter(|p| p.image.laid.is_none() && p.image.holes().is_none()) {
+            let Some(fabric) = self.made_of(p.name) else { continue };
+            let size = crate::maps::spread(&p.mesh);
+            if size.iter().any(|s| !(0.015..4.0).contains(s)) { continue }
+            let cloth = Flat { fabric, size, lay: Lay::Whole };
+            // Threads need room in the maps of a file.
+            let many = |have: usize, metres: f64| have.max(((metres / 0.00045) as usize).next_power_of_two().clamp(32, 512));
+            let old = p.image.clone();
+            p.image = Image::paint(many(old.w, size[0]), many(old.h, size[1]), |u, w| cloth.on(old.sample(u, w)));
+        }
     }
 
     /// What is left of the skin once the clothes are on.
@@ -1260,7 +1278,7 @@ impl Tailor<'_> {
         let o = self.outfit;
         let base = o.top_color;
         let dark = shade_of(base);
-        let cloth = Flat { fabric: folds.fabric, size: [0.24, 0.14] };
+        let cloth = Flat { fabric: folds.fabric, size: [0.24, 0.14], lay: Lay::Whole };
         let mesh = self.shell(c, form, |_| 0.0);
         let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
@@ -1292,7 +1310,7 @@ impl Tailor<'_> {
             image: Image::paint(512, 256, |u, w| {
                 let side = (u - 0.5).abs();
                 // Sewn on above and below, open at the slanted sides.
-                let p = cloth.on(base, u, w);
+                let p = cloth.on(base);
                 let p = seam(p, (w - 0.95) * 0.086, u * 0.15, true);
                 let p = seam(p, (0.475 - side) * 0.15, w * 0.086, true);
                 mix3(p, times(dark, 0.72), edge(0.490 - side, 0.008))
@@ -1334,7 +1352,7 @@ impl Tailor<'_> {
             image: Image::paint(512, 1024, |u, w| {
                 let inside = edge((u - 0.425).abs() - 0.145, 0.012);
                 // A hem along the opening.
-                let out = seam(cloth.on(base, 2.0 * u, 3.0 * w), (u - 0.255) * 0.12, w * 0.5, true);
+                let out = seam(cloth.on(base), (u - 0.255) * 0.12, w * 0.5, true);
                 mix3(out, o.trim, inside)
             }),
             double_sided: true,
@@ -1578,7 +1596,7 @@ impl Tailor<'_> {
         f.round_seat(&mut m);
         let ink = times(c, 0.5);
         let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(beside(c)));
-        let cloth = self.flat_of(self.fabric(1), [0.30, 0.80]);
+        let cloth = self.flat_of(self.fabric(1), [0.30, 0.80]).laid(Lay::Mirrored);
         let image = Image::paint(FINE, FINE, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
             let mut p = if weave == Weave::Plain { c } else { weave::woven(weave, [k * 0.30, f.y(s)], c, print) };
@@ -1589,7 +1607,7 @@ impl Tailor<'_> {
             if shorts && o.pattern == Pattern::Hem {
                 p = mix3(p, hex(0x2b2927), edge(s - hem - 0.040, 0.0015));
             }
-            p = cloth.on(p, k, w);
+            p = cloth.on(p);
             if s > band - 0.024 {
                 p = mix3(p, ink, 0.6 * edge((s - band + 0.023).abs() - 0.0008, 0.0012));
             }
@@ -1666,7 +1684,7 @@ impl Tailor<'_> {
         let print = o.ink[1].unwrap_or(beside(c));
         // As wide as it lies half way down.
         let round = 2.0 * PI * cover.far(0.5 * PI, f.y(mix(o.hem, band, 0.4))) / f64::from(pleats);
-        let fabric = self.fabric(1);
+        let fabric = Flat { fabric: self.fabric(1), size: [f64::from(wide) * round, tall * f.y(1.0)], lay: Lay::Whole };
         let image = Image::paint(192 * wide as usize, 1024, |u, w| {
             let y = w * tall;
             let (all, u) = (u * f64::from(wide), (u * f64::from(wide)).fract());
@@ -1688,7 +1706,7 @@ impl Tailor<'_> {
                     p = mix3(p, light, 0.85 * edge((b - 0.5).abs() - 0.022, 0.016));
                 }
             }
-            p = fabric.on(p, [all * round, y * f.y(1.0)]);
+            p = fabric.on(p);
             p = seam(p, y - 0.0085, all * round / f.shape.height, true);
             if w > 0.93 { mix3(p, times(c, 0.45), 0.6 * edge((w - 0.932).abs() - 0.0015, 0.002)) } else { p }
         });

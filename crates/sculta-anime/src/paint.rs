@@ -102,6 +102,8 @@ pub struct Image {
     pub w: usize,
     pub h: usize,
     data: Arc<Pixels>,
+    /// The cloth whose threads it shows.
+    pub laid: Option<crate::weave::Laid>,
 }
 
 #[derive(Debug)]
@@ -197,14 +199,18 @@ pub fn forget(start: &str) {
 
 impl Image {
     fn new(w: usize, h: usize, px: Vec<[u8; 3]>) -> Self {
-        Self { w, h, data: Arc::new(Pixels { px, alpha: None, png: OnceLock::new(), digest: OnceLock::new() }) }
+        Self { w, h, laid: None, data: Arc::new(Pixels { px, alpha: None, png: OnceLock::new(), digest: OnceLock::new() }) }
     }
 
     /// Paint every pixel from its position, `u` to the right and `v` up, both `0..1`.
     pub fn paint(w: usize, h: usize, f: impl Fn(f64, f64) -> Rgb) -> Self {
         let (w, h) = if (DRAFT.get() || raised()) && w * h > 2_000_000 { (w / 2, h / 2) } else { (w, h) };
         let at = |i: usize| f(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
-        Self::kept(|| Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect()))
+        Self::kept(|| {
+            crate::weave::noted();
+            let i = Self::new(w, h, (0..w * h).map(|i| bytes(at(i))).collect());
+            Self { laid: crate::weave::noted(), ..i }
+        })
     }
 
     /// This picture painted over: `f` gets the place as for [`Image::paint`] and the colour there.
@@ -331,7 +337,7 @@ impl Image {
     /// A picture that may have holes, rows from the top.
     pub fn from_rgba(w: usize, h: usize, px: Vec<[u8; 4]>) -> Self {
         let alpha = px.iter().any(|p| p[3] < 255).then(|| px.iter().map(|p| p[3]).collect());
-        Self { w, h, data: Arc::new(Pixels { px: px.into_iter().map(|p| [p[0], p[1], p[2]]).collect(), alpha, png: OnceLock::new(), digest: OnceLock::new() }) }
+        Self { w, h, laid: None, data: Arc::new(Pixels { px: px.into_iter().map(|p| [p[0], p[1], p[2]]).collect(), alpha, png: OnceLock::new(), digest: OnceLock::new() }) }
     }
 
     pub fn pixels(&self) -> Vec<[u8; 4]> {

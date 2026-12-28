@@ -995,6 +995,20 @@ pub fn crowded(m: &Mesh) -> bool {
     area < 0.01 || each as f64 > 1.35 * covered.max(1) as f64
 }
 
+/// Where every patch of a piece lies in the picture now, and where it lay before it was [`spread`], by
+/// `from`, the old vertex of each new one: left, low, right, high.
+pub fn patches(old: &Mesh, new: &Mesh, from: &[u32]) -> Vec<[[f64; 4]; 2]> {
+    let (of, many) = clumps(new);
+    let mut ends = vec![[[f64::MAX, f64::MAX, f64::MIN, f64::MIN]; 2]; many];
+    for (i, k) in of.iter().enumerate() {
+        for (e, u) in ends[*k as usize].iter_mut().zip([new.uv[i], old.uv[from[i] as usize]]) {
+            let u = u.map(f64::from);
+            *e = [e[0].min(u[0]), e[1].min(u[1]), e[2].max(u[0]), e[3].max(u[1])];
+        }
+    }
+    ends
+}
+
 /// The same piece with a place of its own in the picture for every part of it, and the number of
 /// the old vertex for each new one.
 pub fn spread(m: &Mesh, image: &Image) -> (Mesh, Image, Vec<u32>) {

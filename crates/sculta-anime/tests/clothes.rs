@@ -105,6 +105,25 @@ fn cloth_falls_on_the_body_and_not_into_it() {
     });
 }
 
+/// Skirts hang from where the hips are widest: a hem does not stand out like that of a bell, and what is
+/// cut wider lies in waves.
+#[test]
+fn skirts_hang_from_the_hips() {
+    std::thread::scope(|s| {
+        for (who, wear) in [("girl", "wear skirt pattern=plaid"), ("girl", "wear skirt pleats=false"), ("woman", "wear dress hem=0.30 fabric=silk"), ("woman", "wear skirt pleats=false hem=0.36 fabric=wool")] {
+            s.spawn(move || {
+                let f = figure(design(who, &[wear]), "relaxed");
+                let g = piece(f.dressed(true), "skirt").clone();
+                let (lo, hi) = g.pos.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
+                let wide = |from: f64, to: f64| g.pos.iter().filter(|p| (from..=to).contains(&p.y)).map(|p| p.x.abs()).fold(0.0, f64::max);
+                let (hips, hem) = (wide(hi - 0.22, hi), wide(lo, lo + 0.03));
+                let angle = ((hem - hips) / (hi - 0.18 - lo).max(0.05)).atan().to_degrees();
+                assert!(angle < 16.0, "{who}, {wear}: it opens by {angle:.0} degrees to the side");
+            });
+        }
+    });
+}
+
 /// The same recipe gives the same folds.
 #[test]
 fn cloth_falls_the_same_way_every_time() {
@@ -232,7 +251,15 @@ fn every_fabric_is_another_one() {
         FABRICS.map(|(name, _)| s.spawn(move || {
             let m = design("woman", &[&format!("wear skirt pleats=false fabric={name}")]).build();
             let toon = m.parts.iter().find(|p| p.name == "skirt").expect("skirt").toon;
-            (name, m.map(toon).unwrap_or_else(|| panic!("{name}: no heights")).height.digest(), format!("{:?}", m.stuff(toon, &m.toons[toon])))
+            let laid = m.map(toon).and_then(|k| k.laid.clone()).unwrap_or_else(|| panic!("{name}: no threads"));
+            let tile = laid.fabric.tile().unwrap_or_else(|| panic!("{name}: no scan"));
+            // Threads rise and fall, by less than a millimetre, and the scan goes on where it ends.
+            let high = |x: f64| tile.high([x * tile.side, 0.31 * tile.side], 0.0002);
+            let all: Vec<f64> = (0..600).map(|i| high(f64::from(i) / 600.0)).collect();
+            let rough = (all.iter().map(|h| h * h).sum::<f64>() / 600.0).sqrt();
+            assert!((1e-6..5e-4).contains(&rough), "{name}: threads stand {rough} m high");
+            assert!((high(0.0) - high(1.0)).abs() < 1e-9);
+            (name, (rough * 1e12) as u64, format!("{:?}", m.stuff(toon, &m.toons[toon])))
         })).into_iter().map(|h| h.join().expect("a garment")).collect()
     });
     for (i, a) in seen.iter().enumerate() {
@@ -241,7 +268,7 @@ fn every_fabric_is_another_one() {
     assert!(seen.iter().map(|s| s.1).collect::<std::collections::HashSet<_>>().len() >= FABRICS.len() - 1);
     let feel = |f: &str| design("woman", &[&format!("wear skirt fabric={f}")]).feels()("skirt");
     let (silk, leather) = (feel("silk"), feel("leather"));
-    assert!(silk.fold < leather.fold && silk.weight < leather.weight, "silk is softer and lighter than leather");
+    assert!(silk.bend < leather.bend && silk.weight < leather.weight, "silk is softer and lighter than leather");
     let mut c = base("girl").expect("base");
     let e = c.apply(&part("wear skirt fabric=tin")).expect_err("no such cloth");
     assert!(e.contains("cotton") && e.contains("leather"), "{e}");

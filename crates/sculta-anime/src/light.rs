@@ -234,6 +234,16 @@ fn grain(x: usize, y: usize) -> f64 {
     (52.982_918_9 * (0.067_110_56 * x as f64 + 0.005_837_15 * y as f64).fract()).fract()
 }
 
+/// The threads on a face: whose they are, where on the cloth its corners lie, how the two ways of the cloth
+/// run over it, and where they show.
+struct Thread<'a> {
+    tile: &'a crate::weave::Tile,
+    grain: f64,
+    at: [[f64; 2]; 3],
+    slope: Slope,
+    much: &'a crate::paint::Image,
+}
+
 /// The picture: colours with how solid each pixel is.
 pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb, f64)> {
     let mood = photo.mood();
@@ -301,11 +311,21 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                 _ => None,
             }
         };
+        // How far apart two samples lie, in metres.
+        let dot = 1.2 / view.k;
         // Which way a face looks by its normals: a needle of a face may have turned over in a fold.
         let faces = |g: &Mesh, ids: [usize; 3]| (g.nrm[ids[0]] + g.nrm[ids[1]] + g.nrm[ids[2]]).dot(back) / 3.0;
         let front = |p: &[[f64; 3]; 3]| (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
         // The look of a place on a face: its picture, and the way it faces with the relief on it.
-        let look_up = |r: &Ready, ids: [usize; 3], k: [f64; 3], uv: [f64; 2], slope: &Option<Slope>| {
+        // Threads: which cloth it is, and how its two ways run over a face.
+        let threads = |r: &Ready, ids: [usize; 3]| -> Option<Thread> {
+            let map = m.map(r.part.toon).filter(|_| photo.relief > 0.0)?;
+            let (laid, g) = (map.laid.as_ref()?, &*r.mesh);
+            let at = ids.map(|i| laid.at(f64::from(g.uv[i][0]), f64::from(g.uv[i][1])));
+            let at = [at[0]?, at[1]?, at[2]?];
+            Some(Thread { tile: laid.fabric.tile()?, grain: laid.fabric.grain(), at, slope: Slope::new(ids.map(|i| g.pos[i]), at)?, much: &map.occlusion })
+        };
+        let look_up = |r: &Ready, ids: [usize; 3], k: [f64; 3], uv: [f64; 2], slope: &Option<Slope>, thread: &Option<Thread>| {
             let g = &*r.mesh;
             let p = ids.map(|i| r.at[i]);
             let turn = if front(&p) || faces(g, ids) > 0.10 { 1.0 } else { -1.0 };
@@ -315,24 +335,34 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                 way = (way - s.at(i, deep, uv) * turn).normalized();
                 if let Some(shut) = shut { open = (shut.sample(uv[0], uv[1])[0] * 255.0) as u8 }
             }
-            (folded(way), open)
+            let mut tone = 1.0;
+            if let Some(t) = thread {
+                let much = t.much.sample(uv[0], uv[1])[1];
+                if much > 0.02 {
+                    let at = [0, 1].map(|c| (0..3).map(|j| k[j] * t.at[j][c]).sum::<f64>());
+                    way = (way - t.slope.lean(t.tile.slope(at, dot)) * (turn * much * photo.relief)).normalized();
+                    tone = (t.grain * much * t.tile.tone(at, dot)).exp();
+                }
+            }
+            (folded(way), open, tone)
         };
         let on = |g: &Mesh, ids: [usize; 3], k: [f64; 3]| [0, 1].map(|c| (0..3).map(|j| k[j] * f64::from(g.uv[ids[j]][c])).sum::<f64>());
         let byte = |c: Rgb| c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
         let settle = |seen: &mut [Seen], later: &mut [(u32, [f32; 2])]| {
-            let mut last: (u16, u32, Option<Slope>) = (u16::MAX, u32::MAX, None);
+            let mut last: (u16, u32, Option<Slope>, Option<Thread>) = (u16::MAX, u32::MAX, None, None);
             for (s, l) in seen.iter_mut().zip(later).filter(|x| x.1.0 != u32::MAX) {
                 let r = &ready[s.part as usize];
                 let tri = r.tris[l.0 as usize];
                 let ids = tri.map(|i| i as usize);
                 if (last.0, last.1) != (s.part, l.0) {
-                    last = (s.part, l.0, heights(r).and_then(|_| stuffs[r.part.toon].relief(&r.mesh, tri)));
+                    last = (s.part, l.0, heights(r).and_then(|_| stuffs[r.part.toon].relief(&r.mesh, tri)), threads(r, ids));
                 }
                 let (a, b) = (f64::from(l.1[0]), f64::from(l.1[1]));
                 let k = [a, b, 1.0 - a - b];
                 let uv = on(&r.mesh, ids, k);
-                (s.n, s.open) = look_up(r, ids, k, uv, &last.2);
-                s.c = byte(m.toons[r.part.toon].image.sample(uv[0], uv[1]));
+                let tone;
+                (s.n, s.open, tone) = look_up(r, ids, k, uv, &last.2, &last.3);
+                s.c = byte(m.toons[r.part.toon].image.sample(uv[0], uv[1]).map(|v| v * tone));
                 l.0 = u32::MAX;
             }
         };
@@ -368,7 +398,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                                     return;
                                 }
                             }
-                            let (way, open) = look_up(r, ids, k, uv, &slope);
+                            let (way, open, _) = look_up(r, ids, k, uv, &slope, &None);
                             seen[i] = Seen { z, n: way, c, ink: false, open, part: n as u16 };
                         });
                     } else {

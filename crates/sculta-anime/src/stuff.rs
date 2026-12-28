@@ -95,7 +95,7 @@ pub struct Slope {
 }
 
 impl Slope {
-    fn new(p: [Vec3; 3], q: [[f64; 2]; 3]) -> Option<Self> {
+    pub fn new(p: [Vec3; 3], q: [[f64; 2]; 3]) -> Option<Self> {
         let (a, b) = (p[1] - p[0], p[2] - p[0]);
         let n = a.cross(b);
         let area = n.dot(n);
@@ -106,6 +106,11 @@ impl Slope {
         let (x, y) = (b.cross(n) / area, n.cross(a) / area);
         let of = |k: usize| x * (q[1][k] - q[0][k]) + y * (q[2][k] - q[0][k]);
         Some(Self { u: of(0), v: of(1) })
+    }
+
+    /// How far a surface leans that rises like this to either side of the picture.
+    pub fn lean(&self, [a, b]: [f64; 2]) -> Vec3 {
+        self.u * a + self.v * b
     }
 
     /// How far the surface leans there from the way it faces, where the light places of a picture stand

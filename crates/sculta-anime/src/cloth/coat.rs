@@ -90,7 +90,7 @@ impl Tailor<'_> {
         let image = Image::paint(FINE, 1024, |u, w| {
             let a = (u - 0.5) * 2.0 * PI;
             let up = w * (top - hem(a));
-            let p = mix3(folds.on(base, u, w), line, edge((up - 0.034).abs() - 0.0062, 0.0015) * edge(0.075 - a.abs(), 0.01));
+            let p = mix3(folds.on(base), line, edge((up - 0.034).abs() - 0.0062, 0.0015) * edge(0.075 - a.abs(), 0.01));
             // A diamond where the two lines would meet.
             mix3(p, line, edge(a.abs() / 0.050 + (up - 0.036).abs() / 0.021 - 1.0, 0.06))
         });
@@ -218,7 +218,7 @@ impl Tailor<'_> {
         m.uv[n..].iter_mut().for_each(|u| u[1] = 0.25);
         self.weigh_skirt(&mut m, top);
         let lining = mix3(times(base, 0.52), trim, 0.10);
-        let folds = self.flat_of(self.fabric(3), [0.62, (top - hem).max(0.1)]);
+        let folds = self.flat_of(self.fabric(3), [0.62, (top - hem).max(0.1)]).laid(super::Lay::Halves);
         out.push(Piece {
             name: "coat_skirt",
             mesh: m,
@@ -229,7 +229,7 @@ impl Tailor<'_> {
                 let s = mix(hem, top, (w - 0.5) * 2.0);
                 let a = mix(open(s), PI, 1.0 - (2.0 * u - 1.0).abs());
                 let r = mix(0.145, 0.225, ((FALL - s) / (FALL - hem)).max(0.0));
-                mix3(folds.on(seams(base, a), u, (w - 0.5) * 2.0), trim, edge((a - open(s)) * r - 0.023, 0.0015))
+                mix3(folds.on(seams(base, a)), trim, edge((a - open(s)) * r - 0.023, 0.0015))
             }),
             double_sided: true,
         });

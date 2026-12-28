@@ -220,7 +220,7 @@ impl Character {
         let clay = self.outfit.clay();
         let heights = made_once(format!("heights {} {:?} {clay:?}", crate::paint::draft(), self.shape), || {
             let hand = Tailor { fig: &fig, skin: [0.5; 3], bones: &m.bones.clone(), outfit: &clay, bench: Default::default() };
-            crate::paint::raising(|| hand.build()).into_iter().map(|p| (p.name, (p.image.w >= 32 && p.image.h >= 32).then(|| Maps::of(&p.image)))).collect::<Vec<_>>()
+            crate::paint::raising(|| hand.build()).into_iter().map(|p| (p.name, (p.image.w >= 32 && p.image.h >= 32).then(|| { let k = Maps::of(&p.image); Maps { laid: k.laid.map(|l| l.cut_to(&p.mesh)), ..k } }))).collect::<Vec<_>>()
         });
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
@@ -344,7 +344,7 @@ impl Character {
         let k = self.drape;
         move |name| {
             let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() };
-            let mut f = tailor.made_of(name).map_or(crate::sim::Feel::COTTON, Fabric::feel);
+            let mut f = tailor.made_of(name).unwrap_or(Fabric::Cotton).feel();
             f.full = f.full.map(|v| v * k.folds as f32);
             f.weight *= k.weight as f32;
             f

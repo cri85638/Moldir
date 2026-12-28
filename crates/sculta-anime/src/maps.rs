@@ -16,8 +16,10 @@ pub const DEEP: f64 = 0.0050;
 pub struct Maps {
     /// Grey is the surface itself, white stands [`DEEP`] / 2 above it and black as much below.
     pub height: Image,
-    /// White where nothing stands before the light.
+    /// Red is bright where nothing stands before the light, green where threads show.
     pub occlusion: Image,
+    /// Whose threads they are, and how they run over the picture.
+    pub laid: Option<crate::weave::Laid>,
 }
 
 /// Mean over a square of `r` to each side.
@@ -38,6 +40,14 @@ fn soft(z: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     now
 }
 
+impl Baked {
+    /// The colours of the garment with the light and dark of its threads.
+    pub fn dyed(&self, i: &Image) -> Option<Image> {
+        let g = self.grain.as_ref().filter(|_| i.holes().is_none())?;
+        Some(i.over(|u, v, c| { let k = g.sample(u, v)[0] * 255.0 / 128.0; c.map(|c| (c * k).min(1.0)) }))
+    }
+}
+
 impl Maps {
     /// From a picture that was painted while [`crate::paint::raising`].
     pub fn of(clay: &Image) -> Self {
@@ -55,8 +65,19 @@ impl Maps {
         let height = Image::from_rgba(w, h, z.iter().map(|z| grey(0.5 + z)).collect());
         // Where the cloth around lies higher light comes from fewer sides.
         let (near, far) = (soft(&z, w, h, 2), soft(&z, w, h, 6));
-        let occlusion = Image::from_rgba(w, h, z.iter().zip(near.iter().zip(&far)).map(|(z, (a, b))| grey(1.0 - 3.2 * (a - z).max(0.0) - 2.2 * (b - z).max(0.0))).collect());
-        Self { height, occlusion }
+        let occlusion = Image::from_rgba(
+            w,
+            h,
+            z.iter()
+                .zip(near.iter().zip(&far))
+                .zip(clay.pixels())
+                .map(|((z, (a, b)), p)| {
+                    let mark = (f64::from(p[2]) - f64::from(p[0])) / (255.0 * crate::fabric::MARK);
+                    [grey(1.0 - 3.2 * (a - z).max(0.0) - 2.2 * (b - z).max(0.0))[0], (mark.clamp(0.0, 1.0) * 255.0).round() as u8, 0, 255]
+                })
+                .collect(),
+        );
+        Self { height, occlusion, laid: clay.laid.clone() }
     }
 }
 
@@ -70,10 +91,13 @@ pub struct Baked {
     /// Metres between its black and its white.
     pub deep: f64,
     pub occlusion: Image,
+    /// What its colours are multiplied by for the light and dark of its threads: grey is as painted, white
+    /// twice as light.
+    pub grain: Option<Image>,
 }
 
 /// Lays numbers that the corners of a mesh have over its picture; `none` where it does not reach.
-fn laid(g: &Mesh, z: &[f32], w: usize, h: usize, none: f32) -> Vec<f32> {
+pub fn laid(g: &Mesh, z: &[f32], w: usize, h: usize, none: f32) -> Vec<f32> {
     let (mut out, mut set) = (vec![none; w * h], vec![false; w * h]);
     for t in g.triangles() {
         let q = t.map(|i| { let u = g.uv[i as usize]; [f64::from(u[0]) * w as f64 - 0.5, (1.0 - f64::from(u[1])) * h as f64 - 0.5] });
@@ -184,10 +208,27 @@ pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>>
             let fold = soft(&soft(&laid(g, high, w, h, 0.0), w, h, wide), w, h, wide);
             z.iter_mut().zip(fold).for_each(|(z, f)| *z += f);
         }
+        let size = spread(&part.mesh);
+        let mut grain = None;
+        if let Some((l, t)) = map.laid.as_ref().and_then(|l| l.fabric.tile().map(|t| (l, t))) {
+            // As fine as a dot of the picture tells it.
+            let wide = (size[0] / w as f64).max(size[1] / h as f64).clamp(1e-5, 0.01);
+            let mut tone = vec![[128_u8; 3]; w * h];
+            for (i, (z, m)) in z.iter_mut().zip(map.occlusion.pixels()).enumerate().filter(|(_, (_, m))| m[1] > 8) {
+                let (u, v) = (((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
+                if let Some(at) = l.at(u, v) {
+                    let much = f64::from(m[1]) / 255.0;
+                    *z += (t.high(at, wide) * much) as f32;
+                    // In a few steps, or files would be full of what no one can see.
+                    let k = ((much * l.fabric.grain() * t.tone(at, wide)).exp_m1() * 32.0).round() * 4.0;
+                    tone[i] = [(128.0 + k).clamp(0.0, 255.0) as u8; 3];
+                }
+            }
+            grain = Some(Image::from_rgba(w, h, tone.into_iter().map(|t| [t[0], t[1], t[2], 255]).collect()));
+        }
         let deep = 2.0 * z.iter().fold(0.0005_f32, |a, z| a.max(z.abs()));
         let grey = |v: f32| { let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8; [b, b, b, 255] };
         let height = Image::from_rgba(w, h, z.iter().map(|z| grey(0.5 + z / deep)).collect());
-        let size = spread(&part.mesh);
         let step = [size[0] / w as f64, size[1] / h as f64].map(|s| 2.0 * s.max(1e-6));
         let at = |i: i64, j: i64| f64::from(z[j.clamp(0, h as i64 - 1) as usize * w + i.rem_euclid(w as i64) as usize]);
         let byte = |v: f64| ((0.5 + 0.5 * v) * 255.0).round().clamp(0.0, 255.0) as u8;
@@ -206,7 +247,7 @@ pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>>
         // A viewer with two tones shows a dark valley as a stain, so folds hardly darken: their slopes draw them.
         let valley = |i: usize| { let d = 160.0 * (wide[i] - z[i]).max(0.0); 0.20 * d / (0.35 + d) };
         let occlusion = (0..w * h).map(|i| grey((1.0 - 620.0 * (near[i] - z[i]).max(0.0) - valley(i)).max(0.25) * round[i])).collect();
-        out[part.toon] = Some(Baked { normal: Image::from_rgba(w, h, normal), height, deep: f64::from(deep), occlusion: Image::from_rgba(w, h, occlusion) });
+        out[part.toon] = Some(Baked { normal: Image::from_rgba(w, h, normal), height, deep: f64::from(deep), occlusion: Image::from_rgba(w, h, occlusion), grain });
     }
     out
 }

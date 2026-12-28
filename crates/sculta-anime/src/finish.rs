@@ -210,10 +210,11 @@ pub fn canvas_of(m: &mut Model, k: usize) -> Canvas {
         for s in m.shapes.iter_mut().flat_map(|s| s.moves.iter_mut()).filter(|s| s.0 == k) {
             s.1 = from.iter().map(|i| s.1[*i as usize]).collect();
         }
-        m.parts[k].mesh = new;
         if let Some(Some(k)) = m.maps.get(t).cloned() {
-            m.maps[t] = Some(crate::maps::Maps { height: canvas::spread(&mesh, &k.height).1, occlusion: canvas::spread(&mesh, &k.occlusion).1 });
+            let laid = k.laid.as_ref().map(|l| l.moved(canvas::patches(&mesh, &new, &from)));
+            m.maps[t] = Some(crate::maps::Maps { height: canvas::spread(&mesh, &k.height).1, occlusion: canvas::spread(&mesh, &k.occlusion).1, laid });
         }
+        m.parts[k].mesh = new;
         m.toons[t].image = picture;
     }
     let (mesh, image) = (&m.parts[k].mesh, &m.toons[t].image);

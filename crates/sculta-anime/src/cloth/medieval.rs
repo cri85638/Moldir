@@ -364,7 +364,7 @@ impl Tailor<'_> {
         let band = 0.0175;
         let folds = self.flat_of(self.fabric(0), [0.62, fall.top - fall.hem]);
         let image = Image::paint(FINE, 1024, |u, w| {
-            let mut p = folds.on(c, u, w);
+            let mut p = folds.on(c);
             // Embroidery along the hem.
             let y = (w * tall - 0.0060) / band;
             if (0.0..1.0).contains(&y) {
@@ -497,11 +497,11 @@ impl Tailor<'_> {
         ));
         let c = o.bottom_color;
         let (dark, ink) = (shade_of(c), times(c, 0.55));
-        let folds = self.flat_of(self.fabric(1), [0.20, 0.80]);
+        let folds = self.flat_of(self.fabric(1), [0.20, 0.80]).laid(super::Lay::Mirrored);
         let image = Image::paint(1024, 1024, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
             let q = [k * 0.10, s];
-            let mut p = folds.on(c, k, w);
+            let mut p = folds.on(c);
             p = mix3(p, dark, 0.8 * edge((0.1 - q[0]).abs() - 0.0006, 0.0012) * ramp(0.54, 0.50, s));
             if s > band - 0.016 { mix3(times(c, 0.90), ink, edge((s - band + 0.016).abs() - 0.0008, 0.0012)) } else { p }
         });

@@ -208,13 +208,35 @@ impl<'a> Tailor<'a> {
     pub(super) fn smooth_cover(&self) -> crate::drape::Cover {
         let (o, band) = (self.outfit, self.band());
         // A long one opens less for its length, or it would be a tent.
-        let open = (0.02 + 0.36 * o.flare * o.flare.min(1.0)) * (0.25 / (band - o.hem).max(0.25)).raised(0.65);
+        let open = (0.02 + 0.05 * o.flare * o.flare.min(1.0) + 0.20 * (o.flare - 1.0).max(0.0)) * (0.25 / (band - o.hem).max(0.25)).raised(0.65);
         self.fig.skirt_cover(band, 0.0045, [0.80 * open, open, 0.70 * open])
     }
 
-    /// How deep its folds are at the hem, as a share of how far it is from the middle.
-    pub(super) fn smooth_folds(&self) -> f64 {
-        0.030 * (self.outfit.flare - 0.35).clamp(0.0, 1.2)
+    /// The waves of a skirt that is cut wider than it hangs: how many go round it, and how deep they are
+    /// at the hem as a share of how far it is from the middle. Soft cloth lays itself in more of them.
+    pub(super) fn smooth_folds(&self) -> (f64, f64) {
+        let (f, o) = (self.fig, self.outfit);
+        let feel = self.fabric(1).feel();
+        // The length at which it bends under its own weight.
+        let long = (f64::from(feel.bend) * 1e-6 / (f64::from(feel.weight) * 9.81)).cbrt();
+        let waves = (f.g(0.98) / (7.0 * long)).round().clamp(5.0, 14.0);
+        let over = (1.6 * (o.flare - 0.30).max(0.0) * (f.y(0.600) - f.y(o.hem)).max(0.0) / f.g(1.0)).min(0.55);
+        (waves, 2.0 * over.sqrt() / waves)
+    }
+
+    /// The outside of a skirt without pleats, at an angle and a height.
+    pub(super) fn smooth_face(&self) -> impl Fn(f64, f64) -> Vec3 + 'a {
+        let (f, hem) = (self.fig, self.outfit.hem);
+        let (cover, (waves, deep), band) = (self.smooth_cover(), self.smooth_folds(), self.band());
+        let from = 0.600_f64.min(band - 0.010);
+        move |a, s| {
+            // No two waves are alike.
+            let way = a + (0.55 / waves) * ((2.0 * a + 0.7).sin() + 0.9 * (3.0 * a + 2.0).sin());
+            let down = ((from - s) / (from - hem).max(0.02)).clamp(0.0, 1.0).raised(0.75);
+            // Over the hips they only go outwards; lower down there is room behind them.
+            let wave = (waves * way).cos() * (1.0 + 0.28 * (2.0 * a + 1.3).sin()) + mix(1.3, 0.25, (2.0 * down).min(1.0));
+            cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * (cover.far(a, f.y(s)) * deep * down * wave)
+        }
     }
 
     /// The edge of a top at the neck as a line to sew on: place, the way down over the cloth, and out.
@@ -244,13 +266,13 @@ impl<'a> Tailor<'a> {
 
     /// A skirt without pleats: it falls from the hips in a few soft folds.
     pub(super) fn plain_skirt(&self) -> (Mesh, Image) {
-        const AROUND: usize = 72;
+        const AROUND: usize = 96;
         let (f, o) = (self.fig, self.outfit);
         let band = self.band();
         let cover = self.smooth_cover();
         let tall = band - o.hem;
         let rows = ((tall / 0.026).ceil() as usize).clamp(6, 26);
-        let deep = self.smooth_folds();
+        let face = self.smooth_face();
         let mut m = Mesh::default();
         let mut low: Option<Vec<u32>> = None;
         // The last row turns in: cloth has a thickness at its hem.
@@ -259,11 +281,8 @@ impl<'a> Tailor<'a> {
             let s = mix(o.hem, band, t);
             let row = m.row((0..=AROUND).map(|i| {
                 let a = (i as f64 / AROUND as f64 - 0.5) * 2.0 * PI;
-                let far = ramp(band - 0.030, o.hem, s);
-                let wave = (9.0 * a + 0.8 * (2.0 * a).sin()).cos();
-                let p = cover.at(a, f.y(s));
-                let r = cover.far(a, f.y(s)) * deep * far * wave - if j == 0 { 0.004 } else { 0.0 };
-                (p + v(a.sin(), 0.0, a.cos()) * r + Vec3::Y * if j == 0 { 0.004 } else { 0.0 }, [(i as f64 / AROUND as f64) as f32, t as f32])
+                let turned = if j == 0 { 0.004 } else { 0.0 };
+                (face(a, s) + v(-a.sin() * turned, turned, -a.cos() * turned), [(i as f64 / AROUND as f64) as f32, t as f32])
             }).collect::<Vec<_>>());
             if let Some(l) = low {
                 m.stitch(&l, &row, false);
@@ -286,7 +305,7 @@ impl<'a> Tailor<'a> {
                     p = mix3(p, print, edge((w * tall - at).abs() - half, 0.0012));
                 }
             }
-            p = folds.on(p, u, w);
+            p = folds.on(p);
             p = super::seam(p, w * tall - 0.012, a * 0.09, true);
             if dress {
                 p = mix3(p, dark, 0.8 * edge((w - 0.985).abs() - 0.002, 0.003));

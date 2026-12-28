@@ -139,6 +139,7 @@ impl Figure {
         // One picture for everything has no room for maps.
         if o.maps && o.atlas == 0 {
             m.baked = self.maps().clone();
+            for (t, k) in m.toons.iter_mut().zip(&m.baked) { if let Some(i) = k.as_ref().and_then(|k| k.dyed(&t.image)) { t.image = i } }
         }
         crate::slim::slimmed(m, o)
     }
