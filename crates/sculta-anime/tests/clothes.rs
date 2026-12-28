@@ -228,21 +228,80 @@ fn files_have_maps_of_the_clothes() {
     assert!(old["textureProperties"]["_BumpMap"].is_number() && old["textureProperties"]["_ShadingGradeTexture"].is_number());
 }
 
-/// A short skirt swings on bones of its own that keep out of the legs; a long one goes with the body.
+/// Skirts of any length, capes and wide sleeves have bones that swing in a file, and keep out of the body.
 #[test]
-fn short_skirts_swing_in_files() {
-    let springs = |parts: &[&str]| {
-        let (doc, _) = read(&figure(design("girl", parts), "relaxed").file());
+fn what_hangs_swings_in_files() {
+    let springs = |who: &str, parts: &[&str]| {
+        let (doc, _) = read(&figure(design(who, parts), "relaxed").file());
         let all = doc["extensions"]["VRMC_springBone"]["springs"].as_array().expect("springs").clone();
         let first = |s: &Value| doc["nodes"][s["joints"][0]["node"].as_u64().expect("node") as usize]["name"].as_str().unwrap_or_default().to_string();
-        all.iter().filter(|s| !first(s).starts_with("hair")).map(|s| (s["joints"].as_array().map_or(0, Vec::len), s["colliderGroups"].as_array().map_or(0, Vec::len))).collect::<Vec<_>>()
+        all.iter().map(|s| (first(s), s["joints"].as_array().map_or(0, Vec::len), s["colliderGroups"].as_array().map_or(0, Vec::len))).filter(|s| ["skirt", "cape", "sleeve_"].iter().any(|n| s.0.starts_with(n))).collect::<Vec<_>>()
     };
-    let [short, long, off, cape] = std::thread::scope(|s| {
-        [vec!["wear skirt hem=0.45"], vec!["wear dress hem=0.08"], vec!["wear skirt hem=0.45", "file swing=false"], vec!["wear pants", "wear cape hem=0.3"]].map(|p| s.spawn(move || springs(&p))).map(|h| h.join().expect("a file"))
+    let [short, long, off, cape, kimono] = std::thread::scope(|s| {
+        [("girl", vec!["wear skirt hem=0.45"]), ("girl", vec!["wear dress hem=0.08"]), ("girl", vec!["wear skirt hem=0.45", "file swing=false"]), ("girl", vec!["wear pants", "wear cape hem=0.3"]), ("woman", vec!["wear kimono"])]
+            .map(|(who, p)| s.spawn(move || springs(who, &p)))
+            .map(|h| h.join().expect("a file"))
     });
-    assert!(short.len() >= 6 && short.iter().all(|s| s.0 >= 2 && s.1 >= 1), "{short:?}");
-    assert!(long.is_empty() && off.is_empty(), "{long:?} {off:?}");
+    for swings in [&short, &long, &kimono] {
+        assert!(swings.len() >= 6 && swings.iter().all(|s| s.1 >= 2 && s.2 >= 1), "{swings:?}");
+    }
+    let sleeves = |all: &[(String, usize, usize)]| all.iter().filter(|s| s.0.starts_with("sleeve_")).count();
+    assert!(sleeves(&kimono) >= 6 && sleeves(&long) == 0, "{kimono:?}");
+    assert!(off.is_empty(), "{off:?}");
     assert!(cape.len() >= 4, "{cape:?}");
+}
+
+/// What is cut close is held tightly, and the figure says so in words and in colours.
+#[test]
+fn tight_clothes_say_so() {
+    let [close, wide] = std::thread::scope(|s| ["0.5", "1.25"].map(|fit| s.spawn(move || figure(design("woman", &[&format!("wear tshirt fit={fit}"), "wear pants", "photo look=tension"]), "t"))).map(|h| h.join().expect("a figure")));
+    let top = |f: &Figure| { let t = f.fits().iter().find(|t| t.name == "top").expect("a top"); (t.map.iter().map(|v| v.max(0.0)).sum::<f32>() / t.map.len() as f32, t.off) };
+    let (a, b) = (top(&close), top(&wide));
+    assert!(a.0 > 3.0 * b.0 && a.1 < b.1, "close {a:?}, wide {b:?}");
+    let said = close.told();
+    assert!(said.contains("top=jersey") && said.contains("N/m"), "{said}");
+    // From blue, which is slack, towards green and red.
+    let warm = |f: &Figure| {
+        let p = sculta_core::picture::read_png(&f.picture(&[], &[], "front@0,0,1.2,0.6", 200).expect("a picture")).expect("a png");
+        p.px.iter().map(|c| i64::from(c[0]) + i64::from(c[1]) - 2 * i64::from(c[2])).sum::<i64>()
+    };
+    assert!(warm(&close) > warm(&wide), "what is tight is painted so");
+}
+
+/// Clothes in motion stay on the body, come to rest when it does, and bear an answer that comes late.
+#[test]
+fn cloth_in_motion_stays_on() {
+    let c = design("girl", &["wear shirt", "wear skirt"]);
+    let m = c.build();
+    let walk = sculta_anime::pose::named("walk").expect("walk");
+    let bones = |k: f64| sim::live::bones(&m, &walk.iter().map(|(n, r)| (n.clone(), r.map(|a| a * k))).collect());
+    let mut live = sim::live::Live::new(&m, &c.wall(), &c.feels()).expect("clothes");
+    let count: usize = live.pieces().iter().map(|p| p.1).sum();
+    // Places at rest, piece by piece, without the normals that lie between them.
+    let places = |live: &sim::live::Live, all: &[f32]| -> Vec<Vec3> {
+        let mut at = 0;
+        live.pieces().iter().flat_map(|(_, n)| { let p = &all[at..at + 3 * n]; at += 6 * n; p.chunks_exact(3).map(|p| Vec3::new(p[0].into(), p[1].into(), p[2].into())).collect::<Vec<_>>() }).collect()
+    };
+    let cut: Vec<Vec3> = live.pieces().iter().flat_map(|(k, _)| m.parts[*k].mesh.pos.clone()).collect();
+    let mut last = Vec::new();
+    // Thirty quick moments of walking, then answers that come five times in a second, then it stands still.
+    for f in 0..170 {
+        let (t, dt) = match f { 0..30 => (f64::from(f) / 60.0, 1.0 / 60.0), 30..50 => (0.5 + f64::from(f - 30) / 5.0, 0.05), _ => (4.5, 1.0 / 60.0) };
+        let all = live.step(&bones((5.0 * t).cos()), dt, [0.0; 3], -1.0);
+        assert_eq!(all.len(), 6 * count);
+        assert!(all.iter().all(|v| v.is_finite()));
+        let now = places(&live, &all);
+        let far = now.iter().zip(&cut).map(|(a, b)| (*a - *b).len()).fold(0.0, f64::max);
+        assert!(far < 0.30, "moment {f}: {far} m from where it was cut");
+        if f == 169 {
+            let moved = now.iter().zip(&last).map(|(a, b): (&Vec3, &Vec3)| (*a - *b).len()).fold(0.0, f64::max);
+            assert!(moved < 0.002, "still moves {moved} m in a moment");
+        }
+        last = now;
+    }
+    let tight = live.tight();
+    assert_eq!(tight.len(), count);
+    assert!(tight.iter().filter(|t| **t > 1.5).count() < count / 50, "nothing is torn");
 }
 
 /// Each fabric has a surface of its own and falls its own way; what is no cloth takes none.
@@ -309,7 +368,7 @@ fn pictures_are_written_without_loss() {
             let n = ((i as u32).wrapping_mul(2_654_435_761) >> 13) as u8;
             match kind { 0 => [n, n, n, 255], 1 => [(x * 2) as u8, (y * 4) as u8, n, 255], 2 => [n, 7, (x + y) as u8, n | 1], _ => [40, 80, 120, 255] }
         }).collect();
-        let p = sculta_core::picture::read_png(Image::from_rgba(w, h, px.clone()).png().as_ref()).expect("a png");
+        let p = sculta_core::picture::read_png(Image::from_rgba(w, h, px.clone()).png()).expect("a png");
         assert!((p.w, p.h) == (w, h) && p.px == px, "kind {kind}");
     }
 }

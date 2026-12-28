@@ -8,6 +8,12 @@ use crate::model::Model;
 
 /// Seconds that one small step may take.
 const STEP: f32 = 1.0 / 360.0;
+/// As far as the body may get between two looks at what the cloth touches, and as many looks as there may be
+/// for one answer. Whoever asks seldom would otherwise see an arm leap out of its sleeve.
+const LEAP: f32 = 0.04;
+const LOOKS: usize = 4;
+/// The most that a normal is turned from where it looks at rest.
+const TURN: f32 = 1.1;
 
 /// One piece as it is shown.
 struct Piece {
@@ -38,7 +44,7 @@ fn sums(x: &[F], tris: &[[u32; 3]], twin: &[u32]) -> Vec<F> {
         let d = (p[1] - p[0]).cross(p[2] - p[0]);
         for i in t { n[twin[*i as usize] as usize] += d }
     }
-    n.into_iter().map(F::unit).collect()
+    n
 }
 
 impl Piece {
@@ -76,8 +82,16 @@ impl Piece {
         for i in 0..p.len() {
             let t = self.twin[i] as usize;
             let (from, to, n) = (self.way[t], now[t], self.nrm[i]);
-            let (axis, c) = (from.cross(to), from.dot(to));
-            let n = if c < -0.9 || from.dot(from) < 0.5 || to.dot(to) < 0.5 { n } else { (n * c + axis.cross(n) + axis * (axis.dot(n) / (1.0 + c))).unit() };
+            let size = from.len() * to.len();
+            let axis = from.cross(to) * (1.0 / size.max(1e-20));
+            let sin = axis.len();
+            let n = if sin < 1e-5 { n } else {
+                // What is folded right over or crushed shows no side for sure: there it turns back, or it would flicker.
+                let a = sin.atan2(from.dot(to) / size);
+                let a = if a < TURN { a } else { TURN * (std::f32::consts::PI - a) / (std::f32::consts::PI - TURN) } * (2.0 * to.len() / from.len()).min(1.0);
+                let (axis, (s, c)) = (axis * (1.0 / sin), a.sin_cos());
+                n * c + axis.cross(n) * s + axis * (axis.dot(n) * (1.0 - c))
+            };
             out.extend(n.0);
         }
     }
@@ -114,8 +128,18 @@ impl Live {
         } else if dt > 0.0 {
             let dt = dt.min(1.0 / 20.0);
             self.light.world = World { wind: F(wind), floor };
-            self.light.steps = (dt / STEP).ceil().max(2.0) as usize;
-            self.light.step(bones, dt);
+            let (mut to, mut most) = (Vec::new(), 0.0_f32);
+            for c in &self.light.sheets {
+                carried(&c.rest, &c.skin, bones, &mut to);
+                most = to.iter().zip(&c.s).map(|(a, b)| (*a - *b).len()).fold(most, f32::max);
+            }
+            let looks = ((most / LEAP).ceil() as usize).clamp(1, LOOKS);
+            self.light.steps = (dt / STEP / looks as f32).ceil().max(2.0) as usize;
+            for k in 1..=looks {
+                let u = k as f32 / looks as f32;
+                let way: Vec<[f32; 12]> = if k == looks { bones.to_vec() } else { self.was.iter().zip(bones).map(|(a, b)| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * u)).collect() };
+                self.light.step(&way, dt / looks as f32);
+            }
         }
         self.was = bones.to_vec();
         self.sim.trail(&self.light, &self.holds, bones);

@@ -391,7 +391,11 @@ impl Tailor<'_> {
             double_sided: true,
         });
         // The sheet: narrow behind the arms, wide at the hem.
-        let hang = self.hang(&form, k.hem, [0.06, 0.16 * k.flare, 0.26 * k.flare], 0.0);
+        let hang = self.hang(&form, k.hem, [0.06, 0.13 * k.flare, 0.20 * k.flare], 0.0);
+        // It falls over whatever skirt is there.
+        let under: Vec<Vec3> = out.iter().filter(|p| matches!(p.name, "skirt" | "ruffles")).flat_map(|p| p.mesh.pos.iter().copied()).filter(|p| p.y < f.y(0.70)).collect();
+        let mut hang = hang.cover;
+        if !under.is_empty() { hang = hang.clears(under.into_iter(), 0.012).even(10, [f.y(0.03), f.y(0.80)]) }
         let top = 0.888;
         let wide = |s: f64| mix(1.16, 1.42, smooth((top - s) / (top - k.hem)));
         let (nj, ni) = (17, 50);
@@ -404,8 +408,8 @@ impl Tailor<'_> {
                         let t = f64::from(i) / f64::from(ni) * 2.0 - 1.0;
                         let a = PI + t * wide(s);
                         let fold = (t * 5.5 * PI + 0.7 * (t * 7.0).sin()).cos();
-                        let deep = f.g(0.004 + 0.030 * down.raised(0.8)) * k.flare;
-                        let p = hang.cover.at(a, f.y(s));
+                        let deep = f.g(0.004 + 0.018 * down.raised(0.8)) * k.flare;
+                        let p = hang.at(a, f.y(s));
                         p + v(a.sin(), 0.0, a.cos()) * (mix(-0.0055, 0.004, ramp(0.0, 0.07, down)) + deep * (0.45 + 0.55 * fold) * ramp(0.0, 0.10, down)) - Vec3::Y * (f.g(0.006) * down * fold)
                     })
                     .collect()

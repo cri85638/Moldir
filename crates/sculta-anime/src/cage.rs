@@ -144,7 +144,7 @@ pub fn round(at: &[F], tris: &[[u32; 3]], edge: f32, pleats: bool) -> Option<Lig
                     let mut n = 0;
                     for (u, v) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
                         let (du, dv) = (u.0[1] - h, v.0[1] - h);
-                        if du * dv < 0.0 || (du == 0.0 && dv != 0.0) { if n < 2 { ends[n] = u + (v - u) * (du / (du - dv)); n += 1 } }
+                        if (du * dv < 0.0 || (du == 0.0 && dv != 0.0)) && n < 2 { ends[n] = u + (v - u) * (du / (du - dv)); n += 1 }
                     }
                     if n < 2 { return None }
                     let side = |q: F| q.0[0] * c - q.0[2] * sn;
@@ -185,6 +185,42 @@ pub fn round(at: &[F], tris: &[[u32; 3]], edge: f32, pleats: bool) -> Option<Lig
         }
     }
     Some(Light { at: pos, like, tris: out })
+}
+
+/// The bags of wide sleeves as two sheets that hang from the arms, each in the middle between the front and
+/// the back of its bag: so both of them and the lining go one way. `arm` is a place on the axis of the arms.
+pub fn bags(at: &[F], tris: &[[u32; 3]], edge: f32, arm: F) -> Option<Light> {
+    let used: Vec<u32> = { let mut u: Vec<u32> = tris.iter().flatten().copied().collect(); u.sort_unstable(); u.dedup(); u };
+    let mut net = Light { at: Vec::new(), like: Vec::new(), tris: Vec::new() };
+    for side in [1.0_f32, -1.0] {
+        // Along the arm, and off it.
+        let mine: Vec<(u32, f32, F)> = used.iter().map(|i| (*i, at[*i as usize].0[0] * side, F([0.0, at[*i as usize].0[1] - arm.0[1], at[*i as usize].0[2] - arm.0[2]]))).filter(|p| p.1 > 0.0).collect();
+        if mine.len() < 30 { return None }
+        let (lo, hi) = mine.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
+        let far = mine.iter().map(|p| p.2.len()).fold(0.0, f32::max);
+        let way = mine.iter().filter(|p| p.2.len() > 0.8 * far).fold(F::default(), |a, p| a + p.2).unit();
+        let (cols, rows) = ((((hi - lo) / edge).ceil() as usize).clamp(4, 30), ((far / edge).ceil() as usize).clamp(3, 24));
+        let start = net.at.len() as u32;
+        for j in 0..=rows {
+            for i in 0..=cols {
+                let x = lo + (hi - lo) * i as f32 / cols as f32;
+                // How deep it is there, evenly from one place to the next.
+                let wide = (hi - lo) / cols as f32;
+                let deep = mine.iter().filter(|p| (p.1 - x).abs() < 1.1 * wide).map(|p| p.2.dot(way)).fold(0.03_f32, f32::max);
+                let p = F([x * side, arm.0[1], arm.0[2]]) + way * (deep * j as f32 / rows as f32);
+                net.like.push(mine.iter().min_by(|a, b| (at[a.0 as usize] - p).len().total_cmp(&(at[b.0 as usize] - p).len()))?.0);
+                net.at.push(p);
+            }
+        }
+        let id = |j: usize, i: usize| start + (j * (cols + 1) + i) as u32;
+        for j in 0..rows {
+            for i in 0..cols {
+                let (a, b, c, d) = (id(j, i), id(j, i + 1), id(j + 1, i), id(j + 1, i + 1));
+                if (i + j) % 2 == 0 { net.tris.extend([[a, b, c], [b, d, c]]) } else { net.tris.extend([[a, b, d], [a, d, c]]) }
+            }
+        }
+    }
+    Some(net)
 }
 
 impl Hold {
@@ -246,6 +282,14 @@ impl Hold {
             from.push(to.len() as u32);
         }
         Self { from, to, ways, tris: net.tris.clone() }
+    }
+
+    /// Brings every point nearer to the light net, to a share of how far it stands out of it.
+    pub fn flatten(&mut self, share: impl Fn(usize) -> f32) {
+        for i in 0..self.from.len() - 1 {
+            let k = share(i);
+            for t in &mut self.to[self.from[i] as usize..self.from[i + 1] as usize] { t.2[2] *= k }
+        }
     }
 
     /// What the points of the light net say, at every point that hangs on it.

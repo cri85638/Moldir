@@ -165,7 +165,7 @@ impl Tailor<'_> {
         // Down and back in the pose it is built in.
         let hang = v(0.0, -0.42, -0.91);
         let across = v(0.0, 0.91, -0.42);
-        let ring = |t: f64, less: f64| -> Vec<Vec3> {
+        let ring = |t: f64, less: f64, wide: f64| -> Vec<Vec3> {
             let x = ramp(BAG, BAG + 0.10, t);
             let axis = f.arm(t, 0.0, 0.0).lerp(f.arm(t, 0.5 * crate::body::LIMB as f64, 0.0), 0.5);
             let thick = f.g(0.0235) - less;
@@ -175,16 +175,20 @@ impl Tailor<'_> {
                 .map(|k| {
                     let (s, c) = (k as f64 / N as f64 * 2.0 * PI).sin_cos();
                     let along = if c > 0.0 { thick + deep * c.raised(0.55) } else { thick * -(-c).raised(0.9) };
-                    axis + hang * along + across * (thick * s * mix(1.0, 0.62, c.max(0.0) * x))
+                    axis + hang * along + across * (wide * thick * s * mix(1.0, 0.62, c.max(0.0) * x))
                 })
                 .collect()
         };
         let mut m = Mesh::default();
         let mut last: Option<Vec<u32>> = None;
         // Outside to its end, then all the way back in, so that nothing but lining is seen in it.
-        let rows = (0..=12).map(|i| (mix(BAG, end + 0.012, f64::from(i) / 12.0), 0.0, 0.0)).chain([(end + 0.010, 0.0035, 1.0), (end - 0.10, 0.0045, 1.0), (end - 0.22, 0.0055, 1.0), (end - 0.34, 0.0060, 1.0), (BAG + 0.02, 0.0065, 1.0)]);
-        for (t, less, inside) in rows {
-            let ids: Vec<u32> = ring(t, less).into_iter().enumerate().map(|(k, p)| m.vert(p, [(0.5 * ((t - BAG) / (end - BAG)) as f32).clamp(0.0, 0.49) + 0.5 * inside, (k as f64 / N as f64) as f32])).collect();
+        // Both have their rows in the same places, and the lining lies well inside, or one would cut through the
+        // other where they bend.
+        let place = |i: i32| mix(BAG, end + 0.012, f64::from(i) / 12.0);
+        let rows = (0..=12).map(|i| (place(i), 0.0, 0.0)).chain([(end + 0.010, 0.0035, 1.0)]).chain((1..12).rev().map(|i| (place(i), mix(0.0065, 0.0040, f64::from(i) / 12.0), 1.0)));
+        for (n, (t, less, inside)) in rows.enumerate() {
+            let wide = mix(1.0, 0.35, ramp(13.0, 16.0, n as f64));
+            let ids: Vec<u32> = ring(t, less, wide).into_iter().enumerate().map(|(k, p)| m.vert(p, [(0.5 * ((t - BAG) / (end - BAG)) as f32).clamp(0.0, 0.49) + 0.5 * inside, (k as f64 / N as f64) as f32])).collect();
             if let Some(l) = last {
                 m.stitch(&ids, &l, true);
             }

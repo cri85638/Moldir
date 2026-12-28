@@ -96,6 +96,29 @@ impl Cover {
         self.each(|a, y, r| gap(y).map_or(r, |g| r.max(other.far(a, y) + g)))
     }
 
+    /// Lies over these points with `gap` between them; below the lowest of them it hangs as far out as there.
+    pub fn clears(mut self, points: impl Iterator<Item = Vec3>, gap: f64) -> Self {
+        let mut most = vec![[0.0_f64; ROUND + 1]; ROWS];
+        let tall = (self.ends[1] - self.ends[0]) / (ROWS - 1) as f64;
+        for p in points {
+            let (r, a) = (p.x.far(p.z - self.mid), self.way(p).abs());
+            let (j, i) = (((p.y - self.ends[0]) / tall).round(), (a / PI * ROUND as f64).round() as usize);
+            if j < 0.0 || j >= ROWS as f64 { continue }
+            // Points stand apart, and what lies over them is not drawn in between two of them.
+            for row in &mut most[(j as usize).saturating_sub(4)..(j as usize + 5).min(ROWS)] {
+                for m in &mut row[i.saturating_sub(5)..(i + 6).min(ROUND + 1)] { *m = m.max(r) }
+            }
+        }
+        for i in 0..=ROUND {
+            let mut last = 0.0;
+            for j in (0..ROWS).rev() {
+                if most[j][i] > 0.0 { last = most[j][i] }
+                if last > 0.0 { self.far[j][i] = self.far[j][i].max(last + gap) }
+            }
+        }
+        self
+    }
+
     /// Stays inside another one, `gap` under it, where `there` says so.
     pub fn within(self, other: &Cover, gap: f64, there: impl Fn(f64) -> bool) -> Self {
         self.each(|a, y, r| if there(y) { r.min(other.far(a, y) - gap) } else { r })

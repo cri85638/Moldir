@@ -1494,14 +1494,17 @@ impl Tailor<'_> {
                         (0..=5).map(|i| [form.angle(mid + mix(-half, half, f64::from(i) / 5.0), f.y(share)), share]).collect()
                     })
                     .collect();
-                let mut end = self.drape(form, &rows, |i, j| 0.006 + 0.006 * (PI * i).sin() + 0.012 * ramp(0.75, 1.0, j));
-                end.uv.iter_mut().for_each(|u| *u = [u[1], u[0]]);
+                let mut end = self.drape(form, &rows, |i, j| 0.006 + 0.006 * (PI * i).sin() + 0.012 * ramp(0.75, 1.0, j) + 0.018 * ramp(0.95, 0.1, j));
+                // The end has a place of its own in the picture.
+                m.uv.iter_mut().for_each(|u| u[0] *= 0.70);
+                end.uv.iter_mut().for_each(|u| *u = [0.74 + 0.26 * u[1], u[0]]);
                 m.append(&end);
                 self.weigh(&mut m);
                 out.push(Piece {
                     name: "scarf",
                     mesh: m,
                     image: Image::paint(1024, 512, |u, w| {
+                        let u = if u < 0.72 { u / 0.70 } else { (u - 0.74) / 0.26 };
                         // Knitted in ribs; where it is wound it lies in soft folds.
                         let rib = 0.30 * ramp(0.10, 0.75, (u * 34.0 * 2.0 * PI).sin());
                         let turn = (w * 2.0 * PI * 3.0 + 2.2 * (u * 2.0 * PI).sin()).cos();
@@ -1755,6 +1758,7 @@ impl Tailor<'_> {
             }
             low = Some(row);
         }
+        m.close_rings(1.0);
         let mut m = m.both_sides();
         self.weigh(&mut m);
         let c = o.sock_color;

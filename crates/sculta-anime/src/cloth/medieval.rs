@@ -209,16 +209,15 @@ impl Tailor<'_> {
             let s = spot(u, w);
             let mut p = base;
             match s {
-                Spot::Torso(a, y) => {
-                    // Embroidery round the neck and down the slit.
-                    let q = form.at(a, f.y(y));
-                    let far = self.neckline(q, HIGH[0], HIGH[1], HIGH[2], HIGH[3]) / f.g(0.0125);
+                // Embroidery round the neck and down the slit.
+                Spot::Torso(a, y) if y > 0.86 && (a.abs() - open(y)) * 0.075 < 0.0125 => {
+                    let far = self.neckline(form.at(a, f.y(y)), HIGH[0], HIGH[1], HIGH[2], HIGH[3]) / f.g(0.0125);
                     let slit = (a.abs() - open(y)) * 0.075 / 0.0125;
                     let foot = (y - 0.874) / 0.0125;
-                    if y > 0.86 && far >= 0.0 && slit < 1.0 && foot > 0.0 {
+                    if far >= 0.0 && foot > 0.0 {
                         p = braid(y * 84.0, slit.max(0.0), ground, o.trim);
                     }
-                    if y > 0.86 && far > 1.0 && slit < 1.0 {
+                    if far > 1.0 {
                         p = mix3(p, times(ground, 0.55), edge((y - 0.874).abs() - 0.0010, 0.001));
                     }
                 }
@@ -229,7 +228,7 @@ impl Tailor<'_> {
                         p = braid(k * 8.0, y, ground, o.trim);
                     }
                 }
-                Spot::Lining => {}
+                _ => {}
             }
             folds.on(p, s)
         });
@@ -268,12 +267,11 @@ impl Tailor<'_> {
             let mut p = base;
             match s {
                 Spot::Torso(a, y) => {
-                    let q = form.at(a, f.y(y));
-                    let far = self.neckline(q, line[0], line[1], line[2], line[3]) / f.g(0.0125);
                     // Laced down the front over linen.
                     let x = a * 0.075;
                     let half = mix(0.0055, 0.0165, ramp(waist + 0.02, 0.890, y));
-                    if y > waist && y < 0.912 && far > 0.9 {
+                    let far = || self.neckline(form.at(a, f.y(y)), line[0], line[1], line[2], line[3]) / f.g(0.0125);
+                    if y > waist && y < 0.912 && x.abs() < half + 0.012 && far() > 0.9 {
                         if x.abs() < half {
                             p = mix3(LINEN, tint(LINEN, [0.84, 0.80, 0.82]), edge((x.abs() - half).abs() - 0.0022, 0.0035));
                         }

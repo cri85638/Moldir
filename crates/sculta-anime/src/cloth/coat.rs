@@ -154,7 +154,10 @@ impl Tailor<'_> {
         }
         // The tips of a collar stay under the hood.
         for g in out.iter_mut().filter(|p| p.name == "collar").map(|p| &mut p.mesh) {
-            g.quads.retain(|q| q.iter().all(|i| { let p = g.pos[*i as usize]; p.y > f.y(0.9285) }));
+            let low = f.y(0.9285);
+            g.quads.retain(|q| q.iter().any(|i| g.pos[*i as usize].y > low));
+            // Cut off along a line, not from square to square.
+            g.pos.iter_mut().for_each(|p| p.y = p.y.max(low));
         }
         // A wide skirt is held together by it: its pleats draw in as a whole, or they would fall into one.
         for g in out.iter_mut().filter(|p| p.name == "skirt").map(|p| &mut p.mesh) {
@@ -241,7 +244,7 @@ impl Tailor<'_> {
                 .map(|q| {
                     let mut p = f.arm(t, q as f64, sleeve(t) + more);
                     p.y -= 0.005;
-                    m.vert(p, [0.5, ((i as f64 + 0.5) / 8.0) as f32])
+                    m.vert(p, [q as f32 / LIMB as f32, ((i as f64 + 0.5) / 8.0) as f32])
                 })
                 .collect();
             if let Some(l) = last {
@@ -249,9 +252,10 @@ impl Tailor<'_> {
             }
             last = Some(row);
         }
+        m.close_rings(1.0);
         let mut m = m.both_sides();
         self.weigh(&mut m);
-        out.push(Piece { name: "cuffs", mesh: m, image: Image::paint(8, 256, |_, w| if w < 0.375 { LIGHT } else { trim }), double_sided: true });
+        out.push(Piece { name: "cuffs", mesh: m, image: Image::paint(64, 256, |_, w| if w < 0.375 { LIGHT } else { trim }), double_sided: true });
         self.cowl(out, k);
         if k.flap {
             self.flap(out, &form, base, trim);

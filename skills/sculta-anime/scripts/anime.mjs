@@ -135,21 +135,36 @@ const figure = (code, head) => {
   return `iso@0,0,${(all / 2 - 0.035).toFixed(3)},${all.toFixed(3)}`;
 };
 
-/** Build one design: its figure, its face, its file, and what the engine has to say about it. */
-function build(engine, { code, tall, file }) {
+/** Build one design: what is asked for of its figure, its face, its file or a view, and what the engine has to say. */
+function build(engine, { code, tall, want, view, size, scene }) {
   const c = engine.run(code);
   try {
-    const [x, y, z] = c.head;
-    return {
-      figure: c.picture(figure(code, z), tall),
-      face: c.picture(`iso@${x},${y},${(z + FACE.up).toFixed(3)},${FACE.size}`, Math.round(tall / 2)),
-      file: file ? c.file('vrm') : undefined,
-      text: c.text,
-      warnings: c.warnings,
+    const [x, y, z] = c.head ?? [0, 0, 0], made = {
+      figure: () => c.picture(figure(code, z), tall),
+      face: () => c.picture(`iso@${x},${y},${(z + FACE.up).toFixed(3)},${FACE.size}`, Math.round(tall / 2)),
+      picture: () => c.picture(placed(view, c.head), size, scene),
+      file: () => c.file('vrm'),
     };
+    return { ...Object.fromEntries(want.map((k) => [k, made[k]()])), text: c.text, warnings: c.warnings };
   } finally {
     c.free();
   }
+}
+
+/** Close-ups placed by the engine's own points, so nobody has to work them out. */
+function placed(view, head) {
+  const [, what, side] = /^(face|portrait)(_side)?$/.exec(view) ?? [];
+  if (!what || !head) return view;
+  const [x, y, z] = head;
+  return `${side ? 'iso' : 'front'}@${x},${y},${(z + (what === 'face' ? FACE.up : -0.02)).toFixed(3)},${what === 'face' ? FACE.size : 0.62}`;
+}
+
+/** Jobs as they are, or one for each thing that is wanted where there are cores to spare: everything but the
+ * character itself takes as long again. */
+async function spread(jobs) {
+  if (jobs.length * 2 > availableParallelism()) return together(jobs);
+  const all = jobs.flatMap((job, k) => job.want.map((one) => ({ ...job, k, want: [one] }))), done = await together(all);
+  return jobs.map((_, k) => Object.assign({}, ...done.filter((_, i) => all[i].k === k)));
 }
 
 /** Run jobs on every core; each worker has an engine of its own. */
@@ -178,7 +193,7 @@ async function random(o) {
   const cast = draw(seed, count, { theme: o.theme, who: o.who, mood: o.mood });
   const files = o.files || count <= 3;
   const tall = 640;
-  const made = await together(cast.map((d) => ({ code: recipe(d), tall, file: files })));
+  const made = await spread(cast.map((d) => ({ code: recipe(d), tall, want: ['figure', 'face', ...(files ? ['file'] : [])] })));
   const wide = 300, per = Math.min(6, count), cell = tall + tall / 2;
   const sheet = blank(wide * per, cell * Math.ceil(count / per));
   cast.forEach((d, k) => {
@@ -198,25 +213,19 @@ async function random(o) {
 async function make(o) {
   const from = o._[0];
   if (!from) throw new Error('which recipe? node anime.mjs make hero.sculta');
-  const engine = await Engine.load();
-  const c = engine.run(from === '-' ? readFileSync(0, 'utf8') : readFileSync(from, 'utf8'));
+  const code = from === '-' ? readFileSync(0, 'utf8') : readFileSync(from, 'utf8'), file = !o['no-file'] && !o.scene;
+  const [c] = await spread([{ code, want: ['picture', ...(file ? ['file'] : [])], view: o.view ?? 'quad', size: Number(o.size ?? 900), scene: Boolean(o.scene) }]);
+  if (c.error) throw new Error(c.error);
   const name = from === '-' ? 'character' : basename(from).replace(/\.[^.]+$/, '');
   const out = o.out ?? dirname(from === '-' ? '.' : from);
   mkdirSync(out, { recursive: true });
   console.log(c.text);
   c.warnings.forEach((w) => console.log(`WARN ${w}`));
-  let view = o.view ?? 'quad';
-  if (/^(face|portrait)(_side)?$/.test(view) && c.head) {
-    // Close-ups placed by the engine's own points, so nobody has to work them out.
-    const [x, y, z] = c.head, [, what, side] = /^(face|portrait)(_side)?$/.exec(view);
-    view = `${side ? 'iso' : 'front'}@${x},${y},${(z + (what === 'face' ? FACE.up : -0.02)).toFixed(3)},${what === 'face' ? FACE.size : 0.62}`;
-  }
-  const png = join(out, `${name}.png`);
-  writeFileSync(png, c.picture(view, Number(o.size ?? 900), Boolean(o.scene)));
-  const wrote = [png];
-  if (!o['no-file'] && !o.scene) {
-    writeFileSync(join(out, `${name}.vrm`), c.file('vrm'));
+  const wrote = [join(out, `${name}.png`)];
+  writeFileSync(wrote[0], Buffer.from(c.picture));
+  if (file) {
     wrote.push(join(out, `${name}.vrm`));
+    writeFileSync(wrote[1], Buffer.from(c.file));
   }
   console.log(`-> ${wrote.join(', ')}`);
 }

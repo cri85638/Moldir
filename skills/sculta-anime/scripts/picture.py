@@ -11,6 +11,8 @@
       the hair of the picture as locks for the recipe, and a picture of what was found
   python3 picture.py clothes PICTURE --chin x,y --shoulders x,y x,y --belt x,y --top WORD [more: picture.py clothes]
       the clothes of the picture: cut, lengths, colours and what is drawn on them
+  python3 picture.py cloth PICTURE x,y[,size] ... [--wear WORD] [more: picture.py cloth]
+      what a garment is made of, by its threads and its light, as `fabric=`
   python3 picture.py compare PICTURE RECIPE.sculta --eyes x,y --chin x,y [--turn DEG] [--crop x,y,w,h] [--out compare.png]
       picture, model and both mixed, at the same scale and place. --eyes is the point between the
       eyes, --chin the tip of the chin; --turn is how far the figure is turned to the viewer's right
@@ -145,6 +147,9 @@ def main(args):
     if args and args[0] == "clothes":
         import clothes
         return clothes.main(args[1:])
+    if args and args[0] == "cloth":
+        import cloth
+        return cloth.main(args[1:])
     opt, rest = {}, []
     it = iter(args)
     for a in it:

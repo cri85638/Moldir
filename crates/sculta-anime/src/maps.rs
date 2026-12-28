@@ -24,17 +24,27 @@ pub struct Maps {
 
 /// Mean over a square of `r` to each side.
 fn soft(z: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    let mut now = z.to_vec();
-    for (many, step, lines, jump) in [(w, 1, h, w), (h, w, w, 1)] {
-        let old = now.clone();
-        for l in 0..lines {
-            let at = |k: i64| old[l * jump + k.clamp(0, many as i64 - 1) as usize * step];
-            let r = r as i64;
-            let mut sum: f32 = (-r..=r).map(at).sum();
-            for k in 0..many as i64 {
-                now[l * jump + k as usize * step] = sum / (2 * r + 1) as f32;
-                sum += at(k + r + 1) - at(k - r);
-            }
+    let far = 2 * r + 1;
+    // Along the rows, then down all columns at once, row by row as they lie in memory.
+    let mut old = z.to_vec();
+    for (row, from) in old.chunks_exact_mut(w).zip(z.chunks_exact(w)) {
+        let at = |k: i64| from[k.clamp(0, w as i64 - 1) as usize];
+        let r = r as i64;
+        let mut sum: f32 = (-r..=r).map(at).sum();
+        for (k, c) in row.iter_mut().enumerate() {
+            *c = sum / far as f32;
+            sum += at(k as i64 + r + 1) - at(k as i64 - r);
+        }
+    }
+    let line = |k: i64| { let k = k.clamp(0, h as i64 - 1) as usize; &old[k * w..(k + 1) * w] };
+    let mut sums = vec![0.0_f32; w];
+    for k in -(r as i64)..=r as i64 { for (s, v) in sums.iter_mut().zip(line(k)) { *s += v } }
+    let mut now = vec![0.0; w * h];
+    for (k, row) in now.chunks_exact_mut(w).enumerate() {
+        let (next, last) = (line(k as i64 + r as i64 + 1), line(k as i64 - r as i64));
+        for (((c, s), a), b) in row.iter_mut().zip(&mut sums).zip(next).zip(last) {
+            *c = *s / far as f32;
+            *s += a - b;
         }
     }
     now
@@ -44,8 +54,26 @@ impl Baked {
     /// The colours of the garment with the light and dark of its threads.
     pub fn dyed(&self, i: &Image) -> Option<Image> {
         let g = self.grain.as_ref().filter(|_| i.holes().is_none())?;
-        if (g.w, g.h) != (i.w, i.h) { return Some(i.over(|u, v, c| { let k = g.sample(u, v)[0] * 255.0 / 128.0; c.map(|c| (c * k).min(1.0)) })) }
-        let px = i.pixels().iter().zip(g.pixels()).map(|(c, k)| { let of = |c: u8| ((u32::from(c) * u32::from(k[0]) + 64) / 128).min(255) as u8; [of(c[0]), of(c[1]), of(c[2]), 255] }).collect();
+        // Between which two of its points each column and row lies, and how far on: it may be smaller.
+        let between = |k: usize, of: usize, there: usize, round: bool| {
+            let x = (k as f32 + 0.5) / of as f32 * there as f32 - 0.5;
+            let at = |d: i64| { let j = x.floor() as i64 + d; if round { j.rem_euclid(there as i64) as usize } else { j.clamp(0, there as i64 - 1) as usize } };
+            (at(0), at(1), x - x.floor())
+        };
+        let across: Vec<_> = (0..i.w).map(|x| between(x, i.w, g.w, true)).collect();
+        let from = g.pixels();
+        let mut px = Vec::with_capacity(i.w * i.h);
+        for (y, row) in i.pixels().chunks_exact(i.w).enumerate() {
+            let (a, b, down) = between(y, i.h, g.h, false);
+            let (a, b) = (&from[a * g.w..(a + 1) * g.w], &from[b * g.w..(b + 1) * g.w]);
+            px.extend(row.iter().zip(&across).map(|(c, (l, r, on))| {
+                let of = |line: &[[u8; 4]]| { let (l, r) = (f32::from(line[*l][0]), f32::from(line[*r][0])); l + (r - l) * on };
+                let k = of(a);
+                let k = (k + (of(b) - k) * down) / 128.0;
+                let of = |c: u8| (f32::from(c) * k + 0.5).min(255.0) as u8;
+                [of(c[0]), of(c[1]), of(c[2]), 255]
+            }));
+        }
         Some(Image::from_rgba(i.w, i.h, px))
     }
 }
@@ -98,10 +126,29 @@ pub struct Baked {
     pub grain: Option<Image>,
 }
 
+/// Which faces have a place of their own in the picture. The narrow ones between a garment and its lining
+/// reach from one half of it to the other, and one that closes a ring from its end back to its beginning.
+pub fn placed(g: &Mesh) -> impl Fn(&[u32; 3]) -> bool + '_ {
+    let reach = |t: &[u32; 3]| {
+        let (mut wide, mut long) = (0.0_f64, 1e-6_f64);
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let (a, b) = (a as usize, b as usize);
+            wide = wide.max(f64::from((g.uv[a][0] - g.uv[b][0]).hypot(g.uv[a][1] - g.uv[b][1])));
+            long = long.max((g.pos[a] - g.pos[b]).len());
+        }
+        wide / long
+    };
+    let mut usual: Vec<f64> = g.triangles().map(|t| reach(&t)).collect();
+    usual.sort_by(f64::total_cmp);
+    let most = 8.0 * usual.get(usual.len() / 2).copied().unwrap_or(0.0);
+    move |t| reach(t) <= most
+}
+
 /// Lays numbers that the corners of a mesh have over its picture; `none` where it does not reach.
 pub fn laid(g: &Mesh, z: &[f32], w: usize, h: usize, none: f32) -> Vec<f32> {
     let (mut out, mut set) = (vec![none; w * h], vec![false; w * h]);
-    for t in g.triangles() {
+    let placed = placed(g);
+    for t in g.triangles().filter(|t| placed(t)) {
         let q = t.map(|i| { let u = g.uv[i as usize]; [f64::from(u[0]) * w as f64 - 0.5, (1.0 - f64::from(u[1])) * h as f64 - 0.5] });
         let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
         if area.abs() < 1e-9 {
@@ -121,12 +168,12 @@ pub fn laid(g: &Mesh, z: &[f32], w: usize, h: usize, none: f32) -> Vec<f32> {
         }
     }
     // What no face covers takes after its neighbours.
+    let mut bare: Vec<usize> = (0..w * h).filter(|i| !set[*i]).collect();
     for _ in 0..6 {
-        let old = (out.clone(), set.clone());
-        for i in (0..w * h).filter(|i| !old.1[*i]) {
-            let (x, y) = (i % w, i / w);
-            if let Some(j) = [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)].into_iter().filter(|(a, b)| *a < w && *b < h).map(|(a, b)| b * w + a).find(|j| old.1[*j]) { (out[i], set[i]) = (old.0[j], true) }
-        }
+        let from = |i: usize| { let (x, y) = (i % w, i / w); [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)].into_iter().filter(|(a, b)| *a < w && *b < h).map(|(a, b)| b * w + a).find(|j| set[*j]) };
+        let found: Vec<(usize, f32)> = bare.iter().filter_map(|i| from(*i).map(|j| (*i, out[j]))).collect();
+        for (i, z) in &found { (out[*i], set[*i]) = (*z, true) }
+        bare.retain(|i| !set[*i]);
     }
     out
 }

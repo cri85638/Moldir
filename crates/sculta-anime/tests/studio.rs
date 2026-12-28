@@ -351,12 +351,44 @@ fn the_desk_tells_the_maps_of_the_clothes() {
     let (at, n, side) = (top["at"][0].as_u64().expect("place") as usize, top["at"][1].as_u64().expect("length") as usize, |k: &str| top[k].as_u64().expect("side") as usize);
     assert_eq!(n, 4 * side("w") * side("h"));
     let px: Vec<&[u8]> = data[at..at + n].chunks_exact(4).collect();
-    // Slopes look out of the cloth; how open a place is differs from one to the next.
-    assert!(px.iter().all(|p| p[2] > 127) && px.iter().any(|p| p[3] > 240) && px.iter().any(|p| p[3] < 200));
+    // Red and green lean the surface, blue says where threads show, and the last how open a place is.
+    let lean = |v: u8| (f64::from(v) / 127.5 - 1.0).powi(2);
+    assert!(px.iter().all(|p| lean(p[0]) + lean(p[1]) < 1.02) && px.iter().any(|p| lean(p[0]) + lean(p[1]) > 0.02));
+    assert!(px.iter().any(|p| p[2] > 200) && px.iter().any(|p| p[2] < 60), "threads on the cloth and none on its seams");
+    assert!(px.iter().any(|p| p[3] > 240) && px.iter().any(|p| p[3] < 225), "{:?}", px.iter().map(|p| p[3]).min());
+    // The scans of its fabrics come along, and where every corner lies on them.
+    let tiles: Vec<&str> = r["tiles"].as_array().expect("scans").iter().filter_map(|t| t["name"].as_str()).collect();
+    let woven = r["woven"].as_array().expect("places");
+    assert!(tiles.contains(&"knit") && woven.iter().any(|w| w["name"] == "top" && w["tile"] == "knit"), "{tiles:?}");
+    for t in r["tiles"].as_array().expect("scans") { assert!((0.05..0.5).contains(&t["side"].as_f64().expect("metres")) && t["at"][1].as_u64() == t["w"].as_u64().zip(t["h"].as_u64()).map(|(w, h)| 4 * w * h)) }
     // What the page has is not sent again.
-    let known: Vec<Value> = all.iter().map(|w| w["id"].clone()).collect();
-    let (again, data) = ask(&mut d, json!({ "do": "weave", "known": known }));
-    assert!(data.is_empty() && again["weaves"].as_array().expect("maps").iter().all(|w| w["at"].is_null()));
+    let known: Vec<Value> = all.iter().chain(r["tiles"].as_array().expect("scans")).map(|w| w["id"].clone()).collect();
+    let (again, _) = ask(&mut d, json!({ "do": "weave", "known": known }));
+    assert!(["weaves", "tiles"].iter().all(|k| again[k].as_array().expect("pictures").iter().all(|w| w["at"].is_null())));
+}
+
+/// Clothes hang on the desk, and are told moment by moment how they lie.
+#[test]
+fn clothes_swing_on_the_desk() {
+    let mut d = Desk::default();
+    assert!(d.call(&json!({ "do": "hang" }).to_string()).is_err(), "nobody is there");
+    make(&mut d, &[json!(["wear", "sweater", {}]), json!(["wear", "skirt", {}])], false);
+    let (r, _) = ask(&mut d, json!({ "do": "hang" }));
+    let (pieces, bones) = (r["pieces"].as_array().expect("pieces").clone(), r["bones"].as_array().expect("bones").len());
+    assert!(["top", "skirt"].iter().all(|n| pieces.iter().any(|p| p["name"] == *n)));
+    let count: usize = pieces.iter().map(|p| p["n"].as_u64().expect("corners") as usize).sum();
+    let still: Vec<f64> = (0..bones).flat_map(|_| [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]).collect();
+    let (_, a) = ask(&mut d, json!({ "do": "swing", "at": still, "dt": 0.016 }));
+    assert_eq!(a.len(), 4 * 6 * count);
+    let (r, b) = ask(&mut d, json!({ "do": "swing", "at": still, "dt": 0.016, "wind": [0, 0, 8], "tight": true, "say": true }));
+    assert_eq!(b.len(), 4 * 7 * count);
+    assert!(b[..a.len()] != a[..], "it moves");
+    let top = r["fits"].as_array().expect("fits").iter().find(|f| f["name"] == "top").expect("top").clone();
+    assert!(top["cloth"] == "knit" && top["weight"].as_f64().expect("grams") > 200.0, "{top}");
+    // Bones that are missing, and another figure without anything hung.
+    assert!(d.call(&json!({ "do": "swing", "at": [1, 2, 3], "dt": 0.016 }).to_string()).is_err());
+    make(&mut d, &[json!(["wear", "tshirt", {}])], false);
+    assert!(d.call(&json!({ "do": "swing", "at": still, "dt": 0.016 }).to_string()).is_err());
 }
 
 #[test]

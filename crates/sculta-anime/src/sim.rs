@@ -63,19 +63,21 @@ struct Marks {
     neck: f32,
     shoulder: f32,
     wrist: f32,
+    /// How high the arms are, and how far back.
     arm: f32,
+    back: f32,
 }
 
 impl Marks {
     fn new(m: &Model) -> Option<Self> {
         let at = |n: &str| m.bones.iter().find(|b| b.name == n).map(|b| F::of(b.at).0);
         let (hips, thigh, knee, foot, neck, arm, hand) = (at("hips")?, at("leftUpperLeg")?, at("leftLowerLeg")?, at("leftFoot")?, at("neck")?, at("leftUpperArm")?, at("leftHand")?);
-        Some(Self { k: (thigh[1] - foot[1]) / 0.82, hip: hips[1], thigh: thigh[1], knee: knee[1], foot: foot[1], neck: neck[1], shoulder: arm[0], wrist: hand[0], arm: arm[1] })
+        Some(Self { k: (thigh[1] - foot[1]) / 0.82, hip: hips[1], thigh: thigh[1], knee: knee[1], foot: foot[1], neck: neck[1], shoulder: arm[0], wrist: hand[0], arm: arm[1], back: arm[2] })
     }
 }
 
 /// Pieces that hang and fold by themselves, from the inside out.
-const FREE: [&str; 16] = ["trousers", "skirt", "top", "vest", "jacket", "sleeves", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow"];
+const FREE: [&str; 16] = ["trousers", "skirt", "top", "vest", "jacket", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow", "sleeves"];
 /// Pieces that go with the bones alone and keep others out.
 const STILL: [&str; 8] = ["shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
 /// Pieces that are sewn to another one.
@@ -88,7 +90,7 @@ pub fn falls(name: &str) -> bool {
 
 /// How far a place of a piece may leave where the bones carry it, in metres.
 fn reach(name: &str, p: F, a: &Marks) -> f32 {
-    let [x, y, _] = p.0;
+    let [x, y, z] = p.0;
     let (x, k) = (x.abs(), a.k);
     let arm = ease(a.shoulder + 0.02 * k, a.shoulder + 0.14 * k, x);
     let trunk = |hem: f32| 0.004 + 0.012 * ease(a.neck - 0.12 * k, a.neck - 0.24 * k, y) + 0.018 * ease(a.hip + 0.24 * k, a.hip + 0.10 * k, y) + hem * ease(a.hip + 0.10 * k, a.hip - 0.06 * k, y);
@@ -102,7 +104,8 @@ fn reach(name: &str, p: F, a: &Marks) -> f32 {
         "top" | "coat" => upper(0.062),
         "jacket" | "vest" => upper(0.070),
         "coat_skirt" => 0.26 * ease(a.hip + 0.06 * k, a.hip - 0.34 * k, y),
-        "sleeves" => 0.006 + 0.30 * ease(a.arm - 0.05 * k, a.arm - 0.30 * k, y),
+        // Bags hang from the arm, down and back as it is held out.
+        "sleeves" => 0.30 * ease(0.030 * k, 0.110 * k, 0.42 * (a.arm - y) + 0.91 * (a.back - z)),
         "apron" => 0.16 * ease(a.hip + 0.05 * k, a.hip - 0.25 * k, y),
         "cape" => 0.45 * ease(a.neck - 0.10 * k, a.hip + 0.05 * k, y),
         "tie" => 0.050 * ease(a.neck - 0.06 * k, a.neck - 0.26 * k, y),
@@ -517,7 +520,10 @@ impl Sim {
     /// What is cut wider than it hangs stands like a bell for as long as it is perfectly round. So it
     /// starts gathered: straight down from the hips, with what is left over laid in waves.
     fn gather(&mut self) {
-        for c in self.sheets.iter_mut().filter(|c| matches!(c.name, "coat_skirt" | "cape")) { c.gather() }
+        for k in 0..self.sheets.len() {
+            let (under, rest) = self.sheets.split_at_mut(k);
+            if matches!(rest[0].name, "coat_skirt" | "cape") { rest[0].gather(under) }
+        }
     }
 
     /// Lays the garments as their light nets lie, with the bones where they are.
@@ -579,6 +585,7 @@ impl Sim {
         for k in 0..self.sheets.len() {
             let (under, rest) = self.sheets.split_at_mut(k);
             let c = &mut rest[0];
+            if c.name == "sleeves" { continue }
             c.iron(rounds);
             c.meet(&self.wall, &own);
             let below = c.over(under);
@@ -589,6 +596,7 @@ impl Sim {
                 }
             }
             drop(below);
+            c.spread();
             // A point of the cloth is outside of all of it; now no point of it may look through the cloth.
             for u in under.iter_mut().filter(|u| !u.pleats) { let nrm = ways(&u.x, &u.outer); rest[0].tuck(&u.rest, &mut u.x, &nrm) }
         }
@@ -1043,7 +1051,8 @@ impl Sheet {
         outer.iter().flatten().for_each(|i| shows[*i as usize] = true);
         let boxes = Boxes::new(&rest, &outer, 0.03);
         let mut lining = Vec::new();
-        for i in (0..rest.len()).filter(|i| !shows[*i]) {
+        // That of a bag hangs on the same sheet as its outside.
+        for i in (0..rest.len()).filter(|i| !shows[*i] && name != "sleeves") {
             let (mut best, mut on) = (0.012_f32, None);
             boxes.near(rest[i], best, |t| {
                 let q = outer[t as usize].map(|j| rest[j as usize]);
@@ -1065,8 +1074,28 @@ impl Sheet {
         Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, drop: [f32::MAX, 0.0], rim, limb, gap, threads, weft, laid: Vec::new(), look: false, tight: Vec::new(), pleats: false, swell: 0.0, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
     }
 
+    /// What hangs and was pushed off something in one point stands off all round it, as cloth over an edge does.
+    fn spread(&mut self) {
+        if !self.hangs() || self.pleats || self.laid.len() != self.x.len() { return }
+        let mut push: Vec<F> = self.x.iter().zip(&self.laid).map(|(x, l)| *x - *l).collect();
+        if push.iter().all(|p| p.len() < 5e-4) { return }
+        for _ in 0..7 {
+            let (mut sum, mut many) = (vec![F::default(); push.len()], vec![0.0_f32; push.len()]);
+            for (a, b, _) in &self.threads { let (a, b) = (*a as usize, *b as usize); sum[a] += push[b]; many[a] += 1.0; sum[b] += push[a]; many[b] += 1.0 }
+            for (i, p) in push.iter_mut().enumerate() { let mean = sum[i] * (0.97 / many[i].max(1.0)); if self.room[i] > 0.0015 && mean.len() > p.len() { *p = mean } }
+        }
+        for ((x, l), p) in self.x.iter_mut().zip(&self.laid).zip(push) { *x = *l + p }
+    }
+
+    /// A place on the line of the arms, from which sleeves hang: where they are bound most tightly.
+    fn axis(&self) -> F {
+        let least = self.room.iter().copied().fold(f32::MAX, f32::min);
+        let held: Vec<F> = self.rest.iter().zip(&self.room).filter(|(_, r)| **r <= least + 1e-4).map(|(p, _)| *p).collect();
+        held.iter().fold(F::default(), |a, p| a + *p) * (1.0 / held.len().max(1) as f32)
+    }
+
     /// Lays it straight down from where it is widest at the top, in as many waves as such a cloth makes.
-    fn gather(&mut self) {
+    fn gather(&mut self, under: &[Self]) {
         use std::f32::consts::TAU;
         const ROUND: usize = 48;
         let n = self.x.len();
@@ -1090,8 +1119,16 @@ impl Sheet {
         let f = self.feel;
         let long = (f.bend * 1e-6 / (f.weight * 9.81)).cbrt();
         let slope = (3.2 * long).clamp(0.05, 0.20);
+        // It cannot hang where another skirt does.
+        let mut full = vec![[0.0_f32; ROUND]; rows + 1];
+        for p in under.iter().filter(|c| c.hangs() && c.name != "sleeves").flat_map(|c| &c.x) {
+            let d = *p - mid;
+            let (i, j) = ((d.0[0].atan2(d.0[2]).rem_euclid(TAU) / TAU * ROUND as f32).round() as usize, ((hi - p.0[1]) / tall).round());
+            if j < 0.0 || j > rows as f32 { continue }
+            for j in (j as usize).saturating_sub(1)..=(j as usize + 1).min(rows) { for i in [i + ROUND - 1, i, i + 1] { let f = &mut full[j][i % ROUND]; *f = f.max(d.0[0].hypot(d.0[2]) + 0.012) } }
+        }
         let mut hang = cut.clone();
-        for j in 1..=rows { for i in 0..ROUND { if there(j, i) { if there(j - 1, i) { hang[j][i] = cut[j][i].min(hang[j - 1][i] + slope * tall) } } } }
+        for j in 1..=rows { for i in 0..ROUND { if there(j, i) && there(j - 1, i) { hang[j][i] = cut[j][i].min((hang[j - 1][i] + slope * tall).max(full[j][i])) } } }
         let round = |r: &[f32; ROUND], j: usize| (0..ROUND).filter(|i| there(j, *i) && there(j, (i + 1) % ROUND)).map(|i| { let (a, b) = (r[i], r[(i + 1) % ROUND]); (b - a).hypot(0.5 * (a + b) * TAU / ROUND as f32) }).sum::<f32>();
         let around = round(&hang[rows.saturating_sub(1)], rows - 1).max(0.2);
         let waves = (around / (7.0 * long)).round().clamp(4.0, 14.0);
@@ -1114,7 +1151,7 @@ impl Sheet {
             // No two waves are alike.
             let b = a + (0.9 / waves) * ((2.0 * a + 0.7).sin() + 0.8 * (3.0 * a + 2.0).sin());
             let wave = (waves * b).sin() * (1.0 + 0.30 * (2.0 * a + 1.3).sin()) + 0.7;
-            let go = off + at(&|j, _| deep[j], u, v) * wave;
+            let go = (off + at(&|j, _| deep[j], u, v) * wave).max(at(&|j, i| full[j][i], u, v).min(r) - r);
             let d = self.x[i] - mid;
             self.x[i] += F([d.0[0], 0.0, d.0[2]]) * (go / r * ease(0.0015, 0.010, self.room[i]));
         }
@@ -1125,10 +1162,17 @@ impl Sheet {
         // A skirt gets a net of its own, with threads that run straight down; it goes round all its pleats,
         // which stand on edge.
         let pleats = self.pleats;
-        let net = if self.name == "skirt" { cage::round(&self.rest, &self.outer, edge, pleats) } else { None };
+        // Bags are small and bend sharply under the arm.
+        let edge = if self.name == "sleeves" { 0.65 * edge } else { edge };
+        let net = match self.name { "skirt" => cage::round(&self.rest, &self.outer, edge, pleats), "sleeves" => cage::bags(&self.rest, &self.outer, edge, self.axis()), _ => None };
         let net = net.unwrap_or_else(|| cage::lighter(&self.rest, &self.outer, edge, |i| u8::from(self.name == "trousers") * self.limb[i]));
-        let hold = Hold::new(&net, &self.rest, edge);
-        let swell = if pleats { hold.out() } else { 0.0 };
+        let mut hold = Hold::new(&net, &self.rest, edge);
+        // A bag that hangs closes: what is cut round the arm lies nearly flat further down.
+        if self.name == "sleeves" {
+            let arm = self.axis();
+            hold.flatten(|i| { let d = self.rest[i] - arm; 1.0 - 0.50 * ease(0.040, 0.130, d.0[1].hypot(d.0[2])) });
+        }
+        let swell = if pleats || self.name == "sleeves" { hold.out() } else { 0.0 };
         let of = |i: u32| i as usize;
         let room: Vec<f32> = net.like.iter().map(|i| self.room[of(*i)]).collect();
         let gap = net.like.iter().map(|i| self.gap[of(*i)]).collect();
@@ -1148,8 +1192,10 @@ impl Sheet {
 
     /// Lies as its light net does.
     fn held_by(&mut self, l: &Sheet, h: &Hold) {
-        let (room, x) = (&self.room, &mut self.x);
+        let (room, x, whole) = (&self.room, &mut self.x, self.name == "sleeves");
         h.place(&l.x, |i, p| {
+            // The light net of a bag is held by the arm as the bag is.
+            if whole { x[i] = p; return }
             // Where it is tight it goes with the body: a light net does not know so fine a form.
             let (d, much) = (p - x[i], ease(0.0015, 0.014, room[i]));
             let l = d.len();
@@ -1212,7 +1258,7 @@ impl Sheet {
 
     /// Whether it hangs free: all of its folds are broad ones, and a light net finds them.
     fn hangs(&self) -> bool {
-        matches!(self.name, "skirt" | "coat_skirt" | "cape" | "apron")
+        matches!(self.name, "skirt" | "coat_skirt" | "cape" | "apron" | "sleeves")
     }
 
     /// The edges of its pleats, if it has any; a light net has none.
@@ -1374,7 +1420,9 @@ impl Sheet {
         let fall = if laid { F::default() } else { fall };
         let back = 1.0 - (-h * if laid { 3.0 } else { 0.5 * f.mold }).exp();
         if laid && self.hangs() {
-            for i in 0..n { self.x[i] = if self.room[i] > 0.0015 { self.clear(i, self.laid[i], self.laid[i], [1.0, 1.0], w, &below, out[i], world.floor) } else { self.s[i] } }
+            // Both sides of a bag lie as the sheet in their middle does, and only that is kept out of others.
+            let alone = self.name == "sleeves";
+            for i in 0..n { self.x[i] = if alone { self.laid[i] } else if self.room[i] > 0.0015 { self.clear(i, self.laid[i], self.laid[i], [1.0, 1.0], w, &below, out[i], world.floor) } else { self.s[i] } }
             return Vec::new();
         }
         let mut old = self.x.clone();

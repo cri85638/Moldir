@@ -15,7 +15,7 @@ EDITOR_DEPS=/tmp/editor-deps node extras/anime-editor/build.mjs editor.html
 | Cara | head, eyes, iris, lashes, brows, marks, and an editor for every expression and for new ones |
 | Pelo | styles and their measures; locks drawn on the head, reshaped, moved by their points; groups that grow from a few measures; a whole style taken apart into locks; dye; how each zone swings |
 | Cuerpo | build and measures, varnished nails, tan lines for grown-ups, and every bone |
-| Ropa | garments, twelve fabrics, patterns, what goes over them, ruffles, buttons, ribbons |
+| Ropa | garments, seventeen fabrics from scans, patterns, what goes over them, ruffles, buttons, ribbons, and how everything fits: a map of the tension in the cloth, live |
 | Accesorios | hats, ears, wings and the rest, put anywhere and on any bone, and `.glb` objects of one's own |
 | Look | ink line, shade, light along the edge and glow, and the colours of a whole piece at once |
 | Texturas | layers with sixteen ways to blend, brush, eraser, bucket, blur, stickers and pictures, on the figure or on the flat piece |
@@ -41,7 +41,8 @@ The page never computes a figure. It asks the engine's desk (`crates/sculta-anim
 | `hair.js`, `paint.js`, `photo.js`, `extra.js`, `files.js` | the tools of each area |
 | `ui.js`, `page.html`, `store.js` | controls, look of the page, what the browser keeps |
 | `bones.js`, `moves.js`, `dance.js`, `shy.js` | the skeleton and the moves |
-| `solid.js`, `cloth.js` | hands, limbs and trunk that keep out of each other, and cloth that lags, swings and lies on raised legs; on the page only, a `.vrm` does not carry them |
+| `solid.js` | hands, limbs and trunk that keep out of each other; on the page only |
+| `cloth.js` | clothes in motion: tells the engine where the bones are and lays its answer on the skeleton (`sim/live.rs` does the work); a `.vrm` has bones for skirts, capes and wide sleeves instead |
 | `groom.js`, `fine.js` | hair as fine strands, on the page only |
 | `cast.json` | the examples |
 

@@ -71,6 +71,8 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
     let legs_end = m.balls.len();
     let body: Vec<usize> = (0..first).filter(|i| ["hips", "spine", "chest", "upperChest"].contains(&m.bones[m.balls[*i].bone].name.as_str())).collect();
     let many = pieces.len();
+    // Wide sleeves are to have at least the fewest chains they can do with.
+    let kept = if m.parts.iter().any(|p| p.name == "sleeves") { bones_of(SLEEVES[SLEEVES.len() - 1]) } else { 0 };
     for (n, (part, k)) in pieces.into_iter().enumerate() {
         let Some(root) = m.bones.iter().position(|b| b.name == k.from) else { continue };
         let axis = m.bones[root].at;
@@ -83,7 +85,7 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
         let knee = m.bones.iter().find(|b| b.name == "leftLowerLeg").map_or(0.0, |b| b.at.y);
         let long = k.name.ends_with("skirt") && low < knee;
         // Chains fall away where there is no room for all of them; with less than six it is not worth it.
-        let room = 254_usize.saturating_sub(m.bones.len()) / (many - n);
+        let room = 254_usize.saturating_sub(m.bones.len() + kept + if long { 2 } else { 0 }) / (many - n);
         let down = if long { 5 } else if (top - low) > 0.62 { k.down + 1 } else { k.down };
         let mut round = k.round;
         while round * (down + 1) > room { round -= 1 }
@@ -192,12 +194,18 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
     sleeves(m, first);
 }
 
-/// Chains for wide sleeves: a few along the forearm on each side, that hang down from it.
+/// How many chains there are along a wide sleeve and how many joints each has, by the room there is.
+const SLEEVES: [(usize, usize); 4] = [(5, 3), (4, 3), (4, 2), (3, 2)];
+
+/// The bones of both sleeves with that many chains and joints.
+fn bones_of((along, down): (usize, usize)) -> usize {
+    2 * along * (down + 1)
+}
+
+/// Chains for wide sleeves: a few along the forearm on each side, that hang from it.
 fn sleeves(m: &mut Model, first: usize) {
-    const ALONG: usize = 5;
-    const DOWN: usize = 3;
     let Some(part) = m.parts.iter().position(|p| p.name == "sleeves") else { return };
-    if 2 * ALONG * (DOWN + 1) + m.bones.len() > 254 { return }
+    let Some(&(along, down)) = SLEEVES.iter().find(|n| bones_of(**n) + m.bones.len() <= 254) else { return };
     let at = |m: &Model, n: &str| m.bones.iter().position(|b| b.name == n);
     let near: Vec<usize> = (0..m.balls.len()).filter(|i| *i >= first || m.bones.get(m.balls[*i].bone).is_some_and(|b| ["hips", "spine", "chest"].contains(&b.name.as_str()))).collect();
     for (name, s) in [("left", 1.0), ("right", -1.0)] {
@@ -206,44 +214,45 @@ fn sleeves(m: &mut Model, first: usize) {
         let g = &m.parts[part].mesh;
         let mine: Vec<Vec3> = g.pos.iter().filter(|p| p.x * s > 0.0).copied().collect();
         let (lo, hi) = mine.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.x * s), a.1.max(p.x * s)));
-        // How far it hangs below the arm there, and where its middle is from front to back.
-        let deep = |x: f64| {
-            let there: Vec<&Vec3> = mine.iter().filter(|p| (p.x * s - x).abs() < 0.6 * (hi - lo) / ALONG as f64).collect();
-            let low = there.iter().map(|p| p.y).fold(arm.y, f64::min);
-            let z = there.iter().filter(|p| p.y < arm.y - 0.3 * (arm.y - low)).map(|p| p.z).sum::<f64>() / there.iter().filter(|p| p.y < arm.y - 0.3 * (arm.y - low)).count().max(1) as f64;
-            (arm.y - low, z)
+        // Where it ends there, as seen from the arm: it is cut to hang behind it, not only below.
+        let ends = |x: f64| {
+            let there: Vec<Vec3> = mine.iter().filter(|p| (p.x * s - x).abs() < 0.6 * (hi - lo) / along as f64).map(|p| v(0.0, p.y - arm.y, p.z - arm.z)).collect();
+            let far = there.iter().map(|p| p.len()).fold(0.0, f64::max);
+            let last: Vec<&Vec3> = there.iter().filter(|p| p.len() > 0.85 * far).collect();
+            last.iter().fold(Vec3::ZERO, |a, p| a + **p) * (1.0 / last.len().max(1) as f64)
         };
         if mine.len() < 12 || hi - lo < 0.05 { continue }
-        let place = |k: usize| lo + (hi - lo) * (k as f64 + 0.5) / ALONG as f64;
-        let hang: Vec<(f64, f64)> = (0..ALONG).map(|k| deep(place(k))).collect();
-        if hang.iter().all(|h| h.0 < 0.09) { continue }
+        let place = |k: usize| lo + (hi - lo) * (k as f64 + 0.5) / along as f64;
+        let hang: Vec<Vec3> = (0..along).map(|k| ends(place(k))).collect();
+        if hang.iter().all(|h| h.len() < 0.10) { continue }
         let mut starts = Vec::new();
-        for (k, (d, z)) in hang.iter().enumerate() {
+        for (k, way) in hang.iter().enumerate() {
             let start = m.bones.len();
             starts.push(start);
             let x = place(k);
-            for j in 0..=DOWN {
-                let t = j as f64 / DOWN as f64;
+            for j in 0..=down {
+                let t = j as f64 / down as f64;
                 let parent = if j > 0 { m.bones.len() - 1 } else if x > elbow.x * s { lower } else { upper };
-                m.bones.push(Bone { name: format!("sleeve_{name}{k}_{j}"), parent: Some(parent), at: v(x * s, arm.y - 0.012 - (d - 0.012).max(0.03) * t, mix(arm.z, *z, t)), human: false, follows: None });
+                m.bones.push(Bone { name: format!("sleeve_{name}{k}_{j}"), parent: Some(parent), at: v(x * s, arm.y, arm.z) + *way * mix(0.10, 1.0, t), human: false, follows: None });
             }
-            let mut room: Vec<f64> = (1..=DOWN).map(|_| 0.010).collect();
+            let mut room: Vec<f64> = (1..=down).map(|_| 0.010).collect();
             room.push(0.0);
-            m.springs.push(Spring { name: format!("sleeve_{name}{k}"), bones: (start..=start + DOWN).collect(), stiffness: 0.22, drag: 0.42, gravity: 0.55, limit: 120.0, room, meets: near.clone() });
+            m.springs.push(Spring { name: format!("sleeve_{name}{k}"), bones: (start..=start + down).collect(), stiffness: 0.22, drag: 0.42, gravity: 0.30, limit: 45.0, room, meets: near.clone() });
         }
         let g = &mut m.parts[part].mesh;
         for (p, w) in g.pos.iter().zip(&mut g.skin).filter(|(p, _)| p.x * s > 0.0) {
-            let a = ((p.x * s - lo) / (hi - lo) * ALONG as f64 - 0.5).clamp(0.0, ALONG as f64 - 1.0);
-            let (c, f) = ((a as usize).min(ALONG - 2), a - (a as usize).min(ALONG - 2) as f64);
-            let d = mix(hang[c].0, hang[c + 1].0, f);
-            let t = (arm.y - 0.012 - p.y) / (d - 0.012).max(0.03) * DOWN as f64;
-            let free = ramp(0.10, 1.10, t);
+            let a = ((p.x * s - lo) / (hi - lo) * along as f64 - 0.5).clamp(0.0, along as f64 - 1.0);
+            let (c, f) = ((a as usize).min(along - 2), a - (a as usize).min(along - 2) as f64);
+            let way = hang[c] * (1.0 - f) + hang[c + 1] * f;
+            let t = (v(0.0, p.y - arm.y, p.z - arm.z).dot(way) / way.dot(way).max(1e-4) - 0.10) / 0.90 * down as f64;
+            // It is sewn on by the shoulder, and opens there if it falls as far as at the hand.
+            let free = ramp(0.10, 1.10, t) * mix(0.5, 1.0, a / (along as f64 - 1.0));
             if free <= 0.0 { continue }
-            let j = (t - 0.5).clamp(0.0, DOWN as f64 - 1.0);
-            let (i, h) = ((j as usize).min(DOWN - 1), j.fract());
+            let j = (t - 0.5).clamp(0.0, down as f64 - 1.0);
+            let (i, h) = ((j as usize).min(down - 1), j.fract());
             let mut new: Vec<(u8, f64)> = w.iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1) * (1.0 - free))).collect();
             for (n, k) in [(starts[c], 1.0 - f), (starts[c + 1], f)] {
-                for (joint, l) in [(i, 1.0 - h), ((i + 1).min(DOWN - 1), h)] { new.push(((n + joint) as u8, free * k * l)) }
+                for (joint, l) in [(i, 1.0 - h), ((i + 1).min(down - 1), h)] { new.push(((n + joint) as u8, free * k * l)) }
             }
             *w = crate::body::pack(new);
         }

@@ -124,7 +124,8 @@ impl Laid {
         struct Face { n: [usize; 3], flat: [[f64; 2]; 3], much: f64 }
         let mut faces: Vec<Face> = Vec::new();
         let (mut long, mut all) = ([0.0; 2], 0.0);
-        for t in g.triangles() {
+        let placed = crate::maps::placed(g);
+        for t in g.triangles().filter(|t| placed(t)) {
             let n = t.map(|i| id[i as usize] as usize);
             let q = n.map(|i| at[i]);
             if q.iter().flatten().any(|v| v.is_nan()) { continue }

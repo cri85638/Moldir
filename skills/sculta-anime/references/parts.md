@@ -29,7 +29,7 @@ Write them from the inside out; each line needs the one above it.
 | Layer | Parts |
 | --- | --- |
 | 1 Garment | tops `shirt tshirt sweater hoodie blazer sailor`, `top` (no collar, `neckline=`), `dress`, `kimono`, medieval `tunic gown tabard`; below `skirt pants shorts`; `socks`, shoes `loafers sneakers boots sandals riding_boots` |
-| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)`; `fabric="cotton|linen|denim|twill|wool|knit|corduroy|fleece|silk|satin|velvet|leather"` for its threads, its shine and how it falls |
+| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)`; `fabric="cotton|jersey|sweat|linen|denim|twill|wool|tweed|knit|corduroy|fleece|silk|satin|velvet|leather|suede|lycra"` for its threads, its shine, its weight and how it falls; without it a T-shirt is of jersey, a hoodie of sweat, a sweater knitted |
 | 3 Sleeves | `sleeves="short|long|puff"`, `puff=0.4` to `1.6` for full ones |
 | 4 Sewn on | `ruffles` (`at="hem|tiers|neck|cuffs|front"`), `sash`, `ribbon`, `buttons`, `pockets`; as many as you like, each with `color=`, `size=` |
 | 5 Over it | `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `apron`, `cape`, `coat` |
@@ -40,6 +40,14 @@ Write them from the inside out; each line needs the one above it.
 One or two pieces from the lower rows say more than five. Hats press the hair down, so tall styles such as `buns` or `ponytail` lose what makes them special: take loose or short hair. A small crown is `wear("hat", kind="crown", size=0.6)`.
 
 Looks that work: maid `dress` (`sleeves="puff"`) + `ruffles` + `apron` + `headband` maid; witch `dress` (`puff=0.8`) + `cape` + `hat` witch; shrine maiden `kimono` in white + `skirt` in red with `hem=0.09`; idol `dress` + `ruffles` tiers + `sash` + small crown; street `tshirt` + `jacket` + `shorts` + `headphones`; butler `shirt` + `tie` + `vest` + `pants` + `gloves`; knight errant `tunic` + `cape` + `riding_boots` + a sword.
+
+## How it falls and how it fits
+
+Cloth falls in every picture as its fabric does: silk lays itself in many small waves, denim in few hard ones, leather hardly at all. Skirts hang straight down from the hips; `flare=` makes them wider, and what is wider lies in waves. `fit=` below 1 is worn tight.
+
+`photo(look="tension")` paints blue what is slack, green what fits and red what is tight, and the line about the character says it in words: `top=cotton 130g/m2 tight at the elbow (40N/m, drawn 8% round 6% along) 8mm off the skin`. Use it when a pose or a tight cut looks wrong, then take `fit=`, `hem=` or the fabric back.
+
+What a garment in a picture is made of: `picture cloth PICTURE x,y --wear skirt` names the three likeliest fabrics and how sure it is. From close by it is right about denim, leather and knitwear most of the time and about fine plain cloth seldom; in drawings no threads show, so it goes by the garment.
 
 ## By hand: what no word covers
 
