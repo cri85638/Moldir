@@ -11,7 +11,7 @@ The licence is in the `meta` of each `.vrm`; the files are in [`madjin/vrm-sampl
 
 # faces.bin
 
-Seven more finished heads in 234 kB, which `src/looks.rs` reads. All of these heads share one mesh, so the file only says how far each place of them lies from the same place of the two in `heads.bin`: twelve nets of moves, six for the woman's head and six for the man's, the size of the iris that goes with each, and the lashes and brows drawn on six of them. What sets a head apart from the plain one of its sex is there for the other sex too, so every face exists for both. Written by `handoff/tools/campos.py`; mean error against the originals, 0.02 to 0.11 % of the height of the head.
+Seven more finished heads in 234 kB, which `src/looks.rs` reads. All of these heads share one mesh, so the file only says how far each place of them lies from the same place of the two in `heads.bin`: twelve nets of moves, six for the woman's head and six for the man's, the size of the iris that goes with each, and the lashes and brows drawn on six of them. What sets a head apart from the plain one of its sex is there for the other sex too, so every face exists for both. Written by `handoff/tools/campos.py`; mean error against the originals, 0.03 to 0.13 % of the height of the head.
 
 | In `head("...")` | Model | Licence |
 | --- | --- | --- |

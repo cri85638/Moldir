@@ -37,9 +37,30 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Parte | Estado |
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
+| Doce caras (ronda 27) | Hechas; **sin revisar** |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 27: doce caras sacadas de cabezas profesionales libres (rama `claude/focused-volta-2ijzbb`, sale de `god`). SIN REVISAR por el dueño
+
+> «Quiero que reúnas muchas cabezas de modelos profesionales tipo anime de hombre y mujer de uso libre para copiar y adaptar a nuestros modelos, agregando más variedad»
+
+Diseño: `docs/superpowers/specs/2026-12-27-cabezas-libres-design.md`. Origen y licencia de cada cabeza: `crates/sculta-anime/data/README.md`.
+
+- **Qué hay:** `head("soft|plain|sharp|lively|doll|little|keen|mature|elegant|feline|merry|gentle", much=0..1.2)` en las cuatro bases. `soft` es la aprobada y sale idéntica. En el editor, Cara → Cabeza → «Tipo de cara» y «Cuánto de ese tipo». El sorteo (`draw.mjs`) reparte las caras según el carácter.
+- **Qué es copia y qué no, y así se le dijo:** copiadas punto por punto, cinco de mujer (`plain sharp lively doll little`) y dos de hombre (`plain keen`). Las demás de hombre llevan los rasgos medidos en las de mujer, `keen` de mujer lleva los de hombre, y `mature elegant feline merry gentle` son mezclas. No hay más cabezas de hombre CC0 de esta calidad: VRoid solo publicó tres.
+- **Cómo:** las cabezas de VRoid comparten malla, y el mismo punto de la imagen de la piel es el mismo punto de la cara, también de mujer a hombre. `handoff/tools/campos.py` guarda en `data/faces.bin` cuánto se mueve cada punto respecto a las nuestras, y `src/looks.rs` lo aplica dentro de `Bend`: pelo, sombreros, gafas, gestos, marcas y medidas siguen a la cara. Pestañas y cejas propias; si se eligen otras, mandan esas.
+- **Añadir otra cabeza de VRoid (misma malla):** ponerla en `S/cc0`, sumarla a `order` en `campos.py`, correrlo, y añadir la red y la fila en `looks.rs`.
+- **Cuidados:** alrededor de los ojos el movimiento no depende de la profundidad (`Field::depth`); si no, el globo asoma por la piel al mirar a los lados. El iris se recoloca para quedar derecho. Los ojos elegidos aparte tienen tope según la cara (`cleared` en `bend.rs`). Una mezcla nueva se mide con `estira` antes de dejarla: por debajo de 0,3 la piel está a punto de plegarse.
+- **`little` es la cara de una niña pequeña** (Vivi). Solo `girl` y `boy`: el motor la rechaza en adultos, el editor no la ofrece y el sorteo no la usa. No quitarlo.
+- **Descartado:** AvatarSample A a Z (no son CC0), Seed-san (obliga a dar crédito en cada personaje), las cabezas CC0 de aficionados de OpenGameArt. `karindou.itch.io/vroid` («式神 COLLECTION», CC0) parece buena, pero itch.io pide demostrar que no se es un robot, también en los subdominios permitidos: tendría que descargarla y subirla el dueño.
+- **Herramientas:** `caras.sh` (hoja de las doce sin pelo), `cabezas.mjs` (las originales), `lab/caras*.txt`, y en `lab/examples`: `estira`, `irisr`, `asomaojo`. En el editor, `taller/caras.mjs`.
+- **Visto de paso, anterior a esta ronda y sin corregir:** el peinado `slick` deja ver manchitas de piel entre los mechones, de lado y por detrás, con cualquier cara.
+- **Comprobado con el código final:** los 29 personajes de `examples/anime` y `taller/ref` dan el mismo `.vrm`, byte a byte, que el motor de `god` (`dabc1e7`). Pruebas del motor, 122 de 122 grupos bien; lenguaje, CLI, MCP y WASM, 69 grupos bien y los 5 fallos de siempre. Pruebas nuevas: `no_two_looks_are_alike`, `an_iris_stays_round_in_every_look`, `eyes_work_in_every_look`, `a_look_can_be_taken_in_part` y tres en `looks.rs`. `npm test` con Python, bien. `guia.py`: 111 llamadas, 0 malas. Editor en Chromium sin tarjeta gráfica: `caras.mjs`, 0 mal y 0 errores; `todas.sh` **no** se pasó esta vez.
+- **Error de las copias contra el original:** entre 0,03 y 0,13 % del alto de la cabeza de media (0,1 a 0,3 mm).
+- **Tamaño:** `wasm/sculta.wasm` pesa 5,3 MB (antes 5,05); el editor, 6,2 MB.
+- **Siguiente paso posible, sin pedir:** `picture.py face` sigue ajustando solo la cara suave. Podría elegir entre las doce la que mejor cubre el dibujo.
 
 ### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `god`). SIN REVISAR por el dueño
 
@@ -188,7 +209,7 @@ Es el sí a este orden, que le propuse yo: (1) leer la cara desde la imagen, con
 - **Desde una imagen:** `picture look`, `colors`, `compare`; el motor dice ahora `eyes=` y `chin=` en su respuesta.
 - **Blusa marinera** (`Top::Sailor` en `cloth.rs`): ya no asoman jirones en el escote; la banda arrugada se mete bajo el cuello. `sleeves_grow_out_of_the_torso` no cuenta como hueco un borde con el cuello justo encima.
 - **Pelo desde una imagen, REHECHO.** Dijo: «La generación de pelo a partir de una imagen está fatal arreglalo». El calcado (`traced.rs`, `trace_hair.py`, `panel()`, `mark()`) era una lámina plana inflada, sin mechones ni huesos, y solo valía de frente: se quitó. Ahora `picture.py hair` (`skills/sculta-anime/scripts/hair.py`) separa el pelo, busca puntas y huecos en el contorno, sigue la dirección de las líneas del dibujo y escribe `hair("drawn")` con `strand()`; `crates/sculta-anime/src/hair/drawn.rs` pone cada mechón en 3D según el giro de la cabeza. Probado con 8 dibujos libres (CC0) de tres autores. SIN REVISAR por el dueño. Los 38 estilos de antes salen idénticos byte a byte.
-- **Cara estilizada ELIMINADA por el dueño** (vio dos hombres con ella): «Este tipo de cara está horrible elimínala usa el otro preset de cara». Se quitó `head("sleek")` con `sleek=`, `maxilla=` y `forward=`, para hombre y mujer: motor, editor, sorteo y guía. Queda solo la suave, cuyas mallas salen idénticas a las de antes. **No la ofrezcas ni la rehagas.** El código sigue en el historial, en `d4e2dec`.
+- **Cara estilizada ELIMINADA por el dueño** (vio dos hombres con ella): «Este tipo de cara está horrible elimínala usa el otro preset de cara». Se quitó `head("sleek")` con `sleek=`, `maxilla=` y `forward=`, para hombre y mujer: motor, editor, sorteo y guía. Queda la suave, cuyas mallas salen idénticas a las de antes (las otras caras son de la ronda 27). **No la ofrezcas ni la rehagas.** El código sigue en el historial, en `d4e2dec`.
 
 ### Ronda 17b: personaje de una imagen (rama `claude/serene-lamport-epbfnw`). Cuerpo y ropa APROBADOS («Apruebo todo»)
 
@@ -539,11 +560,12 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 25 | Las herramientas de VRoid Studio, en Rust y en el editor web | Hecha; **sin revisar** |
 | 26 | Pelo, ropa y texturas de calidad profesional | Hecha; **sin revisar** |
+| 27 | Doce caras de cabezas profesionales libres, para mujer y hombre | Hecha; **sin revisar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
 
-- Sigue a dos modelos de muestra de VRoid **CC0**: **Sakurada Fumiriya** (hombre) y **Sendagaya Shino** (mujer). Con los cuerpos `HairSample_Female` y `HairSample_Male`, también CC0, son la única excepción a la regla de no usar mallas ajenas.
+- Sigue a dos modelos de muestra de VRoid **CC0**: **Sakurada Fumiriya** (hombre) y **Sendagaya Shino** (mujer). Con los cuerpos `HairSample_Female` y `HairSample_Male` y las caras de la ronda 27, también CC0, son la única excepción a la regla de no usar mallas ajenas.
 - `crates/sculta-anime/data/heads.bin` guarda forma, párpados, pestañas, cejas, orejas y degradado de piel; lo lee `src/kin.rs`. `Face::kin` va de 0 (mujer) a 1 (hombre). Con todos los controles a 1 sale la cabeza original.
 - La cara y el cuello **no reciben sombra de la luz**: está pintada (`paint_skin`, `paint_neck`), como en los originales. El cuello se dobla con el cuerpo. Con el pelo largo suelto las orejas se pegan (`Head::tuck`).
 - Mandíbula: en el hombre baja hasta un ángulo bajo la oreja y sube recta al lóbulo; en la mujer se curva hacia abajo. Se leyó de las mallas (`JAW` en `fithead.py`, con `ridge.py`).
@@ -596,6 +618,7 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `head.rs` | `LOOPS` y superficie base, `fit` (desplazamiento a las cabezas CC0), `under` (cuello y mandíbula), `ear`, `eye_rings`, `mouth`, `paint_skin`, `paint_neck`. Solo hace la cabeza en reposo; las medidas las pone `bend.rs` |
 | `bend.rs` | Las medidas de la cabeza como campos suaves (`Bend`: `skin`, `hair`, `worn`), sus márgenes (`limits`), `settled`, `at_home`, y qué cambia las imágenes (`in_paint`) |
 | `kin.rs`, `data/heads.bin` | Datos de Sakurada y Shino |
+| `looks.rs`, `data/faces.bin` | Las otras caras: redes de movimientos (`Field`), lista `LOOKS`, sus pestañas y cejas |
 | `body.rs` | `MARKS`, `TORSO`, `LEG`, `ARM`, `ELBOW` (medidas), `BUST`/`PECS`/`SEAT` y `Swell` (volúmenes; `Growth` y `Placing` ponen la piel y el busto grande), `Shape::LIMITS` y `settled`, `fullest()`, `whole()`, `skin()` (malla y `Patch` para pintar), `root_of_neck()`, `bones()`, `skin_at()` (pesos de la ropa), sitios de la imagen de la piel (`spot`, `ENDS`) |
 | `skin.rs` | Pinta la piel: tonos, marcas (`Marks`) y capa base (`under`) |
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
@@ -680,4 +703,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto sculta-anime en la rama `claude/focused-volta-2ijzbb` (sale de `god` y la contiene entera). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (doce caras) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

@@ -155,6 +155,8 @@ const MOODS = {
   playful: { heads: 'feline lively merry sharp', eyes: ['vixen sly cat bambi diva', 'sly fox upturned'], brows: ['arched bow leaf', 'arched slit corner'], face: ['wink', 'smug', 'pout', 'grin'], pose: ['peace hips hip', 'casual wave hip'], mouth: [1.0, 1.2] },
 };
 const words = (s) => s.split(' ');
+/** Faces for everybody; `little`, a child's, is left to those who ask for it. */
+const HEADS = words('soft plain sharp lively doll keen mature elegant feline merry gentle');
 const STYLES = {
   modern: ['bob long hime wavy messy twin_tails low_twin ponytail buns braid twin_braids half_up wolf curly', 'short messy spiky undercut slick wolf curly short messy'].map(words),
   old: ['crown_braid maiden temple_braids long_braids coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine half_up braid', 'page norman viking suebian squire messy wolf slick'].map(words),
@@ -218,7 +220,8 @@ function design(lot, wish) {
   const tall = { girl: [1.52, 1.62], boy: [1.60, 1.74], woman: [1.60, 1.76], man: [1.72, 1.88] }[who];
   parts.push(call('body', build, { height: build ? undefined : lot.between(...tall), skin }));
   // A face of its own: one of the finished heads, then small steps in several measures, which say more than one large one.
-  const head = lot.bag(`head ${mood}`, words(m.heads));
+  // The bag is one for the whole batch: nobody gets a face again before the others have been given.
+  const head = lot.fitting('head', HEADS, (h) => words(m.heads).includes(h));
   parts.push(call('head', head === 'soft' ? '' : head, {
     width: lot.between(0.95, 1.05), chin: lot.between(0.91, 1.09), cheeks: lot.between(0.95, 1.05), jaw: female ? undefined : lot.between(0.94, 1.12), point: lot.chance(0.45) ? lot.between(0.2, 0.75) : undefined,
     elf: lot.chance(ELVES[theme] ?? 0) ? lot.between(0.8, 1.35) : undefined,
