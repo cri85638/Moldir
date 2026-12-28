@@ -18,7 +18,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 - Repositorio `lucasliconaguilar-hash/Moldir` (antes `sculta-anime`; el dueño le cambió el nombre), rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
 - **Por ahora solo cambió el nombre del repositorio.** El dueño no ha pedido renombrar el motor, que se sigue llamando Sculta: paquetes `sculta-*`, comandos, archivos `.sculta` y paquete de npm. Los enlaces a `wrong-nebula/sculta` son del proyecto de origen y se quedan como están.
-- **La portada del repo es de Moldir y está en español** (`README.md`); la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
+- **La portada del repo es de Moldir y está en inglés** (`README.md`, y también el texto de sus imágenes): el dueño dijo «Cambia el idioma del repo a inglés, que lo que lean cuando entren este todo en inlgles». Lo nuevo que se vea al entrar va en inglés; estas notas y el editor siguen en español. Antes fue en español; la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
 - **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
 - **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
@@ -70,6 +70,7 @@ El diseño, con los sistemas libres que se miraron y por qué se hizo uno propio
 - En vivo la página sigue con su propia tela (`cloth.js`). La del motor cuesta unos 25 ms por cuadro con cuatro procesadores y el navegador le da uno.
 - Las faldas largas no llevan huesos en el `.vrm`: con ellos atravesaban más las piernas. Las mangas del kimono tampoco.
 - VRM no tiene desplazamiento: el mapa va en `extras` y lo usa quien lo sepa leer (Blender, Unity a mano). Nuestras imágenes sí lo usan.
+- Visto al hacer la portada: de frente, una falda larga tableada (`skirt` del tema `shrine`) deja un tablón arrugado junto al centro, y el cruce del kimono, una raya oscura rota de arriba abajo. `drape("fine")` y `drape(folds=0.6)` no lo quitan.
 - Con el brazo muy doblado la manga del suéter deja un borde irregular en el codo. La sisa del chaleco, igual.
 - Alguna pierna de pantalón y manga muy doblada queda con unos pocos puntos dentro del cuerpo (menos del 1 %, no se ven).
 
