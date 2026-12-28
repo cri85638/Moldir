@@ -28,6 +28,8 @@ Sigue al [diseño de tela, luz y piel](2026-12-27-tela-luz-piel-design.md). Las 
 - Pierna que asoma por la falda al caminar con pasos de 30°, en three-vrm, puntos fuera antes y después: vestido medieval 471 → 11 en el paso medio y 1240 → 543 en el más abierto; kimono 1190 → 390 en el más abierto; vestido largo 198 → 124.
 - `cloth.py` con telas que no ha visto y sin decirle la prenda: 56 % exacto entre 17 y 75 % entre las tres primeras. Acierta en cuero (88 %) y mezclilla (72 %); en algodón fino, polar y felpa casi nunca.
 - Un instante de tela en vivo: 12 a 16 ms en WebAssembly, con un solo hilo.
+- Con pocas respuestas por segundo la tela da pasos más cortos (`LOOKS`, `BLINK`): a 5 por segundo la seda se estira 29 % en lo peor (antes 44 %) y una plisada, lo mismo que a 60.
+- La skill con un personaje medieval, en la misma máquina: 32 s antes, 19 s ahora.
 
 ## Límites
 

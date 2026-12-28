@@ -11,7 +11,9 @@ const STEP: f32 = 1.0 / 360.0;
 /// As far as the body may get between two looks at what the cloth touches, and as many looks as there may be
 /// for one answer. Whoever asks seldom would otherwise see an arm leap out of its sleeve.
 const LEAP: f32 = 0.04;
-const LOOKS: usize = 4;
+const LOOKS: usize = 5;
+/// The least time between two looks, in seconds.
+const BLINK: f32 = 1.0 / 60.0;
 /// The most that a normal is turned from where it looks at rest.
 const TURN: f32 = 1.1;
 
@@ -134,6 +136,8 @@ impl Live {
                 most = to.iter().zip(&c.s).map(|(a, b)| (*a - *b).len()).fold(most, f32::max);
             }
             let looks = ((most / LEAP).ceil() as usize).clamp(1, LOOKS);
+            // Each of them gives the cloth time to follow, or it would be torn along.
+            let dt = dt.max(looks as f32 * BLINK);
             self.light.steps = (dt / STEP / looks as f32).ceil().max(2.0) as usize;
             for k in 1..=looks {
                 let u = k as f32 / looks as f32;

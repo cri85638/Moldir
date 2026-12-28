@@ -1,0 +1,1 @@
+use sculta_anime::parts::base; fn main() { let c = base("girl").unwrap(); let m = c.build(); let t = &m.toons[m.parts.iter().find(|p| p.name == "hair").unwrap().toon]; println!("{:x}", t.image.digest()); }

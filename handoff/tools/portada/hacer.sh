@@ -23,10 +23,20 @@ export -f entero cara dibuja
   echo "cara yuki $ej/yuki.sculta f_yuki smile 6"; echo "cara aoi $ej/aoi.sculta f_aoi laugh -8"; echo "cara ryu $ej/ryu.sculta f_ryu angry 8"; echo "cara mio $S/az_uno/mio.sculta f_cascos wink -8"
   echo "cara greta $S/az_dos/greta.sculta f_greta happy 8"; echo "cara noa $S/az_tres/noa.sculta f_zorro surprised -6"; echo "cara ren $S/az_dos/ren.sculta f_ren grin 8"; echo "cara vega $S/az_dos/vega.sculta f_kimono shy -8"
 } | xargs -P4 -d '\n' -I{} bash -c '{}'
+# La ropa: el mismo vestido en cinco telas y un mapa de tensión.
+tela() { local t=$1; echo "t = character(\"woman\", [hair(\"long\", color=\"#3a2c34\"), eyes(\"gentle\"), wear(\"dress\", color=\"#7d3448\", hem=0.30, neckline=\"scoop\", sleeves=\"short\", fabric=\"$t\"), photo(background=\"#e9edf4\")], pose=\"relaxed\", rot=20)" > "$S/p/r_$t.sculta"; dibuja "r_$t" "front@0,0,0.86,1.86" 1100; }
+export -f tela
+echo 't = character("woman", [hair("long", color="#3a2c34"), eyes("gentle"), wear("shirt"), wear("pants"), photo(look="tension", background="#e9edf4")], pose="hips", rot=10)' > "$S/p/r_tension.sculta"
+{ for t in silk cotton wool denim leather; do echo "tela $t"; done; echo "dibuja r_tension front@0,0,0.86,1.86 1100"; } | xargs -P4 -d '\n' -I{} bash -c '{}'
 (cd "$S" && node fotos.mjs)
 python3 - "$S" "$R/assets/moldir" <<'P'
 import os, sys; from PIL import Image
 S, out = sys.argv[1:]; os.makedirs(out, exist_ok=True)
-for a, b in (('o_portada', 'portada'), ('o_hoja', 'hoja'), ('o_caras', 'gestos'), ('o_editor', 'editor'), ('az_dos/sheet', 'azar')):
+t = [Image.open(f'{S}/p/r_{n}.png').convert('RGB') for n in ('silk', 'cotton', 'wool', 'denim', 'leather', 'tension')]
+t = [i.crop((int(i.width * 0.25), 0, int(i.width * 0.75), i.height)) for i in t]
+o = Image.new('RGB', (sum(i.width for i in t), t[0].height)); x = 0
+for i in t: o.paste(i, (x, 0)); x += i.width
+o.resize((o.width * 2 // 3, o.height * 2 // 3), 1).save(f'{S}/o_ropa.png')
+for a, b in (('o_portada', 'portada'), ('o_hoja', 'hoja'), ('o_caras', 'gestos'), ('o_editor', 'editor'), ('o_ropa', 'ropa'), ('az_dos/sheet', 'azar')):
     Image.open(f'{S}/{a}.png').convert('RGB').save(f'{out}/{b}.webp', quality=92, method=6); print(b, os.path.getsize(f'{out}/{b}.webp') // 1000, 'kB')
 P

@@ -71,7 +71,11 @@ El diseño está en `docs/superpowers/specs/2026-12-28-ropa-real-design.md`, con
 - `picture.py cloth` acierta en cuero, mezclilla y punto; en telas finas y lisas casi nunca, y en dibujos no hay hilos que ver: decide por la prenda.
 - La página no se ha probado en un teléfono de verdad, solo emulado.
 
-@@PRUEBAS@@
+- Un vestido largo y estrecho no da para pasos de 30° por pierna: en vivo la tela se estira más de lo que aguantaría una de verdad (se ve roja en «Ajuste»).
+
+**Comprobado:** 196 tandas de pruebas de `sculta-anime` y `sculta-lang`; fallan solo las cuatro de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`). `npm test`, bien. La página (`todas.sh` y `viva.mjs`), @@PAGINA@@.
+
+**Tiempos y pesos:** la skill con un personaje medieval (semilla `prueba`), en la misma máquina: 32 s con la ronda 27 y 19 s ahora. No se llegó a los 10 s que se buscaban; lo que queda está repartido entre pintar, la tela y la luz, sin un culpable claro. `wasm/sculta.wasm`, 7,9 MB (antes 6,8; las telas escaneadas son 0,8).
 
 **Al mirar ropa:** `S/lab/examples/trama` dice si el hilo mide lo que debe en cada prenda (tiene que dar 1.00), `hunde` a qué distancia queda una prenda de la de abajo, `cine` cuánto aprieta según `fit=`, `calma` cuánto tarda en asentarse en vivo, `cuanto` lo que tarda cada prenda. Conviene mirar siempre capas y kimonos con forro de otro color: los cruces solo se ven así.
 

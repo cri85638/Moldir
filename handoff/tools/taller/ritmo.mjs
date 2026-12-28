@@ -1,0 +1,10 @@
+// ritmo.mjs motor.wasm : milisegundos de cada pregunta de la tela en vivo, solo el motor. Camina a 60 imágenes por segundo.
+import { readFileSync } from 'node:fs';
+const unit = await WebAssembly.compile(readFileSync(process.argv[2])), w = (await WebAssembly.instantiate(unit, {})).exports, enc = new TextEncoder(), dec = new TextDecoder();
+const ask = (o) => { const b = enc.encode(JSON.stringify(o)), p = w.sculta_alloc(b.length); new Uint8Array(w.memory.buffer, p, b.length).set(b); w.sculta_studio(p, b.length); w.sculta_dealloc(p, b.length); const at = w.sculta_result_ptr(), n = w.sculta_result_len(), out = new Uint8Array(w.memory.buffer, at, n); if (w.sculta_result_is_err()) throw new Error(dec.decode(out)); const long = new DataView(w.memory.buffer, at, 4).getUint32(0, true); return [JSON.parse(dec.decode(out.subarray(4, 4 + long))), out.slice(4 + long).buffer]; };
+const time = (f) => { const t = performance.now(), r = f(); return [performance.now() - t, r]; };
+for (const [n, base, parts] of [['sueter y falda', 'girl', [['wear', 'sweater', {}], ['wear', 'skirt', {}]]], ['sudadera y pantalon', 'man', [['wear', 'hoodie', {}], ['wear', 'pants', {}]]], ['vestido largo', 'woman', [['wear', 'dress', { hem: 0.14 }]]]]) {
+  const [make] = time(() => ask({ do: 'make', base, parts })), [hang, [said]] = time(() => ask({ do: 'hang' })), N = said.bones.length, legs = ['leftUpperLeg', 'leftLowerLeg', 'leftFoot'].map((b) => said.bones.indexOf(b)), all = [];
+  for (let f = 0; f < 90; f++) { const a = 0.4 * Math.sin(f / 9), c = Math.cos(a), s = Math.sin(a), at = []; for (let i = 0; i < N; i++) at.push(...(legs.includes(i) ? [1, 0, 0, 0, 0, c, -s, 0.85 * (1 - c), 0, s, c, -0.85 * s] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])); all.push(time(() => ask({ do: 'swing', at, dt: 1 / 60, wind: [0, 0, 0], floor: 0 }))[0]); }
+  all.sort((a, b) => a - b); console.log(`${n}: hacer ${make.toFixed(0)}, colgar ${hang.toFixed(0)}, instante ${all[45].toFixed(1)} (peor ${all[89].toFixed(1)}) ms, ${said.pieces.reduce((a, p) => a + p.n, 0)} puntos, memoria ${(w.memory.buffer.byteLength / 1e6).toFixed(0)} MB`);
+}

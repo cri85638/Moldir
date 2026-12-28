@@ -1,6 +1,7 @@
-// perfil.mjs engine.wasm kind : repeats one change; run with --cpu-prof
+// perfil.mjs motor.wasm hacer|foto|archivo : para node --cpu-prof
 import { readFileSync } from 'node:fs';
-const w = (await WebAssembly.instantiate(readFileSync(process.argv[2]), {})).instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
-const ask = (q) => { const b = enc.encode(JSON.stringify(q)), p = w.sculta_alloc(b.length); new Uint8Array(w.memory.buffer, p, b.length).set(b); w.sculta_studio(p, b.length); w.sculta_dealloc(p, b.length); if (w.sculta_result_is_err()) throw new Error(dec.decode(new Uint8Array(w.memory.buffer, w.sculta_result_ptr(), w.sculta_result_len()))); };
-const part = { ojos: (i) => ['eyes', '', { gap: 1 + 0.001 * i }], falda: (i) => ['wear', 'skirt', { color: `#80${(80 + i).toString(16)}20` }], pelo: (i) => ['hair', '', { color: `#80${(80 + i).toString(16)}20` }], cuerpo: (i) => ['body', '', { waist: 0.95 + 0.001 * i }] }[process.argv[3]];
-const make = (i) => ask({ do: 'make', base: 'girl', parts: [part(i)] }); make(0); make(1); const t = performance.now(); for (let i = 2; i < 12; i++) make(i); console.log(process.argv[3], ((performance.now() - t) / 10).toFixed(0), 'ms');
+const unit = await WebAssembly.compile(readFileSync(process.argv[2])), w = (await WebAssembly.instantiate(unit, {})).exports, enc = new TextEncoder(), dec = new TextDecoder();
+const ask = (o) => { const b = enc.encode(JSON.stringify(o)), p = w.sculta_alloc(b.length); new Uint8Array(w.memory.buffer, p, b.length).set(b); w.sculta_studio(p, b.length); w.sculta_dealloc(p, b.length); const at = w.sculta_result_ptr(), n = w.sculta_result_len(), out = new Uint8Array(w.memory.buffer, at, n); if (w.sculta_result_is_err()) throw new Error(dec.decode(out)); };
+const parts = [['wear', 'hoodie', {}], ['wear', 'pants', {}]], what = process.argv[3], t = performance.now();
+if (what === 'hacer') ask({ do: 'make', base: 'man', parts }); else if (what === 'foto') ask({ do: 'take', base: 'man', parts, joints: [], eye: [0, 0.3, 4], at: [0, 0, 0], lens: 30, w: 700, h: 1000 }); else if (what === 'archivo') { ask({ do: 'make', base: 'man', parts }); ask({ do: 'file', base: 'man', parts, name: 'x' }); } else { ask({ do: 'make', base: 'man', parts }); ask({ do: 'hang' }); const at = []; for (let i = 0; i < 200; i++) at.push(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0); }
+console.log(what, ((performance.now() - t) / 1000).toFixed(1), 's');

@@ -57,6 +57,11 @@
 | `node sirven.mjs S/e/engine.wasm lashes girl` | qué medidas de una pieza no hacen nada, estilo por estilo |
 | `python3 guia.py` | corre cada llamada escrita en las guías |
 | `node desk.mjs S/e/engine.wasm`, `node perfil.mjs S/e/engine.wasm ojos` | tiempos del motor en WebAssembly (con `--cpu-prof` y `perfil.py`, en qué se van) |
+| `bash pagina.sh [solo]` | el motor para el navegador compilado deprisa y la página de prueba en `S/e/editor.html` |
+| `node viva.mjs S/e/editor.html carpeta` | la tela del motor en la página: respuestas por segundo, movimiento, trama y tensión |
+| `node ritmo.mjs S/e/engine.wasm` | milisegundos por instante de tela en vivo |
+| `node reloj.mjs S/e/engine.wasm receta.sculta figura\|cara\|cuatro\|archivo` | segundos de cada cosa que hace la skill; con `--cpu-prof` y `S/tools/prof.mjs` o `incl.mjs`, en qué función se van |
+| `bash S/tools/entrega.sh carpeta`, `capa.sh`, `kimono.sh`, `pretina.sh` | hojas de personajes vestidos para revisar telas, faldas, capas con forro de otro color, mangas anchas y camisas por dentro |
 
 `guardar.sh` devuelve los cambios de esta carpeta al repositorio.
 
