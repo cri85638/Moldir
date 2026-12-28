@@ -55,7 +55,8 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 - Trajes de baño, licras, neoprenos, pareo de vestido y vestido tejido: solo Mujer y Hombre. Chica y Chico llevan la ropa suelta, el calzado y los accesorios; el Chico, además, short de baño y bermuda, siempre con playera o camisa.
 - No se proponen tangas ni cortes mínimos.
-- **Más bikinis:** se le enseñaron cuatro hojas más (`handoff/tools/playa/hojas2.mjs`): 21 partes de arriba y 12 de abajo nuevas, y 27 diseños armados. Falta que diga qué le parecen.
+- **Más bikinis:** cuatro hojas más (`handoff/tools/playa/hojas2.mjs`): 21 partes de arriba y 12 de abajo nuevas, 27 diseños armados, y el de hilo («Falta el bikini de hilo»: cordón delgado arriba y a los lados; por detrás cubre, no es tanga). **Todo aprobado: «Bien, lo apruebo todo».**
+- Cómo se llama cada cosa en el motor y en qué orden se hace: `docs/superpowers/specs/2026-12-28-ropa-playa-design.md`.
 - Después de la playa va lo que falta de la ronda 31, en este orden: puntos del traje de baño al correr, kimono en el `.vrm`, lazo del delantal con capa, vestidos largos y estrechos, velocidad, y `caras.mjs` completa.
 
 ### Ronda 31: ropa que se comporta como la real (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
