@@ -1,0 +1,22 @@
+# Elara: beast, fierce
+elara = character("woman", [
+  body(height=1.64, skin="#e8bd98"),
+  head(width=0.99, chin=1.01, cheeks=1.01, point=0.32),
+  nose(size=0.97),
+  mouth(width=1.09, lips="#d18170"),
+  eyes("fox", gap=1.01),
+  iris("amethyst", left="coral"),
+  brows("slash"),
+  hair("wavy", color="#c93f58", tips="#d85972", seed=635, volume=0.95),
+  dye(y=0.4, color="#c93f58"),
+  dye(y=-0.13, color="#ffadc3"),
+  wear("shirt", color="#d9c8f0", trim="#ff9fb8"),
+  wear("shorts", color="#4d3f76"),
+  wear("no_neckwear"),
+  wear("sandals", color="#5a4a80", trim="#d08399"),
+  wear("socks", height="none"),
+  wear("necklace"),
+  wear("choker", kind="bell"),
+  wear("ears", kind="cat"),
+  wear("tail", kind="cat"),
+], pose="stand", face="angry")

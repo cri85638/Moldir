@@ -661,21 +661,23 @@ impl Sim {
             .collect()
     }
 
-    /// A frill that hangs over an edge lies on what is worn under its garment, not in it.
+    /// A frill lies on its garment and, where it hangs over an edge, on what is worn under that, not in them.
     fn lift(&self, r: &Rider, turns: &[[Vec<F>; 2]], all: &mut [F]) {
         let most = r.on.iter().map(|o| o.0).max().unwrap_or(0);
-        for (k, c) in self.sheets[..most].iter().enumerate() {
+        for (k, c) in self.sheets[..=most].iter().enumerate() {
             let boxes = Boxes::new(&c.x, &c.outer, 0.045);
             let edges = c.edges();
-            for (p, _) in all.iter_mut().zip(&r.on).filter(|(_, o)| o.0 > k) {
+            // Its own garment has waves of its own, and between two of its points they stand further out.
+            for (p, o) in all.iter_mut().zip(&r.on).filter(|(_, o)| o.0 >= k) {
+                let least = if o.0 == k { 0.0040 } else { 0.0020 };
                 let x = *p;
                 if let Some(e) = &edges {
-                    if let Some((d, n)) = e.beyond(x).filter(|e| e.0 < 0.0020 && e.0 > -0.03) { *p = x + n * (0.0020 - d) }
+                    if let Some((d, n)) = e.beyond(x).filter(|e| e.0 < least && e.0 > -0.03) { *p = x + n * (least - d) }
                     continue;
                 }
                 if let Some(t) = near_cloth(&boxes, &c.x, &turns[k][1], &c.outer, x, 0.016) {
                     let (_, n, d) = off(&c.x, &turns[k][1], c.outer[t as usize], x);
-                    if d < 0.0020 { *p = x + n * (0.0020 - d) }
+                    if d < least { *p = x + n * (least - d) }
                 }
             }
         }

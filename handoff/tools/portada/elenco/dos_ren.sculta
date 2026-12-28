@@ -1,0 +1,19 @@
+# Ren: school, fierce
+ren = character("boy", [
+  body(height=1.63, skin="#f8ddc6"),
+  head(width=0.96, chin=1.05, cheeks=1.01, jaw=0.94),
+  nose(size=1.05),
+  mouth(width=1.12),
+  eyes("stern", gap=1, height=1.02),
+  iris("rose", light="double"),
+  brows("angled"),
+  hair("slick", color="#7f6bd0", tips="#987ea2", seed=693, volume=0.97),
+  dye(y=0.41, color="#7f6bd0"),
+  dye(y=-0.09, color="#d1b065"),
+  mark("mole", x=-0.17, y=0.13),
+  wear("shirt", color="#fbfbfd"),
+  wear("pants", color="#6b7078"),
+  wear("tie", color="#c9a24a"),
+  wear("vest", color="#34373f", trim="#c9a24a"),
+  wear("loafers", color="#2a2426"),
+], pose="strong", face="grin")

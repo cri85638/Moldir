@@ -1,0 +1,18 @@
+# Mio: witch, playful
+mio = character("girl", [
+  body(height=1.56, skin="#fbe3d2"),
+  head(width=1, chin=1.03, cheeks=1, blush=0.41),
+  nose(size=0.97),
+  mouth(width=1.04),
+  eyes("cat", gap=1.03),
+  iris("silver", light="oval"),
+  brows("bow"),
+  hair("wolf", color="#f2ab5a", tips="#f3bd85", seed=504, volume=1.07),
+  mark("mole", x=0.17, y=0.27),
+  wear("dress", color="#2a4a4a", neckline="boat", sleeves="long", puff=0.72, hem=0.37, pattern="stars", ink="#a59758"),
+  wear("sash", color="#e8c060", at="side"),
+  wear("socks", height="tights", color="#241f2c"),
+  wear("boots", color="#232426"),
+  wear("cape", color="#233238", trim="#b3954f", hem=0.17),
+  wear("hat", kind="witch", color="#284345", trim="#e8c060"),
+], pose="hip", face="smug")

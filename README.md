@@ -79,7 +79,7 @@ node skills/sculta-anime/scripts/anime.mjs random --count 6 --seed comet --out c
 ```
 
 <p align="center">
-  <img src="assets/moldir/random.webp" alt="Six random characters, full length and close up: a woman with cat ears and a tail, a man in a medieval tunic, a girl with a pink bow and long gloves, a girl in a laced gown, a boy with a beanie and a varsity jacket, and a girl in a white top and a long green skirt" width="100%" />
+  <img src="assets/moldir/random.webp" alt="Six random characters, full length and close up: a woman with pink hair, cat ears and a tail, a girl in a laced gown with braids, a girl with blue curls in a sailor top, an elf in a green tunic with a sword, a girl with a turquoise beanie and a black jacket, and a woman with fox ears in a white top and a long blue skirt" width="100%" />
 </p>
 
 This is what that command draws. The same seed always gives the same group; without `--seed` you get a new one each time. Pick a theme with `--theme`: `medieval`, `kimono`, `witch`, `angel`, `street`…

@@ -1,0 +1,18 @@
+# Mio: street, cheerful
+mio = character("girl", [
+  body(height=1.58, skin="#f0cdb0"),
+  head(width=1.04, chin=0.98, cheeks=0.97, point=0.26, blush=0.47),
+  nose(size=1.17),
+  mouth(width=1.11),
+  eyes("idol", gap=1.01, height=1.06, tilt=0.6),
+  iris("wine", light="triple"),
+  brows("arched"),
+  hair("long", color="#7d3a28", tips="#92543e", seed=744),
+  wear("tshirt", color="#f6f4f0", trim="#e0704a", pattern="stripes", ink="#e0704a"),
+  wear("shorts", color="#34383f"),
+  wear("jacket", kind="varsity", color="#5a7fa8", trim="#f4f1ea"),
+  wear("socks", height="thigh", color="#f6f6f6"),
+  wear("sneakers", color="#f2efe8"),
+  wear("choker"),
+  wear("headphones", color="#5a7fa8", trim="#e0704a"),
+], pose="relaxed", face="smile")

@@ -1,0 +1,16 @@
+# Vega: kimono, dreamy
+vega = character("girl", [
+  body(height=1.58, skin="#8d5a3c"),
+  head(width=1.03, chin=0.96, cheeks=0.97, point=0.45, blush=0.47),
+  nose(size=1.08),
+  mouth(width=0.99),
+  eyes("sleepy", gap=0.99, height=0.99),
+  iris("mint", light="triple"),
+  brows("round"),
+  hair("braid", color="#2b2430", tips="#524546", seed=439),
+  bangs("swept"),
+  mark("mole", x=-0.17, y=0.27),
+  wear("kimono", color="#6a4a8a", trim="#e0b8d8", puff=1.53, pattern="stars", ink="#d8c8f0"),
+  wear("sandals", color="#5a4058", trim="#b8303c"),
+  wear("hairpins", color="#d8c8f0", trim="#e0b8d8", at="left"),
+], pose="relaxed", face="relaxed")

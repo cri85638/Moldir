@@ -1,0 +1,24 @@
+# Kenji: traveller, cheerful
+_sword = rot(union([
+  extrude2d([(-0.018,0),(0.018,0),(0.018,0.62),(0,0.70),(-0.018,0.62)], -0.0035, 0.0035) | rot(90,0,0) | move(0,0,0.09) | mat("steel", color=(0.84,0.88,0.94)),
+  box(0.17, 0.026, 0.022, at=(0,0,0.085)) | bevel("all", 0.006, segs=2) | mat("guard", color=(0.79,0.60,0.29)),
+  cyl(0.0125, 0.16, z0=-0.085) | mat("grip", color=(0.26,0.18,0.16)),
+  sphere(0.020) | move(0,0,-0.095) | mat("guard", color=(0.79,0.60,0.29)),
+]), 90, 0, 0)
+kenji = character("man", [
+  body(height=1.87, skin="#d9a57c"),
+  head(width=1.05, chin=0.94, cheeks=1, jaw=1.02, point=0.22),
+  nose(size=1.13),
+  mouth(width=1.18),
+  eyes("bright", gap=1.02),
+  iris("ice"),
+  brows("natural"),
+  hair("short", color="#a8512f", tips="#b86b48", seed=344),
+  bangs("parted"),
+  wear("tunic", color="#4a4f5c", trim="#c99a4a"),
+  wear("hose", color="#2b2c33"),
+  wear("riding_boots", color="#33292a"),
+  wear("cape", color="#2b2c33", trim="#32353f", hem=0.19, flare=0.92),
+  wear("gloves", color="#33292a", trim="#52494a"),
+  prop("hand_r", _sword),
+], pose="stand", face="laugh")

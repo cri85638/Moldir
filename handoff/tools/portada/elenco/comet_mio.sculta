@@ -1,0 +1,19 @@
+# Mio: fancy, dreamy
+mio = character("girl", [
+  body(height=1.6, skin="#f8ddc6"),
+  head(width=1.02, chin=0.97, cheeks=1.01, blush=0.48),
+  nose(size=0.99),
+  mouth(width=0.9),
+  eyes("sleepy", gap=0.98),
+  iris("sakura", light="oval"),
+  brows("high"),
+  hair("twin_braids", color="#d3a463", tips="#d8aa6d", seed=410),
+  wear("dress", color="#2a2633", sleeves="puff", neckline="scoop", hem=0.45, flare=1.44),
+  wear("ruffles", at="tiers", color="#ffffff", size=1.2),
+  wear("ruffles", at="neck", color="#ffffff", size=0.7),
+  wear("sash", color="#ff7fae", at="side"),
+  wear("gloves", height="elbow"),
+  wear("socks", height="thigh", color="#ffffff"),
+  wear("boots", color="#2a2430"),
+  wear("cat_ears"),
+], pose="relaxed", face="relaxed")

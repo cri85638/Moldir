@@ -1,0 +1,17 @@
+# Haru: street, cheerful
+haru = character("boy", [
+  body(height=1.67, skin="#8d5a3c"),
+  head(width=0.97, chin=0.97, cheeks=0.96, jaw=1.02),
+  nose(size=0.95),
+  mouth(width=1.12),
+  eyes("bright", gap=1.02, tilt=0.7),
+  iris("coral", light="double"),
+  brows("straight"),
+  hair("wolf", color="#d9d3cf", tips="#ddd1c7", seed=872),
+  wear("tshirt", color="#f6f4f0", trim="#e0704a"),
+  wear("pants", color="#34383f", flare=1.17),
+  wear("jacket", kind="varsity", color="#5a7fa8", trim="#f4f1ea"),
+  wear("socks", height="ankle", color="#f6f6f6"),
+  wear("boots", color="#f2efe8"),
+  wear("hat", kind="beanie", color="#34383f", trim="#f4f0ea"),
+], pose="casual", face="laugh")

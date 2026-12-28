@@ -1,0 +1,16 @@
+# Noa: shrine, cool
+noa = character("woman", [
+  body(height=1.73, skin="#d9a57c"),
+  head(width=1.02, chin=1.04, cheeks=1.04, point=0.27),
+  nose(size=1.1),
+  mouth(width=0.97),
+  eyes("siren", gap=1.02, height=0.98, tilt=1.7),
+  iris("ice"),
+  brows("leaf"),
+  hair("bob", color="#3a2c2a", tips="#5b483f", seed=287),
+  bangs("swept"),
+  wear("kimono", color="#fbfaf8", trim="#f1ece2", puff=1.18),
+  wear("skirt", color="#c8283a", hem=0.09, flare=0.94),
+  wear("ears", kind="fox"),
+  wear("tail", kind="fox"),
+], pose="hip", face="calm")

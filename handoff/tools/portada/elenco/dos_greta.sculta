@@ -1,0 +1,18 @@
+# Greta: smart, shy
+greta = character("woman", [
+  body("slim", skin="#b87d56"),
+  head(width=1.04, chin=1.07, cheeks=1),
+  nose(size=0.89),
+  mouth(width=0.82),
+  eyes("doll", gap=0.98, height=1.06, tilt=1.5),
+  iris("sapphire"),
+  brows("wistful"),
+  hair("hime", color="#ead09a", tips="#ebcf9b", seed=263),
+  wear("shirt", color="#e5e7ea"),
+  wear("skirt", color="#2a303b", hem=0.39, flare=0.85),
+  wear("socks", height="tights", color="#2a2730"),
+  wear("bow", color="#d8c39a"),
+  wear("vest", color="#46566b", trim="#d8c27a"),
+  wear("loafers", color="#2e2422"),
+  wear("earrings", kind="drops", trim="#d8c39a"),
+], pose="relaxed", face="shy")

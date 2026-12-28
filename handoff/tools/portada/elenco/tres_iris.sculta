@@ -1,0 +1,14 @@
+# Iris: medieval, cheerful
+iris = character("woman", [
+  body("athletic", skin="#fdeadb"),
+  head(width=1, chin=0.99, cheeks=1, point=0.32, elf=1.26),
+  nose(size=1.18),
+  mouth(width=1.17, lips="#e18d90"),
+  eyes("idol", gap=1),
+  iris("emerald", light="double"),
+  brows("bow"),
+  hair("crown_braid", color="#7d3a28", tips="#965942", seed=163, volume=1.08),
+  wear("gown", color="#3b4f7a", trim="#dcc27a"),
+  wear("turnshoes", color="#40302a"),
+  wear("necklace", trim="#c02a40"),
+], pose="relaxed", face="grin")
