@@ -51,6 +51,44 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Lo que busca:** cabezas de gente normal, no de fantasía.
 - El código sigue en el historial, en `a319c37`: `strange_net` en `campos.py` lee cabezas de la versión estable de VRoid, que llevan otra malla y el mismo mapa de la piel. Sirve si aparece otra de esa clase.
 
+**Búsqueda de gente normal (28 de diciembre).** Nada copiado aún: falta que el dueño elija y diga si el programa será solo para él.
+
+- **Norma de pixiv que manda aquí** (`vroid.com/en/studio/guidelines`, leída entera): no se puede hacer un programa que genere avatares con mallas o texturas hechas en VRoid Studio sin una licencia aparte de pixiv, **salvo que el programa sea solo para uso propio**. También dice que los modelos base de VRoid Studio no son CC0, así que el CC0 que pone un usuario en su personaje no cubre la malla de la cara.
+- Nuestras bases, pelos y las doce caras salen de modelos que **la propia pixiv** publicó como CC0. Eso es distinto, pero la ayuda de pixiv sobre la beta antigua lleva una frase parecida y no se pudo abrir (muro contra robots). Antes de publicar el programa hay que preguntar a pixiv. El repositorio es privado.
+- VRoid Hub: se puede buscar sin cuenta (`hub.vroid.com/search/PALABRA`, los datos vienen en `__NEXT_DATA__`, con licencia y si se descarga). **Bajar pide cuenta: lo hace el dueño.** 26 candidatas de gente normal, con permiso de cambiar, redistribuir y vender, y sin crédito. La dirección es `https://hub.vroid.com/en/characters/` más la última columna:
+
+| N.º | | Nombre | Hecho con | Dirección |
+|---|---|---|---|---|
+| 1 | hombre | モブ男01 | VRoid Studio-1.22.1 | `548117586275428183/models/7194014317394548569` |
+| 2 | hombre | HairSample_Male | VRoid Studio-1.2.0 | `1328209514665111973/models/6395366147058362409` |
+| 3 | hombre | kresser1995DK | VRoid Studio-2.14.0 | `6864502331236767514/models/1940773876252235153` |
+| 4 | hombre | 葛城圭 | UniVRM-0.97.0 | `4588614089066054012/models/1810477378617402481` |
+| 5 | hombre | boy | VRoidStudio-0.9.5 | `5374114432810839130/models/3378233792227722616` |
+| 6 | hombre | boy | VRoidStudio-0.9.5 | `5374114432810839130/models/143632378543288186` |
+| 7 | hombre | OfficeMan#Can use this! | UniVRM-0.44 | `9109863938196909985/models/8965265124728465474` |
+| 8 | hombre | 蓮瀬 | UniVRM-0.60.0 | `7119930859945091306/models/2780430848768364428` |
+| 9 | hombre | Take_v01 | VRoidStudio-0.10.4 | `4400564454023841792/models/4524241490148960186` |
+| 10 | hombre | 運動得意そうな男の子 | VRoid Studio-1.2.0 | `2649814486575898469/models/5488391407217808341` |
+| 11 | hombre | Chunen | VRoidStudio-0.13.1 | `3624782400610779254/models/5380260198047454895` |
+| 12 | hombre | 中年男性素体データOSN2205 | VRoid Studio-1.7.0 | `2467048806988061923/models/7601051097876615060` |
+| 13 | hombre | Albert_v01 | VRoidStudio-0.10.4 | `5530381503891126589/models/9047978792178743228` |
+| 14 | hombre | Kiichi | VRoid Studio-1.13.0 | `8178969129265654107/models/6274798789132562037` |
+| 15 | mujer | 【CC0】フリーオリジナルモデル「少女A」【Cluster想定】 | UniVRM-0.53.0 | `5271108759876567944/models/9069514665234246177` |
+| 16 | mujer | モブ子0１ | VRoid Studio-1.22.1 | `5829730828898630560/models/443019180022911551` |
+| 17 | mujer | ショートヘアの女性【クレハ】 | VRoid Studio-2.5.0 | `5814223286898142153/models/9176992325587241385` |
+| 18 | mujer | Dream Girl (夢の少女) | VRoid Studio-2.14.0 | `7231652080122377750/models/6598580773731604209` |
+| 19 | mujer | 【DL可】ポニーテルの女の子【FREE】 | VRoid Studio-1.19.0 | `3437260818058077430/models/5055288306906267700` |
+| 20 | mujer | 為石リーナ | VRoid Studio-1.2.0 | `1910114319608104143/models/811301898655292242` |
+| 21 | mujer | テストさん | VRoid Studio-1.19.0 | `4048816657603142493/models/3875782452083966135` |
+| 22 | mujer | きれいなあぼんさん | VRoidStudio-0.14.0 | `5357309385042226384/models/7537380436058238955` |
+| 23 | mujer | LottenMeier | VRoidStudio-0.13.1 | `8620598024895549991/models/1279913496427333430` |
+| 24 | mujer | Asougi | VRoidStudio-0.10.4 | `3921398782589600965/models/9214188650413675449` |
+| 25 | mujer | Kin | VRoidStudio-0.13.1 | `4263299351592105034/models/5294134435767282651` |
+| 26 | mujer | A子ちゃん | UniVRM-0.44 | `6935473161444448987/models/3831717135931253277` |
+
+- La 15 no parece hecha con VRoid; la 8 y la 26, quizá tampoco. Las demás sí.
+- Descartados: Broadside2037 (todos la misma cara calva con cresta), `MJMoonbow/VRMavatars` (monstruos hechos con IA), Mal 14.16 (realista) y los personajes copiados de series.
+
 ### Ronda 27: doce caras sacadas de cabezas profesionales libres (rama `claude/focused-volta-2ijzbb`, sale de `god`). APROBADAS («Apruebo todas»)
 
 > «Quiero que reúnas muchas cabezas de modelos profesionales tipo anime de hombre y mujer de uso libre para copiar y adaptar a nuestros modelos, agregando más variedad»
