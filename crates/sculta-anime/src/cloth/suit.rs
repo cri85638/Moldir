@@ -529,8 +529,11 @@ impl<'a> Tailor<'a> {
 
     /// The colour of a place: the print, what is set off from it, the edges and the threads that hold them.
     fn suit_paint(&self, s: &Suit, fit: &Fit, at: Spot) -> Rgb {
-        let ink = s.ink.unwrap_or(super::beside(s.color));
+        let ink = s.ink.unwrap_or(weave::ink_for(s.weave, s.color));
         let mut p = if s.weave == Weave::Plain { s.color } else { weave::woven(s.weave, at.q, s.color, ink) };
+        let net = (s.fabric == Fabric::Crochet).then(|| edge(weave::crocheted(at.q), 0.0008));
+        // Lined with cloth a shade darker.
+        if let Some(k) = net { p = mix3(super::times(p, 0.66), p, k) }
         let line = |p: Rgb, d: f64, c: Rgb| mix3(p, c, edge(d, 0.0008));
         let plain = s.trim == s.color;
         // What is of the second colour.
@@ -554,7 +557,7 @@ impl<'a> Tailor<'a> {
             "gathered" => fold(ramp(0.05, 0.35, at.x.abs()) * 0.6 + 0.4, at.q[0] / 0.0110 + 0.35 * (at.q[1] * 70.0).sin()),
             "strapless" if !at.behind => fold(ramp(0.45, 0.05, at.x.abs()) * ramp(0.78, 0.81, at.share), at.q[1] / 0.0095 + 6.0 * at.q[0]),
             "bandeau" | "ring" if !at.behind => fold(ramp(0.55, 0.05, at.x.abs()), at.q[1] / 0.0100 + 3.0 * at.q[0]),
-            _ => 0.0,
+            _ => net.map_or(0.0, |k| if crate::paint::raised() { 0.16 * (k - 0.5) } else { 0.0 }),
         };
         // Straps and a collar that stands up are of it too.
         if at.strap || at.arm < -5.0 { p = s.trim }

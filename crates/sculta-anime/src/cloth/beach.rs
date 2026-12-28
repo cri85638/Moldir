@@ -225,7 +225,7 @@ impl<'a> Tailor<'a> {
         m.thicken(0.0014);
         m.smooth_normals();
         self.weigh(&mut m);
-        let ink = s.ink.unwrap_or(super::beside(colors[0]));
+        let ink = s.ink.unwrap_or(weave::ink_for(s.weave, colors[0]));
         let cloth = super::relief::Flat { fabric: s.fabric, size: [round, deep], lay: super::relief::Lay::Whole };
         let image = Image::paint(2048, 256, |u, w| {
             let p = if s.weave == Weave::Plain || colors[0] != s.color { colors[0] } else { weave::woven(s.weave, [u * round, w * deep], colors[0], ink) };
@@ -330,7 +330,7 @@ impl<'a> Tailor<'a> {
                 let n = p.len();
                 let ways: Vec<Vec3> = p.iter().enumerate().map(|(i, p)| { let t = (i as f64 / (n - 1) as f64 - 0.5).abs() * 2.0; v(p.x, 0.0, p.z - mid).normalized().lerp(v(0.0, 0.55, 0.83), ramp(0.62, 0.95, t)).normalized() }).collect();
                 let m = Self::tape(&p, |i| ways[i], |t| mix(0.0065, 0.0145, ramp(0.55, 1.0, (t - 0.5).abs() * 2.0)), 0.0020);
-                let ink = s.ink.unwrap_or(super::beside(s.color));
+                let ink = s.ink.unwrap_or(weave::ink_for(s.weave, s.color));
                 self.sewn(out, "straps", m, Image::paint(1024, 64, |u, w| if s.weave == Weave::Plain { s.color } else { weave::woven(s.weave, [w * 0.026, u * 0.42], s.color, ink) }));
                 if s.cut == "wrap" { self.bow_on(out, &g, [PI, 0.806], [0.034, 0.0085, 0.110], on, s.trim) }
             }
@@ -502,7 +502,7 @@ impl<'a> Tailor<'a> {
         half.thicken(0.0014);
         let mut m = half.clone();
         m.append(&half.mirrored());
-        let ink = s.ink.unwrap_or(super::beside(s.color));
+        let ink = s.ink.unwrap_or(weave::ink_for(s.weave, s.color));
         self.sewn(out, "flounce", m, Image::paint(1024, 256, |u, w| {
             let p = if s.weave == Weave::Plain { s.color } else { weave::woven(s.weave, [u * long * 1.3, w * wide], s.color, ink) };
             mix3(p, s.trim, edge(w * wide - 0.0042, 0.0008))

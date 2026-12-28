@@ -1626,7 +1626,7 @@ impl Tailor<'_> {
         self.leg_by_leg(&mut m, crotch);
         f.round_seat(&mut m);
         let ink = times(c, 0.5);
-        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(beside(c)));
+        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(weave::ink_for(o.pattern.weave(), c)));
         let cloth = self.flat_of(self.fabric(1), [0.30, 0.80]).laid(Lay::Mirrored);
         let image = Image::paint(FINE, FINE, |u, w| {
             let (k, s) = ((u - 0.5).abs() * 2.0, w * 0.80);
@@ -1712,7 +1712,7 @@ impl Tailor<'_> {
         let light = mix3(c, [1.0; 3], 0.75);
         let tall = band - o.hem;
         let light = o.ink[1].unwrap_or(light);
-        let print = o.ink[1].unwrap_or(beside(c));
+        let print = o.ink[1].unwrap_or(weave::ink_for(o.pattern.weave(), c));
         // As wide as it lies half way down.
         let round = 2.0 * PI * cover.far(0.5 * PI, f.y(mix(o.hem, band, 0.4))) / f64::from(pleats);
         let fabric = Flat { fabric: self.fabric(1), size: [f64::from(wide) * round, tall * f.y(1.0)], lay: Lay::Whole };

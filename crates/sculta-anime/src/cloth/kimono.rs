@@ -53,7 +53,7 @@ impl Tailor<'_> {
             }),
             double_sided: true,
         });
-        let ink = o.ink[0].unwrap_or(beside(base));
+        let ink = o.ink[0].unwrap_or(super::weave::ink_for(o.weave, base));
         self.crossed(out, &form, low, trim);
         self.bags(out, end, ink);
         if o.bottom == Bottom::Wrap {

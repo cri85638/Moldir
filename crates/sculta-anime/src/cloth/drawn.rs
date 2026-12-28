@@ -301,7 +301,7 @@ impl<'a> Tailor<'a> {
         let c = o.bottom_color;
         let (dark, ink) = (shade_of(c), times(c, 0.5));
         let dress = o.dress;
-        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(super::beside(c)));
+        let (weave, print) = (o.pattern.weave(), o.ink[1].unwrap_or(super::weave::ink_for(o.pattern.weave(), c)));
         let round = cover.far(0.5 * PI, f.y(super::mix(o.hem, band, 0.4)));
         let folds = self.flat_of(self.fabric(1), [0.60, tall]);
         let image = Image::paint(super::FINE, 1024, |u, w| {
@@ -345,7 +345,7 @@ impl<'a> Tailor<'a> {
     /// The pattern of a top over its colour.
     pub(super) fn top_print(&self) -> impl Fn(Spot, Rgb) -> Rgb + 'a {
         let (f, o) = (self.fig, self.outfit);
-        let ink = o.ink[0].unwrap_or(super::beside(o.top_color));
+        let ink = o.ink[0].unwrap_or(super::weave::ink_for(o.weave, o.top_color));
         let (arm, girth) = (f.arm_length(), f.g(0.112));
         let upright = o.top == Top::Kimono && o.weave == super::Weave::Stripes;
         move |s: Spot, p: Rgb| {
