@@ -55,7 +55,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 - **Norma de pixiv que manda aquí** (`vroid.com/en/studio/guidelines`, leída entera): no se puede hacer un programa que genere avatares con mallas o texturas hechas en VRoid Studio sin una licencia aparte de pixiv, **salvo que el programa sea solo para uso propio**. También dice que los modelos base de VRoid Studio no son CC0, así que el CC0 que pone un usuario en su personaje no cubre la malla de la cara.
 - Nuestras bases, pelos y las doce caras salen de modelos que **la propia pixiv** publicó como CC0. Eso es distinto, pero la ayuda de pixiv sobre la beta antigua lleva una frase parecida y no se pudo abrir (muro contra robots). Antes de publicar el programa hay que preguntar a pixiv. El repositorio es privado.
-- VRoid Hub: se puede buscar sin cuenta (`hub.vroid.com/search/PALABRA`, los datos vienen en `__NEXT_DATA__`, con licencia y si se descarga). **Bajar pide cuenta: lo hace el dueño.** 26 candidatas de gente normal, con permiso de cambiar, redistribuir y vender, y sin crédito. La dirección es `https://hub.vroid.com/en/characters/` más la última columna:
+- VRoid Hub: se puede buscar sin cuenta (`hub.vroid.com/search/PALABRA`, los datos vienen en `__NEXT_DATA__`, con licencia y si se descarga). **Bajar pide cuenta: lo hace el dueño.** 23 candidatas de gente normal, con permiso de cambiar, redistribuir y vender, y sin crédito. La dirección es `https://hub.vroid.com/en/characters/` más la última columna:
 
 | N.º | | Nombre | Hecho con | Dirección |
 |---|---|---|---|---|
@@ -69,9 +69,6 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | 8 | hombre | 蓮瀬 | UniVRM-0.60.0 | `7119930859945091306/models/2780430848768364428` |
 | 9 | hombre | Take_v01 | VRoidStudio-0.10.4 | `4400564454023841792/models/4524241490148960186` |
 | 10 | hombre | 運動得意そうな男の子 | VRoid Studio-1.2.0 | `2649814486575898469/models/5488391407217808341` |
-| 11 | hombre | Chunen | VRoidStudio-0.13.1 | `3624782400610779254/models/5380260198047454895` |
-| 12 | hombre | 中年男性素体データOSN2205 | VRoid Studio-1.7.0 | `2467048806988061923/models/7601051097876615060` |
-| 13 | hombre | Albert_v01 | VRoidStudio-0.10.4 | `5530381503891126589/models/9047978792178743228` |
 | 14 | hombre | Kiichi | VRoid Studio-1.13.0 | `8178969129265654107/models/6274798789132562037` |
 | 15 | mujer | 【CC0】フリーオリジナルモデル「少女A」【Cluster想定】 | UniVRM-0.53.0 | `5271108759876567944/models/9069514665234246177` |
 | 16 | mujer | モブ子0１ | VRoid Studio-1.22.1 | `5829730828898630560/models/443019180022911551` |
@@ -86,6 +83,8 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | 25 | mujer | Kin | VRoidStudio-0.13.1 | `4263299351592105034/models/5294134435767282651` |
 | 26 | mujer | A子ちゃん | UniVRM-0.44 | `6935473161444448987/models/3831717135931253277` |
 
+- **Rechazadas por el dueño y fuera de la tabla:** la 11, la 12 y la 13 (el hombre maduro de pelo largo, el de gafas y barba y el anciano): «El 11,12,13 no los apruebo elimínalos». No las ofrezcas otra vez.
+- «y de los otros muéstramelos son pelo ni nada»: quiere ver las otras 23 **sin pelo ni accesorios**, o sea la cabeza calva, nunca el cuerpo. Hacen falta los archivos: la foto no basta, y la web pide cuenta y demostrar que eres una persona (no se salta). Buscado también fuera (GitHub, BOOTH, OpenGameArt) sin encontrar esas copias. En cuanto suba los `.vrm`, `handoff/tools/cabezas.mjs` saca las cabezas calvas.
 - La 15 no parece hecha con VRoid; la 8 y la 26, quizá tampoco. Las demás sí.
 - Descartados: Broadside2037 (todos la misma cara calva con cresta), `MJMoonbow/VRMavatars` (monstruos hechos con IA), Mal 14.16 (realista) y los personajes copiados de series.
 
