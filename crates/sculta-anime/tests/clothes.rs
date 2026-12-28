@@ -280,7 +280,7 @@ fn pictures_are_written_without_loss() {
             let n = ((i as u32).wrapping_mul(2_654_435_761) >> 13) as u8;
             match kind { 0 => [n, n, n, 255], 1 => [(x * 2) as u8, (y * 4) as u8, n, 255], 2 => [n, 7, (x + y) as u8, n | 1], _ => [40, 80, 120, 255] }
         }).collect();
-        let p = sculta_core::picture::read_png(&Image::from_rgba(w, h, px.clone()).png()).expect("a png");
+        let p = sculta_core::picture::read_png(Image::from_rgba(w, h, px.clone()).png().as_ref()).expect("a png");
         assert!((p.w, p.h) == (w, h) && p.px == px, "kind {kind}");
     }
 }

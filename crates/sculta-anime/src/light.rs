@@ -8,7 +8,7 @@ use crate::mesh::{mix, ramp, smooth, v, Far, Mesh};
 use crate::model::Model;
 use crate::paint::{mix3, tint, Rgb};
 use crate::photo::Photo;
-use crate::stuff::Stuff;
+use crate::stuff::{Slope, Stuff};
 use crate::toon::{Shot, View};
 use sculta_core::math::Vec3;
 
@@ -235,7 +235,6 @@ fn grain(x: usize, y: usize) -> f64 {
 }
 
 /// The picture: colours with how solid each pixel is.
-#[allow(clippy::too_many_lines)]
 pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb, f64)> {
     let mood = photo.mood();
     let (fw, fh) = (w * FINE, h * FINE);
@@ -254,6 +253,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
     struct Ready<'a> {
         part: &'a crate::model::Part,
         mesh: std::borrow::Cow<'a, Mesh>,
+        tris: Vec<[u32; 3]>,
         at: Vec<[f64; 3]>,
         hull: Vec<[f64; 3]>,
     }
@@ -281,7 +281,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
             } else {
                 Vec::new()
             };
-            Ready { part, mesh, at, hull }
+            Ready { part, tris: mesh.triangles().collect(), mesh, at, hull }
         })
         .collect();
     let mut rows: Vec<Vec<Cell>> = vec![Vec::new(); h];
@@ -290,73 +290,119 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
     by_rows(&mut bands, |b, out| {
         let (top, end) = (b * TALL * FINE, ((b + 1) * TALL * FINE).min(fh));
         let mut seen = vec![NOTHING; fw * (end - top)];
-        for (n, r) in ready.iter().enumerate() {
-            let (g, t, stuff) = (&*r.mesh, &m.toons[r.part.toon], &stuffs[r.part.toon]);
-            let holes = t.image.holes().is_some();
-            // Heights: a picture of their own for cloth, the marks painted on it for skin.
-            let high = match m.map(r.part.toon) {
+        // What a sample sees of an opaque piece is looked up when nothing more can come before it.
+        let mut later = vec![(u32::MAX, [0.0_f32; 2]); fw * (end - top)];
+        // Heights: a picture of their own for cloth, the marks painted on it for skin.
+        let heights = |r: &Ready| {
+            let (t, stuff) = (&m.toons[r.part.toon], &stuffs[r.part.toon]);
+            match m.map(r.part.toon) {
                 Some(k) if photo.relief > 0.0 => Some((&k.height, crate::maps::DEEP * photo.relief, Some(&k.occlusion))),
                 None if stuff.bump > 0.0 && t.image.w >= 32 => Some((&t.image, stuff.bump * photo.skin.min(1.0), None)),
                 _ => None,
-            };
-            for tri in g.triangles() {
+            }
+        };
+        // Which way a face looks by its normals: a needle of a face may have turned over in a fold.
+        let faces = |g: &Mesh, ids: [usize; 3]| (g.nrm[ids[0]] + g.nrm[ids[1]] + g.nrm[ids[2]]).dot(back) / 3.0;
+        let front = |p: &[[f64; 3]; 3]| (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
+        // The look of a place on a face: its picture, and the way it faces with the relief on it.
+        let look_up = |r: &Ready, ids: [usize; 3], k: [f64; 3], uv: [f64; 2], slope: &Option<Slope>| {
+            let g = &*r.mesh;
+            let p = ids.map(|i| r.at[i]);
+            let turn = if front(&p) || faces(g, ids) > 0.10 { 1.0 } else { -1.0 };
+            let mut way = (g.nrm[ids[0]] * k[0] + g.nrm[ids[1]] * k[1] + g.nrm[ids[2]] * k[2]).normalized() * turn;
+            let mut open = 255;
+            if let (Some(s), Some((i, deep, shut))) = (slope, heights(r)) {
+                way = (way - s.at(i, deep, uv) * turn).normalized();
+                if let Some(shut) = shut { open = (shut.sample(uv[0], uv[1])[0] * 255.0) as u8 }
+            }
+            (folded(way), open)
+        };
+        let on = |g: &Mesh, ids: [usize; 3], k: [f64; 3]| [0, 1].map(|c| (0..3).map(|j| k[j] * f64::from(g.uv[ids[j]][c])).sum::<f64>());
+        let byte = |c: Rgb| c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+        let settle = |seen: &mut [Seen], later: &mut [(u32, [f32; 2])]| {
+            let mut last: (u16, u32, Option<Slope>) = (u16::MAX, u32::MAX, None);
+            for (s, l) in seen.iter_mut().zip(later).filter(|x| x.1.0 != u32::MAX) {
+                let r = &ready[s.part as usize];
+                let tri = r.tris[l.0 as usize];
+                let ids = tri.map(|i| i as usize);
+                if (last.0, last.1) != (s.part, l.0) {
+                    last = (s.part, l.0, heights(r).and_then(|_| stuffs[r.part.toon].relief(&r.mesh, tri)));
+                }
+                let (a, b) = (f64::from(l.1[0]), f64::from(l.1[1]));
+                let k = [a, b, 1.0 - a - b];
+                let uv = on(&r.mesh, ids, k);
+                (s.n, s.open) = look_up(r, ids, k, uv, &last.2);
+                s.c = byte(m.toons[r.part.toon].image.sample(uv[0], uv[1]));
+                l.0 = u32::MAX;
+            }
+        };
+        let (low, high) = (top as f64, end as f64);
+        for (n, r) in ready.iter().enumerate() {
+            let (g, t, stuff) = (&*r.mesh, &m.toons[r.part.toon], &stuffs[r.part.toon]);
+            let holes = t.image.holes().is_some();
+            if holes {
+                settle(&mut seen, &mut later);
+            }
+            for (number, tri) in r.tris.iter().enumerate() {
                 let ids = tri.map(|i| i as usize);
                 let p = ids.map(|i| r.at[i]);
-                let front = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
-                // Which way it looks by its normals: a needle of a face may have turned over in a fold.
-                let faces = (g.nrm[ids[0]] + g.nrm[ids[1]] + g.nrm[ids[2]]).dot(back) / 3.0;
-                if front || t.double_sided {
-                    let turn = if front || faces > 0.10 { 1.0 } else { -1.0 };
-                    let slope = high.and_then(|_| stuff.relief(g, tri));
-                    cover(&p, fw, [top, end], |i, k, z| {
-                        if z <= seen[i].z {
-                            return;
-                        }
-                        let of = |f: &dyn Fn(usize) -> f64| k[0] * f(ids[0]) + k[1] * f(ids[1]) + k[2] * f(ids[2]);
-                        let uv = [of(&|i| f64::from(g.uv[i][0])), of(&|i| f64::from(g.uv[i][1]))];
-                        let c = t.image.sample(uv[0], uv[1]);
-                        let solid = if holes { t.image.solid(uv[0], uv[1]) } else { 1.0 };
-                        if solid <= 0.02 {
-                            return;
-                        }
-                        let byte = |c: Rgb| c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-                        if solid < 1.0 {
-                            let old = seen[i].c.map(|v| f64::from(v) / 255.0);
-                            seen[i].c = byte(mix3(old, c, solid));
-                            if solid <= 0.5 {
-                                return;
-                            }
-                        }
-                        let mut way = (g.nrm[ids[0]] * k[0] + g.nrm[ids[1]] * k[1] + g.nrm[ids[2]] * k[2]).normalized() * turn;
-                        let mut open = 255;
-                        if let (Some(s), Some((i, deep, shut))) = (&slope, high) {
-                            way = (way - s.at(i, deep, uv) * turn).normalized();
-                            if let Some(shut) = shut { open = (shut.sample(uv[0], uv[1])[0] * 255.0) as u8 }
-                        }
-                        let old = if solid < 1.0 { seen[i].c } else { byte(c) };
-                        seen[i] = Seen { z, n: folded(way), c: old, ink: false, open, part: n as u16 };
-                    });
-                }
-                // The pen goes round what turns away, not over what looks at the viewer.
-                if !r.hull.is_empty() && faces < 0.45 {
-                    let o = ids.map(|i| r.hull[i]);
-                    if (o[1][0] - o[0][0]) * (o[2][1] - o[0][1]) - (o[2][0] - o[0][0]) * (o[1][1] - o[0][1]) > 0.0 {
-                        cover(&o, fw, [top, end], |i, k, z| {
+                let out = |p: &[[f64; 3]; 3]| p.iter().all(|q| q[1] < low) || p.iter().all(|q| q[1] > high);
+                if !out(&p) && (front(&p) || t.double_sided) {
+                    if holes {
+                        let slope = heights(r).and_then(|_| stuff.relief(g, *tri));
+                        cover(&p, fw, [top, end], |i, k, z| {
                             if z <= seen[i].z {
                                 return;
                             }
-                            if holes {
-                                let uv = [0, 1].map(|c| (0..3).map(|j| k[j] * f64::from(g.uv[ids[j]][c])).sum::<f64>());
-                                if t.image.solid(uv[0], uv[1]) <= 0.5 {
+                            let uv = on(g, ids, k);
+                            let solid = t.image.solid(uv[0], uv[1]);
+                            if solid <= 0.02 {
+                                return;
+                            }
+                            let mut c = byte(t.image.sample(uv[0], uv[1]));
+                            if solid < 1.0 {
+                                let old = seen[i].c.map(|v| f64::from(v) / 255.0);
+                                c = byte(mix3(old, c.map(|v| f64::from(v) / 255.0), solid));
+                                if solid <= 0.5 {
+                                    seen[i].c = c;
                                     return;
                                 }
                             }
-                            seen[i] = Seen { z, n: [0, 0], c: t.ink.map(|v| (v * 255.0 + 0.5) as u8), ink: true, open: 255, part: n as u16 };
+                            let (way, open) = look_up(r, ids, k, uv, &slope);
+                            seen[i] = Seen { z, n: way, c, ink: false, open, part: n as u16 };
+                        });
+                    } else {
+                        cover(&p, fw, [top, end], |i, k, z| {
+                            if z > seen[i].z {
+                                seen[i] = Seen { z, n: [0, 0], c: [0; 3], ink: false, open: 255, part: n as u16 };
+                                later[i] = (number as u32, [k[0] as f32, k[1] as f32]);
+                            }
                         });
                     }
                 }
+                // The pen goes round what turns away, not over what looks at the viewer.
+                if r.hull.is_empty() {
+                    continue;
+                }
+                let o = ids.map(|i| r.hull[i]);
+                if !out(&o) && (o[1][0] - o[0][0]) * (o[2][1] - o[0][1]) - (o[2][0] - o[0][0]) * (o[1][1] - o[0][1]) > 0.0 && faces(g, ids) < 0.45 {
+                    cover(&o, fw, [top, end], |i, k, z| {
+                        if z <= seen[i].z {
+                            return;
+                        }
+                        if holes {
+                            let uv = on(g, ids, k);
+                            if t.image.solid(uv[0], uv[1]) <= 0.5 {
+                                return;
+                            }
+                        }
+                        seen[i] = Seen { z, n: [0, 0], c: t.ink.map(|v| (v * 255.0 + 0.5) as u8), ink: true, open: 255, part: n as u16 };
+                        later[i].0 = u32::MAX;
+                    });
+                }
             }
         }
+        settle(&mut seen, &mut later);
         *out = (0..(end - top) / FINE)
             .map(|y| {
                 let mut row: Vec<Cell> = Vec::new();
@@ -738,7 +784,7 @@ fn spread(rows: &mut [Vec<Cell>], w: usize, k: f64, skin: &(dyn Fn(&Cell) -> f64
 }
 
 /// The colour of a place under all the light there is.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "all that light depends on")]
 fn look(c: &Cell, t: &crate::model::Toon, l: &crate::finish::Light, own: bool, s: &Stuff, photo: &Photo, mood: &Mood, light: Vec3, eye: Vec3, up: Vec3) -> Rgb {
     let base = c.c;
     if s.flat {

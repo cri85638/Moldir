@@ -4,6 +4,10 @@ Encargo del 2026-12-27, con sus palabras:
 
 > «Quiero que te pongas a trabajar sobre la ropa de este repo, que tenga mecánicas y texturas bien hechas, que tenga colisiones con el personaje y todo, investiga por sistemas para ropa ya hecho open source o cómo hacer el tuyo propio, también quiero que mejores los renders finales y la iluminación para que se vea mejor, investiga por posibilidad de darle profundidad a la piel para que con la luz y shaders se pueda ver mejor»
 
+Y a mitad del trabajo:
+
+> «Agrega ambient oclucion, normal map, bump map y displacement map para la ropa, elimina las arrugas prehechas de la textura»
+
 Pidió ponerse a trabajar y dejó el cómo en mis manos. Las decisiones de abajo son mías y las puede corregir.
 
 ## Cómo está hoy
@@ -39,11 +43,18 @@ Pidió ponerse a trabajar y dejó el cómo en mis manos. Las decisiones de abajo
    - Cada punto tiene un tope: lo que ciñe (pretina, cuello, puño) queda en su sitio, lo que cuelga es libre.
    - Botones, solapas y bolsillos van cosidos a la prenda que tienen debajo.
    - Para una imagen, la figura va de la postura de reposo a la pedida y la tela se asienta. `drape(...)` lo ajusta o lo apaga.
-2. **Telas (`fabric=`)**: algodón, lino, mezclilla, lana, punto, seda, satén, terciopelo, cuero, felpa. Cada una cambia el tejido dibujado, el relieve, cómo brilla y cómo cae.
+2. **Telas (`fabric=`)**: algodón, lino, mezclilla, lana, punto, seda, satén, terciopelo, cuero, felpa, gabardina y pana. Cada una cambia el tejido dibujado, el relieve, cómo brilla y cómo cae.
+   **Mapas en vez de arrugas pintadas (`maps.rs`)**: la imagen de color de cada prenda queda limpia. Aparte se pinta su relieve (hilos, costuras, dobladillos) y se le suman los pliegues que hace la tela al caer con la figura en reposo. De ahí salen el mapa de alturas (bump y desplazamiento), el de normales y el de oclusión.
 3. **Luz de estudio (`light.rs`)**: sombras arrojadas con penumbra, oclusión, luz de relleno y de contorno, brillo por material, sombra en el suelo. `photo(light="…")` con ambientes con nombre; `photo(look="flat")` deja la imagen de antes.
 4. **Piel con profundidad**: la luz se reparte bajo la piel (difusión por color: el rojo llega más lejos), se enrojece donde pasa a sombra, atraviesa orejas y dedos a contraluz, y tiene un brillo suave. El relieve sale de lo ya pintado (nudillos, clavículas, rodillas). No cambia ninguna textura ni malla aprobada.
-5. **`.vrm`**: huesos en faldas, capas, faldones y mangas anchas, con choques de piernas y caderas, para que se muevan en cualquier visor.
-6. **Editor**: la tela del motor en vivo, sombras, oclusión y piel, y «Foto final» hecha por el motor.
+5. **`.vrm`**: huesos en faldas por encima de la rodilla, faldones, capas y delantales, con choques de piernas y caderas, para que se muevan en cualquier visor. Los mapas van en el archivo.
+6. **Editor**: los mapas, sombras proyectadas y piel con profundidad en vivo, y «Foto final» hecha por el motor en un segundo proceso.
+
+## Lo que cambió al hacerlo
+
+- **La tela del motor no va en vivo en la página.** Cuesta unos 25 ms por cuadro con cuatro procesadores y el navegador le da uno. En vivo sigue la tela propia de la página, ya sin la copia quieta que se dibujaba encima; el motor hace los pliegues de los mapas y la foto final.
+- **Las faldas largas no llevan huesos en el `.vrm`**: con cadenas atravesaban más las piernas que sin ellas (medido al caminar en three-vrm). Las mangas del kimono tampoco.
+- **Topes nuevos de la tela**, salidos de las pruebas: el borde de una falda no sube más de un tercio de lo que cubre su corte ni se mete entre las piernas, y lo que cuelga de los hombros baja como mucho un centímetro.
 
 ## Límites que no se tocan
 

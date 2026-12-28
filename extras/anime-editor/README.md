@@ -15,11 +15,11 @@ EDITOR_DEPS=/tmp/editor-deps node extras/anime-editor/build.mjs editor.html
 | Cara | head, eyes, iris, lashes, brows, marks, and an editor for every expression and for new ones |
 | Pelo | styles and their measures; locks drawn on the head, reshaped, moved by their points; groups that grow from a few measures; a whole style taken apart into locks; dye; how each zone swings |
 | Cuerpo | build and measures, varnished nails, tan lines for grown-ups, and every bone |
-| Ropa | garments, cloth, what goes over them, ruffles, buttons, ribbons |
+| Ropa | garments, twelve fabrics, patterns, what goes over them, ruffles, buttons, ribbons |
 | Accesorios | hats, ears, wings and the rest, put anywhere and on any bone, and `.glb` objects of one's own |
 | Look | ink line, shade, light along the edge and glow, and the colours of a whole piece at once |
 | Texturas | layers with sixteen ways to blend, brush, eraser, bucket, blur, stickers and pictures, on the figure or on the flat piece |
-| Fotos | hands and feet that are pulled into place, faces mixed, light, background, wind, glow, pictures, video, and movements as `.vrma` |
+| Fotos | hands and feet that are pulled into place, faces mixed, light, shadows, how deep light goes into skin, background, wind, glow, pictures, video, movements as `.vrma`, and a final picture by the engine: cloth that falls on the figure in its pose, and the light of a studio |
 | Archivo | `.vrm` 1.0 and 0.0 or `.glb`, lighter files, terms of use, projects, a closet, and the recipe |
 
 Everything can be undone, is kept in the browser and ends up in the recipe, a `character(...)` call that gives the same figure on the command line or to an AI. Measures end where a character stops looking good, and those that do nothing for what is worn are not offered. Teenagers are never undressed, a swimsuit is offered to grown-ups only, and cutting holes into cloth is for grown-ups only.
@@ -36,6 +36,8 @@ The page never computes a figure. It asks the engine's desk (`crates/sculta-anim
 | `catalog.js`, `recipe.js` | what can be chosen and what it is called; what was chosen, as parts for the engine and as text |
 | `engine.js`, `worker.js` | the engine in a worker of its own |
 | `stage.js`, `live.js` | the figure, its pictures, camera and light; what moves by itself |
+| `light.js` | shadows the figure throws on itself, maps of threads and seams, skin that light goes into; also used by the page of the skill |
+| `darkroom.js` | a second engine for what takes seconds: folds of the clothes for their maps, and final pictures |
 | `hair.js`, `paint.js`, `photo.js`, `extra.js`, `files.js` | the tools of each area |
 | `ui.js`, `page.html`, `store.js` | controls, look of the page, what the browser keeps |
 | `bones.js`, `moves.js`, `dance.js`, `shy.js` | the skeleton and the moves |

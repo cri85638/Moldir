@@ -748,7 +748,7 @@ impl Sheet {
     }
 
     /// A net from a mesh, with what is known of each corner of it.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "all that a point can meet")]
     fn sewn(name: &'static str, part: usize, mesh: Mesh, shell: Vec<bool>, rooms: Vec<f32>, gaps: Vec<[f32; 3]>, gone: Vec<F>, Limbs { names, crotch, arm }: Limbs, feel: Feel) -> Self {
         let all: Vec<F> = mesh.pos.iter().map(|p| F::of(*p)).collect();
         // Two legs that touch at rest stay two.
@@ -956,7 +956,7 @@ impl Sheet {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "all that a point can meet")]
     fn step(&mut self, w: &Wall, boxes: &Boxes, under: &[Sheet], bones: &[[f32; 12]], dt: f32, steps: usize, calm: f32, world: &World) {
         std::mem::swap(&mut self.was, &mut self.s);
         let mut s = std::mem::take(&mut self.s);
@@ -1056,7 +1056,7 @@ impl Sheet {
     }
 
     /// Where a point may be: within its reach, and out of all that it could run into.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "all that a point can meet")]
     fn clear(&self, i: usize, mut x: F, old: F, [u0, u1]: [f32; 2], w: &Wall, below: &[(Vec<F>, Vec<u32>, &Sheet)], out: F, floor: f32) -> F {
         let to = self.was[i].to(self.s[i], u1);
         let d = x - to;
@@ -1103,7 +1103,7 @@ impl Sheet {
                 // A hand on the cloth presses it in, as far as there is air under it. It neither drags it
                 // along nor comes to lie beneath it.
                 let way = -n.dot(out);
-                if push < 0.03 { x = x - out * if way > 0.0 { (push / way.max(0.5)).min(0.012) } else { (0.5 * push).min(0.004) } }
+                if push < 0.03 { x -= out * if way > 0.0 { (push / way.max(0.5)).min(0.012) } else { (0.5 * push).min(0.004) } }
                 continue;
             }
             if push < 0.05 && (x - at).len() < 0.05 {
@@ -1383,7 +1383,7 @@ pub fn folds(rest: &Model, skin: &Mesh, how: &Drape, feel: &dyn Fn(&str) -> Feel
     let pose = crate::pose::named("relaxed").unwrap_or_default();
     let (_, end) = rest.stance(&pose);
     let low = end.first().map_or(0.0, |b| b.y) - rest.bones.first().map_or(0.0, |b| b.at.y);
-    let Some(sim) = fallen(rest, skin, &pose, low, &Drape { wind: [0.0; 3], iron: 1, ..*how }, feel) else { return Vec::new() };
+    let Some(sim) = fallen(rest, skin, &pose, low, &Drape { wind: [0.0; 3], iron: 1, edge: if how.edge > 0.0 { how.edge.max(0.018) } else { 0.0 }, ..*how }, feel) else { return Vec::new() };
     sim.sheets
         .iter()
         .map(|c| {

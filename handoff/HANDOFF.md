@@ -17,6 +17,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 ## 1. Proyecto
 
 - Repositorio `lucasliconaguilar-hash/sculta-anime`, rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
+- **La ronda 27 está en la rama `claude/determined-meitner-mrw6jw`**, que sale de `god` y lleva todo lo suyo. Falta juntarla con `god`: lo decide el dueño.
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
 - **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
@@ -40,6 +41,37 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 27: tela con física, mapas de la ropa, luz de estudio y piel con profundidad (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
+
+> «Quiero que te pongas a trabajar sobre la ropa de este repo, que tenga mecánicas y texturas bien hechas, que tenga colisiones con el personaje y todo, investiga por sistemas para ropa ya hecho open source o cómo hacer el tuyo propio , también quiero que mejores los renders finales y la iluminación para que se vea mejor, investiga por posibilidad de darle profundidad a la piel para que con la luz y shaders se pueda ver mejor»
+
+> «Agrega ambient oclucion, normal map, bump map y displacement map para la ropa, elimina las arrugas prehechas de la textura»
+
+El diseño, con los sistemas libres que se miraron y por qué se hizo uno propio, está en `docs/superpowers/specs/2026-12-27-tela-luz-piel-design.md`.
+
+**Qué se hizo:**
+
+- **Tela (`sim.rs`)**: solucionador propio en Rust (XPBD con pasos pequeños). La figura va del reposo a la postura y la tela cae sobre la malla real del cuerpo, por capas, contra sí misma y con rozamiento. Primero con la malla gruesa y luego con una fina (`Drape::edge`, 13,5 mm) si la imagen es de 600 o más o es un primer plano. `drape("usual|fine|quick|none", wind=, folds=, weight=)`.
+- **Topes** (`reach`, `rise`, `mid`, `drop`): cada punto tiene un sitio del que no se aleja. El borde de una falda no sube más de un tercio de lo que cubre su corte y no se mete entre las piernas, sople lo que sople (`no_wind_uncovers_anybody`). Lo que cuelga de los hombros baja 1 cm como mucho.
+- **Doce telas (`fabric.rs`)**, `fabric=` en cualquier prenda: hilo, brillo y caída.
+- **Ropa sin arrugas pintadas.** La imagen de color es limpia; el relieve se pinta aparte (`paint::raising`, `cloth/relief.rs`) y `maps.rs` hace alturas (bump y desplazamiento), normales y oclusión, con los pliegues de la tela caída. Van en el `.vrm` 1.0 (`normalTexture`, `occlusionTexture`, `extras.displacementTexture`, `shadingShiftTexture`) y en el 0.0 (`_BumpMap`, `_ShadingGradeTexture`). `file(maps=false)` los quita.
+- **Pecho de las prendas:** la malla heredaba los nudos de la piel y sin arrugas pintadas se veían marcas. `untie`, `spread` y `lay_picture` (`garment.rs`) la emparejan sin aplanar la forma. No quites eso.
+- **Luz (`light.rs`, `stuff.rs`)**: sombras con penumbra, oclusión, brillo por material, luz de contorno, sombra en el suelo y ocho ambientes (`photo(light="studio|soft|sun|sunset|window|night|stage|noir")`). `photo(look="flat")` es la imagen de antes.
+- **Piel con profundidad**: la luz se reparte bajo la piel por colores (el rojo llega más lejos), atraviesa orejas y dedos y se enrojece donde pasa a sombra. No se tocó ninguna textura ni malla de la piel.
+- **`.vrm`**: cadenas de huesos en faldas por encima de la rodilla, capas, faldones y delantales (`dangle.rs`), con choques de piernas. PNG con Huffman dinámico (`png.rs`), un tercio de lo que pesaban.
+- **Editor**: mapas y sombras en vivo (`light.js`), «Tela» en cada prenda, sombras y profundidad de la piel en Fotos, Estudio, y **«Foto final»** en Fotos, Cámara (`darkroom.js`): la hace el motor en un segundo proceso con la postura y el encuadre que se ven.
+- **Fallos viejos que salieron a la luz y se arreglaron:** la página dibujaba cada prenda dos veces, la que se mueve y la quieta (de ahí las rayas rotas en faldas y suéteres); la sudadera, el saco y la falda atravesaban el abrigo; el bolsillo de la sudadera, la chamarra; la pretina, el chaleco.
+
+**Lo que es aproximado o queda flojo:**
+
+- En vivo la página sigue con su propia tela (`cloth.js`). La del motor cuesta unos 25 ms por cuadro con cuatro procesadores y el navegador le da uno.
+- Las faldas largas no llevan huesos en el `.vrm`: con ellos atravesaban más las piernas. Las mangas del kimono tampoco.
+- VRM no tiene desplazamiento: el mapa va en `extras` y lo usa quien lo sepa leer (Blender, Unity a mano). Nuestras imágenes sí lo usan.
+- Con el brazo muy doblado la manga del suéter deja un borde irregular en el codo. La sisa del chaleco, igual.
+- Alguna pierna de pantalón y manga muy doblada queda con unos pocos puntos dentro del cuerpo (menos del 1 %, no se ven).
+
+@@CHECKS@@
 
 ### Ronda 26: pelo, ropa y texturas de calidad profesional (rama `god`). SIN REVISAR por el dueño
 
@@ -70,7 +102,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 
 **Sin hacer:** al dueño se le preguntó si quiere rehacer el gesto «Vergüenza» con el estudio de `handoff/animacion/ESTUDIO.md`; no ha contestado. No lo empieces sin respuesta.
 
-**Lo que queda flojo:** botones y zapatos no se tocaron; los pliegues son fijos, no cambian con la postura; el pantalón tiene los mismos pliegues en las dos piernas, en espejo.
+**Lo que queda flojo:** botones y zapatos no se tocaron. (Los pliegues pintados de esta ronda ya no existen: la 27 los quitó.)
 
 ### Ronda 25: las herramientas de VRoid Studio, en Rust (rama `god`). SIN REVISAR por el dueño
 
@@ -600,7 +632,12 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `skin.rs` | Pinta la piel: tonos, marcas (`Marks`) y capa base (`under`) |
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
 | `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
-| `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT`, pliegues pintados |
+| `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT` |
+| `sim.rs` | La tela que cae: hilos, capas, choques y topes |
+| `fabric.rs`, `cloth/relief.rs`, `maps.rs` | Las doce telas; relieve de hilos y costuras; mapas de alturas, normales y oclusión |
+| `light.rs`, `stuff.rs` | Luz de estudio, piel con profundidad y desplazamiento en las imágenes; cómo es cada material |
+| `dangle.rs`, `png.rs` | Huesos de faldas y capas en el archivo; PNG pequeños |
+| `still.rs` | Lo que el editor pide cuando nadie toca nada: mapas y foto final |
 | `cloth/drawn.rs`, `weave.rs`, `trims.rs`, `layers.rs`, `kimono.rs`, `coat.rs`, `medieval.rs` | Tops de cualquier escote y vestidos; telas; volantes, lazos, botones; chaquetas, capa y delantal; kimono; abrigo; ropa medieval |
 | `worn.rs`, `worn/limbs.rs` | Lo que se lleva además de la ropa: en la cabeza (`Seat`, `Press`), y en cuello, manos y espalda |
 | `faces.rs`, `marks.rs`, `seen.rs` | Expresiones y seguimiento facial; marcas de la cara; ajuste de nuestra cara a un dibujo |
@@ -680,4 +717,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo) y 26 (pelo, ropa y texturas) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto sculta-anime en la rama `claude/determined-meitner-mrw6jw` (sale de `god`). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

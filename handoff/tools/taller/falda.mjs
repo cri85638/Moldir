@@ -1,0 +1,8 @@
+// La tela de la página, quieta y asentada: node falda.mjs pagina.html salida.png [y distancia] [movimiento]
+import { createRequire } from 'node:module'; import { open } from './ed.mjs'; import { writeFileSync, copyFileSync } from 'node:fs'; const { chromium } = createRequire(import.meta.url)('playwright');
+const [page, out, y = '0.85', d = '0.95', move = '', state = ''] = process.argv.slice(2), b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 900, height: 700 } });
+await p.goto(`file://${page}`); await p.waitForFunction(() => window.editor); await p.evaluate(() => window.editor.ready);
+const wait = () => p.evaluate(async () => { const e = window.editor; await e.settled(); await e.chain; });
+await p.evaluate((s) => window.editor.open({ v: 2, name: 'Aoi', base: 'girl', bare: false, state: { hair: { word: 'bob', color: '#eec05a' }, top: { word: 'sweater' }, bottom: { word: 'skirt', color: '#7a3b4a', pattern: 'plaid' }, ...(s ? JSON.parse(s) : {}) } }), state); await wait();
+await p.evaluate(async ([y, d, move]) => { const e = window.editor, s = e.stage, l = e.live; l.wake(); if (s.shade) { s.shade.firm = true; s.shade.tired = false; } l.cloth.steady = true; l.cloth.on = true; l.cloth.slow = 0; if (move) { l.start(move); } for (let i = 0; i < 100 && s.woven && !s.toons.some((t) => t.weave); i++) await new Promise((y) => setTimeout(y, 60)); for (let i = 0; i < 70; i++) l.pose(1 / 60); s.framed = 'own'; s.orbit.target.set(0, y, 0); s.cam.position.set(d * 0.9, y + 0.05, d * 2.4); s.orbit.update(); }, [+y, +d, move]); await p.waitForTimeout(500);
+writeFileSync(out, await p.locator('#stage').screenshot()); await b.close();
