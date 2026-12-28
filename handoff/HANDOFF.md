@@ -57,6 +57,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **De dónde salen:** de las doce de la ronda 28 con medidas nuestras. Nada de otros modelos. Tabla en `looks.rs` (`person`); las recetas que vio, con piel e iris, en `handoff/tools/gente.json`.
 - **Cara entera:** traen ojos, cejas, nariz y boca. Lo que se diga después manda. En el editor, al elegir una se quitan los ojos, cejas, nariz y boca que hubiera y se conservan sus colores (`person()` en `app.js`); «Pecosa» añade las pecas como una marca más, que se puede quitar.
 - **Arreglado de paso:** con «Mejillas» distinto de 1 el globo del ojo asomaba hasta 7 mm por el párpado al mirar de lado, en cualquier cara. Ahora el ojo va con la piel que tiene delante (`Front` en `looks.rs`, `skull` en `bend.rs`, `sink` en `eyes.rs`). Se mide con `lab/examples/asomaojo` y lo vigila `eyes_work_in_every_look`. Los personajes con mejillas a 1 salen idénticos.
+- **Comprobado ya junto con la ronda 27:** espacio completo, 243 grupos bien y los fallos de siempre; tres pruebas de velocidad del núcleo (`overlap_check…`, `rfc_013_50k…`, `strict_eval_path…`) fallan solo con la máquina cargada y pasan solas. `npm test`, bien. Página: `todas.sh` completo sin errores y `caras.mjs`, 0 mal. En `archivos`, `three` avisa de `aoMap` por los mapas de la ronda 27; no es un fallo. `todo.mjs` necesita un Python con numpy y pillow en `S/venv`.
 - Pendiente del dueño: si quiere que se escriba a pixiv para pedir licencia, y si baja la «少女A» (n.º 15).
 
 ### Ronda 29: caras de Karindou. ELIMINADAS por el dueño
