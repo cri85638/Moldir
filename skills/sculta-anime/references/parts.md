@@ -12,7 +12,7 @@ Choose each on its own; changing one never touches the others.
 
 | Layer | Part | Families |
 | --- | --- | --- |
-| Face | `head("...")`, 12, on any base | finished heads: `soft` (if none is named) `plain sharp lively doll keen`, `little` (a child's, only for `"girl"` and `"boy"`); made of what sets those apart: `mature elegant feline merry gentle`. Each brings lashes and brows of its own; `eyes("...")`, `lashes("...")` and `brows("...")` replace them. `much=0..1.2` is how much of it |
+| Face | `head("...")`, 16, on any base | finished heads: `soft` (if none is named) `plain sharp lively doll keen`, `pensive` (heavy lids), `stately` (large slanted eyes), `cunning` (narrow), and a child's, only for `"girl"` and `"boy"`: `little tender`; made of what sets those apart: `mature elegant feline merry gentle`. Each brings lashes and brows of its own; `eyes("...")`, `lashes("...")` and `brows("...")` replace them. `much=0..1.2` is how much of it |
 | Form of the face | `head("keen", chin=1.1, point=0.6, width=0.97, cheeks=1.05, jaw=1.1)` | small steps on top of any face. A grown man gets a longer chin and a stronger jaw |
 | Shape of the lids, with lashes that suit it | `eyes("...")`, 41 | cute: `round doe child doll bambi idol magical fluffy`; soft: `gentle droopy sleepy smiling simple owl`; cool: `sharp stern blade regal block narrow sly`; feline: `cat fox upturned vixen serpent`; grown-up: `elegant siren phoenix languid lady glam diva smoky`; heroes: `hero hooded flat` |
 | Other lashes on any shape | `lashes("...")`, 18 | thick `wedge heavy smoky bar`, winged `wing liner fang burst`, single `hairs glam feather split`, playful `cloud thorns crown`, least `line` |

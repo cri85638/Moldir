@@ -61,7 +61,7 @@ They write `_face`, `_hair` and `_clothes`; the recipe is the three files and `h
 ## From an idea
 
 1. Say who it is in one sentence, and one thing to know them by as a black shadow.
-2. Write a recipe. Start from the base, choose a face (`head("doll")`, `"keen"`, `"elegant"` and nine more), name only what makes this person different; [references/parts.md](references/parts.md) says which part does what, `anime parts` lists every word and key.
+2. Write a recipe. Start from the base, choose a face (`head("doll")`, `"keen"`, `"elegant"` and thirteen more), name only what makes this person different; [references/parts.md](references/parts.md) says which part does what, `anime parts` lists every word and key.
 
 ```sculta
 mio = character("girl", [

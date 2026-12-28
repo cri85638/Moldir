@@ -37,12 +37,24 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Parte | Estado |
 |---|---|
 | Ojos, cejas, mirada, barbilla, pelo, pelo fino | **Aprobados** (rondas 5 a 11: «Si apruebo la cabeza completa») |
-| Doce caras (ronda 27) | Hechas; **sin revisar** |
+| Doce caras (ronda 27) | **Aprobadas** |
+| Cuatro caras de Karindou (ronda 28) | Hechas; **sin revisar** |
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 27: doce caras sacadas de cabezas profesionales libres (rama `claude/focused-volta-2ijzbb`, sale de `god`). SIN REVISAR por el dueño
+### Ronda 28: cuatro caras más, de Karindou (misma rama). SIN REVISAR por el dueño
+
+> «Apruebo todas, te adjunto la descarga de itch io»
+
+- **Las doce de la ronda 27 quedan APROBADAS.** No se rehacen: sus archivos salen idénticos byte a byte con el motor de esta ronda.
+- **Nuevas, en las cuatro bases:** `head("pensive")` (Vanasya, párpados caídos), `head("stately")` (Yuèji, ojos grandes y rasgados), `head("cunning")` (Vulpek, cara estrecha) y `head("tender")` (Fleur). En el editor: Pensativa, Majestuosa, Astuta y Tierna. Los `.vrm` llevan la licencia CC0 dentro.
+- **`tender` es de una niña pequeña** (1,21 m, casi seis cabezas): solo `girl` y `boy`, igual que `little`. No quitarlo. De esos modelos **solo se usa la cara**; sus trajes son escasos: no copiarlos, ni abrir ni enseñar el cuerpo entero.
+- **Cómo:** son de la versión estable de VRoid, con otra malla pero el mismo mapa de la piel. `strange_net` en `campos.py` parte de ese mapa, empareja los bordes de ojos y boca por su camino, y posa cada punto en la superficie de la original (0,1 a 0,16 % del alto de la cabeza). Se copiaron desde la base de cada sexo; en `pensive` y `stately` de hombre las pestañas son las nuestras, porque las suyas feminizaban.
+- **Están lejos de nuestra cabeza** (`Look::far`): su tope de `much` es 1 y el iris se coloca punto por punto (`Field::before`), o la parte tapada por el párpado saldría estirada.
+@@R28@@
+
+### Ronda 27: doce caras sacadas de cabezas profesionales libres (misma rama, sale de `god`). APROBADAS («Apruebo todas»)
 
 > «Quiero que reúnas muchas cabezas de modelos profesionales tipo anime de hombre y mujer de uso libre para copiar y adaptar a nuestros modelos, agregando más variedad»
 
@@ -54,7 +66,7 @@ Diseño: `docs/superpowers/specs/2026-12-27-cabezas-libres-design.md`. Origen y 
 - **Añadir otra cabeza de VRoid (misma malla):** ponerla en `S/cc0`, sumarla a `order` en `campos.py`, correrlo, y añadir la red y la fila en `looks.rs`.
 - **Cuidados:** alrededor de los ojos el movimiento no depende de la profundidad (`Field::depth`); si no, el globo asoma por la piel al mirar a los lados. El iris se recoloca para quedar derecho. Los ojos elegidos aparte tienen tope según la cara (`cleared` en `bend.rs`). Una mezcla nueva se mide con `estira` antes de dejarla: por debajo de 0,3 la piel está a punto de plegarse.
 - **`little` es la cara de una niña pequeña** (Vivi). Solo `girl` y `boy`: el motor la rechaza en adultos, el editor no la ofrece y el sorteo no la usa. No quitarlo.
-- **Descartado:** AvatarSample A a Z (no son CC0), Seed-san (obliga a dar crédito en cada personaje), las cabezas CC0 de aficionados de OpenGameArt. `karindou.itch.io/vroid` («式神 COLLECTION», CC0) parece buena, pero itch.io pide demostrar que no se es un robot, también en los subdominios permitidos: tendría que descargarla y subirla el dueño.
+- **Descartado:** AvatarSample A a Z (no son CC0), Seed-san (obliga a dar crédito en cada personaje), las cabezas CC0 de aficionados de OpenGameArt. itch.io pide demostrar que no se es un robot, también en los subdominios permitidos: lo de allí tiene que descargarlo y subirlo el dueño, como hizo en la ronda 28.
 - **Herramientas:** `caras.sh` (hoja de las doce sin pelo), `cabezas.mjs` (las originales), `lab/caras*.txt`, y en `lab/examples`: `estira`, `irisr`, `asomaojo`. En el editor, `taller/caras.mjs`.
 - **Visto de paso, anterior a esta ronda y sin corregir:** el peinado `slick` deja ver manchitas de piel entre los mechones, de lado y por detrás, con cualquier cara.
 - **Comprobado con el código final:** los 29 personajes de `examples/anime` y `taller/ref` dan el mismo `.vrm`, byte a byte, que el motor de `god` (`dabc1e7`). Pruebas del motor, 122 de 122 grupos bien; lenguaje, CLI, MCP y WASM, 69 grupos bien y los 5 fallos de siempre. Pruebas nuevas: `no_two_looks_are_alike`, `an_iris_stays_round_in_every_look`, `eyes_work_in_every_look`, `a_look_can_be_taken_in_part` y tres en `looks.rs`. `npm test` con Python, bien. `guia.py`: 111 llamadas, 0 malas. Editor en Chromium sin tarjeta gráfica: `caras.mjs`, 0 mal y 0 errores; `todas.sh` **no** se pasó esta vez.
@@ -560,7 +572,8 @@ Pendiente menor: las imágenes de Sculta muestran el pelo en reposo, sin física
 | 16 | Ropa medieval: base nueva, túnica, vestido, calzas, zapatos y botas | **Aprobada** |
 | 25 | Las herramientas de VRoid Studio, en Rust y en el editor web | Hecha; **sin revisar** |
 | 26 | Pelo, ropa y texturas de calidad profesional | Hecha; **sin revisar** |
-| 27 | Doce caras de cabezas profesionales libres, para mujer y hombre | Hecha; **sin revisar** |
+| 27 | Doce caras de cabezas profesionales libres, para mujer y hombre | **Aprobada** |
+| 28 | Cuatro caras más, de los modelos de Karindou que subió el dueño | Hecha; **sin revisar** |
 | 13 | Ajustes del editor siempre bonitos, busto, tipos de cuerpo, piel y cuerpo completo bajo la ropa que se quita, más físicas | Entregada en `editor.html`; **sin aprobar** |
 
 ### Cabeza nueva (ronda 4)
@@ -703,4 +716,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto sculta-anime en la rama `claude/focused-volta-2ijzbb` (sale de `god` y la contiene entera). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (doce caras) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto sculta-anime en la rama `claude/focused-volta-2ijzbb` (sale de `god` y la contiene entera). Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 28 (cuatro caras más) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

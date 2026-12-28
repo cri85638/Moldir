@@ -1,0 +1,8 @@
+w_tender girl face=smile | head tender | hair long color=#e8c8dc tips=#f0e0a8 | bangs straight length=0.75 | iris violet | wear sweater | wear skirt
+w_pensive woman face=calm | head pensive | hair bob color=#2f58b0 | bangs parted | iris aqua | wear shirt color=#2e3348 | wear skirt
+w_stately woman face=calm | head stately | body skin=#a8705a | hair wavy color=#e8d8ec | bangs parted | iris amethyst | mouth lips=#8a3a48 | wear dress color=#ece4f0 | wear jacket
+w_cunning woman face=smug | head cunning | hair ponytail color=#3a2a58 | bangs parted | iris violet | wear glasses | wear blazer | wear skirt
+m_tender boy face=smile | head tender | hair short color=#e8c8a0 | bangs parted | iris sky | wear hoodie color=#dfe6ea | wear pants
+m_pensive man face=calm | head pensive | hair messy color=#2f58b0 | bangs parted | iris aqua | wear shirt color=#2e3348 | wear pants
+m_stately man face=calm | head stately | body skin=#a8705a | hair wavy color=#d8d0dc | bangs parted | iris amber | wear tunic | wear cape
+m_cunning man face=smug | head cunning | hair wolf color=#3a2a58 | iris violet | wear glasses | wear shirt | wear vest | wear pants

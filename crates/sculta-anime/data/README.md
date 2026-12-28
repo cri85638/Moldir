@@ -11,7 +11,7 @@ The licence is in the `meta` of each `.vrm`; the files are in [`madjin/vrm-sampl
 
 # faces.bin
 
-Seven more finished heads in 234 kB, which `src/looks.rs` reads. All of these heads share one mesh, so the file only says how far each place of them lies from the same place of the two in `heads.bin`: twelve nets of moves, six for the woman's head and six for the man's, the size of the iris that goes with each, and the lashes and brows drawn on six of them. What sets a head apart from the plain one of its sex is there for the other sex too, so every face exists for both. Written by `handoff/tools/campos.py`; mean error against the originals, 0.03 to 0.13 % of the height of the head.
+Eleven more finished heads in 421 kB, which `src/looks.rs` reads. The skin of all of these heads has one map, so the same place on it is the same place of a face, and the file only says how far each place lies from the same one of the two in `heads.bin`: twenty nets of moves, ten for the woman's head and ten for the man's, the size and place of the iris that goes with each, and the lashes and brows drawn on them. Written by `handoff/tools/campos.py`; mean distance to the originals, 0.03 to 0.16 % of the height of the head.
 
 | In `head("...")` | Model | Licence |
 | --- | --- | --- |
@@ -22,8 +22,14 @@ Seven more finished heads in 234 kB, which `src/looks.rs` reads. All of these he
 | `little` | Vivi (AvatarSample E of the beta) by pixiv | CC0 1.0 |
 | `plain` (man) | Base Male by pixiv | CC0 1.0 |
 | `keen` (man) | HairSample Male by pixiv | CC0 1.0 |
+| `tender` | FLEUR, version 2, by Karindou (華鈴) | CC0 |
+| `pensive` | VANASYA, version 1, by Karindou | CC0 |
+| `stately` | YUÈJI by Karindou | CC0 |
+| `cunning` | VULPEK, version 2, by Karindou | CC0 |
 
-`mature`, `elegant`, `feline`, `merry` and `gentle` are sums of these. The files are in [`madjin/vrm-samples`](https://github.com/madjin/vrm-samples) under `vroid/beta` and in [VRoid Studio CC0 models](https://opengameart.org/content/vroid-studio-cc0-models) on OpenGameArt, whose page says that pixiv released them under CC0. The samples of the stable VRoid Studio (AvatarSample A to Z) are not CC0 and nothing here comes from them.
+The last four are on women and men as they are. Of the others, what sets a head apart from the plain one of its sex was carried over to the other sex. `mature`, `elegant`, `feline`, `merry` and `gentle` are sums of these.
+
+The licence is in the `meta` of every `.vrm`. The samples by pixiv are in [`madjin/vrm-samples`](https://github.com/madjin/vrm-samples) under `vroid/beta` and in [VRoid Studio CC0 models](https://opengameart.org/content/vroid-studio-cc0-models) on OpenGameArt; those by Karindou in [式神 COLLECTION](https://karindou.itch.io/vroid) (`VRM_Files_V.03.zip`). Only the form of the face, the lashes and the brows are taken from them. The samples of the stable VRoid Studio (AvatarSample A to Z) are not CC0 and nothing here comes from them.
 
 # bodies.bin
 

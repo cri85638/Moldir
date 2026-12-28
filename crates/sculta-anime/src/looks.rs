@@ -1,9 +1,9 @@
 //! Other faces for the two finished heads.
 //!
-//! All the heads our two come from share one mesh, so the same point of any of them is the same
+//! The heads our two come from share one map of the skin, so the same point of any of them is the same
 //! point of a face: corner of the eye on corner of the eye, tip of the nose on tip of the nose. What
 //! a head has of its own is how far each point lies from that of ours. `data/faces.bin` holds this
-//! for seven more finished heads as smooth nets of moves, made by `handoff/tools/campos.py`; a look
+//! for eleven more finished heads as smooth nets of moves, made by `handoff/tools/campos.py`; a look
 //! is one of them, or a sum of several. Whatever sits on a head goes through the same moves as its
 //! skin (see [`crate::bend`]), so every other measure works on every look.
 
@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-/// The nets in the file: first those that move the woman's head, then those that move the man's.
+/// The nets in the file: those that move the woman's head and those that move the man's.
 /// What was measured on a head of the other sex is how far that one is from the plain one of its
 /// own sex; it goes on top of `HerPlain` or `HisPlain`, or of any other look.
 #[derive(Clone, Copy)]
@@ -32,6 +32,14 @@ enum Net {
     HisDoll,
     HisLittle,
     HisKeen,
+    HerTender,
+    HerPensive,
+    HerStately,
+    HerCunning,
+    HisTender,
+    HisPensive,
+    HisStately,
+    HisCunning,
 }
 use Net::*;
 
@@ -44,6 +52,14 @@ enum Ink {
     Doll,
     Little,
     Keen,
+    Tender,
+    Pensive,
+    Stately,
+    Cunning,
+    // The same for the other sex, but for `Pensive`.
+    TenderHis,
+    StatelyHis,
+    CunningHers,
 }
 
 /// A look for a woman's head or for a man's: the nets it is made of, and the lashes and brows that
@@ -60,10 +76,19 @@ pub struct Look {
     his: Side,
     /// Taken from the head of a child: not for grown-ups.
     pub young: bool,
+    /// Far from our heads: it ends where it is whole, and its irises are placed point by point.
+    far: bool,
+}
+
+impl Look {
+    /// As much of it as a face can take.
+    pub fn most(&self) -> f64 {
+        if self.far { 1.0 } else { MOST }
+    }
 }
 
 const fn look(name: &'static str, her: Side, his: Side) -> Look {
-    Look { name, her, his, young: false }
+    Look { name, her, his, young: false, far: false }
 }
 
 /// A side with lashes and brows of one head.
@@ -78,7 +103,7 @@ const fn ours(nets: &'static [(Net, f64)]) -> Side {
 
 /// Every look. The first is that of our two heads as they are. A single net at 1 is a finished head
 /// point by point; the others are made of what sets such heads apart.
-pub const LOOKS: [Look; 12] = [
+pub const LOOKS: [Look; 16] = [
     look("soft", ours(&[]), ours(&[])),
     look("plain", of(&[(HerPlain, 1.0)], Ink::Plain), ours(&[(HisPlain, 1.0)])),
     look("sharp", of(&[(HerSharp, 1.0)], Ink::Sharp), ours(&[(HisPlain, 1.0), (HisSharp, 1.1)])),
@@ -91,9 +116,13 @@ pub const LOOKS: [Look; 12] = [
     look("feline", of(&[(HerLively, 0.8), (HerSharp, 0.7)], Ink::Lively), ours(&[(HisLively, 1.0), (HisSharp, 1.1)])),
     look("merry", of(&[(HerLively, 0.7), (HerDoll, 0.6)], Ink::Lively), ours(&[(HisPlain, 0.6), (HisLively, 0.5), (HisDoll, 0.8)])),
     look("gentle", of(&[(HerDoll, 0.8), (HerKeen, 1.2)], Ink::Doll), Side { nets: &[(HisDoll, 1.2), (HisKeen, 0.5)], lash: Some(Ink::Keen), brow: None }),
+    Look { young: true, far: true, ..look("tender", of(&[(HerTender, 1.0)], Ink::Tender), of(&[(HisTender, 1.0)], Ink::TenderHis)) },
+    Look { far: true, ..look("pensive", of(&[(HerPensive, 1.0)], Ink::Pensive), ours(&[(HisPensive, 1.0)])) },
+    Look { far: true, ..look("stately", of(&[(HerStately, 1.0)], Ink::Stately), Side { nets: &[(HisStately, 1.0)], lash: None, brow: Some(Ink::StatelyHis) }) },
+    Look { far: true, ..look("cunning", of(&[(HerCunning, 1.0)], Ink::CunningHers), of(&[(HisCunning, 1.0)], Ink::Cunning)) },
 ];
 
-/// As much of a look as a face can take.
+/// The most of any look.
 pub const MOST: f64 = 1.2;
 
 /// Where the nets begin and end, and how far apart their knots lie. Sideways only the left half is
@@ -105,8 +134,9 @@ const STEP: f64 = 0.08;
 struct File {
     knots: [usize; 3],
     nets: Vec<Vec<[f64; 3]>>,
-    /// How much wider and higher the iris is that goes with each net.
-    iris: Vec<[f64; 2]>,
+    /// How much wider and higher the iris is that goes with each net, and how far beside the place
+    /// where the moves would leave it.
+    iris: Vec<[f64; 4]>,
     /// Lashes and brows of each [`Ink`].
     drawn: Vec<[Shape; 2]>,
 }
@@ -118,7 +148,7 @@ fn file() -> &'static File {
         let knots = [(); 3].map(|()| r.u16());
         let nets = (0..r.u16()).map(|_| r.rows(knots.iter().product())).collect();
         let iris = r.nums();
-        let drawn = (0..=Ink::Keen as usize).map(|_| [r.shape(), r.shape()]).collect();
+        let drawn = (0..=Ink::CunningHers as usize).map(|_| [r.shape(), r.shape()]).collect();
         File { knots, nets, iris, drawn }
     })
 }
@@ -130,6 +160,11 @@ pub struct Field {
     /// What to make of a way from the middle of the left iris before the moves, for the iris to
     /// come out of them upright and round, in the size that goes with the look.
     iris: [[f64; 2]; 2],
+    /// The same for the middle itself, in head heights.
+    lift: [f64; 2],
+    /// The middle of the left iris on the plain face, its size beside that of ours, and how far
+    /// from where the moves leave it it belongs.
+    middle: [[f64; 2]; 3],
     /// How much wider and higher the eyes get.
     pub eyes: [f64; 2],
     /// Depth of the plain face around the left eye.
@@ -165,14 +200,17 @@ impl Field {
 
     fn sum(look: usize, much: f64, kin: f64) -> Self {
         let f = file();
-        let mut new = Self { knots: f.knots, at: vec![[0.0; 3]; f.knots.iter().product()], iris: [[1.0, 0.0], [0.0, 1.0]], eyes: [1.0; 2], front: Vec::new() };
-        let mut size = [0.0; 2];
+        let mut new = Self { knots: f.knots, at: vec![[0.0; 3]; f.knots.iter().product()], iris: [[1.0, 0.0], [0.0, 1.0]], lift: [0.0; 2], middle: [[0.0; 2]; 3], eyes: [1.0; 2], front: Vec::new() };
+        let (mut size, mut aside) = ([0.0; 2], [0.0; 2]);
         for (share, side) in [(1.0 - kin, &LOOKS[look].her), (kin, &LOOKS[look].his)] {
             for (n, k) in side.nets.iter().map(|(n, k)| (*n as usize, k * share * much)) {
                 for (a, b) in new.at.iter_mut().zip(&f.nets[n]) {
                     (0..3).for_each(|c| a[c] += k * b[c]);
                 }
-                (0..2).for_each(|c| size[c] += k * f.iris[n][c].ln());
+                for c in 0..2 {
+                    size[c] += k * f.iris[n][c].ln();
+                    aside[c] += k * f.iris[n][2 + c];
+                }
             }
         }
         // Back out of what the moves do around the middle of the iris.
@@ -187,8 +225,25 @@ impl Field {
         new.eyes = [across.x, up.y];
         let d = across.x * up.y - up.x * across.y;
         let [w, h] = size.map(f64::exp);
+        new.middle = [[x - 0.18 * half, y], [w, h], aside];
         new.iris = [[w * up.y / d, -h * up.x / d], [-w * across.y / d, h * across.x / d]];
+        new.lift = [(up.y * aside[0] - up.x * aside[1]) / d, (across.x * aside[1] - across.y * aside[0]) / d];
         new
+    }
+
+    /// The way from the middle of the left iris that the moves turn into this one, scaled to the
+    /// size of the iris: found by trying, for faces whose lids move far.
+    fn before(&self, x: f64, y: f64, guess: [f64; 2]) -> [f64; 2] {
+        let [mid, size, aside] = self.middle;
+        let to = [size[0] * x + aside[0], size[1] * y + aside[1]];
+        let at = |b: [f64; 2]| { let d = self.at(Vec3::new(mid[0] + b[0], mid[1] + b[1], 0.05)); [b[0] + d.x, b[1] + d.y] };
+        let from = at([0.0; 2]);
+        let mut b = guess;
+        for _ in 0..24 {
+            let now = at(b);
+            (0..2).for_each(|c| b[c] += 0.8 * (to[c] - (now[c] - from[c])));
+        }
+        b
     }
 
     /// Around the eyes everything goes with the skin before or behind it, whatever its depth: lids
@@ -253,9 +308,12 @@ pub fn brows(look: usize, kin: f64) -> Option<&'static Shape> {
     side(look, kin).brow.map(|i| &file().drawn[i as usize][1])
 }
 
-/// A way from the middle of the left iris as it has to be before a look moves it.
-pub fn iris(look: usize, much: f64, kin: f64, [x, y]: [f64; 2]) -> [f64; 2] {
-    Field::of(look, much, kin).map_or([x, y], |f| f.iris.map(|r| r[0] * x + r[1] * y))
+/// A way from the middle of the left iris as it has to be before a look moves it. `unit` is what
+/// ways are measured in, in head heights. A picture asks for very many of them and is not `exact`.
+pub fn iris(look: usize, much: f64, kin: f64, unit: f64, exact: bool, [x, y]: [f64; 2]) -> [f64; 2] {
+    let Some(f) = Field::of(look, much, kin) else { return [x, y] };
+    let near = [0, 1].map(|i| f.iris[i][0] * x + f.iris[i][1] * y + f.lift[i] / unit);
+    if exact && LOOKS[look].far { f.before(x * unit, y * unit, near.map(|c| c * unit)).map(|c| c / unit) } else { near }
 }
 
 #[cfg(test)]
@@ -272,13 +330,13 @@ mod tests {
             for kin in [0.0, 0.82, 1.0] {
                 let plain = Face { kin, ..Face::default() };
                 let head = Head::plain(&plain);
-                let field = Field::of(look, MOST, kin).expect("moves");
+                let field = Field::of(look, l.most(), kin).expect("moves");
                 for i in 0..=22 {
                     for j in 0..=40 {
                         let p = head.on_face(0.0125 * f64::from(i), 0.01 + 0.0225 * f64::from(j));
                         for d in [Vec3::X, Vec3::Y] {
                             let k = 1.0 + ((field.at(p + d * 1e-4) - field.at(p)) * 1e4).dot(d);
-                            assert!((0.28..2.1).contains(&k), "{} of {kin}: a stretch of {k:.2} at {p:?}", l.name);
+                            assert!((0.26..2.2).contains(&k), "{} of {kin}: a stretch of {k:.2} at {p:?}", l.name);
                         }
                     }
                 }

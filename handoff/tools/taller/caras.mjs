@@ -1,7 +1,7 @@
-// caras.mjs : the twelve faces in the editor: which are offered, that each moves the face, how much of it, and what becomes of them on another base or in an old project.
+// caras.mjs : the sixteen faces in the editor: which are offered, that each moves the face, how much of it, and what becomes of them on another base or in an old project.
 import { open } from './ed.mjs';
 const { b, p, go, errors, wait, shot } = await open({ quiet: 100 }); let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? 'bien ' : 'MAL  ', t); };
-const NAMES = ['Suave', 'Natural', 'Afilada', 'Vivaz', 'De muñeca', 'De niño', 'Decidida', 'Madura', 'Elegante', 'Felina', 'Alegre', 'Dulce'];
+const NAMES = ['Suave', 'Natural', 'Afilada', 'Vivaz', 'De muñeca', 'De niño', 'Decidida', 'Madura', 'Elegante', 'Felina', 'Alegre', 'Dulce', 'Tierna', 'Pensativa', 'Majestuosa', 'Astuta'];
 const load = async (base, state) => { await p.evaluate(([base, state]) => window.editor.open({ v: 2, name: 'x', base, bare: false, state }), [base, state]); await wait(120); };
 const offered = () => p.evaluate((all) => all.filter((t) => [...document.querySelectorAll('#panel .pick')].some((x) => x.textContent.trim() === t)), NAMES);
 const tap = async (t) => { await p.evaluate((t) => [...document.querySelectorAll('#panel .pick')].find((x) => x.textContent.trim() === t).click(), t); await wait(120); };
@@ -9,7 +9,7 @@ const slider = () => p.evaluate(() => [...document.querySelectorAll('#panel labe
 // Where the points of the face are, as one number for each look.
 const face = () => p.evaluate(() => { let s = 0; window.editor.stage.scene.traverse((o) => { if (o.isMesh && ['face', 'lash', 'brow'].includes([o.material].flat()[0]?.name)) { const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 7) s += Math.abs(a[i]) * (1 + (i % 13)); } }); return s; });
 for (const base of ['girl', 'woman', 'boy', 'man']) {
-  await load(base, {}); await go('cara', 'cabeza'); const grown = ['woman', 'man'].includes(base), has = await offered(), want = NAMES.filter((n) => !(grown && n === 'De niño')); say(has.join() === want.join(), `${base}: ${has.length} caras`);
+  await load(base, {}); await go('cara', 'cabeza'); const grown = ['woman', 'man'].includes(base), has = await offered(), want = NAMES.filter((n) => !(grown && ['De niño', 'Tierna'].includes(n))); say(has.join() === want.join(), `${base}: ${has.length} caras`);
   say(!(await slider()), `${base}: sin «cuánto» en la de siempre`); const seen = new Map(); for (const n of want) { await tap(n); const f = (await face()).toFixed(4); say(!seen.has(f), `${base}, ${n}: ${f}${seen.has(f) ? ` igual que ${seen.get(f)}` : ''}`); seen.set(f, n); }
   say(await slider(), `${base}: con «cuánto»`);
 }

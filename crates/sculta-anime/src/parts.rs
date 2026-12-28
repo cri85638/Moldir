@@ -512,7 +512,9 @@ impl Character {
                 ("elf", &mut f.elf, 0.0, 1.5),
                 ("blush", &mut f.blush, 0.0, 1.0),
                 ("hatch", &mut f.hatch, 0.0, 1.0),
-            ])
+            ])?;
+                f.much = f.much.min(LOOKS[f.look].most());
+                Ok(())
             }
             "eyes" => {
                 if let Some(s) = name.and_then(|w| eyes::SHAPES.iter().find(|s| s.name == w)) {
