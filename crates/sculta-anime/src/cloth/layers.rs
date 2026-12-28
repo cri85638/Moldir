@@ -229,6 +229,17 @@ impl Tailor<'_> {
         };
         Self::hide(out, &["top", "shirt", "border", "pocket", "flaps", "buttons", "ribbon"], seen);
         Self::hide(out, &["ruffles"], |p| seen(p) || f.share(p.y) < self.band());
+        if vest {
+            Self::hide(out, &["tie"], |p| open(f.share(p.y)) > 0.04);
+        }
+        // The band of trousers would push through where the cloth over it moves.
+        Self::hide(out, &["trousers"], |p| seen(p) || f.share(p.y) < low + 0.030);
+        for p in out.iter_mut().filter(|p| p.name == "trousers") {
+            Self::tuck(&mut p.mesh, &form, |p| if seen(p) && f.share(p.y) > low + 0.004 { 0.0 } else { ramp(low - 0.040, low - 0.018, f.share(p.y)) });
+        }
+        for p in out.iter_mut().filter(|p| p.name == "pocket") {
+            Self::tuck(&mut p.mesh, &form, |p| ramp(-0.06, 0.03, form.angle(p.x, p.y).abs() - open(f.share(p.y))));
+        }
         out.push(Piece { name: if vest { "vest" } else { "jacket" }, mesh, image, double_sided: true });
         self.over_trims(out, k, &form, &open, &brim);
     }

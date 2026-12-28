@@ -90,11 +90,11 @@ impl Marks {
 }
 
 /// Pieces that hang and fold by themselves, from the inside out.
-const FREE: [&str; 18] = ["trousers", "skirt", "top", "hood", "vest", "jacket", "sleeves", "coat", "coat_skirt", "apron", "apron_bib", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow"];
+const FREE: [&str; 17] = ["trousers", "skirt", "top", "hood", "vest", "jacket", "sleeves", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow"];
 /// Pieces that go with the bones alone and keep others out.
 const STILL: [&str; 8] = ["shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
 /// Pieces that are sewn to another one.
-const SEWN: [&str; 21] = ["lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
+const SEWN: [&str; 22] = ["apron_bib", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
 
 /// How far a place of a piece may leave where the bones carry it, in metres.
 fn reach(name: &str, p: F, a: &Marks) -> f32 {
@@ -115,7 +115,6 @@ fn reach(name: &str, p: F, a: &Marks) -> f32 {
         "coat_skirt" => 0.26 * ease(a.hip + 0.06 * k, a.hip - 0.34 * k, y),
         "sleeves" => 0.006 + 0.30 * ease(a.arm - 0.05 * k, a.arm - 0.30 * k, y),
         "apron" => 0.16 * ease(a.hip + 0.05 * k, a.hip - 0.25 * k, y),
-        "apron_bib" => 0.010,
         "cape" => 0.45 * ease(a.neck - 0.10 * k, a.hip + 0.05 * k, y),
         "tie" => 0.050 * ease(a.neck - 0.06 * k, a.neck - 0.26 * k, y),
         "scarf" | "scarf_end" => 0.050 * ease(a.neck - 0.06 * k, a.neck - 0.24 * k, y),
@@ -328,6 +327,8 @@ struct Sheet {
     /// not blow in between the legs.
     rise: f32,
     mid: Option<[f32; 2]>,
+    /// How far what hangs from the shoulders sinks, and how far out that goes: beyond it are sleeves.
+    drop: [f32; 2],
     /// The two points beside each point of an edge, along that edge.
     rim: Vec<(u32, u32, u32)>,
     limb: Vec<u8>,
@@ -421,7 +422,10 @@ impl Sim {
             if way == F::default() { way = F([mid.0[0], 0.0, mid.0[2]]) }
             n.dot(way) > 0.0
         };
-        for p in m.parts.iter().filter(|p| STILL.contains(&p.name)) {
+        // Of what is worn under a coat only a strip in its opening is left, which has nothing to hang from.
+        let coat = m.parts.iter().any(|p| p.name == "coat");
+        let strip = |n: &str| coat && matches!(n, "top" | "jacket" | "vest" | "tie");
+        for p in m.parts.iter().filter(|p| STILL.contains(&p.name) || strip(p.name)) {
             let g = &p.mesh;
             wall.add(g, |t| { let q = t.map(|i| F::of(g.pos[i as usize])); outward(q[0], q[1], q[2]).then_some(9) });
         }
@@ -430,13 +434,26 @@ impl Sim {
         let same = joined(&wall.rest, |_| 0);
         wall.face(&same);
 
-        let mut order: Vec<(usize, usize)> = m.parts.iter().enumerate().filter_map(|(i, p)| Some((FREE.iter().position(|n| *n == p.name)?, i))).collect();
+        let mut order: Vec<(usize, usize)> = m.parts.iter().enumerate().filter(|(_, p)| !strip(p.name)).filter_map(|(i, p)| Some((FREE.iter().position(|n| *n == p.name)?, i))).collect();
         order.sort_unstable();
         let mut sheets: Vec<Sheet> = Vec::new();
         for (_, part) in order {
             let p = &m.parts[part];
             if p.mesh.skin.len() != p.mesh.pos.len() || p.mesh.pos.is_empty() { continue }
-            sheets.push(Sheet { rise: rise(p.name, &p.mesh, m, &marks), ..Sheet::new(p.name, part, p.mesh.clone(), &marks, &names, (plan.feel)(p.name), &outward) });
+            let drop = [match p.name { "vest" | "jacket" => 0.006, "top" | "coat" => 0.011, _ => f32::MAX } * marks.k, marks.shoulder + 0.015 * marks.k];
+            let mut one = Sheet { rise: rise(p.name, &p.mesh, m, &marks), drop, ..Sheet::new(p.name, part, p.mesh.clone(), &marks, &names, (plan.feel)(p.name), &outward) };
+            if let Some(half) = m.parts.iter().find(|h| p.name == "coat" && h.name == "coat_skirt") {
+                // Its lower half is sewn on at the waist.
+                let low = half.mesh.pos.iter().map(|p| p.y as f32).fold(f32::MIN, f32::max);
+                for i in 0..one.rest.len() { one.room[i] *= ease(low + 0.010 * marks.k, low + 0.10 * marks.k, one.rest[i].0[1]) }
+            }
+            // Under a coat a skirt has little air.
+            if coat && p.name == "skirt" { one.room.iter_mut().for_each(|r| *r *= 0.30) }
+            if p.name == "coat_skirt" {
+                let high = one.rest.iter().map(|p| p.0[1]).fold(f32::MIN, f32::max);
+                for i in 0..one.rest.len() { one.room[i] *= ease(high - 0.012 * marks.k, high - 0.16 * marks.k, one.rest[i].0[1]) }
+            }
+            sheets.push(one);
         }
         // How things lie at rest is how near they may come: nothing is pushed out of its cut.
         for k in 0..sheets.len() {
@@ -459,7 +476,7 @@ impl Sim {
 
     fn ride(m: &Model, sheets: &[Sheet]) -> Vec<Rider> {
         let boxes: Vec<Boxes> = sheets.iter().map(|c| Boxes::new(&c.rest, &c.outer, 0.045)).collect();
-        m.parts.iter().enumerate().filter(|(_, p)| SEWN.contains(&p.name)).filter_map(|(part, p)| Rider::new(part, &p.mesh, sheets, &boxes)).collect()
+        m.parts.iter().enumerate().filter(|(_, p)| SEWN.contains(&p.name)).filter_map(|(part, p)| Rider::new(part, p.name, &p.mesh, sheets, &boxes)).collect()
     }
 
     /// The same clothes lying the same way, with nets that have no thread longer than `edge` metres.
@@ -636,7 +653,7 @@ fn turned(old: &Mesh, now: &[Vec3]) -> Vec<Vec3> {
 
 impl Rider {
     /// Sews each piece of a mesh that hangs together to the garment it lies on.
-    fn new(part: usize, g: &Mesh, sheets: &[Sheet], boxes: &[Boxes]) -> Option<Self> {
+    fn new(part: usize, name: &str, g: &Mesh, sheets: &[Sheet], boxes: &[Boxes]) -> Option<Self> {
         if g.pos.is_empty() || g.skin.len() != g.pos.len() { return None }
         const FAR: f32 = 0.045;
         let pos: Vec<F> = g.pos.iter().map(|p| F::of(*p)).collect();
@@ -674,7 +691,7 @@ impl Rider {
             (0..3).for_each(|k| (e.2.0[k], e.3.0[k]) = (e.2.0[k].min(p.0[k]), e.3.0[k].max(p.0[k])));
         }
         let small: HashMap<usize, Option<(u32, [f32; 3])>> = sum.into_iter().filter(|(_, e)| (e.3 - e.2).len() < 0.045).map(|(w, e)| (w, find(host, e.0 * (1.0 / e.1)).map(|o| o.1))).collect();
-        let on = pos
+        let mut on: Vec<(u32, [f32; 3], f32)> = pos
             .iter()
             .zip(&whole)
             .map(|(p, w)| match small.get(w).copied().flatten() {
@@ -682,6 +699,14 @@ impl Rider {
                 None => find(host, *p).map_or((NONE, [0.0; 3], 0.0), |(d, (t, k))| (t, k, ease(FAR, 0.6 * FAR, d))),
             })
             .collect();
+        // What stands out over an edge goes with the place it is sewn on by.
+        if name == "ruffles" {
+            let held: Vec<(usize, F, (u32, [f32; 3], f32))> = (0..pos.len()).filter(|i| on[*i].2 >= 1.0).map(|i| (whole[i], pos[i], on[i])).collect();
+            for i in (0..pos.len()).filter(|i| on[*i].2 < 1.0).collect::<Vec<_>>() {
+                let near = held.iter().filter(|h| h.0 == whole[i]).min_by(|a, b| (a.1 - pos[i]).len().total_cmp(&(b.1 - pos[i]).len()));
+                if let Some(h) = near.filter(|h| (h.1 - pos[i]).len() < 0.09) { on[i] = h.2 }
+            }
+        }
         Some(Self { part, host, rest: pos, skin: g.skin.clone(), on })
     }
 }
@@ -719,7 +744,7 @@ impl Sheet {
             gone.push((gone[a] + gone[b]) * 0.5);
         }
         let shell = fine.from.iter().map(|t| self.shell[*t as usize]).collect();
-        Self { rise: self.rise, ..Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel) }
+        Self { rise: self.rise, drop: self.drop, ..Self::sewn(self.name, self.part, fine.mesh, shell, room, gap, gone, legs, self.feel) }
     }
 
     /// A net from a mesh, with what is known of each corner of it.
@@ -819,7 +844,7 @@ impl Sheet {
         let mut mean: Vec<f32> = threads.iter().map(|t| t.2).collect();
         mean.sort_by(f32::total_cmp);
         let thick = (0.55 * mean.get(mean.len() / 4).copied().unwrap_or(0.006)).clamp(0.0025, 0.0060);
-        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, rim, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
+        Self { name, part, of, mesh, shell, x, v: vec![F::default(); n], s: rest.clone(), was: rest.clone(), rest, skin, outer, lining, room, rise: f32::MAX, mid: None, drop: [f32::MAX, 0.0], rim, limb, gap, threads, slants, folds, feel, thick, hits: vec![[Hit(NONE); 3]; n], pairs: Vec::new() }
     }
 
     /// How far a place on one of its outer faces has gone from where the bones carry it.
@@ -1038,6 +1063,7 @@ impl Sheet {
         let (l, room) = (d.len(), self.room[i]);
         if l > room { x = to + d * (room / l) }
         if x.0[1] > to.0[1] + self.rise { x.0[1] = to.0[1] + self.rise }
+        if x.0[1] < to.0[1] - self.drop[0] && self.rest[i].0[0].abs() < self.drop[1] { x.0[1] = to.0[1] - self.drop[0] }
         if let Some(mid) = self.mid {
             let r = [to.0[0] - mid[0], to.0[2] - mid[1]];
             let l = r[0].hypot(r[1]).max(1e-6);
@@ -1049,7 +1075,16 @@ impl Sheet {
             if kind == 2 {
                 for (nrm, at, u) in below {
                     if at[i] == NONE { continue }
-                    let (_, n, d) = off(&u.x, nrm, u.outer[at[i] as usize], x);
+                    let t = u.outer[at[i] as usize];
+                    let (k, mut n, _) = off(&u.x, nrm, t, x);
+                    if let Some(mid) = u.mid {
+                        // Pleats look every way: whatever lies over them is kept off outwards.
+                        let r = F([x.0[0] - mid[0], 0.0, x.0[2] - mid[1]]).unit();
+                        if n.dot(r) < 0.45 { continue }
+                        n = r;
+                    }
+                    // Past an edge of it only what is missing outwards counts, not the way back to the edge.
+                    let d = (x - (u.x[t[0] as usize] * k[0] + u.x[t[1] as usize] * k[1] + u.x[t[2] as usize] * k[2])).dot(n);
                     let push = self.gap[i][2].min(0.0022) - d;
                     if push > 0.0 && push < 0.03 { x = rub(x + n * push, old, n, F::default(), push, 0.5) }
                 }
