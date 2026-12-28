@@ -90,11 +90,11 @@ impl Marks {
 }
 
 /// Pieces that hang and fold by themselves, from the inside out.
-const FREE: [&str; 17] = ["trousers", "skirt", "top", "hood", "vest", "jacket", "sleeves", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow"];
+const FREE: [&str; 16] = ["trousers", "skirt", "top", "vest", "jacket", "sleeves", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow"];
 /// Pieces that go with the bones alone and keep others out.
 const STILL: [&str; 8] = ["shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
 /// Pieces that are sewn to another one.
-const SEWN: [&str; 22] = ["apron_bib", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
+const SEWN: [&str; 23] = ["apron_bib", "hood", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
 
 /// How far a place of a piece may leave where the bones carry it, in metres.
 fn reach(name: &str, p: F, a: &Marks) -> f32 {
@@ -111,7 +111,6 @@ fn reach(name: &str, p: F, a: &Marks) -> f32 {
         "skirt" => 0.26 * ease(a.hip + 0.05 * k, a.hip - 0.30 * k, y),
         "top" | "coat" => upper(0.062),
         "jacket" | "vest" => upper(0.070),
-        "hood" => 0.012,
         "coat_skirt" => 0.26 * ease(a.hip + 0.06 * k, a.hip - 0.34 * k, y),
         "sleeves" => 0.006 + 0.30 * ease(a.arm - 0.05 * k, a.arm - 0.30 * k, y),
         "apron" => 0.16 * ease(a.hip + 0.05 * k, a.hip - 0.25 * k, y),

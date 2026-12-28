@@ -146,11 +146,15 @@ impl Tailor<'_> {
         // so it goes, and the edge of what stays is tucked in behind the coat.
         let way = |p: Vec3| form.way(v(p.x.abs(), p.y, p.z));
         let past = |p: Vec3| way(p) - open(f.share(p.y));
-        let seen = |p: Vec3| if p.y > f.y(0.945) { p.x.abs() < f.g(0.062) } else { p.z > 0.0 && past(p) < 0.20 };
+        let seen = |p: Vec3| if p.y > f.y(0.945) { p.x.abs() < f.g(mix(0.030, 0.062, ramp(0.950, 0.972, f.share(p.y)))) } else { p.z > 0.0 && past(p) < 0.20 };
         for p in out.iter_mut().filter(|p| matches!(p.name, "top" | "shirt" | "border" | "lapel" | "buttons" | "ribbon" | "tie")) {
             let g = &mut p.mesh;
             g.quads.retain(|q| q.iter().all(|i| seen(g.pos[*i as usize])));
             Self::tuck(g, &form, |p| ramp(-0.14, 0.0, past(p)) * ramp(0.955, 0.930, f.share(p.y)));
+        }
+        // The tips of a collar stay under the hood.
+        for g in out.iter_mut().filter(|p| p.name == "collar").map(|p| &mut p.mesh) {
+            g.quads.retain(|q| q.iter().all(|i| { let p = g.pos[*i as usize]; p.y > f.y(0.9285) }));
         }
         // A wide skirt is held together by it: its pleats draw in as a whole, or they would fall into one.
         for g in out.iter_mut().filter(|p| p.name == "skirt").map(|p| &mut p.mesh) {
