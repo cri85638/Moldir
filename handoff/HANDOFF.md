@@ -52,7 +52,9 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **`tender` es de una niña pequeña** (1,21 m, casi seis cabezas): solo `girl` y `boy`, igual que `little`. No quitarlo. De esos modelos **solo se usa la cara**; sus trajes son escasos: no copiarlos, ni abrir ni enseñar el cuerpo entero.
 - **Cómo:** son de la versión estable de VRoid, con otra malla pero el mismo mapa de la piel. `strange_net` en `campos.py` parte de ese mapa, empareja los bordes de ojos y boca por su camino, y posa cada punto en la superficie de la original (0,1 a 0,16 % del alto de la cabeza). Se copiaron desde la base de cada sexo; en `pensive` y `stately` de hombre las pestañas son las nuestras, porque las suyas feminizaban.
 - **Están lejos de nuestra cabeza** (`Look::far`): su tope de `much` es 1 y el iris se coloca punto por punto (`Field::before`), o la parte tapada por el párpado saldría estirada.
-@@R28@@
+- **A Yuèji le falta el cráneo** en su archivo (lo tapa el pelo): ahí se queda el nuestro. Lo encontró `a_look_keeps_the_size_of_the_head`; se mide con `lab/examples/alto`.
+- **Comprobado con el código final:** 24 archivos con las doce caras y los 29 personajes de siempre, idénticos byte a byte. Motor: 122 grupos; con el último ajuste de las cuatro caras se repitieron las internas (27) y las siete de personaje que las tocan, todas bien. Lenguaje: los 4 fallos de siempre. `caras.mjs`: 0 mal, 0 errores; se ofrecen 16 caras en Chica y Chico y 14 en Mujer y Hombre. `todas.sh` **no** se pasó.
+- **Tamaño:** `faces.bin`, 421 kB; `wasm/sculta.wasm`, 5,5 MB.
 
 ### Ronda 27: doce caras sacadas de cabezas profesionales libres (misma rama, sale de `god`). APROBADAS («Apruebo todas»)
 
