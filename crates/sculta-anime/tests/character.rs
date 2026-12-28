@@ -91,8 +91,8 @@ fn every_word_gives_sound_meshes() {
         let mut calls: Vec<&str> = calls.iter().map(String::as_str).collect();
         // One build is for grown women only, and taking clothes off for grown-ups.
         let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom" | "wear swimsuit" | "tan_lines bikini")) { "woman" } else { BASES[i % BASES.len()] };
-        // And some faces are those of a child.
-        calls.retain(|c| !matches!(*c, "head little" | "head tender") || matches!(who, "girl" | "boy"));
+        // And one face is that of a child.
+        calls.retain(|c| *c != "head little" || matches!(who, "girl" | "boy"));
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     };
     std::thread::scope(|s| {
@@ -2278,7 +2278,7 @@ fn an_iris_stays_round_in_every_look() {
         for w in words("head") {
             let m = head(who, &[&format!("head {w}")]);
             let [a, b] = [true, false].map(|left| ratio(&m, left));
-            assert!((0.97..1.80).contains(&a[0]), "{who}, {w}: {:.2} times as high as wide", a[0]);
+            assert!((0.97..1.50).contains(&a[0]), "{who}, {w}: {:.2} times as high as wide", a[0]);
             assert!(a[1].abs() < 0.13 && (a[0] - b[0]).abs() < 1e-6, "{who}, {w}: leans {:.2}", a[1]);
         }
     }
@@ -2328,17 +2328,13 @@ fn a_look_can_be_taken_in_part() {
     assert_eq!(unlike(&none, &all, "face"), 0.0, "a look paints nothing");
     let mut c = design("girl", &["head jaw=1.1", "eyes gap=1.05", "head keen"]);
     assert!((c.face.jaw - 1.1).abs() < 1e-9 && (c.face.eye_gap - 1.05).abs() < 1e-9);
-    // Faces far from ours end where they are whole.
-    assert_eq!(design("girl", &["head pensive much=1.2"]).face.much, 1.0);
-    for w in ["little", "tender"] {
-        assert!(c.apply(&part(&format!("head {w}"))).is_ok());
-        for who in ["woman", "man"] {
-            let e = design(who, &[]).apply(&part(&format!("head {w}"))).expect_err("not for grown-ups");
-            assert!(e.contains("girl"), "{e}");
-            // Not even when it comes some other way.
-            let mut c = design(who, &[]);
-            c.face.look = sculta_anime::looks::named(w).expect("a look");
-            assert_eq!(c.settled().face.look, 0);
-        }
+    assert!(c.apply(&part("head little")).is_ok());
+    for who in ["woman", "man"] {
+        let e = design(who, &[]).apply(&part("head little")).expect_err("not for grown-ups");
+        assert!(e.contains("girl"), "{e}");
+        // Not even when it comes some other way.
+        let mut c = design(who, &[]);
+        c.face.look = sculta_anime::looks::named("little").expect("a look");
+        assert_eq!(c.settled().face.look, 0);
     }
 }

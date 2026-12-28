@@ -147,16 +147,16 @@ const RARE_IRIS = ['sunset', 'ocean', 'aurora', 'galaxy', 'candy', 'flame', 'for
 /** A mood decides eyes, brows, face and pose together. Lists for women and girls, then men and boys. */
 const MOODS = {
   cheerful: { heads: 'merry lively doll soft', eyes: ['round bright doe smiling idol fluffy', 'round bright simple almond'], brows: ['high arched ribbon bow', 'natural arched straight'], face: ['happy', 'smile', 'laugh', 'grin'], pose: ['wave peace relaxed', 'wave casual relaxed'], mouth: [1.0, 1.2] },
-  gentle: { heads: 'gentle doll soft plain pensive', eyes: ['gentle droopy doe smiling lady', 'droopy hooded almond simple'], brows: ['soft gentle wistful round', 'soft gentle natural'], face: ['smile', 'relaxed', 'calm'], pose: ['relaxed stand', 'relaxed casual'], mouth: [0.9, 1.1] },
-  cool: { heads: 'elegant keen mature sharp stately cunning', eyes: ['sharp elegant siren phoenix regal upturned', 'sharp stern blade narrow hero'], brows: ['straight tapered leaf angled', 'straight stern slash flat'], face: ['calm', 'smug', 'calm', 'relaxed'], pose: ['hips stand hip', 'casual stand hip'], mouth: [0.85, 1.0] },
-  fierce: { heads: 'feline sharp keen lively stately cunning', eyes: ['cat fox upturned vixen', 'hero stern blade serpent'], brows: ['angled sharp slash', 'fierce angled thick slash'], face: ['calm', 'angry', 'grin'], pose: ['hips stand hip', 'strong casual stand'], mouth: [0.95, 1.15] },
-  shy: { heads: 'doll gentle plain soft pensive', eyes: ['doe droopy round doll', 'droopy round simple'], brows: ['wistful worried comma', 'worried soft'], face: ['shy', 'calm'], pose: ['stand relaxed', 'stand relaxed'], mouth: [0.8, 0.95] },
-  dreamy: { heads: 'gentle mature soft doll pensive', eyes: ['sleepy languid magical doll', 'sleepy languid hooded'], brows: ['thin high round', 'natural flat'], face: ['relaxed', 'calm'], pose: ['relaxed stand', 'relaxed stand'], mouth: [0.85, 1.0] },
-  playful: { heads: 'feline lively merry sharp cunning', eyes: ['vixen sly cat bambi diva', 'sly fox upturned'], brows: ['arched bow leaf', 'arched slit corner'], face: ['wink', 'smug', 'pout', 'grin'], pose: ['peace hips hip', 'casual wave hip'], mouth: [1.0, 1.2] },
+  gentle: { heads: 'gentle doll soft plain', eyes: ['gentle droopy doe smiling lady', 'droopy hooded almond simple'], brows: ['soft gentle wistful round', 'soft gentle natural'], face: ['smile', 'relaxed', 'calm'], pose: ['relaxed stand', 'relaxed casual'], mouth: [0.9, 1.1] },
+  cool: { heads: 'elegant keen mature sharp', eyes: ['sharp elegant siren phoenix regal upturned', 'sharp stern blade narrow hero'], brows: ['straight tapered leaf angled', 'straight stern slash flat'], face: ['calm', 'smug', 'calm', 'relaxed'], pose: ['hips stand hip', 'casual stand hip'], mouth: [0.85, 1.0] },
+  fierce: { heads: 'feline sharp keen lively', eyes: ['cat fox upturned vixen', 'hero stern blade serpent'], brows: ['angled sharp slash', 'fierce angled thick slash'], face: ['calm', 'angry', 'grin'], pose: ['hips stand hip', 'strong casual stand'], mouth: [0.95, 1.15] },
+  shy: { heads: 'doll gentle plain soft', eyes: ['doe droopy round doll', 'droopy round simple'], brows: ['wistful worried comma', 'worried soft'], face: ['shy', 'calm'], pose: ['stand relaxed', 'stand relaxed'], mouth: [0.8, 0.95] },
+  dreamy: { heads: 'gentle mature soft doll', eyes: ['sleepy languid magical doll', 'sleepy languid hooded'], brows: ['thin high round', 'natural flat'], face: ['relaxed', 'calm'], pose: ['relaxed stand', 'relaxed stand'], mouth: [0.85, 1.0] },
+  playful: { heads: 'feline lively merry sharp', eyes: ['vixen sly cat bambi diva', 'sly fox upturned'], brows: ['arched bow leaf', 'arched slit corner'], face: ['wink', 'smug', 'pout', 'grin'], pose: ['peace hips hip', 'casual wave hip'], mouth: [1.0, 1.2] },
 };
 const words = (s) => s.split(' ');
-/** Faces for everybody; `little` and `tender`, a child's, are left to those who ask for them. */
-const HEADS = words('soft plain sharp lively doll keen mature elegant feline merry gentle pensive stately cunning');
+/** Faces for everybody; `little`, a child's, is left to those who ask for it. */
+const HEADS = words('soft plain sharp lively doll keen mature elegant feline merry gentle');
 const STYLES = {
   modern: ['bob long hime wavy messy twin_tails low_twin ponytail buns braid twin_braids half_up wolf curly', 'short messy spiky undercut slick wolf curly short messy'].map(words),
   old: ['crown_braid maiden temple_braids long_braids coazzone valkyrie shieldmaiden braided_bun loop_braids princess florentine half_up braid', 'page norman viking suebian squire messy wolf slick'].map(words),

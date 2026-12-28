@@ -1,8 +1,0 @@
-w_tender girl | head tender | wear shirt
-m_tender boy | head tender | wear shirt
-w_pensive woman | head pensive | wear shirt
-m_pensive man | head pensive | wear shirt
-w_stately woman | head stately | wear shirt
-m_stately man | head stately | wear shirt
-w_cunning woman | head cunning | wear shirt
-m_cunning man | head cunning | wear shirt

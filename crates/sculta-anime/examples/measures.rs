@@ -123,7 +123,7 @@ fn limits(c: &Character, parts: &[&str]) -> Value {
         put(l.part, l.key, Some((l.low, l.high)));
     }
     // Our own heads have no more or less of themselves.
-    put("head", "much", (c.face.look > 0).then_some((0.0, sculta_anime::looks::LOOKS[c.face.look].most())));
+    put("head", "much", (c.face.look > 0).then_some((0.0, sculta_anime::looks::MOST)));
     let (s, most) = (&c.shape, Figure::fullest(&c.shape));
     let woman = s.male < 0.5;
     for (key, low, high) in Shape::LIMITS {

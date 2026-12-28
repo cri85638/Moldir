@@ -401,15 +401,11 @@ impl Head<'_> {
     /// A place of the iris in eye units, from its middle in halves of its size. The iris stands
     /// upright in every eye, however the lids are tilted.
     fn on_iris(&self, x: f64, y: f64) -> [f64; 2] {
-        self.of_iris(x, y, true)
-    }
-
-    fn of_iris(&self, x: f64, y: f64, exact: bool) -> [f64; 2] {
         let f = self.face;
         let ([c, r], [_, half]) = (iris_at(f), eye(f.kin));
         let k = half[1] * f.eye_height / (half[0] * f.eye_width);
         let (s, q) = f.eye_tilt.to_radians().sin_cos();
-        let [x, y] = crate::looks::iris(f.look, f.much, f.kin, half[0] * f.eye_width, exact, [x * r[0], y * r[1] * k]);
+        let [x, y] = crate::looks::iris(f.look, f.much, f.kin, [x * r[0], y * r[1] * k]);
         [c[0] + x * q + y * s, c[1] + (y * q - x * s) / k]
     }
 
@@ -916,7 +912,7 @@ impl<'a> IrisBrush<'a> {
         p = mix3(p, mix3(black, night, 0.55), 0.75 * ramp(0.76, 0.94, r));
         p = mix3(p, black, ramp(0.92, 0.965, r));
         // Then the shadow of the lid over all of it.
-        let e = h.of_iris(if left { x } else { -x }, y, false);
+        let e = h.on_iris(if left { x } else { -x }, y);
         mix3(p, mix3(black, night, 0.35), 0.66 * lid_shadow(&self.line, e))
     }
 }
