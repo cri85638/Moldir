@@ -600,7 +600,8 @@ impl Sim {
             // A point of the cloth is outside of all of it; now no point of it may look through the cloth.
             for u in under.iter_mut().filter(|u| !u.pleats) { let nrm = ways(&u.x, &u.outer); rest[0].tuck(&u.rest, &mut u.x, &nrm) }
             // The other way round for a shirt that is tucked into a skirt or trousers.
-            for u in under.iter().filter(|u| matches!(u.name, "skirt" | "trousers") && !u.pleats) { let c = &mut rest[0]; let nrm = ways(&c.x, &c.outer); u.tuck(&c.rest, &mut c.x, &nrm) }
+            let within = rest[0].name == "top";
+            for u in under.iter().filter(|u| within && matches!(u.name, "skirt" | "trousers") && !u.pleats) { let c = &mut rest[0]; let nrm = ways(&c.x, &c.outer); u.tuck(&c.rest, &mut c.x, &nrm) }
         }
     }
 
@@ -1213,7 +1214,7 @@ impl Sheet {
         let mut rim = vec![false; self.x.len()];
         self.rim.iter().for_each(|r| rim[r.0 as usize] = true);
         // Thick cloth over other clothes: more may have come through, and it has to lie deeper.
-        let coat = self.name.starts_with("coat");
+        let coat = self.name.starts_with("coat") || self.name == "cape";
         let (far, deep) = if coat { (0.016_f32, 0.0035) } else { (0.008_f32, 0.0010) };
         for i in 0..x.len() {
             let (mut best, mut on) = (far, None);
