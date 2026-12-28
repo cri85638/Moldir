@@ -60,6 +60,8 @@ Its menus are in Spanish for now. [The editor guide](extras/anime-editor/README.
   <img src="assets/moldir/expressions.webp" alt="Eight faces with different eyes, hair and skin tones: a smile, a laugh, anger, a wink, joy, surprise, a grin and shyness" width="100%" />
 </p>
 
+There are 22 faces to start from: twelve made from finished heads and ten of everyday people, each with eyes, brows, nose and mouth of its own. Every one can be adjusted further.
+
 Every character carries 23 expressions, including the five vowels for speech, and the 52 movements that face-tracking programs use. You can also make expressions of your own.
 
 ## Random characters
