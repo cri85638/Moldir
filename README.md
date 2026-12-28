@@ -52,6 +52,14 @@ Es una sola página que funciona sin servidor y sin internet. Tiene nueve áreas
 
 Más detalles en [la guía del editor](extras/anime-editor/README.md).
 
+## La ropa
+
+<p align="center">
+  <img src="assets/moldir/ropa.webp" alt="El mismo vestido en seda, algodón, lana, mezclilla y cuero, cada uno con su caída, y al lado un personaje con un mapa de colores que va del azul de la tela suelta al rojo de la que aprieta" width="100%" />
+</p>
+
+La ropa cae de verdad sobre el cuerpo en la postura que le pongas. Hay diecisiete telas con su peso, su rigidez y su trama, hecha con escaneos libres de [Poly Haven](https://polyhaven.com/textures/fabric): la seda cae en muchas ondas pequeñas y el cuero casi no se dobla. Una prenda choca con la que lleva debajo, y un mapa de colores dice dónde queda floja y dónde aprieta.
+
 ## Caras y gestos
 
 <p align="center">

@@ -144,7 +144,7 @@ impl Live {
         self.was = bones.to_vec();
         self.sim.trail(&self.light, &self.holds, bones);
         let mut out = Vec::with_capacity(6 * self.pieces.iter().map(|p| p.rest.len()).sum::<usize>());
-        for ((_, x), p) in self.sim.placed().into_iter().zip(&self.pieces) { p.told(&x, bones, &mut out) }
+        for ((_, x), p) in self.sim.placed(false).into_iter().zip(&self.pieces) { p.told(&x, bones, &mut out) }
         out
     }
 

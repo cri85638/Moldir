@@ -152,6 +152,11 @@ impl Tailor<'_> {
             g.quads.retain(|q| q.iter().all(|i| seen(g.pos[*i as usize])));
             Self::tuck(g, &form, |p| ramp(-0.14, 0.0, past(p)) * ramp(0.955, 0.930, f.share(p.y)));
         }
+        // So is a waistband, where the lower edge of the coat's trunk lies on it.
+        let inner = self.hung(0.0190 * k.fit - 0.0070, 0.70);
+        for g in out.iter_mut().filter(|p| matches!(p.name, "trousers" | "skirt")).map(|p| &mut p.mesh) {
+            Self::tuck(g, &inner, |p| ramp(-0.10, 0.0, past(p)) * ramp(FALL - 0.045, FALL - 0.015, f.share(p.y)));
+        }
         // The tips of a collar stay under the hood.
         for g in out.iter_mut().filter(|p| p.name == "collar").map(|p| &mut p.mesh) {
             let low = f.y(0.9285);

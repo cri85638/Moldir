@@ -12,6 +12,9 @@
 
 Prints the three likeliest fabrics for `fabric=` with how sure it is. A drawing seldom shows threads: then it
 says so, and goes by the garment, its folds and its shine. Needs numpy and pillow.
+
+What it compares with is in cloth.json: how 74 scans of cloth from Poly Haven and ambientCG (both CC0) look in
+numbers. No picture of theirs is in it.
 """
 import json
 import math

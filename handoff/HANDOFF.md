@@ -19,7 +19,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - Repositorio `lucasliconaguilar-hash/Moldir` (antes `sculta-anime`; el dueño le cambió el nombre), rama **`god`** (antes `claude/zen-darwin-hyude6`; el dueño pidió el nombre; la más avanzada; sale de `claude/laughing-clarke-5csyn1`, `92379ea`). Solo se empuja a esa rama. No hay pull request y no se abre si el usuario no lo pide.
 - **Por ahora solo cambió el nombre del repositorio.** El dueño no ha pedido renombrar el motor, que se sigue llamando Sculta: paquetes `sculta-*`, comandos, archivos `.sculta` y paquete de npm. Los enlaces a `wrong-nebula/sculta` son del proyecto de origen y se quedan como están.
 - **La portada del repo es de Moldir y está en español** (`README.md`); la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
-- **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
+- **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala». La 28 está en su rama y falta que diga si también se junta.
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
 - **Las demás ramas ya no hacen falta:** `laughing-clarke`, `practical-dirac`, `quirky-mccarthy`, `serene-lamport` y `main` están enteras dentro de `god`, y el dueño las puede borrar. Si más abajo se pide traer alguna, ya está hecho.
 - Rust. `crates/sculta-anime` genera personajes anime completos (malla, ropa, pelo, esqueleto, sombreado toon) y los exporta a `.vrm`.
@@ -43,6 +43,37 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Cuerpo completo: malla, tipos, busto, piel, músculos (rondas 12 a 14) | **Aprobado** («ya apruebo por completo el cuerpo») |
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
+
+### Ronda 28: ropa que se comporta como la real (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
+
+> «Agrégala, arregla todo lo que dices que falta y ajusta la ropa, que la ropa simule la real con sus diferentes materiales y su interacción con el cuerpo y entre sí. Detecta el tipo de material de la ropa y la tencion en ella con el cuerpo. Lo principal ahorita es la ropa, también busca una biblioteca de textura open source que puedas usar para mejores texturas de ropa»
+
+> «También checa con la ropa especialmente en las falta que la caída sea realista y no con las puntas hacia afuera»
+
+El diseño está en `docs/superpowers/specs/2026-12-28-ropa-real-design.md`, con fuentes, medidas y límites.
+
+**Qué se hizo:**
+
+- **Las faldas cuelgan rectas** desde la cadera; el corte ya no es de trompeta (`cloth/drawn.rs`, `drape.rs skirt_cover`). Igual las capas, que además se cortan por encima de la falda que haya debajo.
+- **Tela medida (`weft.rs`)**: estiramiento a lo ancho, a lo largo y al sesgo por triángulo, y flexión de placa. Valores de ARCSim donde los hay. Diecisiete telas: nuevas `jersey`, `sweat`, `tweed`, `suede`, `lycra`; una camiseta es de jersey y una sudadera de felpa si no se dice otra cosa.
+- **Dos mallas (`cage.rs`)**: una red ligera cae y la prenda la sigue. Lo de encima aplasta lo de abajo. Las mangas de kimono son una hoja con sus lados pegados (`bags`).
+- **Tensión (`fits.rs`)**: `photo(look="tension")`, el resumen del personaje («top=cotton 130g/m2 tight at the elbow …») y Ropa → Ajuste en el editor, en vivo.
+- **Texturas escaneadas (`weave.rs`, `data/cloth.bin`, 0,8 MB)**: 17 telas de Poly Haven, CC0. Se hacen con `handoff/tools/telas/hornea.py` y `baja.py`. `Laid::cut_to` extiende cada prenda como un patrón para que el hilo mida igual en todas partes.
+- **Material de una foto**: `picture.py cloth` (`skills/sculta-anime/scripts/cloth.py` y `cloth.json`, que hace `handoff/tools/telas/aprende.py`).
+- **Editor**: la tela en vivo es la del motor (`sim/live.rs`; `cloth.js` solo manda los huesos y coloca la respuesta).
+- **`.vrm`**: huesos también en faldas largas (`hang_…`, que giran con los muslos) y mangas anchas (`sleeve_…`); los pliegues van en la malla (`laid_in_folds`).
+- **Fallos viejos arreglados de paso**: cuello de las camisetas, bufanda hundida en el suéter, cuello de camisa con dientes bajo el abrigo, y los hilos estirados de capa, faldón y mangas de kimono (las caras del canto pisaban toda la imagen: `maps::placed`).
+- **Velocidad**: túnica y vestido medieval se pintan tres veces más rápido, y la skill hace la imagen, la cara y el archivo en procesadores distintos cuando sobran.
+
+**Lo que queda flojo:**
+
+- Kimono con pasos muy abiertos en un `.vrm`: la pantorrilla de atrás asoma.
+- `picture.py cloth` acierta en cuero, mezclilla y punto; en telas finas y lisas casi nunca, y en dibujos no hay hilos que ver: decide por la prenda.
+- La página no se ha probado en un teléfono de verdad, solo emulado.
+
+@@PRUEBAS@@
+
+**Al mirar ropa:** `S/lab/examples/trama` dice si el hilo mide lo que debe en cada prenda (tiene que dar 1.00), `hunde` a qué distancia queda una prenda de la de abajo, `cine` cuánto aprieta según `fit=`, `calma` cuánto tarda en asentarse en vivo, `cuanto` lo que tarda cada prenda. Conviene mirar siempre capas y kimonos con forro de otro color: los cruces solo se ven así.
 
 ### Ronda 27: tela con física, mapas de la ropa, luz de estudio y piel con profundidad (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
 
@@ -641,10 +672,12 @@ Si se cambia código Rust hay que recompilar `wasm/sculta.wasm` (`npm run build:
 | `fit.rs` | Pone el cuerpo bajo la ropa: `under`, `dent`, `over` |
 | `character.rs` | Montaje de las piezas (`built`), `settled`, muelles de busto y pelo, expresiones |
 | `cloth.rs` | Toda la ropa: `form` (caída), `shell` (torso y mangas), `SKIRT` |
-| `sim.rs` | La tela que cae: hilos, capas, choques y topes |
-| `fabric.rs`, `cloth/relief.rs`, `maps.rs` | Las doce telas; relieve de hilos y costuras; mapas de alturas, normales y oclusión |
+| `sim.rs`, `sim/live.rs` | La tela que cae: capas, choques y topes; la misma, en vivo para el editor |
+| `weft.rs`, `cage.rs`, `fits.rs` | Cómo se estira y dobla cada tela; las redes ligeras; cómo queda cada prenda y su tensión |
+| `weave.rs`, `data/cloth.bin` | Las telas escaneadas |
+| `fabric.rs`, `cloth/relief.rs`, `maps.rs` | Las diecisiete telas; relieve de hilos y costuras; mapas de alturas, normales y oclusión |
 | `light.rs`, `stuff.rs` | Luz de estudio, piel con profundidad y desplazamiento en las imágenes; cómo es cada material |
-| `dangle.rs`, `png.rs` | Huesos de faldas y capas en el archivo; PNG pequeños |
+| `dangle.rs`, `png.rs` | Huesos de faldas, capas y mangas anchas en el archivo; PNG pequeños |
 | `still.rs` | Lo que el editor pide cuando nadie toca nada: mapas y foto final |
 | `cloth/drawn.rs`, `weave.rs`, `trims.rs`, `layers.rs`, `kimono.rs`, `coat.rs`, `medieval.rs` | Tops de cualquier escote y vestidos; telas; volantes, lazos, botones; chaquetas, capa y delantal; kimono; abrigo; ropa medieval |
 | `worn.rs`, `worn/limbs.rs` | Lo que se lleva además de la ropa: en la cabeza (`Seat`, `Press`), y en cuello, manos y espalda |
@@ -725,4 +758,4 @@ npm test
 
 ## 9. Mensaje para pegar en el chat nuevo
 
-> Continúa el proyecto Moldir (repositorio `lucasliconaguilar-hash/Moldir`) en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas) y 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.
+> Continúa el proyecto Moldir (repositorio `lucasliconaguilar-hash/Moldir`) en la rama `god`. Lee entero `handoff/HANDOFF.md` y síguelo. Las rondas 25 (las herramientas de VRoid Studio en Rust y el editor web nuevo), 26 (pelo, ropa y texturas), 27 (tela con física, mapas de la ropa, luz de estudio y piel con profundidad) y 28 (ropa que se comporta como la real) están hechas y sin revisar, igual que las rondas 22 a 24: pregúntame primero qué vi y corrige eso. Los cuerpos, los ojos y el pelo aprobados no se rehacen, solo se ajustan. No abras ni me enseñes en el chat ninguna imagen del cuerpo sin ropa. Cuando llegues a 800k de contexto, haz el relevo como dice la regla del archivo.

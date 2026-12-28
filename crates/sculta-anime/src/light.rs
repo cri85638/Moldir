@@ -615,7 +615,8 @@ fn raised(g: &Mesh, high: &crate::paint::Image, deep: f64, view: &View, [w, h]: 
         return None;
     }
     let mut out = Mesh { skin: Vec::new(), quads: Vec::new(), ..g.clone() };
-    let lift = |uv: [f64; 2]| (high.sample(uv[0], uv[1])[0] - 0.5) * deep;
+    // Hardly inwards: cloth is thin, and its lining or what is worn under it would look through.
+    let lift = |uv: [f64; 2]| ((high.sample(uv[0], uv[1])[0] - 0.5) * deep).max(-0.0006);
     // Where two parts of the picture meet nothing moves, or the cloth would gape there.
     let key = |i: usize| { let p = g.pos[i]; [p.x, p.y, p.z].map(|c| (c * 1e5).round() as i64) };
     let mut first: std::collections::HashMap<[i64; 3], (usize, bool)> = std::collections::HashMap::with_capacity(g.pos.len());

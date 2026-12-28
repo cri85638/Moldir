@@ -599,6 +599,8 @@ impl Sim {
             c.spread();
             // A point of the cloth is outside of all of it; now no point of it may look through the cloth.
             for u in under.iter_mut().filter(|u| !u.pleats) { let nrm = ways(&u.x, &u.outer); rest[0].tuck(&u.rest, &mut u.x, &nrm) }
+            // The other way round for a shirt that is tucked into a skirt or trousers.
+            for u in under.iter().filter(|u| matches!(u.name, "skirt" | "trousers") && !u.pleats) { let c = &mut rest[0]; let nrm = ways(&c.x, &c.outer); u.tuck(&c.rest, &mut c.x, &nrm) }
         }
     }
 
@@ -613,11 +615,12 @@ impl Sim {
     }
 
     /// Where all corners of the pieces are now, the garments first and then what is sewn on them, with the
-    /// number of each part.
-    fn placed(&self) -> Vec<(usize, Vec<F>)> {
+    /// number of each part. With `well` no lining looks out through a sharp fold, which takes a while to see to.
+    fn placed(&self, well: bool) -> Vec<(usize, Vec<F>)> {
         let mut out: Vec<(usize, Vec<F>)> = Vec::new();
         for c in &self.sheets {
-            let x = c.whole();
+            let mut x = c.whole();
+            if well { c.line(&mut x) }
             out.push((c.part, c.of.iter().map(|i| x[*i as usize]).collect()));
         }
         let turns: Vec<[Vec<F>; 2]> = self.sheets.iter().map(Sheet::sides).collect();
@@ -645,7 +648,7 @@ impl Sim {
 
     /// The pieces as they lie now: the number of each part, and its mesh with places and normals.
     pub fn pieces(&self, m: &Model) -> Vec<(usize, Mesh)> {
-        self.placed()
+        self.placed(true)
             .into_iter()
             .map(|(part, x)| {
                 let old = self.sheets.iter().find(|c| c.part == part).map_or(&m.parts[part].mesh, |c| &c.mesh);
@@ -1209,8 +1212,11 @@ impl Sheet {
         let (own, cut) = (ways(&self.x, &self.outer), ways(&self.rest, &self.outer));
         let mut rim = vec![false; self.x.len()];
         self.rim.iter().for_each(|r| rim[r.0 as usize] = true);
+        // Thick cloth over other clothes: more may have come through, and it has to lie deeper.
+        let coat = self.name.starts_with("coat");
+        let (far, deep) = if coat { (0.016_f32, 0.0035) } else { (0.008_f32, 0.0010) };
         for i in 0..x.len() {
-            let (mut best, mut on) = (0.008_f32, None);
+            let (mut best, mut on) = (far, None);
             boxes.near(x[i], best, |t| {
                 let q = self.outer[t as usize].map(|j| self.x[j as usize]);
                 let k = nearest(x[i], q[0], q[1], q[2]);
@@ -1220,16 +1226,16 @@ impl Sheet {
             let Some((t, k)) = on else { continue };
             let ids = self.outer[t as usize].map(|j| j as usize);
             // Beside an edge it comes out from under it, and what is tucked in lies below.
-            if (0..3).all(|j| k[j] < 1e-3 || rim[ids[j]]) || ids.iter().any(|j| self.room[*j] <= 0.0015) { continue }
+            if (0..3).all(|j| k[j] < 1e-3 || rim[ids[j]]) { continue }
             let n = (own[ids[0]] * k[0] + own[ids[1]] * k[1] + own[ids[2]] * k[2]).unit();
             if n.dot(nrm[i]) < 0.35 { continue }
             let at = self.x[ids[0]] * k[0] + self.x[ids[1]] * k[1] + self.x[ids[2]] * k[2];
-            let out = (x[i] - at).dot(n) + 0.0010;
+            let out = (x[i] - at).dot(n) + deep;
             if out <= 0.0 { continue }
             // What is cut to lie over it, as a waistband over a shirt, stays there.
             let was = self.rest[ids[0]] * k[0] + self.rest[ids[1]] * k[1] + self.rest[ids[2]] * k[2];
             let up = cut[ids[0]] * k[0] + cut[ids[1]] * k[1] + cut[ids[2]] * k[2];
-            if (rest[i] - was).dot(up) < 0.0 { x[i] -= n * out }
+            if coat || (rest[i] - was).dot(up) < 0.0 { x[i] -= n * out }
         }
     }
 
@@ -1295,6 +1301,23 @@ impl Sheet {
         let turns = self.sides();
         for (i, t, k) in &self.lining { x[*i as usize] = self.bear(&turns, *t, *k, self.s[*i as usize]) }
         x
+    }
+
+    /// Brings what looks out of its lining back behind it.
+    fn line(&self, x: &mut [F]) {
+        if self.lining.is_empty() { return }
+        let (boxes, nrm) = (Boxes::new(&self.x, &self.outer, 0.030), ways(&self.x, &self.outer));
+        let mut rim = vec![false; self.x.len()];
+        self.rim.iter().for_each(|r| rim[r.0 as usize] = true);
+        for (i, own, _) in &self.lining {
+            let p = x[*i as usize];
+            let Some(t) = near_cloth(&boxes, &self.x, &nrm, &self.outer, p, 0.012) else { continue };
+            let face = self.outer[t as usize];
+            let (k, n, d) = off(&self.x, &nrm, face, p);
+            // Not where it is turned in at an edge, nor what lies in a fold beside another one.
+            if d < -0.0008 || (0..3).all(|j| k[j] < 1e-3 || rim[face[j] as usize]) || n.dot(nrm[self.outer[*own as usize][0] as usize]) < 0.3 { continue }
+            x[*i as usize] = p - n * (d + 0.0012);
+        }
     }
 
     /// The face of the skin of its own limb that is nearest to a point.

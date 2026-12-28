@@ -99,6 +99,7 @@ The tool measures the garment underneath. **What is worn over it, sewn on it or 
 
 | You see | Write |
 | --- | --- |
+| What it is made of, when the picture is a photo or shows the weave | `picture cloth PICTURE x,y --wear skirt` on a flat, evenly lit spot, then `fabric=` with what it names; below 45 % trust your eyes: shine, folds and how it hangs |
 | Puffed or full sleeves | the same garment again with `sleeves="puff"` or `puff=0.4` to `1.6` |
 | A ruffle at the hem, a tiered skirt, frills at neck, cuffs or down the front | `wear("ruffles", at="hem|tiers|neck|cuffs|front", color=, size=)`; it hangs below the hem, so shorten the skirt by as much |
 | A sash or a wide belt with a bow, a bow on the chest or the skirt | `wear("sash", at="back|side|front|plain")`, `wear("ribbon", at="chest|waist|back|hem")` |

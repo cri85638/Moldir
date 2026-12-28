@@ -499,10 +499,10 @@ impl Tailor<'_> {
         let a = match t.at { Place::Plain => return, Place::Front => 0.0, Place::Side => 0.95, _ => PI };
         let s = 0.5 * (low + high);
         // Clear of the wide sleeves that hang beside it.
-        let p = lies(a, s, if wrap.is_some() { 0.030 } else { 0.012 });
+        let p = lies(a, s, if wrap.is_some() { 0.034 } else { 0.012 });
         let n = v(a.sin(), 0.0, a.cos());
         // Between the wide sleeves of a kimono there is less room.
-        let size = f.g(if wrap.is_some() { 0.053 } else if t.at == Place::Back { 0.082 } else { 0.050 }) * t.size;
+        let size = f.g(if wrap.is_some() { 0.056 } else if t.at == Place::Back { 0.082 } else { 0.050 }) * t.size;
         let hem = if skirt.is_some() { self.outfit.hem } else { 0.45 };
         let long = (0.55 * (band - hem)).clamp(0.05, 0.22);
         // Over rows of ruffles it lies further out.
