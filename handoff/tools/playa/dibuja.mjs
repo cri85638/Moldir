@@ -128,3 +128,5 @@ D.bandeaurojo = () => D.bandeau().replaceAll(C.coral, C.red);
 // Teñido en espiral: brazos de color que giran desde el centro.
 export const espiral = (cx, cy, R) => { const cols = ['#ffd45e', '#ff7f8f', '#a997e0', '#5bb8e8', '#7fd6a8'], n = 10, tw = 2.5, at = (a, r) => { const t = a + tw * r / R * 1.6; return `${(cx + r * Math.cos(t)).toFixed(1)} ${(cy + r * Math.sin(t)).toFixed(1)}`; }; return `<g filter="url(#tinte)">` + Array.from({ length: n }, (_, k) => { const a = k / n * 2 * Math.PI, b = a + 2 * Math.PI / n * 1.04, up = [], dn = []; for (let r = 0; r <= R; r += R / 24) { up.push(at(a, r)); dn.unshift(at(b, r)); } return `<path d="M${up.join('L')}L${dn.join('L')}Z" fill="${cols[k % 5]}"/>`; }).join('') + Array.from({ length: n }, (_, k) => { const a = k / n * 2 * Math.PI, up = []; for (let r = 6; r <= R; r += R / 24) up.push(at(a, r)); return `<path d="M${up.join('L')}" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/>`; }).join('') + '</g>'; };
 export default D; export { C, cloth as tela };
+
+export { seg, str, both, cord, cords, pair, dark, bow, drawcord, hib, leaf, P, INK, backOf, SHORT, slim };
