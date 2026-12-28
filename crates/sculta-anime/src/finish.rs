@@ -149,12 +149,12 @@ pub fn apply(m: &mut Model, tones: &[Tone], layers: &[Layer], looks: &[Finish]) 
     if looks.is_empty() {
         return;
     }
-    m.lights.resize(m.toons.len(), Light::default());
+    m.lights = (0..m.toons.len()).map(|t| m.light(t)).collect();
     for (t, light) in m.toons.iter_mut().zip(&mut m.lights) {
         // What is said last about a measure counts, and more about one piece than about all.
         let mut own: Vec<&Finish> = looks.iter().filter(|f| belongs(t.name, &f.on)).collect();
         own.sort_by_key(|f| if f.on == "all" { 0 } else if f.on == t.name { 2 } else { 1 });
-        let (mut rim, mut rim_color, mut glow, mut glow_color) = (0.0, [1.0; 3], 0.0, None);
+        let (mut rim, mut rim_color, mut glow, mut glow_color) = (None, [1.0; 3], 0.0, None);
         for f in own {
             if let Some(k) = f.line { t.line *= k }
             if let Some(c) = f.ink { t.ink = c }
@@ -166,13 +166,13 @@ pub fn apply(m: &mut Model, tones: &[Tone], layers: &[Layer], looks: &[Finish]) 
             }
             if let Some(k) = f.shift { light.shift = k }
             if let Some(k) = f.soft { light.soft = k }
-            if let Some(k) = f.rim { rim = k }
+            if let Some(k) = f.rim { rim = Some(k) }
             if let Some(c) = f.rim_color { rim_color = c }
             if let Some(k) = f.rim_width { light.narrow = 14.0 * (1.2f64 / 14.0).raised(k) }
             if let Some(k) = f.glow { glow = k }
             if let Some(c) = f.glow_color { glow_color = Some(c) }
         }
-        light.rim = rim_color.map(|c| c * rim);
+        if let Some(k) = rim { light.rim = rim_color.map(|c| c * k) }
         if glow > 0.0 {
             light.glow = glow_color.unwrap_or_else(|| t.image.average()).map(|c| c * glow);
         }
@@ -211,6 +211,9 @@ pub fn canvas_of(m: &mut Model, k: usize) -> Canvas {
             s.1 = from.iter().map(|i| s.1[*i as usize]).collect();
         }
         m.parts[k].mesh = new;
+        if let Some(Some(k)) = m.maps.get(t).cloned() {
+            m.maps[t] = Some(crate::maps::Maps { height: canvas::spread(&mesh, &k.height).1, occlusion: canvas::spread(&mesh, &k.occlusion).1 });
+        }
         m.toons[t].image = picture;
     }
     let (mesh, image) = (&m.parts[k].mesh, &m.toons[t].image);

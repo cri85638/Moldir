@@ -41,7 +41,7 @@ pub struct Part {
 }
 
 /// Parts, the words they start with and their keywords.
-pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
+pub const KINDS: [(&str, &[&str], &[&str]); 38] = [
     ("body", &BUILD_NAMES, &["height", "heads", "legs", "shoulders", "chest", "bust", "waist", "hips", "glutes", "muscle", "arms", "arm_width", "leg_width", "hands", "feet", "neck", "sway", "male", "skin", "under", "nails"]),
     ("tan_lines", &["bikini", "none"], &["color"]),
     ("head", &["soft"], &["width", "depth", "crown", "cheeks", "jaw", "chin", "point", "ears", "elf", "blush", "hatch"]),
@@ -78,6 +78,7 @@ pub const KINDS: [(&str, &[&str], &[&str]); 37] = [
     ("joint", &["none", "head", "neck", "spine", "chest", "hips", "leftUpperArm", "leftLowerArm", "leftHand", "leftUpperLeg", "leftLowerLeg", "leftFoot"], &["x", "y", "z"]),
     ("reach", &crate::reach::GRIPS, &["at"]),
     ("photo", &[], &["look", "background", "light", "shadow", "soft", "skin", "shine", "rim", "occlusion", "relief", "floor", "light_color", "strength", "fill", "bloom", "bloom_from", "bloom_color", "lens"]),
+    ("drape", &["none", "quick", "fine", "usual"], &["wind", "folds", "weight"]),
     ("file", &[], &crate::file::KEYS),
 ];
 
@@ -1065,6 +1066,21 @@ impl Character {
                 numbers(part, &mut [("shadow", &mut o.shadow, 0.0, 1.5), ("soft", &mut o.soft, 0.2, 4.0), ("skin", &mut o.skin, 0.0, 3.0), ("shine", &mut o.shine, 0.0, 3.0), ("rim", &mut o.rim, 0.0, 3.0), ("occlusion", &mut o.occlusion, 0.0, 1.5), ("relief", &mut o.relief, 0.0, 3.0), ("strength", &mut o.strength, 0.0, 3.0), ("fill", &mut o.fill, 0.0, 3.0), ("bloom", &mut o.bloom, 0.0, 3.0), ("bloom_from", &mut o.bloom_from, 0.0, 1.0), ("lens", &mut o.lens, 0.0, 100.0)])?;
                 paint("light_color", &mut o.light_color)?;
                 paint("bloom_color", &mut o.bloom_color)
+            }
+            "drape" => {
+                let d = &mut self.drape;
+                match name {
+                    None => d.on = true,
+                    Some("none") => d.on = false,
+                    Some(n) => (d.on, d.fine_always) = (true, match n { "fine" => Some(true), "quick" => Some(false), _ => None }),
+                }
+                match get("wind") {
+                    None => {}
+                    // Told in the scene, in metres a second and second.
+                    Some(Arg::Points(p)) if p.len() == 1 && p[0].iter().all(|c| c.abs() <= 60.0) => d.wind = [p[0][0], p[0][2], -p[0][1]],
+                    Some(_) => return Err("wind= takes (x, y, z), how hard it blows towards the character's left, its back and up, each up to 60; 9.8 is as strong as weight".into()),
+                }
+                numbers(part, &mut [("folds", &mut d.folds, 0.0, 2.5), ("weight", &mut d.weight, 0.2, 4.0)])
             }
             "layer" | "brush" | "erase" | "blur" | "bucket" | "sticker" => self.painted(part),
             "tone" => {

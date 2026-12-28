@@ -31,6 +31,7 @@ pub mod model;
 pub mod paint;
 pub mod parts;
 pub mod photo;
+pub mod png;
 pub mod pose;
 pub mod reach;
 pub mod seen;

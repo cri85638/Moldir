@@ -2,6 +2,7 @@
 //! how rough they feel. The colours are in their pictures already.
 
 use crate::mesh::Mesh;
+use crate::finish::Light;
 use crate::maps::Maps;
 use crate::model::{Model, Toon};
 use crate::paint::{Image, Rgb};
@@ -63,6 +64,19 @@ impl Stuff {
             "buckle" | "hair_gold" | "clasp" | "earrings" | "hat_buckle" | "necklace" => Self::METAL,
             "buttons" | "glasses" | "hair_pearls" | "horns" | "hairpins" => Self::GLOSS,
             _ => Self::CLOTH,
+        }
+    }
+
+    /// How a viewer with two tones is to draw it: cloth and skin turn to shade more softly than the
+    /// rest, and skin has a warm light along its edge.
+    pub fn viewed(&self) -> Light {
+        let l = Light::default();
+        if self.flat || self.face || self.hair {
+            l
+        } else if self.skin > 0.0 {
+            Light { soft: 0.22, shift: -0.02, rim: [0.10, 0.045, 0.035], narrow: 3.6, ..l }
+        } else {
+            Light { soft: 0.75 * self.edge, shift: -0.04, ..l }
         }
     }
 

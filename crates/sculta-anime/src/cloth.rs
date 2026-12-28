@@ -1565,6 +1565,7 @@ impl Tailor<'_> {
         // Wide legs end side by side, not one in the other.
         let crotch = f.y(0.50);
         m.pos.iter_mut().filter(|p| p.y < crotch).for_each(|p| p.x = p.x.max(0.0015));
+        m.close_rings(0.5);
         let mut m = m.both_sides();
         self.weigh(&mut m);
         self.leg_by_leg(&mut m, crotch);

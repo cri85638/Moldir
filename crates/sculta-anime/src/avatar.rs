@@ -25,6 +25,14 @@ pub struct Figure {
     stand: crate::pose::Pose,
     /// What it was made from, so that it can be changed part by part later.
     pub design: Design,
+    /// Bent into its pose, whole and before it is put in its place in the scene.
+    bent: Model,
+    /// Which parts are shown, where it stands and how far it is turned.
+    show: String,
+    place: (Vec3, f64),
+    /// The same with clothes that have fallen, once somebody looks: in haste, and with all their folds.
+    fallen: [std::sync::OnceLock<Model>; 2],
+    baked: std::sync::OnceLock<Vec<Option<crate::maps::Baked>>>,
 }
 
 /// Everything a character is made of.
@@ -57,6 +65,19 @@ fn to_scene(p: Vec3) -> Vec3 {
     v(p.x, -p.z, p.y)
 }
 
+/// Leaves out what is not to be shown and puts the rest where it stands in the scene.
+fn put(mut m: Model, show: &str, (at, turn): (Vec3, f64)) -> Result<Model, String> {
+    parts::keep(&mut m, show)?;
+    let (s, c) = turn.to_radians().sin_cos();
+    let spin = |p: Vec3| v(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
+    for p in &mut m.parts {
+        p.mesh.pos.iter_mut().for_each(|p| *p = spin(*p) + at);
+        p.mesh.nrm.iter_mut().for_each(|n| *n = spin(*n));
+    }
+    m.bones.iter_mut().for_each(|b| b.at = spin(b.at) + at);
+    Ok(m)
+}
+
 impl Figure {
     pub fn new(design: Design, look: &Look) -> Result<Self, String> {
         let c = &design.character;
@@ -73,18 +94,27 @@ impl Figure {
             }
         }
         let asked = parts::Stand { pose: &design.pose, face: &design.face, grips: &grips, hands: [&design.hands[0], &design.hands[1]], look: design.look, joints: &c.joints, taken: &c.grips };
-        let (mut shown, stand) = parts::standing(&rest, &asked)?;
-        parts::keep(&mut shown, look.show)?;
-        let (at, turn) = (look.at, look.turn);
-        let (s, c) = turn.to_radians().sin_cos();
-        let spin = |p: Vec3| v(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
-        let at = from_scene(at);
-        for p in &mut shown.parts {
-            p.mesh.pos.iter_mut().for_each(|p| *p = spin(*p) + at);
-            p.mesh.nrm.iter_mut().for_each(|n| *n = spin(*n));
+        let (bent, stand) = parts::standing(&rest, &asked)?;
+        let place = (from_scene(look.at), look.turn);
+        let shown = put(bent.clone(), look.show, place)?;
+        Ok(Self { rest, shown, stand, design, bent, show: look.show.into(), place, fallen: Default::default(), baked: Default::default() })
+    }
+
+    /// The posed character with its clothes as they hang, lie and fold in the pose. Large pictures and
+    /// close-ups take the time that fine folds need.
+    pub fn dressed(&self, fine: bool) -> &Model {
+        let how = &self.design.character.drape;
+        if !how.on || !matches!(self.show.as_str(), "all" | "clothes") {
+            return &self.shown;
         }
-        shown.bones.iter_mut().for_each(|b| b.at = spin(b.at) + at);
-        Ok(Self { rest, shown, stand, design })
+        let fine = how.fine_always.unwrap_or(fine);
+        self.fallen[usize::from(fine)].get_or_init(|| {
+            let c = &self.design.character;
+            let mut m = self.bent.clone();
+            let how = crate::sim::Drape { edge: if fine { how.edge } else { 0.0 }, ..*how };
+            crate::sim::drape(&self.rest, &c.wall(), &self.stand, &mut m, &how, &c.feels());
+            put(m, &self.show, self.place).unwrap_or_else(|_| self.shown.clone())
+        })
     }
 
     pub fn triangles(&self) -> usize {
@@ -103,7 +133,20 @@ impl Figure {
         if o.track {
             self.design.character.track(&mut m);
         }
+        // One picture for everything has no room for maps.
+        if o.maps && o.atlas == 0 {
+            m.baked = self.maps().clone();
+        }
         crate::slim::slimmed(m, o)
+    }
+
+    /// The maps of its clothes, with the folds they fall into when it stands at ease.
+    pub fn maps(&self) -> &Vec<Option<crate::maps::Baked>> {
+        self.baked.get_or_init(|| {
+            let c = &self.design.character;
+            let folds = if c.drape.on { crate::sim::folds(&self.rest, &c.wall(), &c.drape, &c.feels()) } else { Vec::new() };
+            crate::maps::baked(&self.rest, &folds)
+        })
     }
 
     /// What a page needs to show it: no face tracking, a picture for every piece, VRM 1.0.
@@ -272,10 +315,11 @@ impl Avatar for Figure {
     }
 
     fn picture(&self, others: &[&dyn Avatar], props: &[&PolyMesh], view: &str, size: usize) -> Option<Vec<u8>> {
+        let fine = size >= 600 || view.contains('@');
         if others.is_empty() && props.is_empty() {
-            return toon::png_in(&self.shown, &self.design.character.photo, view, size, true);
+            return toon::png_in(self.dressed(fine), &self.design.character.photo, view, size, true);
         }
-        let mut all = self.shown.clone();
+        let mut all = self.dressed(fine).clone();
         all.lights.resize(all.toons.len(), Light::default());
         all.stuffs.resize(all.toons.len(), None);
         all.maps.resize(all.toons.len(), None);
@@ -290,7 +334,7 @@ impl Avatar for Figure {
             }
         };
         for o in others {
-            let o = &o.as_any().downcast_ref::<Self>()?.shown;
+            let o = o.as_any().downcast_ref::<Self>()?.dressed(fine);
             add(o.parts.iter().map(|p| (p.clone(), o.toons[p.toon].clone(), o.light(p.toon), o.stuffs.get(p.toon).copied().flatten(), o.map(p.toon).cloned())).collect());
         }
         for p in props {

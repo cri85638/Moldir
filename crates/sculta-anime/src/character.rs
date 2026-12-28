@@ -48,6 +48,8 @@ pub struct Character {
     /// the like that are taken somewhere.
     pub joints: Vec<(String, [f64; 3])>,
     pub grips: Vec<(String, Vec3)>,
+    /// How the clothes fall in pictures.
+    pub drape: crate::sim::Drape,
     pub photo: Photo,
     /// Things worn that were moved by hand.
     pub places: Vec<(&'static str, Place)>,
@@ -146,6 +148,7 @@ impl Default for Character {
             faces: Vec::new(),
             joints: Vec::new(),
             grips: Vec::new(),
+            drape: crate::sim::Drape::default(),
             photo: Photo::default(),
             places: Vec::new(),
             file: FileOptions::default(),
@@ -334,12 +337,18 @@ impl Character {
         m
     }
 
-    /// How the cloth of a piece feels, for whoever lets it fall.
-    pub fn feel(&self, name: &str) -> crate::sim::Feel {
+    /// How the cloth of each piece feels, for whoever lets it fall.
+    pub fn feels(&self) -> impl Fn(&str) -> crate::sim::Feel + '_ {
         let c = self.settled();
         let fig = Figure::new(c.shape);
-        let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() };
-        tailor.made_of(name).map_or(crate::sim::Feel::COTTON, Fabric::feel)
+        let k = self.drape;
+        move |name| {
+            let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &[], outfit: &c.outfit, bench: Default::default() };
+            let mut f = tailor.made_of(name).map_or(crate::sim::Feel::COTTON, Fabric::feel);
+            f.full = f.full.map(|v| v * k.folds as f32);
+            f.weight *= k.weight as f32;
+            f
+        }
     }
 
     /// The whole skin at rest, also what clothes hide: cloth is kept out of it. Nobody sees it, and no

@@ -317,9 +317,14 @@ impl Image {
     }
 
     pub fn png(&self) -> &[u8] {
-        self.data.png.get_or_init(|| match &self.data.alpha {
-            None => sculta_core::render::png_from_rgb(self.w, self.h, self.data.px.concat()),
-            Some(_) => sculta_core::render::png_from_rgba(self.w, self.h, &self.pixels()),
+        self.data.png.get_or_init(|| {
+            let d = &self.data;
+            match &d.alpha {
+                // A picture without colours needs a third of the room.
+                None if d.px.iter().all(|p| p[0] == p[1] && p[1] == p[2]) => crate::png::encode(self.w, self.h, 1, &d.px.iter().map(|p| p[0]).collect::<Vec<_>>()),
+                None => crate::png::encode(self.w, self.h, 3, d.px.as_flattened()),
+                Some(_) => crate::png::encode(self.w, self.h, 4, self.pixels().as_flattened()),
+            }
         })
     }
 

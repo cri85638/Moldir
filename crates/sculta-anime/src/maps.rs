@@ -3,8 +3,10 @@
 //! furrows keep out (its occlusion map). All of them come from one picture of heights, which is
 //! painted by the same hand as the colours.
 
-use crate::mesh::{Far, Mesh};
+use crate::mesh::{ramp, Far, Mesh};
+use crate::model::Model;
 use crate::paint::Image;
+use sculta_core::math::Vec3;
 
 /// Metres between black and white in a picture of heights.
 pub const DEEP: f64 = 0.0050;
@@ -56,26 +58,155 @@ impl Maps {
         let occlusion = Image::from_rgba(w, h, z.iter().zip(near.iter().zip(&far)).map(|(z, (a, b))| grey(1.0 - 3.2 * (a - z).max(0.0) - 2.2 * (b - z).max(0.0))).collect());
         Self { height, occlusion }
     }
+}
 
-    /// The way the surface leans, as files hold it: red to the right of the picture, green up, blue out
-    /// of it. `size` is how many metres a whole picture is wide and high on the garment.
-    pub fn normal(&self, size: [f64; 2], much: f64) -> Image {
-        let (w, h) = (self.height.w, self.height.h);
-        let z: Vec<f64> = self.height.pixels().iter().map(|p| f64::from(p[0]) / 255.0 * DEEP * much).collect();
+/// The maps of a garment as a file holds them.
+#[derive(Debug, Clone)]
+pub struct Baked {
+    /// Red to the right of the picture, green up, blue out of it.
+    pub normal: Image,
+    /// Bump and displacement: grey is the surface itself.
+    pub height: Image,
+    /// Metres between its black and its white.
+    pub deep: f64,
+    pub occlusion: Image,
+}
+
+/// Lays numbers that the corners of a mesh have over its picture; `none` where it does not reach.
+fn laid(g: &Mesh, z: &[f32], w: usize, h: usize, none: f32) -> Vec<f32> {
+    let (mut out, mut set) = (vec![none; w * h], vec![false; w * h]);
+    for t in g.triangles() {
+        let q = t.map(|i| { let u = g.uv[i as usize]; [f64::from(u[0]) * w as f64 - 0.5, (1.0 - f64::from(u[1])) * h as f64 - 0.5] });
+        let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+        if area.abs() < 1e-9 {
+            continue;
+        }
+        let end = |k: usize, f: fn(f64, f64) -> f64| q.iter().map(|c| c[k]).reduce(f).unwrap_or(0.0);
+        for y in (end(1, f64::min) - 1.0).ceil() as i64..=(end(1, f64::max) + 1.0).floor() as i64 {
+            for x in (end(0, f64::min) - 1.0).ceil() as i64..=(end(0, f64::max) + 1.0).floor() as i64 {
+                if y < 0 || y >= h as i64 { continue }
+                let p = [x as f64, y as f64];
+                let k = [0, 1, 2].map(|i| { let (a, b) = (q[(i + 1) % 3], q[(i + 2) % 3]); ((a[0] - p[0]) * (b[1] - p[1]) - (a[1] - p[1]) * (b[0] - p[0])) / area });
+                if k.iter().any(|k| *k < -0.35) { continue }
+                let i = y as usize * w + x.rem_euclid(w as i64) as usize;
+                let inside = k.iter().all(|k| *k >= 0.0);
+                if inside || !set[i] { (out[i], set[i]) = ((0..3).map(|c| k[c] as f32 * z[t[c] as usize]).sum(), true) }
+            }
+        }
+    }
+    // What no face covers takes after its neighbours.
+    for _ in 0..6 {
+        let old = (out.clone(), set.clone());
+        for i in (0..w * h).filter(|i| !old.1[*i]) {
+            let (x, y) = (i % w, i / w);
+            if let Some(j) = [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)].into_iter().filter(|(a, b)| *a < w && *b < h).map(|(a, b)| b * w + a).find(|j| old.1[*j]) { (out[i], set[i]) = (old.0[j], true) }
+        }
+    }
+    out
+}
+
+/// How open every corner of every piece is, 0 to 1: how far off the next thing stands before it.
+pub fn open(m: &Model) -> Vec<Vec<f32>> {
+    const STEP: f64 = 0.008;
+    let [lo, hi] = m.bounds();
+    let lo = lo - Vec3::new(4.0, 4.0, 4.0) * STEP;
+    let n = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z].map(|l| (l / STEP) as usize + 6);
+    let at = |i: usize, j: usize, k: usize| (k * n[1] + j) * n[0] + i;
+    let mut far = vec![60.0_f32; n[0] * n[1] * n[2]];
+    for p in m.parts.iter().filter(|p| !p.name.starts_with("hair")) {
+        for t in p.mesh.triangles() {
+            let q = t.map(|i| (p.mesh.pos[i as usize] - lo) / STEP);
+            let many = ((q[1] - q[0]).len().max((q[2] - q[0]).len()).max((q[2] - q[1]).len()) * 1.4).ceil().max(1.0) as usize;
+            for a in 0..=many {
+                for b in 0..=many - a {
+                    let (a, b) = (a as f64 / many as f64, b as f64 / many as f64);
+                    let c = q[0] + (q[1] - q[0]) * a + (q[2] - q[0]) * b;
+                    far[at(c.x as usize, c.y as usize, c.z as usize)] = 0.0;
+                }
+            }
+        }
+    }
+    // How many boxes off the nearest full one is, there and back.
+    let (one, two, three) = (1.0_f32, 1.414, 1.732);
+    let mut ways: Vec<([i64; 3], f32)> = Vec::new();
+    for (k, j, i) in (-1..=0).flat_map(|k| (-1..=1).flat_map(move |j| (-1..=1).map(move |i| (k, j, i)))) {
+        if (k, j, i) < (0, 0, 0) { ways.push(([i, j, k], [one, one, two, three][(i * i + j * j + k * k) as usize])) }
+    }
+    for back in [false, true] {
+        let s = if back { -1 } else { 1 };
+        for c in 0..far.len() {
+            let c = if back { far.len() - 1 - c } else { c };
+            let p = [(c % n[0]) as i64, (c / n[0] % n[1]) as i64, (c / n[0] / n[1]) as i64];
+            for (d, l) in &ways {
+                let q = [0, 1, 2].map(|a| p[a] + s * d[a]);
+                if (0..3).all(|a| q[a] >= 0 && q[a] < n[a] as i64) { far[c] = far[c].min(far[at(q[0] as usize, q[1] as usize, q[2] as usize)] + l) }
+            }
+        }
+    }
+    let dist = |p: Vec3| {
+        let q = (p - lo) / STEP - Vec3::new(0.5, 0.5, 0.5);
+        let c = [q.x, q.y, q.z].map(|v| v.max(0.0));
+        let i = [0, 1, 2].map(|a| (c[a] as usize).min(n[a] - 2));
+        let f = [0, 1, 2].map(|a| (c[a] - i[a] as f64).min(1.0) as f32);
+        let g = |a: usize, b: usize, c: usize| far[at(i[0] + a, i[1] + b, i[2] + c)];
+        let x = |b: usize, c: usize| g(0, b, c) * (1.0 - f[0]) + g(1, b, c) * f[0];
+        let y = |c: usize| x(0, c) * (1.0 - f[1]) + x(1, c) * f[1];
+        f64::from(y(0) * (1.0 - f[2]) + y(1) * f[2]) * STEP
+    };
+    m.parts
+        .iter()
+        .map(|p| {
+            p.mesh
+                .pos
+                .iter()
+                .zip(&p.mesh.nrm)
+                .map(|(q, n)| {
+                    let shut: f64 = [(0.022, 0.26), (0.045, 0.32), (0.080, 0.42)].iter().map(|(d, k)| k * ((d - STEP - dist(*q + *n * *d)) / d).clamp(0.0, 1.0)).sum();
+                    (1.0 - 0.60 * ramp(0.05, 0.75, shut)) as f32
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The maps of every garment for a file: threads and seams, and the folds that the cloth falls into when
+/// the figure stands at ease.
+pub fn baked(m: &Model, folds: &[(usize, Mesh, Vec<f32>)]) -> Vec<Option<Baked>> {
+    let open = open(m);
+    let mut out: Vec<Option<Baked>> = vec![None; m.toons.len()];
+    for (k, part) in m.parts.iter().enumerate() {
+        let Some(map) = m.map(part.toon) else { continue };
+        let (w, h) = (map.height.w, map.height.h);
+        let mut z: Vec<f32> = map.height.pixels().iter().map(|p| (f32::from(p[0]) / 255.0 - 0.5) * DEEP as f32).collect();
+        if let Some((_, g, high)) = folds.iter().find(|f| f.0 == k) {
+            // A net of threads a finger's breadth apart would show in it, so it is evened out.
+            let wide = (w / 170).max(1);
+            let fold = soft(&soft(&laid(g, high, w, h, 0.0), w, h, wide), w, h, wide);
+            z.iter_mut().zip(fold).for_each(|(z, f)| *z += f);
+        }
+        let deep = 2.0 * z.iter().fold(0.0005_f32, |a, z| a.max(z.abs()));
+        let grey = |v: f32| { let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8; [b, b, b, 255] };
+        let height = Image::from_rgba(w, h, z.iter().map(|z| grey(0.5 + z / deep)).collect());
+        let size = spread(&part.mesh);
         let step = [size[0] / w as f64, size[1] / h as f64].map(|s| 2.0 * s.max(1e-6));
-        let at = |i: i64, j: i64| z[j.clamp(0, h as i64 - 1) as usize * w + i.rem_euclid(w as i64) as usize];
-        let px = (0..w * h)
-            .map(|k| {
-                let (i, j) = ((k % w) as i64, (k / w) as i64);
+        let at = |i: i64, j: i64| f64::from(z[j.clamp(0, h as i64 - 1) as usize * w + i.rem_euclid(w as i64) as usize]);
+        let byte = |v: f64| ((0.5 + 0.5 * v) * 255.0).round().clamp(0.0, 255.0) as u8;
+        let normal = (0..w * h)
+            .map(|c| {
+                let (i, j) = ((c % w) as i64, (c / w) as i64);
                 // Rows run down, the picture up.
                 let (x, y) = ((at(i + 1, j) - at(i - 1, j)) / step[0], (at(i, j - 1) - at(i, j + 1)) / step[1]);
                 let l = (1.0 + x * x + y * y).sqrt();
-                let byte = |v: f64| ((0.5 + 0.5 * v) * 255.0).round().clamp(0.0, 255.0) as u8;
                 [byte(-x / l), byte(-y / l), byte(1.0 / l), 255]
             })
             .collect();
-        Image::from_rgba(w, h, px)
+        // Furrows of threads, valleys of folds, and what stands before the cloth.
+        let (near, wide) = (soft(&z, w, h, (w / 340).max(1)), soft(&z, w, h, (w / 60).max(2)));
+        let round = soft(&laid(&part.mesh, &open[k], w, h, 1.0), w, h, (w / 128).max(1));
+        let occlusion = (0..w * h).map(|i| grey((1.0 - 620.0 * (near[i] - z[i]).max(0.0) - 210.0 * (wide[i] - z[i]).max(0.0)).max(0.25) * round[i])).collect();
+        out[part.toon] = Some(Baked { normal: Image::from_rgba(w, h, normal), height, deep: f64::from(deep), occlusion: Image::from_rgba(w, h, occlusion) });
     }
+    out
 }
 
 /// How many metres of a mesh a whole picture covers, to the right and up: the mean over its faces.

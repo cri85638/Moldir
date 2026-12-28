@@ -4,7 +4,7 @@
 //! and two lamps behind that trace the edge. Skin lets some of it in: it comes out a little way off,
 //! red furthest, so that shade has a warm edge, and thin places glow against a lamp.
 
-use crate::mesh::{mix, ramp, smooth, v, Far};
+use crate::mesh::{mix, ramp, smooth, v, Far, Mesh};
 use crate::model::Model;
 use crate::paint::{mix3, tint, Rgb};
 use crate::photo::Photo;
@@ -253,14 +253,21 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
     let order: Vec<&crate::model::Part> = m.parts.iter().filter(|p| !clear(p)).chain(m.parts.iter().filter(clear)).collect();
     struct Ready<'a> {
         part: &'a crate::model::Part,
+        mesh: std::borrow::Cow<'a, Mesh>,
         at: Vec<[f64; 3]>,
         hull: Vec<[f64; 3]>,
-        nrm: Vec<Vec3>,
     }
     let ready: Vec<Ready> = order
         .iter()
         .map(|part| {
-            let (g, t) = (&part.mesh, &m.toons[part.toon]);
+            let t = &m.toons[part.toon];
+            // Seen from close by the relief of cloth has a body of its own.
+            let mesh = match m.map(part.toon).filter(|_| photo.relief > 0.0) {
+                Some(map) => raised(&part.mesh, &map.height, crate::maps::DEEP * photo.relief, &view, [fw as f64, fh as f64]),
+                None => None,
+            };
+            let mesh = mesh.map_or(std::borrow::Cow::Borrowed(&part.mesh), std::borrow::Cow::Owned);
+            let g = &*mesh;
             let at: Vec<[f64; 3]> = g.pos.iter().map(|p| view.place(*p)).collect();
             let hull = if t.line > 0.0 {
                 let wide = t.line.max(0.42 * FINE as f64 / view.k);
@@ -274,7 +281,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
             } else {
                 Vec::new()
             };
-            Ready { part, at, hull, nrm: g.nrm.clone() }
+            Ready { part, mesh, at, hull }
         })
         .collect();
     let mut rows: Vec<Vec<Cell>> = vec![Vec::new(); h];
@@ -284,7 +291,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
         let (top, end) = (b * TALL * FINE, ((b + 1) * TALL * FINE).min(fh));
         let mut seen = vec![NOTHING; fw * (end - top)];
         for (n, r) in ready.iter().enumerate() {
-            let (g, t, stuff) = (&r.part.mesh, &m.toons[r.part.toon], &stuffs[r.part.toon]);
+            let (g, t, stuff) = (&*r.mesh, &m.toons[r.part.toon], &stuffs[r.part.toon]);
             let holes = t.image.holes().is_some();
             // Heights: a picture of their own for cloth, the marks painted on it for skin.
             let high = match m.map(r.part.toon) {
@@ -297,7 +304,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                 let p = ids.map(|i| r.at[i]);
                 let front = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]) < 0.0;
                 // Which way it looks by its normals: a needle of a face may have turned over in a fold.
-                let faces = (r.nrm[ids[0]] + r.nrm[ids[1]] + r.nrm[ids[2]]).dot(back) / 3.0;
+                let faces = (g.nrm[ids[0]] + g.nrm[ids[1]] + g.nrm[ids[2]]).dot(back) / 3.0;
                 if front || t.double_sided {
                     let turn = if front || faces > 0.10 { 1.0 } else { -1.0 };
                     let slope = high.and_then(|_| stuff.relief(g, tri));
@@ -320,7 +327,7 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
                                 return;
                             }
                         }
-                        let mut way = (r.nrm[ids[0]] * k[0] + r.nrm[ids[1]] * k[1] + r.nrm[ids[2]] * k[2]).normalized() * turn;
+                        let mut way = (g.nrm[ids[0]] * k[0] + g.nrm[ids[1]] * k[1] + g.nrm[ids[2]] * k[2]).normalized() * turn;
                         let mut open = 255;
                         if let (Some(s), Some((i, deep, shut))) = (&slope, high) {
                             way = (way - s.at(i, deep, uv) * turn).normalized();
@@ -522,6 +529,66 @@ pub fn draw(m: &Model, photo: &Photo, s: &Shot, w: usize, h: usize) -> Vec<(Rgb,
         out.iter_mut().zip(px).for_each(|(o, c)| o.0 = c);
     }
     out
+}
+
+/// A mesh cut into pieces of a few samples each, every point of them as high as the picture of heights
+/// says: its displacement map. None where that would move nothing by as much as a sample.
+fn raised(g: &Mesh, high: &crate::paint::Image, deep: f64, view: &View, [w, h]: [f64; 2]) -> Option<Mesh> {
+    // Most of a picture of heights lies within a quarter of what it could hold.
+    if 0.20 * deep * view.k < 1.0 {
+        return None;
+    }
+    const MOST: usize = 6;
+    let mut out = Mesh { skin: Vec::new(), quads: Vec::new(), ..g.clone() };
+    let lift = |uv: [f64; 2]| (high.sample(uv[0], uv[1])[0] - 0.5) * deep;
+    // Where two parts of the picture meet nothing moves, or the cloth would gape there.
+    let key = |i: usize| { let p = g.pos[i]; [p.x, p.y, p.z].map(|c| (c * 1e5).round() as i64) };
+    let mut first: std::collections::HashMap<[i64; 3], (usize, bool)> = std::collections::HashMap::with_capacity(g.pos.len());
+    for i in 0..g.pos.len() {
+        let e = first.entry(key(i)).or_insert((i, true));
+        e.1 &= g.uv[e.0] == g.uv[i] && g.nrm[e.0].dot(g.nrm[i]) > 0.9;
+    }
+    let own: Vec<f64> = (0..g.pos.len()).map(|i| f64::from(u8::from(first[&key(i)].1))).collect();
+    for i in 0..out.pos.len() {
+        out.pos[i] += g.nrm[i] * (lift(g.uv[i].map(f64::from)) * own[i]);
+    }
+    for t in g.triangles() {
+        let p = t.map(|i| view.place(g.pos[i as usize]));
+        // What is not in the picture is left as it is.
+        let off = |k: usize, most: f64| p.iter().all(|q| q[k] < -8.0) || p.iter().all(|q| q[k] > most + 8.0);
+        let long = (0..3).map(|i| (p[i][0] - p[(i + 1) % 3][0]).far(p[i][1] - p[(i + 1) % 3][1])).fold(0.0, f64::max);
+        let n = if off(0, w) || off(1, h) { 1 } else { ((long / 5.0) as usize).clamp(1, MOST) };
+        if n == 1 {
+            out.tri(t[0], t[1], t[2]);
+            continue;
+        }
+        let mut rows: Vec<Vec<u32>> = Vec::with_capacity(n + 1);
+        for j in 0..=n {
+            rows.push(
+                (0..=n - j)
+                    .map(|i| {
+                        let k = [(n - i - j) as f64 / n as f64, i as f64 / n as f64, j as f64 / n as f64];
+                        if let Some(c) = k.iter().position(|k| *k == 1.0) {
+                            return t[c];
+                        }
+                        let sum = |f: &dyn Fn(usize) -> Vec3| f(t[0] as usize) * k[0] + f(t[1] as usize) * k[1] + f(t[2] as usize) * k[2];
+                        let uv = [0, 1].map(|c| (0..3).map(|q| k[q] * f64::from(g.uv[t[q] as usize][c])).sum::<f64>());
+                        let n = sum(&|i| g.nrm[i]).normalized();
+                        out.nrm.push(n);
+                        let free = (0..3).map(|q| k[q] * own[t[q] as usize]).sum::<f64>();
+                        out.vert(sum(&|i| g.pos[i]) + n * (lift(uv) * free), uv.map(|c| c as f32))
+                    })
+                    .collect(),
+            );
+        }
+        for j in 0..n {
+            for i in 0..n - j {
+                out.tri(rows[j][i], rows[j][i + 1], rows[j + 1][i]);
+                if i + 1 < n - j { out.tri(rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]) }
+            }
+        }
+    }
+    Some(out)
 }
 
 /// Every sample a triangle covers: its number, the shares of the corners and how near it is.

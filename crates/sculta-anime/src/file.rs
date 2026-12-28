@@ -45,20 +45,22 @@ pub struct FileOptions {
     /// The 52 movements of face tracking.
     pub track: bool,
     pub thumbnail: bool,
+    /// Normal, occlusion and displacement maps of clothes.
+    pub maps: bool,
 }
 
 impl Default for FileOptions {
     fn default() -> Self {
         Self {
             old: false, title: None, edition: None, authors: Vec::new(), contact: None, references: Vec::new(), rights: None, license: None, avatar: 2, trade: 2, change: 2, violence: false, politics: false, credit: false, share: true,
-            terms: false, hair: 1.0, bones: None, hidden: false, atlas: 0, texture: 0, track: true, thumbnail: false,
+            terms: false, hair: 1.0, bones: None, hidden: false, atlas: 0, texture: 0, track: true, thumbnail: false, maps: true,
         }
     }
 }
 
 /// Keys of `file(...)`.
-pub const KEYS: [&str; 24] = [
-    "version", "title", "edition", "author", "contact", "reference", "rights", "license", "avatar", "trade", "change", "violence", "politics", "credit", "share", "hair", "bones", "hidden", "atlas", "texture", "track", "thumbnail", "materials", "polygons",
+pub const KEYS: [&str; 25] = [
+    "version", "title", "edition", "author", "contact", "reference", "rights", "license", "avatar", "trade", "change", "violence", "politics", "credit", "share", "hair", "bones", "hidden", "atlas", "texture", "track", "thumbnail", "materials", "polygons", "maps",
 ];
 
 impl FileOptions {
@@ -100,6 +102,7 @@ impl FileOptions {
                 "materials" => self.atlas = if flag()? { 2048 } else { 0 },
                 "texture" => self.texture = side(k, a)?,
                 "track" => self.track = flag()?,
+                "maps" => self.maps = flag()?,
                 _ => self.thumbnail = flag()?,
             }
             self.terms |= matches!(k.as_str(), "title" | "edition" | "author" | "contact" | "reference" | "rights" | "license" | "avatar" | "trade" | "change" | "violence" | "politics" | "credit" | "share");

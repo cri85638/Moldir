@@ -109,11 +109,13 @@ impl Fabric {
             return p.map(|v| (v + h).clamp(0.0, 1.0));
         }
         // What lies deeper has a little less light in its colour; that is all that is painted.
-        let k = match self { Fabric::Denim => 1.1, Fabric::Linen | Fabric::Wool | Fabric::Knit => 0.9, Fabric::Corduroy => 0.6, _ => 0.5 };
-        let p = p.map(|v| (v * (1.0 + k * h)).clamp(0.0, 1.0));
+        let k = match self { Fabric::Denim => 1.1, Fabric::Linen | Fabric::Wool | Fabric::Knit => 0.9, Fabric::Corduroy => 0.6, Fabric::Leather => 0.5, _ => return p };
+        // In a few steps, or files would be full of what no one can see.
+        let h = (h * k * 40.0).round() / 40.0;
+        let p = p.map(|v| (v * (1.0 + h)).clamp(0.0, 1.0));
         if self == Fabric::Denim {
             // The pale thread that crosses the blue one looks out here and there.
-            return mix3(p, [0.93, 0.94, 0.95], 0.16 * ramp(0.25, 0.95, spots(at[0] / 0.0016, at[1] / 0.0046, 21)));
+            return mix3(p, [0.93, 0.94, 0.95], (3.0 * ramp(0.20, 0.95, spots(at[0] / 0.0012, at[1] / 0.0030, 21))).round() * 0.036);
         }
         p
     }

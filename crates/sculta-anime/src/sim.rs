@@ -1247,6 +1247,11 @@ pub(crate) fn rows(m: &Model, spin: &[M3], at: &[Vec3]) -> Vec<[f32; 12]> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drape {
     pub on: bool,
+    /// Whether it takes its time however small the picture is, or never; none to go by the size.
+    pub fine_always: Option<bool>,
+    /// How many folds, against the usual, and how heavy the cloth is.
+    pub folds: f64,
+    pub weight: f64,
     /// Longest thread in metres.
     pub edge: f64,
     /// Seconds it takes to come into the pose, and to come to rest in it.
@@ -1260,17 +1265,28 @@ pub struct Drape {
 
 impl Default for Drape {
     fn default() -> Self {
-        Self { on: true, edge: 0.0135, time: [0.5, 0.4], wind: [0.0; 3], fine: 0.35, iron: 1 }
+        Self { on: true, fine_always: None, folds: 1.0, weight: 1.0, edge: 0.0135, time: [0.5, 0.4], wind: [0.0; 3], fine: 0.35, iron: 1 }
     }
 }
 
 /// Lets the clothes of a figure fall as it goes from rest into its pose, and lays them on `shown`.
 /// Tells what [`Sim::check`] says of them.
 pub fn drape(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Vec<(&'static str, usize, usize, f32, f32)> {
-    if !how.on { return Vec::new() }
-    let clock = std::time::Instant::now();
+    let (_, end) = rest.stance(pose);
+    // The floor is where the figure stands in the end.
+    let low = end.first().copied().unwrap_or(Vec3::ZERO).y - shown.bones.first().map_or(0.0, |b| b.at.y);
+    let Some(sim) = fallen(rest, skin, pose, low, how, feel) else { return Vec::new() };
+    for (part, mut g) in sim.pieces(rest) {
+        g.pos.iter_mut().for_each(|p| p.y -= low);
+        shown.parts[part].mesh = g;
+    }
+    sim.check()
+}
+
+fn fallen(rest: &Model, skin: &Mesh, pose: &Pose, low: f64, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Option<Sim> {
+    if !how.on { return None }
     // First with the nets as they are cut, which is quick, then once more with fine ones.
-    let Some(mut sim) = Sim::new(rest, &Plan { skin, feel }) else { return Vec::new() };
+    let mut sim = Sim::new(rest, &Plan { skin, feel })?;
     let at = |t: f64| {
         let part: Pose = pose.iter().map(|(n, r)| (n.clone(), r.map(|a| a * t))).collect();
         let (spin, at) = rest.stance(&part);
@@ -1279,9 +1295,6 @@ pub fn drape(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Dr
     const FPS: f64 = 60.0;
     let go = (how.time[0] * FPS).round().max(1.0) as usize;
     let stay = (how.time[1] * FPS).round() as usize;
-    let (_, end) = rest.stance(pose);
-    // The floor is where the figure stands in the end.
-    let low = end.first().copied().unwrap_or(Vec3::ZERO).y - shown.bones.first().map_or(0.0, |b| b.at.y);
     let world = World { wind: F(how.wind.map(|w| w as f32)), floor: low as f32 };
     sim.world = World { floor: low as f32 - 1.0, ..world };
     sim.start(&at(0.0));
@@ -1292,20 +1305,51 @@ pub fn drape(rest: &Model, skin: &Mesh, pose: &Pose, shown: &mut Model, how: &Dr
         let bones = at(t * t * (3.0 - 2.0 * t));
         sim.step(&bones, (1.0 / FPS) as f32);
     }
-    if std::env::var("RELOJ").is_ok() { eprintln!("grueso {:.2}", clock.elapsed().as_secs_f64()) }
     if how.edge > 0.0 {
         let bones = at(1.0);
         sim = sim.finer(rest, how.edge);
         sim.calm = 3.0;
-        if std::env::var("RELOJ").is_ok() { eprintln!("listo fino {:.2}", clock.elapsed().as_secs_f64()) }
         for _ in 0..(how.fine * FPS) as usize { sim.step(&bones, (1.0 / FPS) as f32) }
     }
-    if std::env::var("RELOJ").is_ok() { eprintln!("fino {:.2}", clock.elapsed().as_secs_f64()) }
     sim.finish(how.iron);
-    if std::env::var("RELOJ").is_ok() { eprintln!("fin {:.2}", clock.elapsed().as_secs_f64()) }
-    for (part, mut g) in sim.pieces(rest) {
-        g.pos.iter_mut().for_each(|p| p.y -= low);
-        shown.parts[part].mesh = g;
-    }
-    sim.check()
+    Some(sim)
+}
+
+/// The folds that lie in the clothes of a figure when it stands at ease: for each garment its number, a
+/// fine net of its outer side at rest, and how high every corner of it stands over the mean of what is
+/// around it, in metres.
+pub fn folds(rest: &Model, skin: &Mesh, how: &Drape, feel: &dyn Fn(&str) -> Feel) -> Vec<(usize, Mesh, Vec<f32>)> {
+    let pose = crate::pose::named("relaxed").unwrap_or_default();
+    let (_, end) = rest.stance(&pose);
+    let low = end.first().map_or(0.0, |b| b.y) - rest.bones.first().map_or(0.0, |b| b.at.y);
+    let Some(sim) = fallen(rest, skin, &pose, low, &Drape { wind: [0.0; 3], iron: 1, ..*how }, feel) else { return Vec::new() };
+    sim.sheets
+        .iter()
+        .map(|c| {
+            let way = ways(&c.rest, &c.outer);
+            let n = c.rest.len();
+            // Back to where it is at rest: the bones that carried it, the other way round.
+            let mut z: Vec<f32> = (0..n)
+                .map(|i| {
+                    let d = (c.x[i] - c.s[i]).0;
+                    let mut o = F::default();
+                    for (b, w) in c.skin[i] {
+                        if w > 0.0 { let m = &sim.bones[b as usize]; o += F([0, 1, 2].map(|k| m[k] * d[0] + m[4 + k] * d[1] + m[8 + k] * d[2])) * w }
+                    }
+                    o.dot(way[i])
+                })
+                .collect();
+            let mut mean = z.clone();
+            for _ in 0..11 {
+                let (mut sum, mut many) = (mean.clone(), vec![1.0_f32; n]);
+                for (a, b, _) in &c.threads { let (a, b) = (*a as usize, *b as usize); sum[a] += mean[b]; many[a] += 1.0; sum[b] += mean[a]; many[b] += 1.0 }
+                mean = sum.iter().zip(many).map(|(s, m)| s / m).collect();
+            }
+            for (z, m) in z.iter_mut().zip(&mean) { *z = (*z - m).clamp(-0.005, 0.005) }
+            let mut g = Mesh { quads: Vec::new(), ..c.mesh.clone() };
+            for (t, shell) in c.mesh.triangles().zip(&c.shell) { if *shell { g.tri(t[0], t[1], t[2]) } }
+            let z = c.of.iter().map(|i| z[*i as usize]).collect();
+            (c.part, g, z)
+        })
+        .collect()
 }

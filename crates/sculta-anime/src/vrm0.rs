@@ -35,6 +35,13 @@ pub fn material(t: &Toon, l: &Light, new: &Value, merged: bool) -> Value {
     if let Some(i) = picture(&toon["outlineWidthMultiplyTexture"]) {
         pictures["_OutlineWidthTexture"] = json!(i);
     }
+    if let Some(i) = picture(&new["normalTexture"]) {
+        pictures["_BumpMap"] = json!(i);
+        words.insert("_NORMALMAP".into(), json!(true));
+    }
+    if let Some(i) = picture(&new["occlusionTexture"]) {
+        pictures["_ShadingGradeTexture"] = json!(i);
+    }
     json!({
         "name": t.name, "shader": "VRM/MToon", "renderQueue": queue,
         "floatProperties": {
