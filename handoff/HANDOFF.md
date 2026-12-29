@@ -21,6 +21,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **La portada del repo es de Moldir y está en inglés** (`README.md`, y también el texto de sus imágenes): el dueño dijo «Cambia el idioma del repo a inglés, que lo que lean cuando entren este todo en inlgles». Lo nuevo que se vea al entrar va en inglés; estas notas y el editor siguen en español. Antes fue en español; la del motor original pasó a `docs/sculta-engine.md`. Lo pidió el dueño: «actualices el read me y también toda la página principal con imágenes provisionales e info del repo». Sin revisar por él. Las imágenes (`assets/moldir`) se rehacen con `handoff/tools/portada/hacer.sh`; hacerlo cuando cambie el aspecto de los personajes.
 - **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
 - **La ronda 31 (la ropa) también:** a «¿Quieres que junte esta ronda con la rama `god`?» el dueño dijo «Si».
+- **La ronda 32 (ropa de playa y lo que faltaba de la ropa) también** (29 de diciembre de 2026): a «¿Quieres que junte esta ronda con la rama `god`?» el dueño dijo «Si».
 - **Las rondas 28 a 30 (las caras) también** (28 de diciembre de 2026, desde `claude/focused-volta-2ijzbb`): a «¿Quieres que pase estos cambios a la rama `god`?» el dueño dijo «Si». En los mensajes de los commits de esa rama las doce caras son la ronda 27 y las de Karindou la 28: allí se numeraron aparte.
 - **Será un programa open source** (palabras del dueño: «un programa de modelado estilo anime open source»). Solo entra lo que se pueda publicar sin condiciones; la norma de pixiv está en la ronda 29.
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
@@ -49,7 +50,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 32: ropa de playa y lo que faltaba de la ropa (rama `claude/determined-meitner-mrw6jw`). La lista está APROBADA («Bien, lo apruebo todo»); la entrega, SIN REVISAR por el dueño
+### Ronda 32: ropa de playa y lo que faltaba de la ropa (rama `claude/determined-meitner-mrw6jw`). La lista está APROBADA («Bien, lo apruebo todo»); la entrega ya está en `god`, pero el dueño no ha dicho si aprueba cómo quedó
 
 «Bien haz lo que falta, pero primero agrega a la vestimenta todo tipo de vestimenta de playa común, antes de desarrollarla me debes mostrar lo que vas a agregar». Se le enseñaron primero siete hojas con figurines planos (`handoff/tools/playa/hojas.mjs`): 62 prendas y accesorios (6 son mejoras de algo que ya hay), 6 estampados, 3 telas y 4 conjuntos.
 
