@@ -187,7 +187,10 @@ impl Figure {
 
     /// What a page needs to show it: no face tracking, a picture for every piece, VRM 1.0.
     pub fn view_file(&self) -> Vec<u8> {
-        vrm::write(&self.rest)
+        // Cloth that falls on the page keeps out of legs as far as a light net can tell; the rest they give way.
+        let mut m = self.rest.clone();
+        crate::dangle::spare(&mut m, false);
+        vrm::write(&m)
     }
 
     /// Its face as a small square picture.

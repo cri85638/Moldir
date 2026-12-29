@@ -296,17 +296,19 @@ fn one(part: &crate::model::Part, map: &Maps, fold: Option<&(usize, Mesh, Vec<f3
     let grey = |v: f32| { let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8; [b, b, b, 255] };
     let height = Image::from_rgba(w, h, z.iter().map(|z| grey(0.5 + z / deep)).collect());
     let step = [size[0] / w as f64, size[1] / h as f64].map(|s| 2.0 * s.max(1e-6));
-    let at = |i: i64, j: i64| f64::from(z[j.clamp(0, h as i64 - 1) as usize * w + i.rem_euclid(w as i64) as usize]);
+    let line = |j: usize| &z[j * w..(j + 1) * w];
     let byte = |v: f64| ((0.5 + 0.5 * v) * 255.0).round().clamp(0.0, 255.0) as u8;
-    let normal = (0..w * h)
-        .map(|c| {
-            let (i, j) = ((c % w) as i64, (c / w) as i64);
-            // Rows run down, the picture up.
-            let (x, y) = ((at(i + 1, j) - at(i - 1, j)) / step[0], (at(i, j - 1) - at(i, j + 1)) / step[1]);
+    let mut normal = Vec::with_capacity(w * h);
+    for j in 0..h {
+        // Rows run down, the picture up; to the sides it goes round.
+        let (above, own, below) = (line(j.saturating_sub(1)), line(j), line((j + 1).min(h - 1)));
+        for i in 0..w {
+            let (l, r) = (own[if i == 0 { w - 1 } else { i - 1 }], own[if i + 1 == w { 0 } else { i + 1 }]);
+            let (x, y) = ((f64::from(r) - f64::from(l)) / step[0], (f64::from(above[i]) - f64::from(below[i])) / step[1]);
             let l = (1.0 + x * x + y * y).sqrt();
-            [byte(-x / l), byte(-y / l), byte(1.0 / l), 255]
-        })
-        .collect();
+            normal.push([byte(-x / l), byte(-y / l), byte(1.0 / l), 255]);
+        }
+    }
     // Furrows of threads, valleys of folds, and what stands before the cloth.
     let (near, wide) = (soft(&z, w, h, (w / 340).max(1)), soft(&z, w, h, (w / 60).max(2)));
     let round = soft(&laid(&part.mesh, open, w, h, 1.0), w, h, (w / 128).max(1));

@@ -13,18 +13,16 @@ impl Bits {
     fn put(&mut self, v: u32, n: u32) {
         self.now |= u64::from(v) << self.many;
         self.many += n;
-        while self.many >= 8 {
-            self.out.push(self.now as u8);
-            self.now >>= 8;
-            self.many -= 8;
+        if self.many >= 32 {
+            self.out.extend((self.now as u32).to_le_bytes());
+            self.now >>= 32;
+            self.many -= 32;
         }
     }
 
     fn end(&mut self) {
-        if self.many > 0 {
-            self.out.push(self.now as u8);
-            (self.now, self.many) = (0, 0);
-        }
+        self.out.extend(&self.now.to_le_bytes()[..self.many.div_ceil(8) as usize]);
+        (self.now, self.many) = (0, 0);
     }
 }
 
@@ -139,6 +137,19 @@ fn block(b: &mut Bits, signs: &[(u16, u16)], last: bool) {
     }
 }
 
+/// How many bytes at `i` and `j` are the same, `most` at the most. Eight at a time.
+#[inline]
+fn same(data: &[u8], j: usize, i: usize, most: usize) -> usize {
+    let (a, b) = (&data[j..j + most], &data[i..i + most]);
+    let mut n = 0;
+    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+        let d = x.iter().zip(y).rev().fold(0_u64, |d, (x, y)| d << 8 | u64::from(x ^ y));
+        if d != 0 { return n + d.trailing_zeros() as usize / 8 }
+        n += 8;
+    }
+    n + a[n..].iter().zip(&b[n..]).take_while(|(x, y)| x == y).count()
+}
+
 /// Bytes packed as zlib has them.
 fn packed(data: &[u8]) -> Vec<u8> {
     const NONE: u32 = u32::MAX;
@@ -146,20 +157,22 @@ fn packed(data: &[u8]) -> Vec<u8> {
     b.out.extend([0x78, 0x9c]);
     let mut head = vec![NONE; 1 << 15];
     let mut before = vec![NONE; 1 << 15];
-    let key = |i: usize| ((u32::from(data[i]) | u32::from(data[i + 1]) << 8 | u32::from(data[i + 2]) << 16).wrapping_mul(0x9E37_79B1) >> 17) as usize;
+    let three = |i: usize| { let d = &data[i..i + 3]; u32::from(d[0]) | u32::from(d[1]) << 8 | u32::from(d[2]) << 16 };
+    let key = |i: usize| (three(i).wrapping_mul(0x9E37_79B1) >> 17) as usize;
     let mut signs: Vec<(u16, u16)> = Vec::with_capacity(1 << 16);
     let mut i = 0;
     while i < data.len() {
         let (mut best, mut way) = (0, 0);
         if i + 3 <= data.len() {
-            let k = key(i);
-            let mut at = head[k];
+            let own = three(i);
+            let mut at = head[(own.wrapping_mul(0x9E37_79B1) >> 17) as usize];
             let most = (data.len() - i).min(258);
             for _ in 0..6 {
                 if at == NONE || i - at as usize > 32_768 { break }
                 let j = at as usize;
-                if best == 0 || (best < most && data[j + best] == data[i + best]) {
-                    let n = (0..most).take_while(|n| data[j + n] == data[i + n]).count();
+                // Less than three are of no use.
+                if (best == 0 || (best < most && data[j + best] == data[i + best])) && three(j) == own {
+                    let n = same(data, j, i, most);
                     if n > best { (best, way) = (n, i - j) }
                     if n == most { break }
                 }
@@ -204,14 +217,18 @@ pub fn encode(w: usize, h: usize, many: usize, px: &[u8]) -> Vec<u8> {
     for y in 0..h {
         let row = &px[y * long..(y + 1) * long];
         let up = if y > 0 { &px[(y - 1) * long..y * long] } else { &none[..] };
-        for x in 0..long {
-            let (a, b, c) = (if x >= many { row[x - many] } else { 0 }, up[x], if x >= many { up[x - many] } else { 0 });
-            let (p, q, r) = ((i16::from(b) - i16::from(c)).abs(), (i16::from(a) - i16::from(c)).abs(), (i16::from(a) + i16::from(b) - 2 * i16::from(c)).abs());
-            let near = if p <= q && p <= r { a } else if q <= r { b } else { c };
-            tries[0][x] = row[x];
-            tries[1][x] = row[x].wrapping_sub(a);
-            tries[2][x] = row[x].wrapping_sub(b);
-            tries[3][x] = row[x].wrapping_sub(near);
+        let [plain, left, above, near] = &mut tries;
+        plain.copy_from_slice(row);
+        for (o, (v, b)) in above.iter_mut().zip(row.iter().zip(up)) { *o = v.wrapping_sub(*b) }
+        // Nothing lies to the left of the first.
+        left[..many].copy_from_slice(&row[..many]);
+        near[..many].copy_from_slice(&above[..many]);
+        for (o, (v, a)) in left[many..].iter_mut().zip(row[many..].iter().zip(row)) { *o = v.wrapping_sub(*a) }
+        for (((o, v), a), (b, c)) in near[many..].iter_mut().zip(&row[many..]).zip(row).zip(up[many..].iter().zip(up)) {
+            let (p, q) = (i16::from(*b) - i16::from(*c), i16::from(*a) - i16::from(*c));
+            let (p, q, r) = (p.abs(), q.abs(), (p + q).abs());
+            let best = if q <= r { *b } else { *c };
+            *o = v.wrapping_sub(if p <= q && p <= r { *a } else { best });
         }
         let cost = |t: &Vec<u8>| t.iter().map(|v| u32::from((*v as i8).unsigned_abs())).sum::<u32>();
         let k = (1..4).min_by_key(|k| cost(&tries[*k])).unwrap_or(1);

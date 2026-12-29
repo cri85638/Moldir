@@ -198,20 +198,19 @@ impl Boxes {
                 (mid, p.iter().map(|q| (*q - mid).len()).fold(0.0, f32::max))
             })
             .collect();
-        let span = |t: &[u32; 3]| {
+        // Which box each face lies in, one after the other: they are gone through twice.
+        let mut all: Vec<(u32, u32)> = Vec::with_capacity(2 * tris.len());
+        for (i, t) in tris.iter().enumerate() {
             let p = t.map(|i| pos[i as usize].0);
-            let f = |k: usize, m: fn(f32, f32) -> f32| floor(m(m(p[0][k], p[1][k]), p[2][k]) / step);
-            ([0, 1, 2].map(|k| f(k, f32::min)), [0, 1, 2].map(|k| f(k, f32::max)))
-        };
-        let each = |t: &[u32; 3], f: &mut dyn FnMut(usize)| {
-            let (a, b) = span(t);
-            for x in a[0]..=b[0] { for y in a[1]..=b[1] { for z in a[2]..=b[2] { f(Self::key(x, y, z) & mask) } } }
-        };
-        for t in tris { each(t, &mut |k| from[k + 1] += 1) }
+            let a = [0, 1, 2].map(|k| floor(p[0][k].min(p[1][k]).min(p[2][k]) / step));
+            let b = [0, 1, 2].map(|k| floor(p[0][k].max(p[1][k]).max(p[2][k]) / step));
+            for x in a[0]..=b[0] { for y in a[1]..=b[1] { for z in a[2]..=b[2] { all.push(((Self::key(x, y, z) & mask) as u32, i as u32)) } } }
+        }
+        for (k, _) in &all { from[*k as usize + 1] += 1 }
         for k in 0..=mask { from[k + 1] += from[k] }
-        let mut ids = vec![0_u32; from[mask + 1] as usize];
+        let mut ids = vec![0_u32; all.len()];
         let mut fill = from.clone();
-        for (i, t) in tris.iter().enumerate() { each(t, &mut |k| { ids[fill[k] as usize] = i as u32; fill[k] += 1 }) }
+        for (k, i) in all { let f = &mut fill[k as usize]; ids[*f as usize] = i; *f += 1 }
         Self { step, mask, from, ids, round }
     }
 
@@ -628,6 +627,12 @@ impl Sim {
         }
     }
 
+    /// Looks once more at what lies nearest to each point of what hangs, where it has come to by now.
+    fn look_again(&mut self) {
+        let Some((_, own)) = &self.own else { return };
+        for c in self.sheets.iter_mut().filter(|c| c.hangs() && c.name != "sleeves") { c.meet(&self.wall, own) }
+    }
+
     /// Lays the garments as their light nets lie, from one moment to the next.
     fn trail(&mut self, light: &Self, holds: &[Hold], bones: &[[f32; 12]]) {
         self.bones = bones.to_vec();
@@ -636,6 +641,7 @@ impl Sim {
             carried(&c.rest, &c.skin, bones, &mut c.s);
             c.x.clone_from(&c.s);
             c.held_by(l, h);
+            if c.hangs() && c.name != "sleeves" { c.beside(l, h, &light.wall) }
         }
     }
 
@@ -1231,6 +1237,27 @@ impl Sheet {
             let l = d.len();
             if much > 0.0 { x[i] += d * (much * (room[i] / l.max(1e-9)).min(1.0)) }
         });
+    }
+
+    /// The light net keeps out of legs, but folds between its points reach further in than it does. They are kept
+    /// out by the skin that was found nearest to the net there, as if it went on flat.
+    fn beside(&mut self, l: &Sheet, h: &Hold, w: &Wall) {
+        for i in 0..self.x.len() {
+            if self.room[i] <= 0.0015 { continue }
+            let Some(j) = h.most(i) else { continue };
+            // What is worn under it, and then the skin.
+            for kind in [2, 0] {
+                let Hit(t) = l.hits[j][kind];
+                if t == NONE { continue }
+                let t = w.tris[t as usize];
+                let (k, n, _) = off(&w.now, &w.nrm, t, self.x[i]);
+                let q = t.map(|j| w.now[j as usize]);
+                // A little more than the net keeps, for faces lie lower than their corners.
+                let least = self.gap[i][kind] + if self.gap[i][kind] > 0.0029 { 0.0020 } else { 0.0 };
+                let push = least - (self.x[i] - (q[0] * k[0] + q[1] * k[1] + q[2] * k[2])).dot(n);
+                if push > 0.0 && push < 0.05 { self.x[i] += n * push }
+            }
+        }
     }
 
     /// Draws points in that look out through its faces though they lie under them: nobody sees them there.

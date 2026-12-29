@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn two_things_at_once_give_what_they_gave_alone() {
-        let (a, b) = super::both(|| crate::paint::draft(), || crate::paint::draft());
+        let (a, b) = super::both(crate::paint::draft, crate::paint::draft);
         assert_eq!((a, b), (false, false));
         assert_eq!(crate::paint::drafting(true, || super::both(crate::paint::draft, crate::paint::draft)), (true, true));
     }

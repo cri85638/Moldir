@@ -139,10 +139,11 @@ impl Levels {
         let level = (wide * self.0[0].0 as f64).max(1.0).log2().min(self.0.len() as f64 - 1.001);
         let (l, f) = (level as usize, level.fract() as f32);
         let one = |(n, v): &(usize, Vec<f32>)| {
-            let (px, py) = (x.rem_euclid(1.0) * *n as f64 - 0.5, y.rem_euclid(1.0) * *n as f64 - 0.5);
+            let (px, py) = ((x - x.floor()) * *n as f64 - 0.5, (y - y.floor()) * *n as f64 - 0.5);
             let (i, j) = (px.floor(), py.floor());
             let (a, b) = ((px - i) as f32, (py - j) as f32);
-            let c = |x: f64, y: f64| v[(y as i64).rem_euclid(*n as i64) as usize * n + (x as i64).rem_euclid(*n as i64) as usize];
+            // Sides are powers of two: this is what is left over, below nothing too.
+            let c = |x: f64, y: f64| v[(y as i32 as usize & (n - 1)) * n + (x as i32 as usize & (n - 1))];
             (c(i, j) * (1.0 - a) + c(i + 1.0, j) * a) * (1.0 - b) + (c(i, j + 1.0) * (1.0 - a) + c(i + 1.0, j + 1.0) * a) * b
         };
         let low = one(&self.0[l]);

@@ -18,12 +18,17 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // ---- the engine ----
 class Engine {
-  static async load() {
+  /** Made ready to run, once for all who want one. */
+  static async code() {
     // In the packed skill the engine lies beside the scripts, in the repository under wasm/.
     const file = [join(here, '../engine/sculta.wasm'), join(here, '../../../wasm/sculta.wasm')].find(existsSync);
     if (!file) throw new Error('the engine is missing: expected engine/sculta.wasm in the folder of the skill');
+    return WebAssembly.compile(readFileSync(file));
+  }
+
+  static async load(code) {
     const e = new Engine();
-    e.w = (await WebAssembly.instantiate(readFileSync(file), {})).instance.exports;
+    e.w = (await WebAssembly.instantiate(code ?? (await Engine.code()), {})).exports;
     return e;
   }
 
@@ -163,7 +168,8 @@ function placed(view, head) {
  * character itself takes as long again. */
 async function spread(jobs) {
   if (jobs.length * 2 > availableParallelism()) return together(jobs);
-  const all = jobs.flatMap((job, k) => job.want.map((one) => ({ ...job, k, want: [one] }))), done = await together(all);
+  // Pictures share the way the cloth falls.
+  const all = jobs.flatMap((job, k) => [job.want.filter((w) => w !== 'file'), job.want.filter((w) => w === 'file')].filter((w) => w.length).map((want) => ({ ...job, k, want }))), done = await together(all);
   return jobs.map((_, k) => Object.assign({}, ...done.filter((_, i) => all[i].k === k)));
 }
 
@@ -171,8 +177,9 @@ async function spread(jobs) {
 async function together(jobs) {
   const out = new Array(jobs.length);
   let next = 0;
+  const engine = await Engine.code();
   await Promise.all(Array.from({ length: Math.min(jobs.length, Math.max(1, availableParallelism()), 6) }, () => new Promise((done, fail) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: 'build' });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { build: engine } });
     let mine;
     const feed = () => (next < jobs.length ? w.postMessage(jobs[(mine = next++)]) : w.terminate().then(done));
     w.on('message', (m) => { out[mine] = m; feed(); });
@@ -286,8 +293,8 @@ async function main(argv) {
 
 if (isMainThread) {
   main(process.argv.slice(2)).catch((e) => { console.error(`ERR ${e.message}`); process.exitCode = 1; });
-} else if (workerData === 'build') {
-  const engine = Engine.load();
+} else if (workerData?.build) {
+  const engine = Engine.load(workerData.build);
   parentPort.on('message', async (job) => {
     try {
       parentPort.postMessage(build(await engine, job));

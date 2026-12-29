@@ -1,6 +1,6 @@
 // The figure in motion: its pose, its moves, hair and cloth that swing, and the face it makes.
 import * as THREE from 'three';
-import { act, blow, hang } from './moves.js';
+import { act, blow, hang, stride } from './moves.js';
 import { dance, mood } from './dance.js';
 import { Solid, covered } from './solid.js';
 import { Cloth } from './cloth.js';
@@ -21,7 +21,7 @@ export class Live {
   }
   /** A new figure. What keeps limbs apart and moves the clothes is made when it is needed. */
   wear(vrm) {
-    this.cloth?.drop(); Object.assign(this, { vrm, solid: null, joints: null, details: null, cloth: null, made: false }); this.arms = hang(vrm); this.rig.wear(vrm);
+    this.cloth?.drop(); Object.assign(this, { vrm, solid: null, joints: null, details: null, cloth: null, made: false }); this.arms = hang(vrm); this.step = stride(vrm); this.rig.wear(vrm);
     // While somebody is still pulling at a measure, the figure is shown without them.
     clearTimeout(this.later); if (this.still) this.rest(); else if (!this.woken) this.wake(); else { this.home(); vrm.scene.updateMatrixWorld(true); this.pose(0); vrm.springBoneManager?.reset(); this.later = setTimeout(() => { if (!this.still) this.wake(); }, 420); }
   }
@@ -55,7 +55,7 @@ export class Live {
   /** One moment: `dt` seconds after the last. */
   pose(dt) {
     const { vrm, move, rig } = this, t = performance.now() / 1000, a = Math.sin(t * 1.6), dancing = move === 'bailar', hiding = move === 'pena', busy = this.busy; let film = null;
-    const w = act(vrm, move ? t - this.since : 0, dancing || hiding ? 'quieto' : move || 'quieto', this.arms);
+    const w = act(vrm, move ? t - this.since : 0, dancing || hiding ? 'quieto' : move || 'quieto', this.arms, this.step);
     if (this.film) film = this.screen(this.film, t - this.since);
     if (dancing) dance(vrm, t - this.since);
     if (hiding && this.joints) shy(vrm, this.joints, t - this.since);

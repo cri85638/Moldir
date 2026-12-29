@@ -2,7 +2,7 @@
 //! every garment is told as it would lie at rest. Whoever shows it lets its bones carry it from there, as
 //! they carry the skin, so that what comes a little late is only the swing of the cloth and never its place.
 
-use super::{carried, joined, Plan, Sim, World, F, LIGHT};
+use super::{carried, joined, near_cloth, off, ways, Boxes, Plan, Sim, World, F, LIGHT};
 use crate::mesh::{Mesh, Skin};
 use crate::model::Model;
 
@@ -37,6 +37,8 @@ pub struct Live {
     pieces: Vec<Piece>,
     /// Where the bones were.
     was: Vec<[f32; 12]>,
+    /// The garment whose lower end is tucked into a skirt, and which of its points and how far.
+    tucked: Option<(usize, Vec<(usize, f32)>)>,
 }
 
 fn sums(x: &[F], tris: &[[u32; 3]], twin: &[u32]) -> Vec<F> {
@@ -111,7 +113,19 @@ impl Live {
         let sim = Sim::new(rest, &Plan { skin, feel })?;
         let (light, holds) = sim.lighter(LIGHT);
         let pieces = sim.sheets.iter().map(|c| c.part).chain(sim.riders.iter().map(|r| r.part)).map(|p| Piece::new(p, &rest.parts[p].mesh)).collect();
-        Some(Self { sim, light, holds, pieces, was: Vec::new() })
+        let tucked = Self::tucked(&sim);
+        Some(Self { sim, light, holds, pieces, was: Vec::new(), tucked })
+    }
+
+    /// What of a top lies inside of a skirt at rest. No one sees it, so it can keep well away from it.
+    fn tucked(sim: &Sim) -> Option<(usize, Vec<(usize, f32)>)> {
+        let top = sim.sheets.iter().position(|c| c.name == "top")?;
+        let skirt = sim.sheets.iter().find(|c| c.name == "skirt")?;
+        let high = skirt.rest.iter().map(|p| p.0[1]).fold(f32::MIN, f32::max);
+        let (nrm, boxes) = (ways(&skirt.rest, &skirt.outer), Boxes::new(&skirt.rest, &skirt.outer, 0.045));
+        let inside = |p: F| near_cloth(&boxes, &skirt.rest, &skirt.outer, p, 0.045).is_some_and(|t| off(&skirt.rest, &nrm, skirt.outer[t as usize], p).2 < 0.0);
+        let all: Vec<(usize, f32)> = sim.sheets[top].rest.iter().enumerate().filter(|(_, p)| p.0[1] < high - 0.010 && inside(**p)).map(|(i, p)| (i, 0.008 * super::ease(high - 0.010, high - 0.030, p.0[1]))).collect();
+        (!all.is_empty()).then_some((top, all))
     }
 
     /// The number of each part that moves, and how many corners it has.
@@ -146,7 +160,13 @@ impl Live {
             }
         }
         self.was = bones.to_vec();
+        self.light.look_again();
         self.sim.trail(&self.light, &self.holds, bones);
+        if let Some((k, all)) = &self.tucked {
+            let c = &mut self.sim.sheets[*k];
+            let out = ways(&c.x, &c.outer);
+            for (i, d) in all { c.x[*i] -= out[*i] * *d }
+        }
         let mut out = Vec::with_capacity(6 * self.pieces.iter().map(|p| p.rest.len()).sum::<usize>());
         for ((_, x), p) in self.sim.placed(false).into_iter().zip(&self.pieces) { p.told(&x, bones, &mut out) }
         out

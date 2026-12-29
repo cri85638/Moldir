@@ -304,6 +304,77 @@ fn cloth_in_motion_stays_on() {
     assert!(tight.iter().filter(|t| **t > 1.5).count() < count / 50, "nothing is torn");
 }
 
+/// An apron swings with the skirt under it, which keeps all its chains, and next to a cape it has nearly as many.
+#[test]
+fn an_apron_takes_no_chains_from_a_skirt() {
+    let chains = |parts: &[&str], name: &str| {
+        let m = figure(design("girl", parts), "stand").packed();
+        m.springs.iter().filter(|s| s.name.strip_prefix(name).is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))).count()
+    };
+    let alone = chains(&["wear shirt", "wear skirt"], "skirt");
+    assert!(alone >= 14, "{alone}");
+    assert_eq!(chains(&["wear shirt", "wear skirt", "wear apron"], "skirt"), alone);
+    assert_eq!(chains(&["wear shirt", "wear skirt", "wear apron"], "apron"), 0);
+    assert!(chains(&["wear shirt", "wear skirt", "wear apron", "wear cape"], "skirt") >= 12);
+}
+
+/// Whoever runs in a skirt keeps it round the legs: seen from four sides, next to nothing of them shows through it.
+#[test]
+fn a_skirt_in_motion_hides_what_is_under_it() {
+    const N: usize = 120;
+    let c = design("girl", &["wear shirt", "wear skirt"]);
+    let mut m = c.build();
+    let mut live = sim::live::Live::new(&m, &c.wall(), &c.feels()).expect("clothes");
+    // As the page shows it.
+    sculta_anime::dangle::spare(&mut m, false);
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no {n}"));
+    let (skirt, under) = (part("skirt"), [part("body"), part("undershorts")]);
+    let legs: Vec<usize> = m.bones.iter().enumerate().filter(|(_, b)| b.name == "hips" || b.name.ends_with("Leg")).map(|b| b.0).collect();
+    let carry = |pos: &[Vec3], skin: &[sculta_anime::mesh::Skin], b: &[[f32; 12]]| -> Vec<Vec3> {
+        pos.iter().zip(skin).map(|(p, s)| s.iter().filter(|e| e.1 > 0.0).fold(Vec3::ZERO, |q, (k, w)| { let m = b[usize::from(*k)].map(f64::from); let r = |i: usize| m[i] * p.x + m[i + 1] * p.y + m[i + 2] * p.z + m[i + 3]; q + Vec3::new(r(0), r(4), r(8)) * f64::from(*w) })).collect()
+    };
+    let (mut shows, mut covers) = (0, 0);
+    for f in 0..90 {
+        let t = f64::from(f) / 30.0;
+        let (a, b) = ((10.0 * t).sin(), (10.0 * t).cos());
+        let pose: sculta_anime::pose::Pose = [("leftUpperLeg", 43.0 * a), ("rightUpperLeg", -43.0 * a), ("leftLowerLeg", 60.0 * b.max(0.0)), ("rightLowerLeg", 60.0 * (-b).max(0.0))].map(|(n, r)| (n.to_string(), [r, 0.0, 0.0])).into_iter().collect();
+        let bones = sim::live::bones(&m, &pose);
+        let all = live.step(&bones, 1.0 / 30.0, [0.0; 3], -1.0);
+        if f < 30 || f % 6 != 0 { continue }
+        let from = 6 * live.pieces().iter().take_while(|p| p.0 != skirt).map(|p| p.1).sum::<usize>();
+        let g = &m.parts[skirt].mesh;
+        let at: Vec<Vec3> = all[from..from + 3 * g.pos.len()].chunks_exact(3).map(|p| Vec3::new(p[0].into(), p[1].into(), p[2].into())).collect();
+        let cloth = carry(&at, &g.skin, &bones);
+        for (s, c) in [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)] {
+            // How near the first thing is that lies before each dot of a picture, 0.7 m wide.
+            let draw = |z: &mut Vec<f64>, p: [Vec3; 3]| {
+                let q = p.map(|p| [((p.x * c - p.z * s) / 0.7 + 0.5) * N as f64, (p.y - 0.45) / 0.7 * N as f64, p.x * s + p.z * c]);
+                let area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+                if area < 1e-9 { return }
+                let ends = |k: usize| [q.iter().map(|p| p[k]).fold(f64::MAX, f64::min).max(0.0) as usize, (q.iter().map(|p| p[k]).fold(f64::MIN, f64::max).max(0.0) as usize + 1).min(N)];
+                let ([x0, x1], [y0, y1]) = (ends(0), ends(1));
+                for (i, j) in (y0..y1).flat_map(|j| (x0..x1).map(move |i| (i, j))) {
+                    let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
+                    let w = [0, 1, 2].map(|k| { let (a, b) = (q[(k + 1) % 3], q[(k + 2) % 3]); ((a[0] - x) * (b[1] - y) - (a[1] - y) * (b[0] - x)) / area });
+                    if w.iter().all(|w| *w >= 0.0) { let d = (0..3).map(|k| w[k] * q[k][2]).sum::<f64>(); z[j * N + i] = z[j * N + i].max(d) }
+                }
+            };
+            let (mut over, mut skin) = (vec![f64::MIN; N * N], vec![f64::MIN; N * N]);
+            for t in g.triangles() { draw(&mut over, t.map(|i| cloth[i as usize])) }
+            for k in under {
+                let g = &m.parts[k].mesh;
+                let p = carry(&g.pos, &g.skin, &bones);
+                let leg = |i: u32| g.skin[i as usize].iter().filter(|e| legs.contains(&usize::from(e.0))).map(|e| e.1).sum::<f32>() > 0.9;
+                for t in g.triangles().filter(|t| t.iter().all(|i| leg(*i))) { draw(&mut skin, t.map(|i| p[i as usize])) }
+            }
+            // Only its near half: from below one sees legs before the far one.
+            for (o, k) in over.iter().zip(&skin).filter(|(o, _)| **o > 0.0) { covers += 1; shows += usize::from(*k > *o + 0.0004 && *k < *o + 0.05) }
+        }
+    }
+    assert!(covers > 50_000, "only {covers} dots of a skirt");
+    assert!(shows * 250 < covers, "legs show through it at {shows} of {covers} dots");
+}
+
 /// Each fabric has a surface of its own and falls its own way; what is no cloth takes none.
 #[test]
 fn every_fabric_is_another_one() {

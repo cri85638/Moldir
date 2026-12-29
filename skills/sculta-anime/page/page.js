@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { act, blow, hang } from '../../../extras/anime-editor/moves.js';
+import { act, blow, hang, stride } from '../../../extras/anime-editor/moves.js';
 import { lit, Shade } from '../../../extras/anime-editor/light.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +51,7 @@ async function start() {
   look(false);
 
   let move = 'quieto', face = 'neutral', t = 0, close = false;
-  const arms = hang(vrm);
+  const arms = hang(vrm), step = stride(vrm);
   const bar = $('bar');
   for (const [k, name] of Object.entries(MOVES)) {
     const b = Object.assign(document.createElement('button'), { textContent: name, type: 'button' });
@@ -91,7 +91,7 @@ async function start() {
     const dt = Math.min(clock.getDelta(), 1 / 20);
     t += dt;
     const still = move.startsWith('pose:');
-    blow(vrm, act(vrm, t, still ? 'quieto' : move, arms), t);
+    blow(vrm, act(vrm, t, still ? 'quieto' : move, arms, step), t);
     if (still) strike(poses[move.slice(5)]);
     const e = vrm.expressionManager;
     if (e) {

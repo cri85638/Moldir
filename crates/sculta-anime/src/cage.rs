@@ -304,6 +304,11 @@ impl Hold {
         far.get(far.len() * 9 / 10).copied().unwrap_or(0.0).clamp(0.0, 0.02)
     }
 
+    /// The point of the light net that says most about a point of the garment.
+    pub fn most(&self, i: usize) -> Option<usize> {
+        self.to[self.from[i] as usize..self.from[i + 1] as usize].iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|t| t.0 as usize)
+    }
+
     /// Where the points are when the light net lies like this.
     pub fn place(&self, x: &[F], mut put: impl FnMut(usize, F)) {
         let n = normals(x, &self.tris);
