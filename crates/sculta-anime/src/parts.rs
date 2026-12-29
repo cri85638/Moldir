@@ -7,7 +7,7 @@ use crate::finish::{Finish, Tone};
 use crate::stickers::{self, Shape, SHAPES};
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::worn::{Place, Worn, OLDER, THINGS};
-use crate::cloth::{beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top, Trim, PLACES};
+use crate::cloth::{Finish as Ends, beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top, Trim, PLACES};
 use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
 use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
 use crate::lashes;
@@ -162,10 +162,10 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 72] = [
+const GARMENTS: [&str; 73] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
-    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit",
+    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -206,6 +206,9 @@ pub const SHOWS: [&str; 5] = ["all", "body", "bald", "head", "clothes"];
 pub fn kind(name: &str) -> Option<&'static (&'static str, &'static [&'static str], &'static [&'static str])> {
     KINDS.iter().find(|k| k.0 == name)
 }
+
+/// Suits that bring a skirt of their own.
+fn skirted(cut: &str) -> bool { matches!(cut, "skirted" | "skirt_bottom" | "pleated" | "tiers" | "sarong") }
 
 impl Part {
     /// Check a call. The word may be left out.
@@ -1276,6 +1279,76 @@ impl Character {
         if crate::body::Figure::new(self.shape.settled()).whole() { Ok(()) } else { Err(format!("\"{name}\" is for the bases \"woman\" and \"man\" with grown-up measures")) }
     }
 
+    /// Shorts for swimming: these anybody can wear.
+    fn loose_trunks(&mut self, part: &Part) -> Result<(), String> {
+        let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
+        const KEYS: [&str; 8] = ["kind", "color", "trim", "pattern", "ink", "hem", "flare", "fabric"];
+        if let Some((k, _)) = part.args.iter().find(|a| !KEYS.contains(&a.0.as_str())) { return Err(format!("\"trunks\" takes no {k}= (valid: {})", KEYS.join(", "))) }
+        let o = &mut self.outfit;
+        let all = [("swim", Ends::Drawn), ("board", Ends::Board), ("retro", Ends::Retro)];
+        let now = all.iter().any(|a| a.1 == o.finish) && o.bottom == Bottom::Shorts;
+        let finish = match get("kind") {
+            None if now => o.finish,
+            None => Ends::Drawn,
+            Some(Arg::Text(t)) => all.iter().find(|a| a.0 == &**t).map(|a| a.1).ok_or_else(|| format!("\"trunks\" has no kind=\"{t}\" (valid: swim, board, retro, and for \"woman\" and \"man\" {})", crate::cloth::TRUNKS.join(", ")))?,
+            Some(_) => return Err("kind= takes a word".into()),
+        };
+        if !now || finish != o.finish {
+            o.trims.retain(|t| !t.below(o.bottom == Bottom::Skirt));
+            o.prints.retain(|p| p.on != On::Bottom);
+            (o.bottom, o.finish, o.rise, o.dress, o.smooth, o.ink[1], o.fabric[1], o.pattern) = (Bottom::Shorts, finish, 0.0, false, false, None, Some(crate::fabric::Fabric::Satin), Pattern::Plain);
+            (o.bottom_color, o.bottom_trim, o.hem, o.flare) = match finish { Ends::Board => (hex(0x2f4178), hex(0xff7566), 0.380, 1.2), Ends::Retro => (hex(0xdd3f4d), hex(0xfbfcff), 0.505, 1.0), _ => (hex(0xff7566), hex(0xfbfcff), 0.455, 1.2) };
+            if finish == Ends::Drawn && get("color").is_none() { o.pattern = Pattern::Woven(Weave::Palms) }
+            o.fabric[1] = Some(crate::fabric::Fabric::Cotton);
+            if o.suits[1].take().is_some() { o.socks = 0.0 }
+        }
+        if let Some(a) = get("color") { o.bottom_color = color("color", a)? }
+        if let Some(a) = get("trim") { o.bottom_trim = color("trim", a)? }
+        if let Some(a) = get("pattern") { o.pattern = match word("pattern", a, &WEAVES)? { Weave::Plain => Pattern::Plain, w => Pattern::Woven(w) } }
+        if let Some(a) = get("ink") { o.ink[1] = Some(color("ink", a)?) }
+        if let Some(a) = get("fabric") { o.fabric[1] = Some(word("fabric", a, &crate::fabric::FABRICS)?) }
+        if let Some(a) = get("hem") { o.hem = number("hem", a, 0.30, 0.51)? }
+        if let Some(a) = get("flare") { o.flare = number("flare", a, 0.3, 3.0)? }
+        Ok(())
+    }
+
+    /// A cloth to wind round the hips, or to tie behind the neck as a dress.
+    fn pareo(&mut self, part: &Part) -> Result<(), String> {
+        use crate::cloth::Suit;
+        let get = |k: &str| part.args.iter().find(|a| a.0 == k).map(|a| &a.1);
+        const KEYS: [&str; 8] = ["kind", "color", "trim", "pattern", "ink", "hem", "flare", "fabric"];
+        if let Some((k, _)) = part.args.iter().find(|a| !KEYS.contains(&a.0.as_str())) { return Err(format!("\"pareo\" takes no {k}= (valid: {})", KEYS.join(", "))) }
+        let was = self.outfit.suits[0].is_some_and(|s| s.cut == "tied_dress");
+        let dress = match get("kind") { None => was, Some(a) => word("kind", a, &[("skirt", false), ("dress", true)])? };
+        if dress { self.grown("pareo kind=dress")? }
+        let o = &mut self.outfit;
+        let now = if dress { was } else { o.bottom == Bottom::Sarong && o.hem < 0.45 };
+        if !now {
+            o.trims.retain(|t| !t.below(o.bottom == Bottom::Skirt));
+            o.prints.retain(|p| p.on != On::Bottom);
+            if was { o.suits[0] = None }
+            (o.finish, o.dress, o.ink[1], o.fabric[1]) = (Ends::Tailored, false, None, Some(crate::fabric::Fabric::Silk));
+            (o.pattern, o.socks) = (Pattern::Woven(if dress { Weave::Dots } else { Weave::Hawaiian }), 0.0);
+            // On the hips over a swimsuit, at the waist under a top.
+            (o.bottom, o.rise, o.hem, o.flare, o.smooth) = if dress { (Bottom::Skirt, 0.735, 0.300, 1.25, true) } else { (Bottom::Sarong, if o.top == Top::None { 0.692 } else { 0.0 }, 0.285, 1.0, false) };
+            o.bottom_color = hex(if dress { 0xff7566 } else { 0x23a8a2 });
+            o.bottom_trim = o.bottom_color;
+            if dress { (o.top, o.neck, o.swim) = (Top::None, Neck::None, None) }
+        }
+        if let Some(a) = get("color") { (o.bottom_color, o.bottom_trim) = (color("color", a)?, color("color", a)?) }
+        if let Some(a) = get("trim") { o.bottom_trim = color("trim", a)? }
+        if let Some(a) = get("pattern") { o.pattern = match word("pattern", a, &WEAVES)? { Weave::Plain => Pattern::Plain, w => Pattern::Woven(w) } }
+        if let Some(a) = get("ink") { o.ink[1] = Some(color("ink", a)?) }
+        if let Some(a) = get("fabric") { o.fabric[1] = Some(word("fabric", a, &crate::fabric::FABRICS)?) }
+        if let Some(a) = get("hem") { o.hem = number("hem", a, 0.06, 0.44)? }
+        if let Some(a) = get("flare") { o.flare = number("flare", a, 0.4, 2.0)? }
+        if dress {
+            let weave = match o.pattern { Pattern::Woven(w) => w, _ => Weave::Plain };
+            o.suits[0] = Some(Suit { cut: "tied_dress", color: o.bottom_color, trim: o.bottom_trim, weave, ink: o.ink[1], fabric: o.fabric[1].unwrap_or(crate::fabric::Fabric::Silk) });
+        }
+        Ok(())
+    }
+
     /// What is worn on the skin at the beach.
     fn close(&mut self, name: &str, part: &Part) -> Result<(), String> {
         use crate::cloth::{Suit, RASH, SWIM_BOTTOMS, SWIM_TOPS, TRUNKS, WETSUITS, WHOLE};
@@ -1314,6 +1387,31 @@ impl Character {
         // A bikini goes with a bikini, not with half a suit.
         if o.suits[0].is_some_and(|s| WHOLE.contains(&s.cut) || WETSUITS.contains(&s.cut)) { o.suits[0] = None }
         o.suits[slot] = Some(s);
+        // Some have a skirt of their own.
+        let had = old.is_some_and(|s| skirted(s.cut));
+        if skirted(cut) {
+            if old.is_none_or(|s| s.cut != cut) {
+                o.prints.retain(|p| p.on != On::Bottom);
+                o.trims.retain(|t| !t.below(true));
+                (o.bottom, o.smooth, o.rise, o.hem, o.flare, o.finish, o.dress) = match cut {
+                    "skirted" => (Bottom::Skirt, true, 0.738, 0.520, 1.35, Ends::Tailored, false),
+                    "pleated" => (Bottom::Skirt, false, 0.678, 0.500, 1.10, Ends::Tailored, false),
+                    "sarong" => (Bottom::Sarong, false, 0.680, 0.505, 1.0, Ends::Tailored, false),
+                    "tiers" => (Bottom::Skirt, true, 0.678, 0.510, 1.25, Ends::Tailored, false),
+                    _ => (Bottom::Skirt, true, 0.678, 0.510, 1.45, Ends::Tailored, false),
+                };
+                o.fabric[1] = Some(crate::fabric::Fabric::Jersey);
+            }
+            (o.bottom_color, o.bottom_trim, o.ink[1]) = (s.color, s.trim, s.ink);
+            o.pattern = match s.weave { Weave::Plain if cut == "pleated" => Pattern::Hem, Weave::Plain => Pattern::Plain, w => Pattern::Woven(w) };
+            if o.pattern == Pattern::Hem && s.ink.is_none() { o.ink[1] = Some(s.trim) }
+            if cut == "tiers" { o.trims.retain(|t| !t.below(true)); o.trims.push(Trim { kind: Kind::Ruffles, at: crate::cloth::Place::Tiers, color: s.trim, size: 1.9 }) }
+            if let Some(a) = get("hem") { o.hem = number("hem", a, 0.42, 0.53)? }
+            if let Some(a) = get("flare") { o.flare = number("flare", a, 0.4, 2.0)? }
+        } else if had && matches!(o.bottom, Bottom::Skirt | Bottom::Sarong) {
+            (o.bottom, o.rise) = (Bottom::None, 0.0);
+            o.trims.retain(|t| !t.below(true));
+        }
         Ok(())
     }
 
@@ -1563,13 +1661,15 @@ impl Character {
                 paint("color", &mut o.bottom_color)
             }
             "skirt" | "pants" | "shorts" => {
-                only(if name == "skirt" { &["color", "pattern", "ink", "hem", "flare", "pleats"] } else { &["color", "pattern", "ink", "hem", "flare"] })?;
+                only(if name == "skirt" { &["color", "pattern", "ink", "hem", "flare", "pleats"] } else { &["color", "pattern", "ink", "hem", "flare", "kind"] })?;
                 let bottom = match name {
                     "skirt" => Bottom::Skirt,
                     "pants" => Bottom::Pants,
                     _ => Bottom::Shorts,
                 };
-                if bottom != o.bottom {
+                if bottom != o.bottom || o.rise > 0.0 {
+                    (o.finish, o.rise) = (Ends::Tailored, 0.0);
+                    if o.suits[1].is_some_and(|s| skirted(s.cut)) { o.suits[1] = None }
                     o.trims.retain(|t| !t.below(o.bottom == Bottom::Skirt));
                     (o.bottom, o.flare, o.hem) = (bottom, 1.0, if bottom == Bottom::Shorts { 0.50 } else { 0.47 });
                     o.prints.retain(|p| p.on != On::Bottom);
@@ -1583,6 +1683,15 @@ impl Character {
                 if let Some(a) = get("ink") {
                     o.ink[1] = Some(color("ink", a)?);
                 }
+                match (get("kind"), name) {
+                    (None, _) => {}
+                    (Some(a), "shorts") => o.finish = word("kind", a, &[("tailored", Ends::Tailored), ("cutoff", Ends::Frayed)])?,
+                    (Some(a), _) => {
+                        o.finish = word("kind", a, &[("tailored", Ends::Tailored), ("linen", Ends::Drawn)])?;
+                        if o.finish == Ends::Drawn && get("color").is_none() { (o.bottom_color, o.flare, o.fabric[1]) = (hex(0xead6ae), 1.5, Some(crate::fabric::Fabric::Linen)) }
+                    }
+                }
+                if o.finish == Ends::Frayed && get("color").is_none() && o.fabric[1].is_none() { (o.bottom_color, o.fabric[1]) = (hex(0x6d93c4), Some(crate::fabric::Fabric::Denim)) }
                 let mut pleats = !o.smooth;
                 flags(part, &mut [("pleats", &mut pleats)])?;
                 (o.smooth, o.dress) = (!pleats, false);
@@ -1627,6 +1736,8 @@ impl Character {
                 }
                 paint("trim", &mut s.trim)
             }
+            "trunks" if !matches!(get("kind"), Some(Arg::Text(k)) if crate::cloth::TRUNKS.contains(&&**k)) && !(get("kind").is_none() && o.suits[1].is_some_and(|s| crate::cloth::TRUNKS.contains(&s.cut))) => self.loose_trunks(part),
+            "pareo" => self.pareo(part),
             "swimsuit" | "bikini_top" | "bikini_bottom" | "trunks" | "rash_guard" | "wetsuit" => self.close(name, part),
             "no_swimsuit" => {
                 only(&[])?;

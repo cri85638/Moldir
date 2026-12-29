@@ -77,9 +77,9 @@ impl Marks {
 }
 
 /// Pieces that hang and fold by themselves, from the inside out.
-const FREE: [&str; 16] = ["trousers", "skirt", "top", "vest", "jacket", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow", "sleeves"];
+const FREE: [&str; 17] = ["trousers", "skirt", "top", "flounce", "vest", "jacket", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow", "sleeves"];
 /// Pieces that go with the bones alone and keep others out.
-const STILL: [&str; 8] = ["shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
+const STILL: [&str; 11] = ["swimsuit", "swim_top", "swim_bottom", "shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
 /// Pieces that are sewn to another one.
 const SEWN: [&str; 23] = ["apron_bib", "hood", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
 
@@ -454,6 +454,13 @@ impl Sim {
                 // Its lower half is sewn on at the waist.
                 let low = half.mesh.pos.iter().map(|p| p.y as f32).fold(f32::MIN, f32::max);
                 for i in 0..one.rest.len() { one.room[i] *= ease(low + 0.010 * marks.k, low + 0.10 * marks.k, one.rest[i].0[1]) }
+            }
+            if p.name == "flounce" {
+                // It is held along its upper edge, wherever that is.
+                let bin = |p: &F| ((p.0[0].atan2(p.0[2]) / std::f32::consts::TAU + 0.5) * 48.0) as usize % 48;
+                let mut high = [f32::MIN; 48];
+                for q in &one.rest { let h = &mut high[bin(q)]; *h = h.max(q.0[1]) }
+                for i in 0..one.rest.len() { one.room[i] = 0.055 * marks.k * ease(0.004 * marks.k, 0.050 * marks.k, high[bin(&one.rest[i])] - one.rest[i].0[1]) }
             }
             // Under a coat a skirt has little air.
             if coat && p.name == "skirt" { one.room.iter_mut().for_each(|r| *r *= 0.30) }

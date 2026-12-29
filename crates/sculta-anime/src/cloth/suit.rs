@@ -142,7 +142,7 @@ fn plan(cut: &str, male: bool) -> Plan {
             two(upper(&scoop, &ARM, end), upper(&nape, if cut == "sport" || cut == "sport_top" { &RACER } else { &ARM }, end))
         }
         "peplum" | "sailor_top" => two(upper(&[[0.0, 0.868], [0.16, 0.880], [0.34, 0.908], [0.50, 0.950], [0.56, 0.990]], &ARM, low), upper(&nape, &ARM, low)),
-        "halter" => {
+        "halter" | "tied_dress" => {
             let front: Line = upper(&[[0.0, 0.846], [0.09, 0.866], [0.18, 0.905], [0.26, 0.945], [0.30, 0.990]], &[[0.56, 0.990], [0.60, 0.950], [0.70, 0.918], [0.84, 0.892], [0.97, 0.874], [1.08, 0.862], [1.20, 0.856]], 0.72);
             two(front, band(&[[0.0, 0.790], [0.40, 0.792], [0.80, 0.812], [1.20, 0.840]], 0.72))
         }
@@ -437,14 +437,15 @@ impl<'a> Tailor<'a> {
         let half = |side: f64| {
             let far = |p: &Point| fit.far(p, side);
             // Where the neck of the head begins the skin stands higher than the net it is cut from.
-            let necked = COLLARED.contains(&s.cut) || matches!(s.cut, "wrap" | "halter");
+            let necked = COLLARED.contains(&s.cut) || matches!(s.cut, "wrap" | "halter" | "tied_dress");
             let mut m = m.clone();
             m.denser(|p| far(p).abs() < 0.012);
             m.cut(far);
             m.even_edge(6, |p| p.skin.x > 0.002);
             // What is worn above lies over what is worn below, and an edge a little higher than the rest.
             let over = if name == "swim_top" && fit.end < 0.76 { 0.0042 } else { 0.0 };
-            m.raise_as(|p| (if thick { 0.0046 } else { OFF }) + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
+            let under = matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted") ;
+            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < 0.74 { 0.0014 } else { OFF }) + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
             m.hem(if thick { 0.0030 } else { THICK }, |p| if p.share < low + 0.020 && p.share > low - 0.010 && p.skin.x < 0.02 { 0.0010 } else { 0.0035 });
             let kind = |p: &[&Point], lining: bool| panel(p) as u8 + if lining { 8 } else { 0 };
             let told = |uv: &dyn Fn(u8, &Point) -> [f64; 2]| m.mesh(kind, |k, p| uv(k, p).map(|v| v as f32));
@@ -535,7 +536,7 @@ impl<'a> Tailor<'a> {
         // Lined with cloth a shade darker.
         if let Some(k) = net { p = mix3(super::times(p, 0.66), p, k) }
         let line = |p: Rgb, d: f64, c: Rgb| mix3(p, c, edge(d, 0.0008));
-        let plain = s.trim == s.color;
+        let plain = s.trim == s.color || (at.share < 0.735 && matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted"));
         // What is of the second colour.
         match s.cut {
             "sport" if at.share < 0.80 => p = line(p, (at.side - 0.016).abs() - 0.0032, if plain { [1.0; 3] } else { s.trim }),

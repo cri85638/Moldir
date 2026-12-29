@@ -230,7 +230,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
         Weave::Palms => strewed(p, 0.062, base, |out, q, id| {
             let q = [q[0], q[1] - 0.006];
             let lean = 0.14 * (hash(id + 3) - 0.5);
-            let trunk = ((q[0] - lean * q[1] - 0.10 * q[1] * q[1] / 0.026).abs() - 0.0011).max(q[1]).max(-0.026 - q[1]);
+            let trunk = ((q[0] - lean * q[1] - 0.10 * q[1] * q[1] / 0.026).abs() - 0.0015).max(q[1]).max(-0.030 - q[1]);
             let crown = [-2.25, -1.45, -0.55, 0.55, 1.45, 2.25].iter().map(|a: &f64| { let r = turned(q, -a * 0.86); leaf([r[0] - 0.22 * a.signum() * r[1] * r[1] / 0.018, r[1]], 0.0185, 0.0031)[0] }).fold(f64::MAX, f64::min);
             mix3(out, ink, edge(trunk.min(crown), 0.0009))
         }),

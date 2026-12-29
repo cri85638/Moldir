@@ -284,6 +284,83 @@ impl<'a> Tailor<'a> {
         self.sewn(out, "buckle", Self::tape(&pull, n, |_| 0.0030, 0.0016), Image::flat(hex(METAL)));
     }
 
+    /// The cord in the waistband of shorts or trousers for the beach.
+    pub(super) fn laced(&self, out: &mut Vec<Piece>, band: f64) {
+        let fit = self.fit("");
+        let g = Ground::new(self, &fit, &out.iter().rfind(|p| p.name == "trousers").expect("trousers").mesh);
+        let white = hex(0xfbfcff);
+        if self.outfit.finish != super::Finish::Board { return self.drawstring(out, &g, band - 0.012, white, 0.0006) }
+        // Laced crosswise, and tied.
+        for side in [1.0, -1.0] {
+            for row in 0..2 {
+                let y = band - 0.006 - 0.0075 * f64::from(row);
+                let p: Vec<Vec3> = (0..=5).map(|i| { let t = f64::from(i) / 5.0; g.facing(side * mix(-0.055, 0.055, t), mix(y, y - 0.0065, t), 0.0022 + if side > 0.0 { 0.0014 } else { 0.0 }, false) }).collect();
+                self.rope(out, &p, 0.0014, white);
+            }
+        }
+        self.drawstring(out, &g, band - 0.022, white, 0.0010);
+    }
+
+    /// A cloth wound once and a half round the hips, held by a knot at the left. Its edge falls from there.
+    pub(super) fn sarong(&self, out: &mut Vec<Piece>) {
+        let (f, o) = (self.fig, self.outfit);
+        let band = self.band();
+        let tall = band - o.hem;
+        let open = 0.06 + 0.10 * o.flare;
+        let cover = f.skirt_cover(band, 0.0060, [0.7 * open, open, 0.6 * open]);
+        const KNOT: f64 = 0.98;
+        let (nj, ni) = (((tall / 0.022).ceil() as usize).clamp(8, 26), 110);
+        let all = 2.0 * PI + 0.95;
+        let rows: Vec<Vec<Vec3>> = (0..=nj).map(|j| {
+            let down = 1.0 - j as f64 / nj as f64;
+            (0..=ni).map(|i| {
+                // From the edge that lies on top, over the front and round the back to under it again.
+                let t = i as f64 / ni as f64;
+                let a = KNOT - t * all;
+                // The corner on top is drawn up to the knot, and what falls from there spreads.
+                let drawn = ramp(0.20, 0.0, t);
+                let hem = o.hem + tall * (0.26 * drawn.powi(2) + 0.030 * (2.0 * a).cos());
+                let s = mix(band - 0.004 * (a - KNOT).cos().min(0.0).abs(), hem, down);
+                let under = smooth((t - 0.86) / 0.08);
+                let fan = 0.0060 * down * ramp(0.62, 0.10, t) * (t * 62.0 / (0.35 + down)).cos() + 0.0045 * down * (a * 6.0 + 0.8).cos();
+                let r = cover.far(a, f.y(s));
+                let edge_out = 0.016 * down.powi(2) * ramp(0.07, 0.0, t);
+                cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * (0.0040 * (1.0 - under) + fan * (r / 0.15) + edge_out)
+            }).collect()
+        }).collect();
+        let mut m = Mesh::grid(&rows, |j, i| [(1.0 - i as f64 / ni as f64) as f32, (j as f64 / nj as f64) as f32]);
+        let q = m.quads[(nj / 2) * ni + ni / 3].map(|i| m.pos[i as usize]);
+        let mid = (q[0] + q[2]) * 0.5;
+        if (q[1] - q[0]).cross(q[3] - q[0]).dot(v(mid.x, 0.0, mid.z)) < 0.0 { m.quads.iter_mut().for_each(|q| q.reverse()) }
+        m.thicken(0.0014);
+        m.smooth_normals();
+        self.weigh_skirt(&mut m, band);
+        let c = o.bottom_color;
+        let weave = o.pattern.weave();
+        let ink = o.ink[1].unwrap_or(weave::ink_for(weave, c));
+        let round = all * cover.far(0.5 * PI, f.y(mix(o.hem, band, 0.4)));
+        let high = tall * (f.y(1.0) - f.y(0.0));
+        let cloth = super::relief::Flat { fabric: self.fabric(1), size: [round, high], lay: super::relief::Lay::Whole };
+        let rim = o.bottom_trim;
+        let image = Image::paint(2048, 1024, |u, w| {
+            let p = if weave == Weave::Plain { c } else { weave::woven(weave, [u * round, w * high], c, ink) };
+            let d = (w * high).min((1.0 - u) * round);
+            let p = if rim == c { p } else { mix3(p, rim, edge(d - 0.0060, 0.0009)) };
+            super::seam(cloth.on(p), d - 0.0070, u * round + w * high, true)
+        });
+        out.push(Piece { name: "skirt", mesh: m, image: image.clone(), double_sided: true });
+        // The knot, and the two ends that hang from it.
+        let place = |a: f64, s: f64, off: f64| cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * off;
+        let at = place(KNOT, band - 0.006, 0.013);
+        let n = v(KNOT.sin(), 0.0, KNOT.cos());
+        let long = (0.42 * high).clamp(0.05, 0.15);
+        let falls = |side: f64, t: f64, k: f64| place(KNOT + (side * (0.003 + 0.026 * t) + 1.8 * k) / 0.16, band - 0.008 - long * t / (f.y(1.0) - f.y(0.0)), 0.0085 + 0.004 * t);
+        let mut knot = Self::tied(at, n, 0.017, 0.0105, &falls);
+        knot.smooth_normals();
+        self.weigh_skirt(&mut knot, band);
+        out.push(Piece { name: "ribbon", mesh: knot, image: Self::tied_image(if weave == Weave::Plain { c } else { mix3(c, ink, 0.12) }), double_sided: true });
+    }
+
     /// Everything sewn on one suit.
     pub(super) fn sew_on(&self, s: &Suit, out: &mut Vec<Piece>) {
         let f = self.fig;
@@ -315,7 +392,7 @@ impl<'a> Tailor<'a> {
                     }
                 }
             }
-            "wrap" | "halter" => {
+            "wrap" | "halter" | "tied_dress" => {
                 // Both fronts go on as a band round the neck.
                 let mut p: Vec<Vec3> = Vec::new();
                 let half = |side: f64| -> Vec<Vec3> {

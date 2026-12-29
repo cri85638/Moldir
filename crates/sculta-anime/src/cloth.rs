@@ -63,8 +63,25 @@ pub enum Bottom {
     Hose,
     /// The straight wrap of a kimono, made with it.
     Wrap,
+    /// A cloth wound round the hips and knotted at one side.
+    Sarong,
     /// Nothing over the plain body; for grown-ups.
     None,
+}
+
+/// How shorts and trousers are finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    /// A waistband, a fly and pockets.
+    Tailored,
+    /// Drawn together by a rubber band and a cord.
+    Drawn,
+    /// A stiff waistband laced in front, and stripes over the thighs.
+    Board,
+    /// Bound edges that are cut round at the sides.
+    Retro,
+    /// Cut off, with frayed ends.
+    Frayed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +150,11 @@ pub struct Outfit {
     /// usual ones.
     pub weave: Weave,
     pub ink: [Option<Rgb>; 2],
+    pub finish: Finish,
+    /// Edges and stripes of shorts for the beach, and what holds a sarong.
+    pub bottom_trim: Rgb,
+    /// The upper edge of what is worn below, as a share of the height; 0 for the usual one.
+    pub rise: f64,
     /// Hem of the skirt or shorts as a share of the chin height; the knee is at 0.37.
     pub hem: f64,
     /// A skirt without pleats, and one that belongs to its top as a dress.
@@ -185,6 +207,7 @@ impl Outfit {
             top_color: GREY,
             trim: GREY,
             bottom_color: GREY,
+            bottom_trim: GREY,
             ink: [Some(GREY); 2],
             weave: Weave::Plain,
             pattern: if matches!(self.pattern, Pattern::Woven(_)) { self.pattern } else { Pattern::Plain },
@@ -213,6 +236,7 @@ impl Outfit {
             top_color: NO,
             trim: NO,
             bottom_color: NO,
+            bottom_trim: NO,
             ink: [None; 2],
             prints: self.prints.iter().map(|p| Print { color: NO, ..p.clone() }).collect(),
             sock_color: NO,
@@ -483,7 +507,7 @@ impl Tailor<'_> {
 
     /// Upper edge of skirts and trousers: at the waist on women, on the hips of men.
     fn band(&self) -> f64 {
-        mix(0.722, 0.688, self.fig.male)
+        if self.outfit.rise > 0.0 { self.outfit.rise } else { mix(0.722, 0.688, self.fig.male) }
     }
 
     /// A shirt goes into the waistband unless it is given a hem of its own.
@@ -927,7 +951,7 @@ impl Tailor<'_> {
         let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {}", match what { "upper" => &trunk, "lower" => &legs, _ => &form }), || sew(&mut out));
         step("swimsuit", format!("{:?} {:?}", o.swim, o.suits), &|out| self.suits(out));
         step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
-        step("lower", format!("{:?}", (o.bottom_color, o.ink[1])), &|out| self.lower(out));
+        step("lower", format!("{:?}", (o.bottom_color, o.bottom_trim, o.ink[1])), &|out| self.lower(out));
         step("upper", format!("{:?}", (o.top_color, o.trim, o.neck_color, o.ink[0], o.bottom_color, o.belt)), &|out| self.upper(out));
         self.bench.worn.borrow_mut().take();
         self.settle(&mut out);
@@ -984,7 +1008,7 @@ impl Tailor<'_> {
             return throat || (share > 0.957 && p.x.abs() < f.g(0.060));
         }
         let covered = match o.bottom {
-            Bottom::Skirt => 0.575,
+            Bottom::Skirt | Bottom::Sarong => 0.575,
             Bottom::Pants | Bottom::Hose => if self.barefoot() || self.own_feet() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
             Bottom::Wrap => if o.top_hem > 0.0 { o.top_hem + 0.03 } else { 0.085 },
@@ -1554,6 +1578,10 @@ impl Tailor<'_> {
         if matches!(o.bottom, Bottom::None | Bottom::Wrap) {
             return;
         }
+        if o.bottom == Bottom::Sarong {
+            self.sarong(out);
+            return;
+        }
         if o.bottom == Bottom::Hose {
             self.hose(out);
             return;
@@ -1633,22 +1661,64 @@ impl Tailor<'_> {
             let mut p = if weave == Weave::Plain { c } else { weave::woven(weave, [k * 0.30, f.y(s)], c, print) };
             // Side seam, hem, waistband.
             let q = [k * 0.30, s];
-            p = seam(p, (k - 0.40) * 0.3, s, false);
-            p = seam(p, s - hem - 0.016, k * 0.30, true);
+            let side = (k - 0.40) * 0.3;
+            match o.finish {
+                Finish::Board => {
+                    // Two stripes that run down from one hip over both thighs.
+                    let x = (0.5 - u).signum() * if k < 0.42 { k } else { (0.84 - k).max(0.0) };
+                    let line = band - 0.085 + 0.030 * x.clamp(-0.45, 0.45) * 2.0;
+                    p = mix3(p, hex(0xffca52), edge((s - line).abs() - 0.0085, 0.0008));
+                    p = mix3(p, o.bottom_trim, edge((s - line + 0.0215).abs() - 0.0055, 0.0008));
+                }
+                Finish::Retro => {
+                    let bound = (s - hem).min(if s < hem + 0.075 { side.abs() + 0.0 } else { 1.0 });
+                    p = mix3(p, o.bottom_trim, edge(bound - 0.0062, 0.0008).max(edge(side.abs() - 0.0036, 0.0008)));
+                }
+                _ => {}
+            }
+            p = seam(p, side, s, false);
+            if o.finish != Finish::Frayed { p = seam(p, s - hem - if o.finish == Finish::Retro { 0.0070 } else { 0.016 }, k * 0.30, true) }
             if shorts && o.pattern == Pattern::Hem {
                 p = mix3(p, hex(0x2b2927), edge(s - hem - 0.040, 0.0015));
             }
+            if matches!(o.finish, Finish::Retro | Finish::Board) && s > band - 0.023 { p = o.bottom_trim }
+            if matches!(o.finish, Finish::Drawn | Finish::Retro) && s > band - 0.024 && crate::paint::raised() {
+                // Gathered by the band.
+                p = p.map(|v| (v + 0.11 * (q[0] / 0.0058 * 2.0 * PI + 0.9 * (q[0] * 90.0).sin()).sin()).clamp(0.0, 1.0));
+            }
+            if o.finish == Finish::Frayed && s < hem + 0.010 { p = mix3(p, [0.93, 0.95, 0.98], 0.55 * edge(s - hem - 0.004 - 0.003 * crate::paint::noise(q[0] * 260.0, 5), 0.003)) }
             p = cloth.on(p);
             if s > band - 0.024 {
                 p = mix3(p, ink, 0.6 * edge((s - band + 0.023).abs() - 0.0008, 0.0012));
             }
-            if s > 0.575 {
+            if s > 0.575 && matches!(o.finish, Finish::Tailored | Finish::Frayed) {
                 p = mix3(p, ink, 0.8 * edge((k * 0.3 - 0.0).abs() - 0.0006, 0.0012));
                 p = mix3(p, ink, 0.7 * edge(stroke(q, &[[0.052, band - 0.027, 0.0008], [0.085, band - 0.072, 0.0008]]), 0.0012));
             }
             p
         });
+        let strands = (o.finish == Finish::Frayed).then(|| {
+            let mut one = Mesh::default();
+            for i in 0..150 {
+                let k = f64::from(i) / 150.0 * LIMB as f64;
+                let h = |n: i64| crate::paint::hash(i64::from(i) * 17 + n);
+                let (p, q) = (wide(hem, k, 0.0005), wide(hem, k + 0.12, 0.0005));
+                let along = (q - p).normalized();
+                let long = f.g(0.0060 + 0.0120 * h(1));
+                let lean = along * (0.45 * (h(2) - 0.5) * long);
+                let rows: Vec<Vec<Vec3>> = (0..=3).rev().map(|j| { let t = f64::from(j) / 3.0; [-1.0, 1.0].map(|s| p + Vec3::Y * (0.002 - long * t) + lean * (t * t) + along * (s * 0.0009)).to_vec() }).collect();
+                one.append(&Mesh::grid(&rows, |_, _| [0.5, 0.5]));
+            }
+            one.pos.iter_mut().for_each(|p| p.x = p.x.max(0.0010));
+            let mut m = one.both_sides();
+            m.smooth_normals();
+            self.weigh(&mut m);
+            self.leg_by_leg(&mut m, crotch);
+            Piece { name: "fringe", mesh: m, image: Image::flat(mix3(c, [0.95, 0.97, 1.0], 0.62)), double_sided: true }
+        });
         out.push(Piece { name: "trousers", mesh: m, image, double_sided: true });
+        out.extend(strands);
+        if matches!(o.finish, Finish::Drawn | Finish::Retro | Finish::Board) { self.laced(out, band) }
     }
 
     /// Knife pleats: flat faces with a sharp step between them.

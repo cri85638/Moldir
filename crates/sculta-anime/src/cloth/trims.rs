@@ -184,13 +184,14 @@ impl Tailor<'_> {
     /// Everything sewn on. `neck` is the edge of the top at the neck, its left half from the front.
     pub(super) fn trims(&self, out: &mut Vec<Piece>) {
         let o = self.outfit;
-        if o.trims.is_empty() || o.top == Top::None {
+        let below = |t: &Trim| t.below(matches!(o.bottom, Bottom::Skirt));
+        if o.trims.is_empty() || o.top == Top::None && !o.trims.iter().any(below) {
             return;
         }
         let worn = matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard);
         let c = self.cut();
         let form = if worn { self.fig.torso(0.012) } else { self.form(&c) };
-        for t in &o.trims {
+        for t in o.trims.iter().filter(|t| o.top != Top::None || below(t)) {
             match t.kind {
                 Kind::Ruffles => self.ruffles(out, t, &c, &form),
                 Kind::Buttons => self.buttoned(out, t, &form),
@@ -237,9 +238,20 @@ impl Tailor<'_> {
                     let (band, tall) = (self.band(), f.y(self.band()) - f.y(o.hem));
                     // One under the hem, or as many as cover the skirt, the lowest first.
                     let rows = if t.at == Place::Tiers { ((tall / (0.92 * wide)).floor() as i32 - 1).clamp(1, 7) } else { 0 };
+                    // A short skirt made of nothing else has them in two colours up to its band.
+                    let mixed = t.at == Place::Tiers && o.rise > 0.0;
+                    let rows = if mixed { (tall / (0.80 * wide)).round() as i32 - 1 } else { rows };
                     for k in 0..=rows {
-                        let s = o.hem + 0.004 + (band - 0.045 - o.hem) * f64::from(k) / f64::from(rows + 1);
-                        m.append(&line(true, 0.0012).mesh(&ring(&|a, s| at(a, s), s)));
+                        let s = o.hem + 0.004 + (band - if mixed { 0.012 } else { 0.045 } - o.hem) * f64::from(k) / f64::from(if mixed { rows } else { rows + 1 }.max(1));
+                        let one = line(true, 0.0012).mesh(&ring(&|a, s| at(a, s), s));
+                        if mixed {
+                            let mut one = one;
+                            one.smooth_normals();
+                            self.bind_skirt(&mut one, band);
+                            out.push(Piece { name: "ruffles", mesh: one, image: frilled(if (rows - k) % 2 == 0 { o.bottom_color } else { t.color }), double_sided: true });
+                            continue;
+                        }
+                        m.append(&one);
                     }
                 } else if !matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard) && !self.tucked() {
                     m.append(&line(true, 0.0010).mesh(&ring(&|a, s| form.at(a, f.y(s)), c.hem + 0.004)));
