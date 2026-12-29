@@ -49,7 +49,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 32: ropa de playa. LISTA APROBADA («Bien, si me gusta , pero quiero muchos más diseño de bikini»); en desarrollo
+### Ronda 32: ropa de playa y lo que faltaba de la ropa (rama `claude/determined-meitner-mrw6jw`). La lista está APROBADA («Bien, lo apruebo todo»); la entrega, SIN REVISAR por el dueño
 
 «Bien haz lo que falta, pero primero agrega a la vestimenta todo tipo de vestimenta de playa común, antes de desarrollarla me debes mostrar lo que vas a agregar». Se le enseñaron primero siete hojas con figurines planos (`handoff/tools/playa/hojas.mjs`): 62 prendas y accesorios (6 son mejoras de algo que ya hay), 6 estampados, 3 telas y 4 conjuntos.
 
@@ -60,7 +60,25 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **Seguro de cobertura:** `Character::uncovered` mide, sin dibujar, si busto, entrepierna y asiento quedan tapados; hay prueba para cada corte (`tests/clothes.rs`). La herramienta `foto` no dibuja nada si algo queda descubierto. Se puso porque en esta ronda un signo invertido dejó un traje del lado equivocado y la imagen llegó a abrirse en el chat, contra la regla del dueño. **Todo programa nuevo que dibuje trajes debe pasar antes por ahí.**
 - **Más bikinis:** cuatro hojas más (`handoff/tools/playa/hojas2.mjs`): 21 partes de arriba y 12 de abajo nuevas, 27 diseños armados, y el de hilo («Falta el bikini de hilo»: cordón delgado arriba y a los lados; por detrás cubre, no es tanga). **Todo aprobado: «Bien, lo apruebo todo».**
 - Cómo se llama cada cosa en el motor y en qué orden se hace: `docs/superpowers/specs/2026-12-28-ropa-playa-design.md`.
-- Después de la playa va lo que falta de la ronda 31, en este orden: puntos del traje de baño al correr, kimono en el `.vrm`, lazo del delantal con capa, vestidos largos y estrechos, velocidad, y `caras.mjs` completa.
+- **Editor:** página nueva «Playa» dentro de Ropa (`beach.js`), con 30 bikinis armados y cuatro conjuntos.
+
+**Lo que faltaba de la ronda 31, resuelto:**
+
+- *Traje de baño al correr:* no era piel. Eran la sombra del brazo sobre el traje; `traje.mjs` escondía la piel y con ella su sombra. Ahora deja las sombras quietas.
+- *Kimono y faldas largas en el `.vrm`:* por debajo de la rodilla la tela va también con la espinilla (`dangle.rs`), y dentro de una falda larga y cerrada la pantorrilla se mete un poco (`dangle::spare`; solo en el archivo, el cuerpo no se toca). La malla del kimono es más fina (antes se veían escalones) y la Chica tiene pantorrilla debajo.
+- *Delantal:* se ata encima de chaquetas, cárdigans y tops por fuera (`Bench::jacket`), y por debajo de la capa; sin botones ni moño que atraviesen. En el `.vrm` va con las cadenas de la falda, porque con las suyas la falda se quedaba con pocas y se abría por detrás.
+- *Fajas y cinturones en el `.vrm`:* sujetan los pliegues que tienen debajo (`laid_in_folds`).
+- *Vestidos largos y estrechos en el editor:* el personaje da pasos más cortos, según lo que da la tela a lo ancho (`stride` en `moves.js`).
+- *Falda corta en vivo (salió al revisar, ya pasaba en la ronda 31):* al caminar y correr la pierna y el short se veían entre las tablas. Tres causas: la página dibujaba el cuerpo ya movido con la tela de un instante antes (ahora `cloth.js` guarda los huesos que mandó y dibuja las dos cosas del mismo instante, con paso suave entre respuestas); los dobleces de dentro quedaban dentro de la pierna (`Sheet::beside`, con `look_again` al final); y la piel tapada por la falda ahora se mete 7 mm en la vista (`Figure::view_file`). La camisa fajada también se aparta. Medido con `lab/camina` (puntos de cada mil de la falda donde se ve la pierna): de 4 a 18, a entre 0,02 y 0,2. Prueba: `a_skirt_in_motion_hides_what_is_under_it`.
+- *Velocidad:* los estampados se saltan lo que no alcanza a verse (hawaiano 8 veces más rápido), ropa, alturas, cabeza y piel se hacen a la vez (`cache::both`, `cache::each`; en el navegador, una tras otra), la tela no repite lo que no cambia, y las imágenes del archivo se comprimen casi el doble de rápido con los mismos bytes. Todo comprobado contra lo anterior **con huellas idénticas**. En esta máquina: programa nativo, imagen de 9,3 a 6,1 s (con pareo, de 20,5 a 8,7) y `.vrm` de 8,1 a 4,3 s; la skill (WASM, un hilo por trabajo), de 19 a unos 13,5 s. **No se llegó a los 10 s en la skill:** lo que queda está repartido.
+- *`caras.mjs` completa:* acabó (13 minutos y medio): 104 comprobaciones, 0 mal.
+
+**Comprobado con el código final:** `sculta-anime`, todas las tandas bien; `sculta-lang`, `sculta-cli`, `sculta-mcp` y `sculta-wasm`, 69 bien y las cinco que ya fallaban antes (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`, `ledger_cli…`); `npm test`, bien (cara, pelo y ropa desde una foto no se probaron: faltan numpy, pillow y scikit-image para node); la página, las 30 de `todas.sh` sin errores, y tras el último retoque (delantal con kimono) otra vez `pages`, `archivos`, `mar woman` y `caras`. `rustfmt` no se usa en este repo.
+
+**Herramientas nuevas:** `lab/camina` (la tela en vivo al caminar y correr, en números), `lab/reloj` (tiempos con huella del resultado), `lab/dibujos`, `lab/entero`, `lab/archivo`; `cam.sh`, `kim.sh`, `kv.sh`, `entrega32.sh`, `rotula.py`; en `taller`: `mar.mjs`, `falda.mjs`, `paso.mjs`, `ritmo.mjs`, `traje_foto.mjs`, `cadenas.py`.
+
+- *Vistos al preparar la entrega y corregidos:* la bata, el caftán y el poncho tenían un escalón en la cintura (la falda salía más ancha que la parte de arriba) y el canto de la bata, mordido; el estampado se estiraba en hombros y bajo el busto (ahora se mide sobre la tela: `Cloth::down`; las rayas van por altura: `weave::along`); y un traje de baño atravesaba el vestido tejido o la camiseta que llevara encima (debajo de otra prenda va pegado a la piel, no tenso: `hid` en `cloth/suit.rs`). Hoja para mirarlo: `tools/bata.sh`.
+- *Pendiente de esto:* con delantal sobre kimono, en un `.vrm` y a pasos muy largos, la esquina del delantal se mete bajo el kimono.
 
 ### Ronda 31: ropa que se comporta como la real (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
 
@@ -85,15 +103,12 @@ El diseño está en `docs/superpowers/specs/2026-12-28-ropa-real-design.md`, con
 
 **Lo que queda flojo:**
 
-- Kimono con pasos muy abiertos en un `.vrm`: la pantorrilla de atrás asoma.
 - `picture.py cloth` acierta en cuero, mezclilla y punto; en telas finas y lisas casi nunca, y en dibujos no hay hilos que ver: decide por la prenda.
 - La página no se ha probado en un teléfono de verdad, solo emulado.
-- Capa con delantal: el lazo del delantal, por detrás, atraviesa la capa.
-- Un vestido largo y estrecho no da para pasos de 30° por pierna: en vivo la tela se estira más de lo que aguantaría una de verdad (se ve roja en «Ajuste»).
 
 **Comprobado ya junto con las caras (rondas 28 a 30):** 222 tandas de pruebas de `sculta-anime`, `sculta-lang`, `sculta-cli` y `sculta-mcp`; fallan solo las de siempre (`pipe_camera…`, `statement_level…`, `test_documented_limits…`, `test_topic_usage…`, `ledger_cli…`). `npm test`, bien. La página: `viva.mjs` y las 26 de `todas.sh`, sin errores; `fino.mjs` pasa sola y se queda sin tiempo si corre con otras dos (también con la página de la ronda 27). `caras.mjs` no acabó en 10 minutos sin tarjeta gráfica (lo que alcanzó a comprobar, bien). Tras el último arreglo (volantes) se repitieron las 150 tandas de `sculta-anime`, `npm test`, `viva`, `pages`, `movil` y `todo`. El `.vrm` de la página y el de la línea de comandos **ya no son idénticos**: los pliegues de la tela van en la malla y la aritmética del navegador los deja hasta 4 mm distintos. Es normal, no un fallo.
 
-**Ya estaba así y sigue pendiente:** con el traje de baño, al correr, `traje.mjs` cuenta hasta 11 de 82 puntos donde la piel cambia el color de la tela que tiene delante. Con reloj fijo da lo mismo, punto por punto, en la página de la ronda 27; en esos puntos la malla del traje está por delante de la piel, así que puede ser el contorno o la sombra, pero no se ha buscado.
+(Lo demás que quedaba flojo en esta ronda se resolvió en la 32.)
 
 **Tiempos y pesos:** la skill con un personaje medieval (semilla `prueba`), en la misma máquina: 32 s con la ronda 27 y 19 s ahora. No se llegó a los 10 s que se buscaban; lo que queda está repartido entre pintar, la tela y la luz, sin un culpable claro. `wasm/sculta.wasm`, 8,2 MB con las caras (antes 7,0; las telas escaneadas son 0,8).
 

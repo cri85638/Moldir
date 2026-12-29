@@ -1,0 +1,3 @@
+// lentos palabra:corte… : cuánto tarda cada traje en construirse, con el cuerpo ya hecho
+use sculta_anime::parts::{base, Part, Arg};
+fn main() { let mut c = base("woman").unwrap(); std::hint::black_box(c.build()); let mut l = vec![]; for a in std::env::args().skip(1) { let (w, k) = a.split_once(':').unwrap(); c.apply(&Part::new("wear", Some(w.to_string().into()), if k.is_empty() { vec![] } else { vec![("kind".into(), Arg::Text(k.to_string().into()))] }).unwrap()).unwrap(); let t = std::time::Instant::now(); std::hint::black_box(c.build()); l.push(format!("{a} {:.2}", t.elapsed().as_secs_f64())); } println!("{}", l.join("  ")); }

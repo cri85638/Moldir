@@ -1,0 +1,2 @@
+use sculta_anime::{avatar::{Design, Figure, Look}, parts::{base, Part}};
+fn main() { let mut c = base("woman").unwrap(); c.apply(&Part::new("wear", Some("gown".into()), vec![]).unwrap()).unwrap(); let f = Figure::new(Design { character: c, props: vec![], pose: "relaxed".into(), face: "calm".into(), look: [0.0; 2], hands: Default::default() }, &Look { show: "all", at: sculta_core::math::Vec3::ZERO, turn: 0.0 }).unwrap(); println!("{}", f.maps().len()); }

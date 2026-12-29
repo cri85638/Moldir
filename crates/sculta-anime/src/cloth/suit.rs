@@ -5,7 +5,7 @@
 
 use super::relief::{Flat, Lay};
 use super::swim::{soft, Outline, Swim};
-use super::{edge, Bottom, mix, mix3, ramp, seam, weave, Fabric, Image, Piece, Rgb, Tailor, Weave};
+use super::{edge, Bottom, mix, mix3, ramp, seam, weave, Fabric, Image, Piece, Rgb, Tailor, Top, Weave};
 use crate::drape::Cover;
 use crate::garment::{Cloth, Point, PANELS};
 use crate::mesh::{lookup, v, Mesh, Far};
@@ -509,13 +509,17 @@ impl<'a> Tailor<'a> {
         // nothing is seen of it, and it leaves the room to that.
         let under = matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted" | "burkini");
         let band = self.band();
+        // Nor is it under a dress or a shirt: spanning the hollow of a back it would come through them.
+        let o = self.outfit;
+        let hem = if o.top == Top::None { f64::MAX } else { self.cut().hem };
+        let below = matches!(o.bottom, Bottom::Skirt | Bottom::Sarong | Bottom::Shorts | Bottom::Pants);
+        let hid = |share: f64| (if hem < 1.0 { ramp(hem - 0.004, hem + 0.024, share) } else { 0.0 }).max(if under || below { ramp(band + 0.028, band - 0.004, share) } else { 0.0 });
         let trunk = |p: &Point| {
             let x = p.skin.x / joint.x;
             // Down to where the legs part it spans the front, as far as it is the outside of the body.
             let out = p.skin.x.far(p.skin.z - sheet.middle()) / skin.far(skin.way(p.skin), p.skin.y).max(1e-6);
             let from = mix(0.030, 0.006, ramp(0.86, 0.97, out));
-            let seen = if under { ramp(band - 0.004, band + 0.028, p.share) } else { 1.0 };
-            seen * ramp(low + from, low + from + 0.030, p.share) * (1.0 - (ramp(0.58, 0.88, x) * ramp(0.862, 0.900, p.share)).max(ramp(0.905, 0.940, p.share))) * ramp(0.02, -0.06, p.arm)
+            (1.0 - hid(p.share)) * ramp(low + from, low + from + 0.030, p.share) * (1.0 - (ramp(0.58, 0.88, x) * ramp(0.862, 0.900, p.share)).max(ramp(0.905, 0.940, p.share))) * ramp(0.02, -0.06, p.arm)
         };
         m.shape(|p| {
             let on = v(p.skin.x, p.skin.y, if p.skin.z > 0.0 { p.at.z.max(p.skin.z) } else { p.at.z.min(p.skin.z) });
@@ -577,7 +581,7 @@ impl<'a> Tailor<'a> {
             // What is worn above lies over what is worn below, and an edge a little higher than the rest.
             let over = if name == "swim_top" && fit.end < 0.76 { if matches!(self.outfit.bottom, Bottom::Skirt | Bottom::Sarong) { 0.0105 } else { 0.0042 } } else { 0.0 };
 
-            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < band + 0.004 { 0.0014 } else { OFF }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
+            m.raise_as(|p| (if thick { 0.0046 } else { mix(OFF, OFF.min(0.0014), hid(p.share)) }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
             m.hem(if thick { 0.0030 } else { THICK }, |p| if p.share < low + 0.020 && p.share > low - 0.010 && p.skin.x < 0.02 { 0.0010 } else { 0.0035 });
             let kind = |p: &[&Point], lining: bool| panel(p) as u8 + if lining { 8 } else { 0 };
             let told = |uv: &dyn Fn(u8, &Point) -> [f64; 2]| m.mesh(kind, |k, p| uv(k, p).map(|v| v as f32));

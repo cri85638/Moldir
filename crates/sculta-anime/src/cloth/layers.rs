@@ -165,6 +165,7 @@ impl Tailor<'_> {
         let sleeves = if k.kind == Over::Varsity { trim } else { base };
         let ribs = match k.kind { Over::Varsity => base, Over::Bomber => times(base, 0.82), _ => base };
         let folds = self.top_of(self.fabric(2));
+        let down = m.down();
         let print = k.ink.unwrap_or(super::weave::ink_for(k.weave, base));
         let image = Image::paint(FINE, FINE, |u, w| {
             let s = spot(u, w);
@@ -172,7 +173,7 @@ impl Tailor<'_> {
             if camp {
                 if k.weave != super::Weave::Plain {
                     p = match s {
-                        Spot::Torso(a, y) => super::weave::woven(k.weave, [a * f.g(0.112), f.y(y)], p, print),
+                        Spot::Torso(a, y) => super::weave::woven(k.weave, [a * f.g(0.120), super::weave::along(k.weave, down(a, y))], p, print),
                         Spot::Sleeve(t, q, _) => super::weave::woven(k.weave, [q * f.g(0.110) + 1.0, -crate::body::even(t) * f.arm_length()], p, print),
                         Spot::Lining => p,
                     };

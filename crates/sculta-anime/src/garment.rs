@@ -652,6 +652,56 @@ impl Cloth {
 
     /// Turns all open edges in: cloth has thickness, and what is seen of its inside is lined.
     /// `deep` says how far the lining goes back from an edge.
+    /// How many metres of cloth lie between the neck and a place of the trunk, by the way round it and by its share
+    /// of the height of the skin below. A print has to go by that: over shoulders and under a bust the same share is
+    /// a longer way. And how high the cloth lies there, for what runs level all round, as stripes do.
+    pub fn down(&self) -> impl Fn(f64, f64) -> [f64; 2] + use<> {
+        const TURNS: usize = 32;
+        const ROWS: usize = 44;
+        const ENDS: [f64; 2] = [0.985, 0.600];
+        let row = |s: f64| (ENDS[0] - s) / (ENDS[0] - ENDS[1]) * (ROWS - 1) as f64;
+        let mut table = vec![[[0.0_f64; 2]; ROWS]; TURNS];
+        for (k, col) in table.iter_mut().enumerate() {
+            let a = std::f64::consts::PI * k as f64 / (TURNS - 1) as f64;
+            // The mean of what lies near, by how far off it is.
+            let mut at = vec![[0.0_f64; 3]; ROWS];
+            for p in self.points.iter().filter(|p| p.arm < 0.03 && (p.way - a).abs() < 0.50) {
+                let r = row(p.share);
+                for j in (r - 2.0).ceil().max(0.0) as usize..=((r + 2.0).max(0.0) as usize).min(ROWS - 1) {
+                    let w = (-((r - j as f64) / 0.9).powi(2) - ((p.way - a) / 0.22).powi(2)).exp();
+                    at[j] = [at[j][0] + w * p.at.x.hypot(p.at.z), at[j][1] + w * p.at.y, at[j][2] + w];
+                }
+            }
+            let mut last: Option<[f64; 2]> = None;
+            let mut sum = 0.0;
+            for (j, [r, y, w]) in at.into_iter().enumerate() {
+                if w > 1e-4 {
+                    let now = [r / w, y / w];
+                    if let Some(l) = last { sum += (now[0] - l[0]).hypot(now[1] - l[1]) }
+                    last = Some(now);
+                }
+                col[j] = [sum, last.map_or(f64::NAN, |l| l[1])];
+            }
+            // Above the first of it nothing is known of its height.
+            let first = col.iter().find(|c| c[1].is_finite()).map_or(0.0, |c| c[1]);
+            col.iter_mut().filter(|c| !c[1].is_finite()).for_each(|c| c[1] = first);
+        }
+        // From one side to the other it goes evenly.
+        for _ in 0..6 {
+            let old = table.clone();
+            for (i, col) in table.iter_mut().enumerate() {
+                let (a, b) = (&old[i.saturating_sub(1)], &old[(i + 1).min(TURNS - 1)]);
+                for (j, c) in col.iter_mut().enumerate() { *c = [0, 1].map(|k| 0.5 * c[k] + 0.25 * (a[j][k] + b[j][k])) }
+            }
+        }
+        move |a, s| {
+            let (x, y) = ((a.abs() / std::f64::consts::PI).min(1.0) * (TURNS - 1) as f64, row(s).clamp(0.0, (ROWS - 1) as f64));
+            let (i, j) = ((x as usize).min(TURNS - 2), (y as usize).min(ROWS - 2));
+            let (f, g) = (x - i as f64, y - j as f64);
+            [0, 1].map(|k| { let col = |i: usize| table[i][j][k] * (1.0 - g) + table[i][j + 1][k] * g; col(i) * (1.0 - f) + col(i + 1) * f })
+        }
+    }
+
     pub fn hem(&mut self, thick: f64, deep: impl Fn(&Point) -> f64) {
         let rim = self.rim();
         self.outer = self.faces.len();

@@ -194,20 +194,24 @@ impl Tailor<'_> {
             }
             p
         };
-        let (low, end) = (fall - 0.012, match kind { Long::Hooded => 0.80, Long::Robe => 0.66, Long::Kaftan => 0.64, Long::Poncho => 0.46 });
+        let (low, end) = (if fall > FALL { fall - 0.001 } else { fall - 0.012 }, match kind { Long::Hooded => 0.80, Long::Robe => 0.66, Long::Kaftan => 0.64, Long::Poncho => 0.46 });
         let sleeve = |t: f64| (0.0190 * ramp(-0.12, 0.12, t) + 0.0110 * ramp(0.30, 0.80, t)) * k.fit + 0.0015;
         // Wide sleeves hang down from the arm.
         let bag = |t: f64, round: Vec3| match kind { Long::Hooded => 0.0, Long::Poncho => 0.020, _ => 0.062 } * ramp(0.10, end, t).raised(0.8) * f.shape.height / 1.65 * (0.18 + 0.82 * (-round.y).max(0.0));
         let mut m = self.lifted(low, 0.0150 * k.fit, end, &form, &[], false, |t, round| sleeve(t) + bag(t, round));
-        m.cut(|p| (p.share - low) * 1.5);
+        // Under a bust cloth hangs lower than the skin it was cut from.
+        m.cut(|p| if fall > FALL { if p.arm > 0.02 { 1.0 } else { (f.share(p.at.y) - low) * 1.5 } } else { (p.share - low) * 1.5 });
         m.cut(|p| end - p.arm);
         m.cut(|p| self.neckline(p.at, 0.0560, 0.9450, 0.9480, 2.2));
         m.cut(|p| if open(p.share) <= 0.0 || p.skin.x > 0.62 * f.shoulder().x { 1.0 } else { p.way - open(p.share) });
+        // Drawn along the chest, the edge of an open front would go in and out with the net of the skin.
+        if kind == Long::Robe { m.even_edge(14, |p| p.arm < 0.02 && p.share < 0.930 && p.share > low + 0.016) }
         m.hem(if kind == Long::Hooded { 0.0040 } else { 0.0014 }, |p| if p.arm > 0.05 { 0.020 } else { 0.012 });
         let folds = self.top_of(self.fabric(3));
+        let down = m.down();
         let ink_of = k.ink.unwrap_or(super::weave::ink_for(k.weave, base));
         let printed = |t: &Self, s: Spot, p: Rgb| if k.weave == super::Weave::Plain { p } else { match s {
-            Spot::Torso(a, y) => super::weave::woven(k.weave, [a * t.fig.g(0.112), t.fig.y(y)], p, ink_of),
+            Spot::Torso(a, y) => super::weave::woven(k.weave, [a * t.fig.g(0.120), super::weave::along(k.weave, down(a, y))], p, ink_of),
             Spot::Sleeve(q, k2, _) => super::weave::woven(k.weave, [k2 * t.fig.g(0.130) + 1.0, -crate::body::even(q) * t.fig.arm_length()], p, ink_of),
             Spot::Lining => p,
         } };
@@ -250,7 +254,15 @@ impl Tailor<'_> {
         let rows: Vec<Vec<Vec3>> = (0..=nj)
             .map(|j| {
                 let s = mix(hem, top, f64::from(j) / f64::from(nj));
-                (0..=ni).map(|i| self.at(&hang, mix(open(s) - 2.0 * PI, -open(s), f64::from(i) / f64::from(ni)), s, 0.0008)).collect()
+                // What falls from the chest is one with what is above it, and goes over into its fall little by little.
+                let own = if fall > FALL { ramp(top - 0.115, top - 0.006, s) } else { 0.0 };
+                (0..=ni)
+                    .map(|i| {
+                        let a = mix(open(s) - 2.0 * PI, -open(s), f64::from(i) / f64::from(ni));
+                        let p = self.at(&hang, a, s, 0.0008);
+                        if own > 0.0 { p.lerp(form.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * 0.0012, own) } else { p }
+                    })
+                    .collect()
             })
             .collect();
         let mut m = Mesh::grid(&rows, |j, i| [(i as f64 / f64::from(ni)) as f32, (0.5 + 0.5 * j as f64 / f64::from(nj)) as f32]);

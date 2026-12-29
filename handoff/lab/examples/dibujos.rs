@@ -1,0 +1,2 @@
+// dibujos : cuánto tarda en pintarse cada estampado (un cuadro de 1024 de 60 cm) y una huella de sus puntos
+fn main() { for (n, w) in sculta_anime::cloth::WEAVES { let t = std::time::Instant::now(); let i = sculta_anime::paint::Image::paint(1024, 1024, |u, v| sculta_anime::cloth::printed(w, [u * 0.6, v * 0.6], [0.2, 0.5, 0.6], [0.9, 0.3, 0.4])); let s = t.elapsed().as_secs_f64(); println!("{n:14} {:016x} {s:.2}", i.digest()); } }

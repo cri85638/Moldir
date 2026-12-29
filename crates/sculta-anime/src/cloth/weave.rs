@@ -149,6 +149,12 @@ pub fn crocheted(p: [f64; 2]) -> f64 {
     net.min(round).min(if q[0].far(q[1]) > 0.0026 { bars } else { 1.0 })
 }
 
+/// Where upwards in a pattern a place of a trunk lies, from how far down the cloth it is and how high it lies (see
+/// [`crate::garment::Cloth::down`]): what runs round a body in lines is level.
+pub fn along(w: Weave, [down, high]: [f64; 2]) -> f64 {
+    if matches!(w, Weave::Stripes | Weave::Sunset | Weave::Rainbow | Weave::Gingham | Weave::Plaid) { high } else { 2.0 - down }
+}
+
 /// `base` with a pattern of the colour `ink` over it, at the place `p` in metres.
 pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
     let soft = 0.0011;

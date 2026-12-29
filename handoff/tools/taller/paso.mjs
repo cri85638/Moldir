@@ -1,14 +1,12 @@
-// La ropa de la página en movimiento, a 60 cuadros por segundo de verdad (reloj propio), en una tira:
-//   node paso.mjs pagina.html salida.png movimiento [y] [distancia] [estado json] [base]
-import { createRequire } from 'node:module'; import { writeFileSync } from 'node:fs'; const { chromium } = createRequire(import.meta.url)('playwright');
-const [page, out, move = '', y = '0.98', d = '1.5', state = '', base = 'girl'] = process.argv.slice(2), b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 900, height: 700 } });
-p.on('pageerror', (e) => console.log('ERROR', e.message)); await p.goto(`file://${page}`); await p.waitForFunction(() => window.editor); await p.evaluate(() => window.editor.ready);
-await p.evaluate(([s, base]) => window.editor.open({ v: 2, name: 'Aoi', base, bare: false, state: { hair: { word: 'bob', color: '#eec05a' }, top: { word: 'sweater' }, bottom: { word: 'skirt', color: '#7a3b4a', pattern: 'plaid' }, ...(s ? JSON.parse(s) : {}) } }), [state, base]); await p.evaluate(async () => { const e = window.editor; await e.settled(); await e.chain; });
-const urls = await p.evaluate(async ([y, d, move]) => {
-  const e = window.editor, s = e.stage, l = e.live; l.wake(); if (s.shade) { s.shade.firm = true; s.shade.tired = false; } for (let i = 0; i < 100 && s.woven && !s.toons.some((t) => t.weave); i++) await new Promise((y) => setTimeout(y, 60));
-  s.renderer.setAnimationLoop(null); let now = performance.now(); const real = performance.now.bind(performance); performance.now = () => now; l.cloth.steady = true; l.cloth.on = true; l.cloth.slow = 0; const go = (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; l.pose(1 / 60); } }; go(40); if (move) l.start(move); go(50);
-  s.over.visible = false; s.framed = 'own'; s.orbit.target.set(0, y, 0); s.cam.position.set(d * 0.9, y + 0.05, d * 2.4); s.orbit.update(); s.renderer.setPixelRatio(1); s.renderer.setSize(420, 600, false); s.cam.aspect = 0.7; s.cam.updateProjectionMatrix();
-  const out = []; for (let k = 0; k < 6; k++) { go(9); s.render(); out.push(s.canvas.toDataURL()); } performance.now = real; return out;
-}, [+y, +d, move]);
-const png = await p.evaluate(async (urls) => { const c = document.createElement('canvas'); c.width = 420 * urls.length; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#e9eef7'; g.fillRect(0, 0, c.width, 600); for (const [i, u] of urls.entries()) { const im = new Image(); im.src = u; await im.decode(); g.drawImage(im, 420 * i, 0); } return c.toDataURL('image/png').split(',')[1]; }, urls);
-writeFileSync(out, Buffer.from(png, 'base64')); await b.close();
+// paso.mjs : cuánto puede separar las piernas cada prenda larga (radianes; 0.42 es el paso normal) y cómo se ve caminando. paso.mjs salida.png
+import { writeFileSync } from 'node:fs';
+import { open } from './ed.mjs';
+const { b, p, errors, wait } = await open({ quiet: 100 }); let k = 0;
+for (const [who, state] of [['woman', { top: { word: 'kimono' } }], ['girl', { top: { word: 'kimono' } }], ['woman', { top: { word: 'maxi_dress' } }]]) {
+  await p.evaluate(([base, state]) => window.editor.open({ v: 2, name: 'x', base, bare: false, state }), [who, state]); await wait(1500);
+  await p.evaluate(() => { const l = window.editor.live; l.wake(); l.start('caminar'); }); await wait(2500);
+  for (const [n, y, d, a] of [['cuerpo', 0.85, 4.6, 0.5], ['cuello', 1.38, 0.9, 0.35]]) { const u = await p.evaluate(([y, d, a]) => { const s = window.editor.stage, c = s.cam; c.position.set(d * Math.sin(a), y, d * Math.cos(a)); c.lookAt(0, y, 0); c.updateMatrixWorld(true); s.render(); return s.renderer.domElement.toDataURL('image/png'); }, [y, d, a]); writeFileSync(`${process.argv[2]}_${n}_${k}.png`, Buffer.from(u.split(',')[1], 'base64')); }
+  const r = await p.evaluate(() => ({ step: window.editor.live.step, url: (window.editor.stage.render(), window.editor.stage.renderer.domElement.toDataURL('image/png')) }));
+  console.log(who, JSON.stringify(state), 'paso', r.step?.toFixed(3)); writeFileSync(`${process.argv[2]}_${k++}.png`, Buffer.from(r.url.split(',')[1], 'base64'));
+}
+console.log(errors.length, 'errores', errors.slice(0, 3)); await b.close();
