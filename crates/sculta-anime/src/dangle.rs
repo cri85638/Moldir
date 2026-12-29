@@ -62,6 +62,9 @@ fn legs(m: &Model, skin: &Mesh) -> Vec<Ball> {
 /// Gives what hangs in a model its chains, as many as there is room for: a file knows 256 bones.
 pub fn hang(m: &mut Model, skin: &Mesh) {
     let pieces: Vec<(usize, &Kind)> = m.parts.iter().enumerate().filter_map(|(i, p)| Some((i, KINDS.iter().find(|k| k.name == p.name)?))).filter(|(i, _)| !m.parts[*i].mesh.pos.is_empty() && m.parts[*i].mesh.skin.len() == m.parts[*i].mesh.pos.len()).collect();
+    // An apron goes with the chains of the skirt under it: with its own the two would swing through each other.
+    let skirt = pieces.iter().any(|(_, k)| k.name == "skirt");
+    let pieces: Vec<(usize, &Kind)> = pieces.into_iter().filter(|(_, k)| k.name != "apron" || !skirt).collect();
     let first = m.balls.len();
     if pieces.is_empty() {
         sleeves(m, first);
@@ -70,6 +73,16 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
     m.balls.extend(legs(m, skin));
     let legs_end = m.balls.len();
     let body: Vec<usize> = (0..first).filter(|i| ["hips", "spine", "chest", "upperChest"].contains(&m.bones[m.balls[*i].bone].name.as_str())).collect();
+    // Which part of the way round a piece covers: an apron has a few chains in front and needs no more room.
+    let covers = |part: usize, k: &Kind| {
+        let axis = m.bones.iter().find(|b| b.name == k.from).map_or(Vec3::ZERO, |b| b.at);
+        let mut met = [false; 40];
+        for p in &m.parts[part].mesh.pos { met[((p.x - axis.x).atan2(p.z - axis.z).rem_euclid(TAU) / TAU * 39.99) as usize] = true }
+        (met.iter().filter(|b| **b).count() as f64 / 40.0).max(0.2)
+    };
+    let share: Vec<f64> = pieces.iter().map(|(i, k)| covers(*i, k)).collect();
+    // What those that come later are to have left: all they could do with, but no more than an even part.
+    let later: Vec<f64> = (0..pieces.len()).map(|n| pieces[n + 1..].iter().zip(&share[n + 1..]).map(|((_, k), s)| (s * k.round as f64).ceil() * (k.down + 1) as f64).sum()).collect();
     let many = pieces.len();
     // Wide sleeves are to have at least the fewest chains they can do with.
     let kept = if m.parts.iter().any(|p| p.name == "sleeves") { bones_of(SLEEVES[SLEEVES.len() - 1]) } else { 0 };
@@ -85,10 +98,11 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
         let knee = m.bones.iter().find(|b| b.name == "leftLowerLeg").map_or(0.0, |b| b.at.y);
         let long = k.name.ends_with("skirt") && low < knee;
         // Chains fall away where there is no room for all of them; with less than six it is not worth it.
-        let room = 254_usize.saturating_sub(m.bones.len() + kept + if long { 2 } else { 0 }) / (many - n);
+        let room = 254_usize.saturating_sub(m.bones.len() + kept + if long { 2 } else { 0 }) as f64;
+        let room = (room - later[n]).max(room / (many - n) as f64);
         let down = if long { 5 } else if (top - low) > 0.62 { k.down + 1 } else { k.down };
         let mut round = k.round;
-        while round * (down + 1) > room { round -= 1 }
+        while (share[n] * round as f64).ceil() * (down + 1) as f64 > room { round -= 1 }
         if round < 6 || top - low < 0.10 {
             continue;
         }
@@ -155,10 +169,13 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
         // Each point goes with the two chains beside it and the two joints above and below it; so does
         // what is sewn on.
         let legs: Vec<usize> = ["leftUpperLeg", "rightUpperLeg", "hips"].iter().filter_map(|n| m.bones.iter().position(|b| b.name == *n)).collect();
+        let joints = ["left", "right"].map(|s| ["UpperLeg", "LowerLeg"].map(|n| m.bones.iter().position(|b| b.name == format!("{s}{n}")).unwrap_or(root) as u8));
         let hung = |p: Vec3, s: &crate::mesh::Skin| -> Option<crate::mesh::Skin> {
+            // Below the knee it goes with the shin, or the calf of a leg that is left behind would come through it.
+            let shin = if long { ramp(knee + 0.10, knee - 0.05, p.y) } else { 0.0 };
             let t = (top - p.y) / (top - low) * down as f64;
             // What is long goes with the legs for the greater part, or a wide step would come through it.
-            let free = ramp(-0.35, 0.30, t) * if long { 0.35 } else { 1.0 };
+            let free = ramp(-0.35, 0.30, t) * if long { mix(0.35, 0.16, shin) } else { 1.0 };
             if free <= 0.0 {
                 return None;
             }
@@ -172,6 +189,13 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
             let j = (t - 0.5).clamp(0.0, down as f64 - 1.0);
             let (i, h) = (j.floor() as usize, j.fract());
             let mut w: Vec<(u8, f64)> = s.iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1) * (1.0 - free))).collect();
+            if shin > 0.0 {
+                // Its left half with the left one, its right half with the right one, and shared where they meet.
+                let left = ramp(-0.028, 0.028, p.x);
+                let all: f64 = w.iter().map(|e| e.1).sum();
+                w.iter_mut().for_each(|e| e.1 *= 1.0 - 0.97 * shin);
+                w.extend([(joints[0][1], 0.97 * shin * all * left), (joints[1][1], 0.97 * shin * all * (1.0 - left))]);
+            }
             for (chain, k) in sides {
                 let Some(n) = chain else { continue };
                 for (joint, l) in [(i, 1.0 - h), ((i + 1).min(down - 1), h)] {
@@ -181,17 +205,47 @@ pub fn hang(m: &mut Model, skin: &Mesh) {
             Some(crate::body::pack(w))
         };
         for (i, p) in m.parts.iter_mut().enumerate() {
-            let sewn = matches!(p.name, "ruffles" | "ribbon" | "buttons" | "pocket" | "belt_end") && k.name == "skirt";
+            let sewn = matches!(p.name, "ruffles" | "ribbon" | "buttons" | "pocket" | "belt_end" | "apron") && k.name == "skirt";
             if i != part && !sewn {
                 continue;
             }
             for (q, s) in p.mesh.pos.iter().zip(&mut p.mesh.skin) {
-                let own = i == part || s.iter().filter(|e| legs.contains(&usize::from(e.0))).map(|e| e.1).sum::<f32>() > 0.6;
+                let own = i == part || p.name == "apron" || s.iter().filter(|e| legs.contains(&usize::from(e.0))).map(|e| e.1).sum::<f32>() > 0.6;
                 if let Some(new) = own.then(|| hung(*q, s)).flatten() { *s = new }
             }
         }
     }
     sleeves(m, first);
+}
+
+/// Inside a skirt that goes all round and falls well below the knee, shins are drawn in: a file has bones for its
+/// cloth, not cloth that falls, and the calf of a leg that is left far behind would come through it.
+pub fn spare(m: &mut Model, closed: bool) {
+    let at = |n: &str| m.bones.iter().find(|b| b.name == n).map(|b| b.at);
+    let Some((low, top)) = m.parts.iter().find(|p| p.name == "skirt").map(|p| p.mesh.pos.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)))) else { return };
+    // Under any skirt the hips keep a little back: a thigh that is lifted takes them along further than the cloth.
+    for p in m.parts.iter_mut().filter(|p| matches!(p.name, "body" | "undershorts")) {
+        if p.mesh.nrm.len() != p.mesh.pos.len() { continue }
+        for (x, n) in p.mesh.pos.iter_mut().zip(&p.mesh.nrm) {
+            let own = ramp(top - 0.015, top - 0.060, x.y) * ramp(low + 0.030, low + 0.110, x.y);
+            if own > 0.0 && x.x.abs() < 0.40 { *x = *x - *n * (0.0075 * own) }
+        }
+    }
+    if !closed { return }
+    let legs: Vec<[Vec3; 3]> = ["left", "right"].iter().filter_map(|s| Some([at(&format!("{s}UpperLeg"))?, at(&format!("{s}LowerLeg"))?, at(&format!("{s}Foot"))?])).collect();
+    let [[hip, knee, foot], _] = legs[..] else { return };
+    let shin = knee.y - foot.y;
+    if low > knee.y - 0.35 * shin { return }
+    for p in m.parts.iter_mut().filter(|p| matches!(p.name, "body" | "socks")) {
+        for x in p.mesh.pos.iter_mut().filter(|x| x.y > low && x.y < hip.y) {
+            let own = ramp(low + 0.04 * shin, low + 0.28 * shin, x.y) * ramp(knee.y + 0.55 * shin, knee.y + 0.10 * shin, x.y);
+            if own <= 0.0 { continue }
+            let [a, b, c] = legs[usize::from(x.x < 0.0)];
+            let (from, to) = if x.y > b.y { (b, a) } else { (c, b) };
+            let mid = from.lerp(to, ((x.y - from.y) / (to.y - from.y)).clamp(0.0, 1.0));
+            *x = v(mix(x.x, mid.x, 0.42 * own), x.y, mix(x.z, mid.z, 0.42 * own));
+        }
+    }
 }
 
 /// How many chains there are along a wide sleeve and how many joints each has, by the room there is.

@@ -116,10 +116,11 @@ struct Pixels {
     digest: OnceLock<u64>,
 }
 
+/// Pictures painted earlier, by what they were painted from.
+static KEPT: std::sync::Mutex<Vec<(String, Vec<Image>)>> = std::sync::Mutex::new(Vec::new());
+
 thread_local! {
-    /// Pictures painted earlier, by what they were painted from, and the ones being recorded or
-    /// handed out again right now.
-    static KEPT: RefCell<Vec<(String, Vec<Image>)>> = const { RefCell::new(Vec::new()) };
+    /// The pictures being recorded or handed out again right now.
     static TAPE: RefCell<Option<Tape>> = const { RefCell::new(None) };
     /// Whether the largest pictures are painted at half their size for now.
     static DRAFT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -167,34 +168,35 @@ pub fn painted_once<T>(key: &str, f: impl FnOnce() -> T) -> T {
     let key = &format!("{key}{}{}", if DRAFT.get() { " draft" } else { "" }, if raised() { " raised" } else { "" });
     // A phone has no room for more: about forty large pictures.
     const MOST: usize = 120_000_000;
-    let known = KEPT.with(|k| {
-        let mut k = k.borrow_mut();
-        let i = k.iter().position(|e| e.0 == *key)?;
-        // The latest used is the last to go.
-        let e = k.remove(i);
-        k.push(e);
-        k.last().map(|e| e.1.clone())
-    });
+    let known = {
+        let mut k = crate::cache::held(&KEPT);
+        k.iter().position(|e| e.0 == *key).map(|i| {
+            // The latest used is the last to go.
+            let e = k.remove(i);
+            let known = e.1.clone();
+            k.push(e);
+            known
+        })
+    };
     let next = known.as_ref().map(|_| 0);
     TAPE.with(|t| *t.borrow_mut() = Some(Tape { images: known.unwrap_or_default(), next }));
     let out = f();
     if let Some(Tape { images, next: None }) = TAPE.with(|t| t.borrow_mut().take()) {
-        KEPT.with(|k| {
-            let mut k = k.borrow_mut();
-            k.push((key.to_string(), images));
-            let size = |e: &(String, Vec<Image>)| e.1.iter().map(|i| 3 * i.w * i.h).sum::<usize>();
-            let mut all: usize = k.iter().map(size).sum();
-            while (all > MOST || k.len() > 200) && k.len() > 1 {
-                all -= size(&k.remove(0));
-            }
-        });
+        let mut k = crate::cache::held(&KEPT);
+        k.retain(|e| e.0 != *key);
+        k.push((key.to_string(), images));
+        let size = |e: &(String, Vec<Image>)| e.1.iter().map(|i| 3 * i.w * i.h).sum::<usize>();
+        let mut all: usize = k.iter().map(size).sum();
+        while (all > MOST || k.len() > 200) && k.len() > 1 {
+            all -= size(&k.remove(0));
+        }
     }
     out
 }
 
 /// Drops the pictures whose key begins like this.
 pub fn forget(start: &str) {
-    KEPT.with(|k| k.borrow_mut().retain(|e| !e.0.starts_with(start)));
+    crate::cache::held(&KEPT).retain(|e| !e.0.starts_with(start));
 }
 
 impl Image {

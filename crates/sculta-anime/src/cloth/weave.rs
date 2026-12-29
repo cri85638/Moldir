@@ -62,26 +62,29 @@ pub const WEAVES: [(&str, Weave); 25] = [
 ];
 
 /// Things strewn over the cloth, one to a cell with a jog in every second row: the smallest value of
-/// `shape(place from its middle, which one)`.
-fn strewn(p: [f64; 2], cell: f64, shape: impl Fn([f64; 2], i64) -> f64) -> f64 {
+/// `shape(place from its middle, which one)`. None of them goes further than `reach` from its middle, soft edge
+/// and all; most places lie beyond nearly all of them, and drawing takes long.
+fn strewn(p: [f64; 2], cell: f64, reach: f64, shape: impl Fn([f64; 2], i64) -> f64) -> f64 {
     let j0 = (p[1] / cell).floor();
-    let mut best = f64::MAX;
+    let mut best = 1.0_f64;
     for dj in -1..=1 {
         let j = j0 + f64::from(dj);
         let jog = 0.5 * j.rem_euclid(2.0);
         let i0 = (p[0] / cell - jog).floor();
         for di in -1..=1 {
             let i = i0 + f64::from(di);
+            let q = [p[0] - (i + jog + 0.5) * cell, p[1] - (j + 0.5) * cell];
+            if q[0].far(q[1]) > reach { continue }
             let id = (i as i64).wrapping_mul(7919).wrapping_add((j as i64).wrapping_mul(104_729));
-            best = best.min(shape([p[0] - (i + jog + 0.5) * cell, p[1] - (j + 0.5) * cell], id));
+            best = best.min(shape(q, id));
         }
     }
     best
 }
 
 /// Things drawn over the cloth one after the other, one to a cell and out of line: `draw` gets the colour
-/// so far, the place from the middle of the thing, and which one it is.
-fn strewed(p: [f64; 2], cell: f64, base: Rgb, draw: impl Fn(Rgb, [f64; 2], i64) -> Rgb) -> Rgb {
+/// so far, the place from the middle of the thing, and which one it is. `reach` as for [`strewn`].
+fn strewed(p: [f64; 2], cell: f64, reach: f64, base: Rgb, draw: impl Fn(Rgb, [f64; 2], i64) -> Rgb) -> Rgb {
     let j0 = (p[1] / cell).floor();
     let mut out = base;
     for dj in -1..=1 {
@@ -90,9 +93,12 @@ fn strewed(p: [f64; 2], cell: f64, base: Rgb, draw: impl Fn(Rgb, [f64; 2], i64) 
         let i0 = (p[0] / cell - jog).floor();
         for di in -1..=1 {
             let i = i0 + f64::from(di);
+            // Out of line by a ninth of a cell at most.
+            if (p[0] - (i + jog + 0.5) * cell).abs().max((p[1] - (j + 0.5) * cell).abs()) > reach + 0.111 * cell { continue }
             let id = (i as i64).wrapping_mul(7919).wrapping_add((j as i64).wrapping_mul(104_729));
             let shift = [0.22 * (hash(id + 11) - 0.5), 0.22 * (hash(id + 12) - 0.5)];
-            out = draw(out, [p[0] - (i + jog + 0.5 + shift[0]) * cell, p[1] - (j + 0.5 + shift[1]) * cell], id);
+            let q = [p[0] - (i + jog + 0.5 + shift[0]) * cell, p[1] - (j + 0.5 + shift[1]) * cell];
+            if q[0].far(q[1]) <= reach { out = draw(out, q, id) }
         }
     }
     out
@@ -150,7 +156,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
     match w {
         Weave::Plain => base,
         Weave::Stripes => mix3(base, ink, edge(line(p[1], 0.030) - 0.0068, soft)),
-        Weave::Dots => mix3(base, ink, edge(strewn(p, 0.021, |q, _| q[0].far(q[1]) - 0.0043), soft)),
+        Weave::Dots => mix3(base, ink, edge(strewn(p, 0.021, 0.0056, |q, _| q[0].far(q[1]) - 0.0043), soft)),
         Weave::Gingham => {
             let on = |x: f64| edge(line(x, 0.022) - 0.0055, soft);
             mix3(base, ink, 0.42 * (on(p[0]) + on(p[1])))
@@ -169,13 +175,13 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
             let thin = |x: f64| edge((x.rem_euclid(1.0) - 0.5).abs() * 0.030 - 0.0005, soft);
             mix3(mix3(base, ink, 0.62 * both), mix3(ink, [1.0; 3], 0.5), 0.8 * thin(a).max(thin(b)))
         }
-        Weave::Stars => mix3(base, ink, edge(strewn(p, 0.034, |q, id| {
+        Weave::Stars => mix3(base, ink, edge(strewn(p, 0.034, 0.011, |q, id| {
             let turn = 0.6 * (hash(id) - 0.5);
             let (r, t) = (q[0].far(q[1]), q[0].atan2(q[1]) + turn);
             let k = (t.rem_euclid(std::f64::consts::TAU / 5.0) / (std::f64::consts::TAU / 5.0) - 0.5).abs() * 2.0;
             r - mix(0.0036, 0.0088, k.raised(1.5))
         }), soft)),
-        Weave::Hearts => mix3(base, ink, edge(strewn(p, 0.030, |q, _| {
+        Weave::Hearts => mix3(base, ink, edge(strewn(p, 0.030, 0.0165, |q, _| {
             let (x, y) = (q[0].abs() / 0.0072, (q[1] + 0.0008) / 0.0072);
             let up = y - 0.62 * x.min(1.2).raised(0.72);
             (x.far(up * 1.10) - 1.0) * 0.0062
@@ -192,6 +198,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                 let at = [(i + di + 0.2 + 0.6 * hash(id + 1)) * cell, (j + dj + 0.2 + 0.6 * hash(id + 2)) * cell];
                 let r = mix(0.0085, 0.0165, hash(id + 3));
                 let q = [p[0] - at[0], p[1] - at[1]];
+                if q[0].far(q[1]) > r + 2.0 * soft { continue }
                 let (far, turn) = (q[0].far(q[1]), q[1].atan2(q[0]) + 6.3 * hash(id + 4));
                 let petal = (2.5 * turn).cos().abs();
                 out = mix3(out, ink, edge(far - r * (0.52 + 0.48 * petal.raised(0.65)), soft));
@@ -203,7 +210,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
         }
         Weave::Hawaiian => {
             let green = |k: f64| mix3(rgb(0x7fd0c2), rgb(0x3f9d80), k);
-            let out = strewed(p, 0.078, base, |out, q, id| {
+            let out = strewed(p, 0.078, 0.039, base, |out, q, id| {
                 (0..3).fold(out, |out, k| {
                     let a = 6.28 * hash(id + 20 + k) + 2.1 * k as f64;
                     let [d, rib] = leaf(turned(q, a), 0.036, 0.0088);
@@ -211,13 +218,13 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                     mix3(c, [1.0; 3], 0.35 * edge(d.max(rib - 0.0005), 0.0007))
                 })
             });
-            let out = strewed([p[0] + 0.039, p[1] + 0.022], 0.078, out, |out, q, id| {
+            let out = strewed([p[0] + 0.039, p[1] + 0.022], 0.078, 0.012, out, |out, q, id| {
                 let turn = 6.28 * hash(id + 5);
                 let d = flower(q, 0.0100, 5.0, turn, 0.42);
                 let c = mix3(out, rgb(0xffd45e), edge(d, soft));
                 mix3(c, rgb(0xff7566), edge(q[0].far(q[1]) - 0.0021, soft))
             });
-            strewed(p, 0.078, out, |out, q, id| {
+            strewed(p, 0.078, 0.022, out, |out, q, id| {
                 let turn = 6.28 * hash(id + 6);
                 let d = flower(q, 0.0190, 5.0, turn, 0.40);
                 let far = q[0].far(q[1]);
@@ -227,7 +234,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                 mix3(c, rgb(0xffd45e), edge((s[0].abs() - 0.0009).max(-s[1]).max(s[1] - 0.0105), 0.0008))
             })
         }
-        Weave::Palms => strewed(p, 0.062, base, |out, q, id| {
+        Weave::Palms => strewed(p, 0.062, 0.042, base, |out, q, id| {
             let q = [q[0], q[1] - 0.006];
             let lean = 0.14 * (hash(id + 3) - 0.5);
             let trunk = ((q[0] - lean * q[1] - 0.10 * q[1] * q[1] / 0.026).abs() - 0.0015).max(q[1]).max(-0.030 - q[1]);
@@ -236,7 +243,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
         }),
         Weave::Leaves => {
             let light = mix3(ink, [1.0; 3], 0.45);
-            strewed(p, 0.050, base, |out, q, id| {
+            strewed(p, 0.050, 0.038, base, |out, q, id| {
                 (0..2).fold(out, |out, k| {
                     let r = turned([q[0] - 0.012 * k as f64, q[1] + 0.010 * k as f64], 6.28 * hash(id + 7 + k));
                     let [d, rib] = leaf([r[0], r[1] + 0.017], 0.034, 0.0092);
@@ -257,7 +264,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                 .min(line(&[[0.004, 0.0015, 0.0007], [0.014, 0.0045, 0.0008], [0.022, 0.0095, 0.0007]]));
             mix3(base, ink, edge(d, soft))
         }
-        Weave::Fruits => strewed(p, 0.060, base, |out, q, id| if id & 1 == 0 {
+        Weave::Fruits => strewed(p, 0.060, 0.028, base, |out, q, id| if id & 1 == 0 {
             // A slice of melon.
             let q = turned([q[0], q[1]], 0.5 * (hash(id + 2) - 0.5));
             let (r, half) = (q[0].far(q[1] - 0.006), q[1] - 0.006);
@@ -288,7 +295,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
             let c = mix3(c, base, 0.80 * edge((f - 0.16).abs() - 0.08 - 0.03 * rough, 0.10));
             mix3(c, base, 0.5 * edge(r - 0.006, 0.016))
         }
-        Weave::Strawberries => strewed(p, 0.038, base, |out, q, id| {
+        Weave::Strawberries => strewed(p, 0.038, 0.0155, base, |out, q, id| {
             let q = turned(q, 0.7 * (hash(id + 2) - 0.5));
             let t = ((q[1] + 0.0100) / 0.0170).clamp(0.0, 1.0);
             let d = if q[1] < -0.0100 { q[0].far(q[1] + 0.0100) } else { (q[0].abs() - 0.0079 * (1.0 - (1.0 - t).powi(2)).max(0.0).sqrt() * (1.0 - 0.18 * t * t)).max(q[1] - 0.0070) };
@@ -297,7 +304,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
             let leaves = [-1.5, -0.8, 0.0, 0.8, 1.5].iter().map(|a| leaf(turned([q[0], q[1] - 0.0062], -a), 0.0072, 0.0017)[0]).fold(f64::MAX, f64::min);
             mix3(c, rgb(0x46a06f), edge(leaves, 0.0008))
         }),
-        Weave::Lemons => strewed(p, 0.046, base, |out, q, id| {
+        Weave::Lemons => strewed(p, 0.046, 0.026, base, |out, q, id| {
             let q = turned(q, 6.28 * hash(id + 2));
             let leaves = leaf(turned([q[0] - 0.0100, q[1]], -1.0), 0.0135, 0.0036)[0];
             let c = mix3(out, rgb(0x46a06f), edge(leaves, soft));
@@ -306,19 +313,19 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
             let c = mix3(c, ink, edge(d, soft));
             mix3(c, [1.0; 3], 0.55 * edge((q[0] + 0.004).far((q[1] - 0.0036) * 2.6) - 0.0030, 0.0010))
         }),
-        Weave::Daisies => strewed(p, 0.040, base, |out, q, id| {
+        Weave::Daisies => strewed(p, 0.040, 0.0145, base, |out, q, id| {
             let r = mix(0.0085, 0.0115, hash(id + 1));
             let d = flower(q, r, 9.0, 6.28 * hash(id + 2), 0.46);
             let c = mix3(mix3(out, times(base, 0.86), 0.5 * edge(d - 0.0012, soft)), ink, edge(d, soft));
             mix3(c, rgb(0xffa62e), edge(q[0].far(q[1]) - 0.30 * r, soft))
         }),
         Weave::Sakura => {
-            let out = strewed([p[0] + 0.02, p[1] + 0.012], 0.047, base, |out, q, id| {
+            let out = strewed([p[0] + 0.02, p[1] + 0.012], 0.047, 0.0095, base, |out, q, id| {
                 // Loose petals.
                 let r = turned(q, 6.28 * hash(id + 4));
                 mix3(out, mix3(ink, [1.0; 3], 0.35), edge(leaf(r, 0.0075, 0.0026)[0], soft))
             });
-            strewed(p, 0.047, out, |out, q, id| {
+            strewed(p, 0.047, 0.0155, out, |out, q, id| {
                 let r = mix(0.0085, 0.0135, hash(id + 1));
                 let turn = 6.28 * hash(id + 2);
                 let (far, t) = (q[0].far(q[1]), q[1].atan2(q[0]) + turn);
@@ -344,7 +351,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
                 mix3(c, ink, 0.80 * edge((r - 0.5 * w + 0.0012).abs() - 0.0007, 0.0008))
             })
         }
-        Weave::Leopard => strewed(p, 0.030, base, |out, q, id| {
+        Weave::Leopard => strewed(p, 0.030, 0.0145, base, |out, q, id| {
             let turn = 6.28 * hash(id + 3);
             let q = turned(q, turn);
             let (far, t) = ((q[0] * 1.18).far(q[1]), q[1].atan2(q[0]));
@@ -356,13 +363,13 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
         }),
         Weave::Bandana => {
             let cell = 0.066;
-            let dots = strewn([p[0] + 0.5 * cell, p[1]], cell, |q, _| {
+            let dots = strewn([p[0] + 0.5 * cell, p[1]], cell, 0.0155, |q, _| {
                 let k = (q[1].atan2(q[0]) / std::f64::consts::TAU * 12.0).rem_euclid(1.0) - 0.5;
                 let r = q[0].far(q[1]);
                 (((r - 0.0125).far(k * std::f64::consts::TAU / 12.0 * r)) - 0.0011).min(r - 0.0022).min((r - 0.0062).abs() - 0.0006)
             });
             let c = mix3(base, ink, edge(dots, 0.0008));
-            strewed(p, cell, c, |out, q, id| {
+            strewed(p, cell, 0.029, c, |out, q, id| {
                 // A drop that curls over, with a rim and a flower in it.
                 let q = turned(q, 1.57 * (id.rem_euclid(4)) as f64 + 0.5);
                 let y = (q[1] + 0.017) / 0.036;
@@ -388,7 +395,7 @@ pub fn woven(w: Weave, p: [f64; 2], base: Rgb, ink: Rgb) -> Rgb {
             let (k, f) = (t.floor() as usize % 6, t.fract());
             mix3(rgb(ROWS[k]), rgb(ROWS[(k + 1) % 6]), crate::mesh::ramp(0.93, 1.0, f))
         }
-        Weave::Seeds => mix3(base, ink, edge(strewn(p, 0.026, |q, id| {
+        Weave::Seeds => mix3(base, ink, edge(strewn(p, 0.026, 0.0075, |q, id| {
             let q = turned(q, 0.6 * (hash(id + 2) - 0.5));
             let t = ((q[1] + 0.0038) / 0.0082).clamp(0.0, 1.0);
             if (0.0..=1.0).contains(&((q[1] + 0.0038) / 0.0082)) { q[0].abs() - 0.0026 * (1.0 - t).raised(0.7) * (t * 5.0).min(1.0).raised(0.5) } else { q[0].far(q[1]) }

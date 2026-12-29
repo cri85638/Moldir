@@ -66,6 +66,20 @@ fn rib(p: Rgb, dark: Rgb, x: f64) -> Rgb {
     mix3(p, dark, 0.75 * ramp(0.25, 0.90, (x * 2.0 * PI).sin()))
 }
 
+impl Layer {
+    /// How far each side stands open: angle from the middle by height.
+    fn open(&self, s: f64) -> f64 {
+        let low = self.hem;
+        match self.kind {
+            Over::Vest => Tailor::v_open(s, 0.812, 0.950, 34.0),
+            Over::Life => if s > 0.868 { Tailor::v_open(s, 0.868, 0.952, 30.0) } else { 0.0 },
+            Over::CampShut => if s > 0.860 { Tailor::v_open(s, 0.872, 0.952, 33.0) } else { 0.0 },
+            Over::Cardigan => if s > 0.850 { 0.30 + 0.26 * ramp(0.850, 0.950, s) } else { mix(0.42, 0.30, ramp(low, 0.850, s)) },
+            _ => if s > 0.900 { 0.36 + 0.08 * ramp(0.900, 0.950, s) } else { mix(0.46, 0.36, ramp(low, 0.900, s)) },
+        }
+    }
+}
+
 impl Tailor<'_> {
     /// Takes away what lies hidden under another piece and would push through it.
     fn hide(out: &mut [Piece], names: &[&str], seen: impl Fn(Vec3) -> bool) {
@@ -80,7 +94,11 @@ impl Tailor<'_> {
             self.over(out, &k);
         }
         if let Some(k) = self.outfit.apron {
+            let first = out.len();
             self.apron(out, &k);
+            // Its straps go in under a cape.
+            let f = self.fig;
+            if self.outfit.cape.is_some() { Self::hide(&mut out[first..], &["apron_straps", "ruffles"], |p| p.z > f.g(0.012) || f.share(p.y) < self.band()) }
         }
         if let Some(k) = self.outfit.cape {
             self.cape(out, &k);
@@ -98,14 +116,7 @@ impl Tailor<'_> {
         let ease = c.ease.max(0.006) + if life { 0.0160 } else if vest { 0.0050 } else { 0.0085 } * k.fit;
         let loose = match k.kind { Over::Vest => 0.35, Over::Cardigan => 0.70, _ => 0.80 };
         let low = k.hem;
-        // How far each side stands open: angle from the middle by height.
-        let open = move |s: f64| match k.kind {
-            Over::Vest => super::Tailor::v_open(s, 0.812, 0.950, 34.0),
-            Over::Life => if s > 0.868 { super::Tailor::v_open(s, 0.868, 0.952, 30.0) } else { 0.0 },
-            Over::CampShut => if s > 0.860 { super::Tailor::v_open(s, 0.872, 0.952, 33.0) } else { 0.0 },
-            Over::Cardigan => if s > 0.850 { 0.30 + 0.26 * ramp(0.850, 0.950, s) } else { mix(0.42, 0.30, ramp(low, 0.850, s)) },
-            _ => if s > 0.900 { 0.36 + 0.08 * ramp(0.900, 0.950, s) } else { mix(0.46, 0.36, ramp(low, 0.900, s)) },
-        };
+        let open = |s: f64| k.open(s);
         // The front of a waistcoat ends in two points.
         let hem = move |a: f64| if vest && !life { low - 0.026 * (-((a.abs() - 0.22) / 0.20).powi(2)).exp() + 0.010 * ramp(0.10, 0.0, a.abs()) } else { low };
         let mut form = self.hung(ease, loose);
@@ -121,6 +132,7 @@ impl Tailor<'_> {
             });
             form = form.covered(cover.even(if life { 1 } else { 3 }, [f.y(low - 0.02), f.y(0.90)]));
         }
+        *self.bench.jacket.borrow_mut() = Some((form.clone(), low, ease));
         let end = k.sleeve;
         let long = c.sleeve > 0.75 && o.top != Top::Blazer;
         let room = |t: f64, round: Vec3| {
@@ -556,18 +568,30 @@ impl Tailor<'_> {
     fn apron(&self, out: &mut Vec<Piece>, k: &Apron) {
         let (f, o) = (self.fig, self.outfit);
         let c = self.cut();
-        let form = if matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard | Top::None) { f.torso(0.0120) } else { self.form(&c) };
+        // It is tied last, over a jacket too.
+        let jacket = self.bench.jacket.borrow().clone();
+        let form = if let Some((j, ..)) = &jacket { j.clone() } else if matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard | Top::None) { f.torso(0.0120) } else { self.form(&c) };
         let band = self.band();
         let skirt = self.over_skirt();
+        let crossed = o.top == Top::Kimono;
+        let own = !self.tucked() && !matches!(o.top, Top::Tunic | Top::Gown | Top::Tabard | Top::None | Top::Kimono);
+        let over = jacket.as_ref().map(|j| j.1).or(own.then_some(c.hem)).filter(|low| *low < band - 0.01);
         let more = if o.trims.iter().any(|t| t.at == super::Place::Tiers) { f.g(0.017) } else { 0.0 };
         let legs = self.hang(&self.hung(0.0140, 0.45), k.hem, [0.06, 0.08, 0.05], 0.0);
         let on = |a: f64, s: f64, off: f64| -> Vec3 {
             let y = f.y(s);
             let round = v(a.sin(), 0.0, a.cos());
             if s >= band {
-                return form.off(a, y, off);
+                return form.off(a, y, off + if crossed { 0.0095 * ramp(0.770, 0.800, s) - 0.003 * ramp(0.775, 0.765, s) } else { 0.0 });
             }
             let p = match &skirt { Some(at) => at(a, s.max(o.hem)) - Vec3::Y * (f.y(s.max(o.hem)) - y).max(0.0), None => legs.cover.at(a, y) };
+            // From the hem of a jacket, or of a top that is worn over the band, it falls straight down.
+            let p = match over {
+                Some(low) => { let (q, far) = (form.at(a, y.max(f.y(low))), |p: Vec3| v(p.x, 0.0, p.z).len()); let q = v(q.x, p.y, q.z); if far(q) > far(p) { p.lerp(q, ramp(low - 0.16, low - 0.01, s)) } else { p } }
+                None => p,
+            };
+            // The broad belt of a kimono holds it.
+            let off = if crossed { off - 0.008 * ramp(band - 0.045, band - 0.020, s) } else { off };
             p + round * (off + more * ramp(band - 0.02, band - 0.06, s))
         };
         let hem = if o.bottom == Bottom::Skirt { k.hem.max(o.hem + 0.012) } else { k.hem };
@@ -590,8 +614,11 @@ impl Tailor<'_> {
         let mut m = grid(band - 0.004, top, &bib, 8, 14, 0.0058);
         self.weigh(&mut m);
         out.push(Piece { name: "apron_bib", mesh: m, image: cloth([0.10, 0.15]), double_sided: true });
+        // Buttons and pockets under it would come through.
+        Self::hide(out, &["buttons", "pocket", "flaps", "collar"], |p| { let s = f.share(p.y); p.z < 0.0 || s > top - 0.004 || form.angle(p.x, p.y).abs() > if s > band { bib(s) } else { half(s) } - 0.03 });
         // Straps over the shoulders to the back, with ruffles along them.
-        let net = self.lifted(0.80, c.ease + 0.0030, 0.02, &form, &[], true, |_, _| c.ease + 0.0060);
+        let ease = jacket.as_ref().map_or(c.ease, |j| j.2);
+        let net = self.lifted(0.80, ease + 0.0030, 0.02, &form, &[], true, |_, _| ease + 0.0060);
         let line = |x: f64| -> Vec<Seam> {
             // Along the shoulder, seen from above: up the front, over, and down the back.
             let from = f.g(x);
@@ -624,7 +651,8 @@ impl Tailor<'_> {
         out.push(Piece { name: "apron_straps", mesh: m, image: Image::flat(k.color), double_sided: true });
         let seam: Vec<Seam> = path.iter().map(|[p, _, n]| [*p + Vec3::X * 0.0080 + *n * 0.0030, (Vec3::X - *n * n.x + *n * 0.45).normalized(), *n]).collect();
         self.frill(out, &seam, f.g(0.030), k.trim, true, false);
-        self.sash(out, &super::Trim { kind: super::Kind::Sash, at: super::Place::Back, color: k.color, size: 0.80 }, &form);
+        // Under a cape or a coat there is no room for its bow.
+        if !crossed { self.sash(out, &super::Trim { kind: super::Kind::Sash, at: if o.cape.is_some() || o.coat.is_some() { super::Place::Plain } else { super::Place::Back }, color: k.color, size: 0.80 }, &form) }
         // The ruffle round the panel.
         let edge_of: Vec<Seam> = (0..=60)
             .map(|i| {

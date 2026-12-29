@@ -244,7 +244,7 @@ impl Hold {
             .collect();
         // Which face of the light net each point lies on, then all around it have a say.
         let step = 1.5 * edge;
-        let cell = |p: F| p.0.map(|c| (c / step).floor() as i32);
+        let cell = |p: F| p.0.map(|c| crate::sim::floor(c / step));
         let mut boxes: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
         for (i, p) in net.at.iter().enumerate() { boxes.entry(cell(*p)).or_default().push(i as u32) }
         let far = 2.0 * edge;

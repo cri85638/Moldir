@@ -1117,7 +1117,7 @@ pub fn skin_picture(f: &Face) -> Image {
                 let x = (u - 0.5).abs();
                 (u > 0.90 && (0.25..0.42).contains(&y)) || edge(cheek(at, x, y), 0.100) > 0.0 || spot.lid(x, y) > 0.0 || spot.rim(x, y) > 0.0
             };
-            (paint_skin(f), std::rc::Rc::new((0..1024 * 1024).filter(own).collect::<Vec<u32>>()))
+            (paint_skin(f), std::sync::Arc::new((0..1024 * 1024).filter(own).collect::<Vec<u32>>()))
         });
         first.anew(&spots, skin_colours(f))
     })

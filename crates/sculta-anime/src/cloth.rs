@@ -463,6 +463,8 @@ pub struct Bench {
     worn: std::cell::RefCell<Option<crate::fit::Worn>>,
     /// The band knitted round its neck, once it is cut.
     knit: std::cell::RefCell<Option<Mesh>>,
+    /// The form of the jacket over it all, how far down it goes and how wide it is: an apron is tied over that.
+    jacket: std::cell::RefCell<Option<(Form, f64, f64)>>,
     /// The skin it cuts from.
     net: std::cell::OnceCell<std::sync::Arc<crate::body::Net>>,
 }
@@ -1057,7 +1059,8 @@ impl Tailor<'_> {
             Bottom::Skirt | Bottom::Sarong => 0.575,
             Bottom::Pants | Bottom::Hose => if self.barefoot() || self.own_feet() { 0.075 } else { 0.0 },
             Bottom::Shorts => o.hem + 0.02,
-            Bottom::Wrap => if o.top_hem > 0.0 { o.top_hem + 0.03 } else { 0.085 },
+            // Its hem goes up when a leg is lifted.
+            Bottom::Wrap => (o.top_hem + 0.03).max(0.27),
             Bottom::None => 0.575,
         };
         share < covered && !(self.strapped() && share < 0.24) && share > o.socks - 0.02 && (share > 0.02 || self.barefoot() || self.own_feet())

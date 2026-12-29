@@ -81,7 +81,7 @@ impl Tailor<'_> {
         let hem = if o.top_hem > 0.0 { o.top_hem } else { 0.052 };
         let cover = self.wrap_cover();
         let over = |s: f64| mix(-0.30, 0.10, ramp(band, hem, s));
-        let (nj, ni) = (17, 64);
+        let (nj, ni) = (40, 72);
         let rows: Vec<Vec<Vec3>> = (0..=nj)
             .map(|j| {
                 let s = mix(hem, band + 0.004, f64::from(j) / f64::from(nj));

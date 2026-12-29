@@ -191,6 +191,11 @@ fn written(m: &Model, o: &FileOptions, face: Option<&Image>, blank: bool) -> Vec
     let mut older = Vec::new();
     let mut shared = Vec::new();
     let dot = Image::flat([1.0; 3]);
+    if !blank {
+        // To press them takes long, and each keeps what came of it.
+        let all: Vec<&Image> = m.toons.iter().flat_map(|t| std::iter::once(&t.image).chain(&t.line_mask)).chain(&m.shades).chain(m.baked.iter().flatten().flat_map(|k| [&k.normal, &k.occlusion, &k.height])).collect();
+        crate::cache::each(&all, |i| { i.png(); });
+    }
     for (n, t) in m.toons.iter().enumerate() {
         // Pieces laid together share their pictures.
         let mut put = |i: &Image, name: String, b: &mut Buffer, images: &mut Vec<Value>| {

@@ -5,7 +5,7 @@ use crate::maps::Maps;
 use crate::mesh::Far;
 use crate::bend::Bend;
 use crate::body::{Figure, Shape as Build};
-use crate::cache::made_once;
+use crate::cache::{both, made_once};
 use crate::canvas::{Blend, Layer};
 use crate::cloth::{bow, cord, Bottom, Neck, Outfit, Pattern, Piece, Shoes, Tailor, Top, Weave};
 use crate::file::FileOptions;
@@ -222,13 +222,18 @@ impl Character {
         let ink = mix3(times(self.face.skin, 0.36), [0.36, 0.12, 0.14], 0.5);
         let skin_shade = [0.965, 0.810, 0.785];
 
-        let clothes = made_once(format!("clothes {} {:?} {:?} {:?}", crate::paint::draft(), self.shape, self.outfit, self.face.skin), || tailor.build());
         // The same clothes once more, painted in heights.
         let clay = self.outfit.clay();
-        let heights = made_once(format!("heights {} {:?} {clay:?}", crate::paint::draft(), self.shape), || {
-            let hand = Tailor { fig: &fig, skin: [0.5; 3], bones: &m.bones.clone(), outfit: &clay, bench: Default::default() };
+        let bones = m.bones.clone();
+        let heights = || made_once(format!("heights {} {:?} {clay:?}", crate::paint::draft(), self.shape), || {
+            let hand = Tailor { fig: &fig, skin: [0.5; 3], bones: &bones, outfit: &clay, bench: Default::default() };
             crate::paint::raising(|| hand.build()).into_iter().map(|p| (p.name, (p.image.w >= 32 && p.image.h >= 32).then(|| { let k = Maps::of(&p.image); Maps { laid: k.laid.map(|l| l.cut_to(&p.mesh)), ..k } }))).collect::<Vec<_>>()
         });
+        // Clothes, their heights and the head take most of the time and know nothing of each other. What is made
+        // of the head here is only kept, for when its turn comes.
+        let head = || { let mut m = Model { bones: bones.clone(), ..Default::default() }; self.head(&mut m, &fig, line, ink); };
+        let dress = || made_once(format!("clothes {} {:?} {:?} {:?}", crate::paint::draft(), self.shape, self.outfit, self.face.skin), || tailor.build());
+        let (clothes, (heights, ())) = both(dress, || both(heights, head));
         // The skin: all of a grown-up's body, whatever is worn over it, and of a teenager only what
         // the clothes leave free.
         let whole = fig.whole();
@@ -307,17 +312,20 @@ impl Character {
         });
         let colours = Colours { skin: self.face.skin, under: (!whole).then_some(self.outfit.under), warmth: 0.8, straps: !matches!(self.outfit.top, Top::TShirt | Top::Sailor | Top::Gown | Top::Tunic | Top::Kimono) && self.outfit.neckline.is_none(), tan: self.tan, nails: self.nails };
         let s = &self.shape;
-        let body_paint = painted_once(&format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole)), || skin::paint(colours, &fig, &patches));
-        self.add(&mut m, "body", body, Toon { name: "body", image: body_paint, shade: skin_shade, line, ink, line_mask: None, double_sided: false });
-        if let Some(light) = self.tan {
-            self.add(&mut m, "tan_lines", tailor.strap_marks(), Toon { name: "tan_lines", image: Image::flat(light), shade: skin_shade, line: 0.0, ink, line_mask: None, double_sided: false });
-        }
-
-        self.bust(&mut m, &fig);
-        self.head(&mut m, &fig, line, ink);
-        // Under a swimming cap no hair is seen.
-        if !self.extras.iter().any(|e| matches!(e.what, crate::worn::Thing::SwimCap | crate::worn::Thing::SwimHood)) { self.hair(&mut m, &fig, line) }
-        self.extras(&mut m, &fig, line);
+        let body_key = format!("body {:?} {colours:?}", (s.male, s.muscle, s.heads, s.bust.min(1.0), whole));
+        self.add(&mut m, "body", body, Toon { name: "body", image: Image::flat(self.face.skin), shade: skin_shade, line, ink, line_mask: None, double_sided: false });
+        // Its picture is painted while hair is made.
+        let ((), body_paint) = both(|| {
+            if let Some(light) = self.tan {
+                self.add(&mut m, "tan_lines", tailor.strap_marks(), Toon { name: "tan_lines", image: Image::flat(light), shade: skin_shade, line: 0.0, ink, line_mask: None, double_sided: false });
+            }
+            self.bust(&mut m, &fig);
+            self.head(&mut m, &fig, line, ink);
+            // Under a swimming cap no hair is seen.
+            if !self.extras.iter().any(|e| matches!(e.what, crate::worn::Thing::SwimCap | crate::worn::Thing::SwimHood)) { self.hair(&mut m, &fig, line) }
+            self.extras(&mut m, &fig, line);
+        }, || painted_once(&body_key, || skin::paint(colours, &fig, &patches)));
+        m.toons[0].image = body_paint;
         for (k, Piece { name, mesh, image, double_sided }) in clothes.into_iter().enumerate() {
             let ink = times(image.average(), 0.38);
             // Wide sleeves fold over themselves when an arm bends: their lining draws no line.

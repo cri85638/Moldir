@@ -61,6 +61,9 @@ pub struct Weft {
     pub folds: Vec<Fold>,
     /// One over the mass of each point; nothing for what is held.
     pub light: Vec<f32>,
+    /// What stays the same from step to step, for steps of that length: what every fold gives way by, and the
+    /// slant of every patch.
+    ready: (f32, Vec<f32>, Vec<f32>),
 }
 
 fn cot(a: F, b: F) -> f32 {
@@ -123,24 +126,35 @@ impl Weft {
         }
         let mean = mass.iter().sum::<f32>() / mass.iter().filter(|m| **m > 0.0).count().max(1) as f32;
         let light = mass.iter().enumerate().map(|(i, m)| if held(i) { 0.0 } else { 1.0 / (feel.weight * m.clamp(0.25 * mean, 4.0 * mean)).max(1e-9) }).collect();
-        Self { patches, folds, light }
+        Self { patches, folds, light, ready: Default::default() }
     }
 
-    /// One small step of `h` seconds: every thread and fold pulls once.
-    pub fn pull(&self, x: &mut [F], feel: &Feel, h: f32) {
+    /// Works out once what all steps of that length share.
+    fn get_ready(&mut self, feel: &Feel, h: f32) {
+        if self.ready.0.to_bits() == h.to_bits() { return }
         let h2 = 1.0 / (h * h);
-        for f in &self.folds {
+        let folds = self.folds.iter().map(|f| {
+            let w = f.at.map(|i| self.light[i as usize]);
+            let stiff = 3.0e-6 * feel.bend * f.hard / f.size;
+            (0..4).map(|j| w[j] * f.k[j] * f.k[j]).sum::<f32>() + h2 / stiff
+        });
+        self.ready = (h, folds.collect(), self.patches.iter().map(|p| h2 / (feel.slant * p.size)).collect());
+    }
+
+    /// One small step of `h` seconds: every thread and fold pulls once. `feel` is the same every time.
+    pub fn pull(&mut self, x: &mut [F], feel: &Feel, h: f32) {
+        self.get_ready(feel, h);
+        let h2 = 1.0 / (h * h);
+        for (f, sum) in self.folds.iter().zip(&self.ready.1) {
             let i = f.at.map(|i| i as usize);
             let w = i.map(|i| self.light[i]);
             let q = x[i[0]] * f.k[0] + x[i[1]] * f.k[1] + x[i[2]] * f.k[2] + x[i[3]] * f.k[3];
             let l = q.len();
             if l < 1e-7 { continue }
-            let stiff = 3.0e-6 * feel.bend * f.hard / f.size;
-            let sum = (0..4).map(|j| w[j] * f.k[j] * f.k[j]).sum::<f32>() + h2 / stiff;
             let go = q * ((f.still - l) / (sum * l));
             for j in 0..4 { x[i[j]] += go * (f.k[j] * w[j]) }
         }
-        for p in &self.patches {
+        for (p, slant) in self.patches.iter().zip(&self.ready.2) {
             let i = p.at.map(|i| i as usize);
             let w = i.map(|i| self.light[i]);
             let [a, b, c, d] = p.way;
@@ -150,7 +164,7 @@ impl Weft {
                 let (u, v) = (e1 * a + e2 * c, e1 * b + e2 * d);
                 let (g1, g2) = (v * a + u * b, v * c + u * d);
                 let g0 = (g1 + g2) * -1.0;
-                let sum = w[0] * g0.dot(g0) + w[1] * g1.dot(g1) + w[2] * g2.dot(g2) + h2 / (feel.slant * p.size);
+                let sum = w[0] * g0.dot(g0) + w[1] * g1.dot(g1) + w[2] * g2.dot(g2) + slant;
                 let go = -u.dot(v) / sum;
                 x[i[0]] += g0 * (w[0] * go);
                 x[i[1]] += g1 * (w[1] * go);

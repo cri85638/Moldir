@@ -157,6 +157,8 @@ impl Figure {
         if o.maps { crate::sim::laid_in_folds(&mut m, self.folds()) }
         if o.swing {
             crate::dangle::hang(&mut m, &self.design.character.wall());
+            // A cloth that is wound round shows the leg in its slit.
+            crate::dangle::spare(&mut m, self.design.character.outfit.bottom != crate::cloth::Bottom::Sarong);
         }
         // One picture for everything has no room for maps.
         if o.maps && o.atlas == 0 {
@@ -338,8 +340,7 @@ fn inked(src: &PolyMesh, at: Vec3, line: f64) -> (Mesh, Toon) {
 impl Avatar for Figure {
     fn file(&self) -> Vec<u8> {
         let o = &self.design.character.file;
-        let m = self.packed();
-        let face = o.thumbnail.then(|| self.portrait(512));
+        let (m, face) = crate::cache::both(|| self.packed(), || o.thumbnail.then(|| self.portrait(512)));
         vrm::write_as(&m, o, face.as_ref())
     }
 
