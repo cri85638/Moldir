@@ -96,6 +96,11 @@ impl Tailor<'_> {
         if let Some(k) = self.outfit.apron {
             let first = out.len();
             self.apron(out, &k);
+            // The broad belt of a kimono lies over it, and what is under that would only come through.
+            if self.outfit.top == Top::Kimono {
+                let (f, band) = (self.fig, self.band());
+                Self::hide(&mut out[first..], &["apron", "apron_bib", "ruffles"], |p| { let s = f.share(p.y); s < band - 0.010 || s > band + 0.064 });
+            }
             // Its straps go in under a cape.
             let f = self.fig;
             if self.outfit.cape.is_some() { Self::hide(&mut out[first..], &["apron_straps", "ruffles"], |p| p.z > f.g(0.012) || f.share(p.y) < self.band()) }
@@ -591,7 +596,7 @@ impl Tailor<'_> {
                 None => p,
             };
             // The broad belt of a kimono holds it.
-            let off = if crossed { off - 0.008 * ramp(band - 0.045, band - 0.020, s) } else { off };
+            let off = if crossed { off - 0.007 * ramp(band - 0.028, band - 0.010, s) } else { off };
             p + round * (off + more * ramp(band - 0.02, band - 0.06, s))
         };
         let hem = if o.bottom == Bottom::Skirt { k.hem.max(o.hem + 0.012) } else { k.hem };
@@ -616,6 +621,8 @@ impl Tailor<'_> {
         out.push(Piece { name: "apron_bib", mesh: m, image: cloth([0.10, 0.15]), double_sided: true });
         // Buttons and pockets under it would come through.
         Self::hide(out, &["buttons", "pocket", "flaps", "collar"], |p| { let s = f.share(p.y); p.z < 0.0 || s > top - 0.004 || form.angle(p.x, p.y).abs() > if s > band { bib(s) } else { half(s) } - 0.03 });
+        // The end of a crossed collar would stick out beside it.
+        if crossed { Self::hide(out, &["collar"], |p| p.z < 0.0 || f.share(p.y) > top + 0.010) }
         // Straps over the shoulders to the back, with ruffles along them.
         let ease = jacket.as_ref().map_or(c.ease, |j| j.2);
         let net = self.lifted(0.80, ease + 0.0030, 0.02, &form, &[], true, |_, _| ease + 0.0060);
