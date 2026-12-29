@@ -64,6 +64,7 @@ El dueño probó la página en su iPhone (la publicó él) y mandó tres captura
 
 - **Los movimientos de la página no cambian:** el empuje del brazo fuera del pecho (`Solid.posed`) actúa solo cuando alguien pone la postura; en «Vergüenza» separaba las manos. `taller/instantes.mjs` compara un movimiento congelado en los mismos instantes entre dos páginas.
 - **Comprobado con el código final:** motor, 154 grupos bien; `sculta-lang`, `sculta-cli`, `sculta-mcp` y `sculta-wasm`, bien salvo los 5 fallos de siempre; `npm test`, bien; las 31 pruebas de la página, 0 errores (y repetidas en la página final las que tocan brazos, piernas y ropa). La línea «DISTINTOS 3.8e-03» de `todo.mjs` sale igual desde la ronda 32: la página y la línea de comandos comprimen distinto, no es un fallo.
+- `taller/caras.mjs` (la larga), repetida en la página final.
 - Queda pequeño: con falda y movimiento fuerte aún puede asomar algún punto de 1 o 2 píxeles del short de debajo.
 
 ### Ronda 32: ropa de playa y lo que faltaba de la ropa (rama `claude/determined-meitner-mrw6jw`). La lista está APROBADA («Bien, lo apruebo todo»); la entrega ya está en `god`, pero el dueño no ha dicho si aprueba cómo quedó
