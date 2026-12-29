@@ -2,11 +2,14 @@
 //! follow, elbows and knees as hinges. Places are in metres, on the character as it stands.
 
 use crate::model::Model;
-use crate::pose::{mul, turn, Pose, M3};
+use crate::pose::{apply, mul, turn, Pose, M3};
 use sculta_core::math::Vec3;
 
 /// What can be taken by the hand.
 pub const GRIPS: [&str; 11] = ["hand_l", "hand_r", "foot_l", "foot_r", "elbow_l", "elbow_r", "knee_l", "knee_r", "head", "chest", "hips"];
+
+/// The most an arm turns about its own length for the sake of its elbow, in degrees.
+const WRING: f64 = 30.0;
 
 fn back(m: &M3) -> M3 {
     let mut o = [[0.0; 3]; 3];
@@ -33,11 +36,14 @@ fn frame(along: Vec3, hinge: Vec3) -> M3 {
 fn arc(from: Vec3, to: Vec3, share: f64) -> M3 {
     let (a, b) = (from.normalized(), to.normalized());
     let axis = a.cross(b);
-    let angle = axis.len().atan2(a.dot(b)) * share;
     if axis.len() < 1e-9 {
         return turn([0.0; 3]);
     }
-    let k = axis.normalized();
+    about(axis.normalized(), axis.len().atan2(a.dot(b)) * share)
+}
+
+/// The turn about an axis of length one.
+fn about(k: Vec3, angle: f64) -> M3 {
     let (s, c) = angle.sin_cos();
     let t = 1.0 - c;
     [[t * k.x * k.x + c, t * k.x * k.y - s * k.z, t * k.x * k.z + s * k.y], [t * k.x * k.y + s * k.z, t * k.y * k.y + c, t * k.y * k.z - s * k.x], [t * k.x * k.z - s * k.y, t * k.y * k.z + s * k.x, t * k.z * k.z + c]]
@@ -102,7 +108,7 @@ fn limb(m: &Model, pose: &mut Pose, names: [&str; 3], hinge: Vec3, middle: bool,
     let arm = names[0].ends_with("Arm");
     // Elbows hang down and back; knees point to the front of the hips, or up from a leg held out.
     let turned = m.bones[a].parent.map_or(turn([0.0; 3]), |p| spin[p]);
-    let usual = aside(root + crate::pose::apply(&turned, if arm { Vec3::new(0.0, -1.0, -0.6) } else { Vec3::new(0.0, 0.45, 1.0) }));
+    let usual = aside(root + apply(&turned, if arm { Vec3::new(0.0, -1.0, -0.6) } else { Vec3::new(0.0, 0.45, 1.0) }));
     if out.len() < 0.03 * long {
         out = usual;
     }
@@ -126,9 +132,23 @@ fn limb(m: &Model, pose: &mut Pose, names: [&str; 3], hinge: Vec3, middle: bool,
     let axis = up.cross(low);
     let axis = if axis.len() < 1e-6 * long * short { up.cross(-out) } else { axis };
     let bent = hinge * if arm { -1.0 } else { 1.0 };
-    let first = mul(&frame(up, axis), &back(&frame(rest[1] - rest[0], -bent)));
-    let second = mul(&frame(low, axis), &back(&frame(rest[2] - rest[1], -bent)));
+    let mut first = mul(&frame(up, axis), &back(&frame(rest[1] - rest[0], -bent)));
+    let mut second = mul(&frame(low, axis), &back(&frame(rest[2] - rest[1], -bent)));
     let parent = m.bones[a].parent.map_or(turn([0.0; 3]), |p| spin[p]);
+    if arm {
+        // Skin at a shoulder does not bear to be wrung. So an arm goes the shortest way from where it is at rest and
+        // turns about itself only a little towards what its elbow asks for, the more the further that is bent; the
+        // forearm goes the shortest way from there.
+        let straight = mul(&arc(apply(&parent, rest[1] - rest[0]), up, 1.0), &parent);
+        let asked = mul(&first, &back(&straight));
+        let e = up.normalized();
+        let side = (if e.y.abs() < 0.9 { Vec3::Y } else { Vec3::X }).cross(e).normalized();
+        let to = apply(&asked, side);
+        let bend = up.cross(low).len().atan2(up.dot(low)).to_degrees();
+        let much = WRING * to.dot(e.cross(side)).atan2(to.dot(side)).sin() * crate::mesh::ramp(12.0, 60.0, bend);
+        first = mul(&about(e, much.to_radians()), &straight);
+        second = mul(&arc(apply(&first, rest[2] - rest[1]), low, 1.0), &first);
+    }
     set(pose, names[0], degrees(&mul(&back(&parent), &first)));
     set(pose, names[1], degrees(&mul(&back(&first), &second)));
     // A foot stays as it stands on the floor; a hand goes with the forearm.
@@ -156,4 +176,46 @@ fn chain(m: &Model, pose: &mut Pose, names: &[&str], tip: &str, goal: Vec3) {
     let (spin, _) = m.stance(pose);
     let parent = m.bones[tip].parent.map_or(turn([0.0; 3]), |p| spin[p]);
     set(pose, &m.bones[tip].name.clone(), degrees(&mul(&back(&parent), &kept)).map(|d| d.clamp(-50.0, 50.0)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far a bone is turned about its own length, in degrees, by the way it runs at rest.
+    fn twist(m: &Model, pose: &Pose, bone: &str, next: &str) -> f64 {
+        let id = |n: &str| m.bones.iter().position(|b| b.name == n).expect("a bone");
+        let (spin, _) = m.stance(pose);
+        let own = mul(&back(&spin[m.bones[id(bone)].parent.expect("a parent")]), &spin[id(bone)]);
+        let along = m.bones[id(next)].at - m.bones[id(bone)].at;
+        let left = mul(&back(&arc(along, apply(&own, along), 1.0)), &own);
+        (0.5 * (left[0][0] + left[1][1] + left[2][2] - 1.0)).clamp(-1.0, 1.0).acos().to_degrees()
+    }
+
+    #[test]
+    fn an_arm_that_is_taken_somewhere_does_not_wring_its_shoulder() {
+        let m = crate::parts::base("woman").expect("a base").build();
+        let start: Pose = vec![("leftUpperArm".into(), [4.0, 0.0, -68.0]), ("rightUpperArm".into(), [4.0, 0.0, 68.0])];
+        let id = |n: &str| m.bones.iter().position(|b| b.name == n).expect("a bone");
+        for goal in [[0.42, 1.0, 0.30], [0.22, 1.25, 0.45], [0.40, 1.65, 0.10], [0.05, 1.15, 0.36], [0.35, 0.95, -0.28], [0.70, 1.30, 0.05], [0.20, 1.45, 0.25], [0.25, 0.95, 0.20]] {
+            for side in ["left", "right"] {
+                let f = if side == "left" { 1.0 } else { -1.0 };
+                let to = Vec3::new(f * goal[0], goal[1], goal[2]);
+                // As a finger takes it there: in small steps, each from the last.
+                let mut pose = start.clone();
+                let grip = if side == "left" { "hand_l" } else { "hand_r" };
+                let from = m.stance(&pose).1[id(&format!("{side}Hand"))];
+                for k in 1..=8 {
+                    pose = solve(&m, &pose, grip, from + (to - from) * (f64::from(k) / 8.0)).expect("a pose");
+                }
+                let end = m.stance(&pose).1[id(&format!("{side}Hand"))];
+                let long = m.bones[id(&format!("{side}Hand"))].at.x.abs() - m.bones[id(&format!("{side}UpperArm"))].at.x.abs();
+                if (to - m.bones[id(&format!("{side}UpperArm"))].at).len() < 0.98 * long {
+                    assert!((end - to).len() < 0.02, "{side} {goal:?}: the hand came to {end:?}");
+                }
+                let (up, low) = (twist(&m, &pose, &format!("{side}UpperArm"), &format!("{side}LowerArm")), twist(&m, &pose, &format!("{side}LowerArm"), &format!("{side}Hand")));
+                assert!(up < 40.0 && low < 40.0, "{side} {goal:?}: the arm is wrung by {up:.0} at the shoulder and {low:.0} at the elbow");
+            }
+        }
+    }
 }

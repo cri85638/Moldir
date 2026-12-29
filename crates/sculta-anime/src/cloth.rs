@@ -790,6 +790,19 @@ impl Tailor<'_> {
     /// upper one, seen from a place deep in the chest, and what a collar hides of the edge below it
     /// goes.
     fn settle(&self, out: &mut [Piece]) {
+        // A suit lies under shorts and trousers, however close they sit: nobody sees it sink in there.
+        if let Some(over) = out.iter().find(|p| p.name == "trousers").map(|p| crate::fit::Worn::new(&p.mesh)) {
+            for m in out.iter_mut().filter(|p| matches!(p.name, "swimsuit" | "swim_bottom" | "swim_top")).map(|p| &mut p.mesh) {
+                let mut ways = m.clone();
+                ways.smooth_normals();
+                for (p, n) in m.pos.iter_mut().zip(&ways.nrm) {
+                    // The lining faces the other way.
+                    if let Some((n, far)) = [*n, *n * -1.0].into_iter().find_map(|n| over.outside(*p, n, 0.014).map(|far| (n, far))) {
+                        *p += n * (far - 0.0024).min(0.0);
+                    }
+                }
+            }
+        }
         const ORDER: [&str; 6] = ["shirt", "collar", "dickey", "top", "border", "lapel"];
         // The collar of a sailor or a shirt lies on the top, that of a shirt under something below it.
         let inner = matches!(self.outfit.top, Top::Sweater | Top::Blazer);
@@ -983,12 +996,18 @@ impl Tailor<'_> {
         // Neither half looks at the measures of the other.
         let trunk = format!("{:?}", Outfit { flare: 1.0, hem: 0.0, socks: 0.0, shoes: Shoes::None, ..o.in_form() });
         let legs = format!("{:?}", Outfit { sleeve: 0.0, puff: 0.0, fit: 1.0, neckline: None, ..o.in_form() });
+        let sewn = std::cell::Cell::new(0);
         let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {}", match what { "upper" => &trunk, "lower" => &legs, _ => &form }), || sew(&mut out));
-        step("swimsuit", format!("{:?} {:?}", o.swim, o.suits), &|out| self.suits(out));
+        step("swimsuit", format!("{:?} {:?}", o.swim, o.suits), &|out| { self.suits(out); sewn.set(out.len()) });
         step("legs", format!("{:?}", o.sock_color), &|out| self.legs(out));
         step("lower", format!("{:?}", (o.bottom_color, o.bottom_trim, o.ink[1])), &|out| self.lower(out));
         step("upper", format!("{:?}", (o.top_color, o.trim, o.neck_color, o.ink[0], o.bottom_color, o.belt)), &|out| self.upper(out));
         self.bench.worn.borrow_mut().take();
+        // Bows, rings and frills of a suit find no room in shorts or trousers.
+        if let Some(high) = out.iter().find(|p| p.name == "trousers").map(|p| p.mesh.pos.iter().map(|p| p.y).fold(f64::MIN, f64::max)) {
+            let mut k = 0;
+            out.retain(|p| { k += 1; k > sewn.get() || matches!(p.name, "swimsuit" | "swim_top" | "swim_bottom") || p.mesh.pos.iter().any(|q| q.y > high - self.fig.g(0.004)) });
+        }
         self.settle(&mut out);
         let mut step = |what: &str, colours: String, sew: &dyn Fn(&mut Vec<Piece>)| crate::paint::painted_once(&format!("clothes: {what} {colours} {form}"), || sew(&mut out));
         step("feet", format!("{:?}", (o.shoe_color, o.sole_color, o.sock_color, o.bottom_color, o.boot_straps, self.skin)), &|out| self.feet(out));

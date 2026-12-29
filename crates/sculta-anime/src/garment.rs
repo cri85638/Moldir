@@ -3,7 +3,7 @@
 //! where it opens, and its edges are turned in.
 
 use crate::body::{pack, Net};
-use crate::mesh::{v, Mesh, Uv};
+use crate::mesh::{ramp, v, Mesh, Uv};
 use sculta_core::math::Vec3;
 use std::collections::HashMap;
 
@@ -20,6 +20,8 @@ pub struct Point {
     pub share: f64,
     pub arm: f64,
     pub leg: f64,
+    /// How far inside the edge of its cut it lies, for those who note it: it stays so when the edge is evened out.
+    pub deep: f64,
     pub pull: Vec<(u8, f64)>,
     /// Where it lies in the flat panels it is part of, in metres, once they are laid out.
     pub flat: [[f64; 2]; PANELS],
@@ -58,7 +60,76 @@ impl Point {
         // Round a leg the way may pass its end.
         let first = of[0].0.leg;
         let near = |a: f64| a - ((a - first) / std::f64::consts::TAU).round() * std::f64::consts::TAU;
-        Self { at: place(&|p| p.at), skin: place(&|p| p.skin), out: place(&|p| p.out), way: sum(&|p| p.way), share: sum(&|p| p.share), arm: sum(&|p| p.arm), leg: sum(&|p| near(p.leg)), pull, flat: std::array::from_fn(|k| [0, 1].map(|c| sum(&|p| p.flat[k][c]))) }
+        Self { at: place(&|p| p.at), skin: place(&|p| p.skin), out: place(&|p| p.out), way: sum(&|p| p.way), share: sum(&|p| p.share), arm: sum(&|p| p.arm), leg: sum(&|p| near(p.leg)), deep: sum(&|p| p.deep), pull, flat: std::array::from_fn(|k| [0, 1].map(|c| sum(&|p| p.flat[k][c]))) }
+    }
+}
+
+/// A surface to lie on, by the cells its triangles touch.
+pub struct Ground<'a> {
+    pos: &'a [Vec3],
+    near: HashMap<[i32; 3], Vec<[u32; 3]>>,
+}
+
+/// Edge of a cell, in metres, and how many of them are looked through.
+const CELL: f64 = 0.012;
+const FAR: i32 = 4;
+
+fn cell(p: Vec3) -> [i32; 3] { [p.x, p.y, p.z].map(|c| (c / CELL).floor() as i32) }
+
+impl<'a> Ground<'a> {
+    /// Only what lies near one of the places is kept.
+    pub fn new(pos: &'a [Vec3], faces: impl Iterator<Item = [u32; 3]>, places: &[Vec3]) -> Self {
+        let mut near: HashMap<[i32; 3], Vec<[u32; 3]>> = HashMap::new();
+        let Some(first) = places.first() else { return Self { pos, near } };
+        let bounds = |p: &[Vec3]| p.iter().fold((p[0], p[0]), |(a, b), p| (a.min(*p), b.max(*p)));
+        let room = v(1.0, 1.0, 1.0) * (f64::from(FAR) * CELL);
+        let (low, high) = places.iter().fold((*first, *first), |(a, b), p| (a.min(*p), b.max(*p)));
+        let (low, high) = (low - room, high + room);
+        for t in faces.filter(|t| t[1] != t[2]) {
+            let (a, b) = bounds(&t.map(|i| pos[i as usize]));
+            if a.x > high.x || a.y > high.y || a.z > high.z || b.x < low.x || b.y < low.y || b.z < low.z {
+                continue;
+            }
+            let (a, b) = (cell(a), cell(b));
+            for x in a[0]..=b[0] { for y in a[1]..=b[1] { for z in a[2]..=b[2] { near.entry([x, y, z]).or_default().push(t) } } }
+        }
+        Self { pos, near }
+    }
+
+    /// How far the nearest place of it lies, if it is not far away, and the bones it goes with.
+    pub fn under(&self, p: Vec3, skin: &[crate::mesh::Skin]) -> Option<(f64, Vec<(u8, f64)>)> {
+        let c = cell(p);
+        let mut best: Option<(f64, [u32; 3], [f64; 3])> = None;
+        for far in 0..FAR {
+            // What was found lies nearer than anything in the cells further out.
+            if best.is_some_and(|b| b.0 < f64::from(far - 1).max(0.0) * CELL) { break }
+            for x in -far..=far { for y in -far..=far { for z in -far..=far {
+                if x.abs().max(y.abs()).max(z.abs()) != far { continue }
+                for t in self.near.get(&[c[0] + x, c[1] + y, c[2] + z]).into_iter().flatten() {
+                    let q = t.map(|i| self.pos[i as usize]);
+                    let s = crate::canvas::closest(p, q);
+                    let d = (q[0] * s[0] + q[1] * s[1] + q[2] * s[2] - p).len();
+                    if best.is_none_or(|b| d < b.0) { best = Some((d, *t, s)) }
+                }
+            } } }
+        }
+        best.map(|(d, t, s)| (d, t.iter().zip(s).flat_map(|(i, s)| skin[*i as usize].iter().filter(|e| e.1 > 0.0).map(move |e| (e.0, f64::from(e.1) * s))).collect()))
+    }
+}
+
+/// What is sewn on cloth goes with the cloth it lies on: up to a finger's breadth over it wholly, and with its own
+/// bones from two.
+pub fn ride(m: &mut Mesh, on: &Mesh) {
+    let ground = Ground::new(&on.pos, on.triangles(), &m.pos);
+    for (p, skin) in m.pos.iter().zip(&mut m.skin) {
+        let Some((far, pull)) = ground.under(*p, &on.skin) else { continue };
+        let own = ramp(0.034, 0.016, far);
+        if own <= 0.0 { continue }
+        let mut one: Vec<(u8, f64)> = Vec::new();
+        for (b, w) in pull.into_iter().map(|e| (e.0, e.1 * own)).chain(skin.iter().map(|e| (e.0, f64::from(e.1) * (1.0 - own)))) {
+            match one.iter_mut().find(|e| e.0 == b) { Some(e) => e.1 += w, None => one.push((b, w)) }
+        }
+        *skin = pack(one);
     }
 }
 
@@ -84,6 +155,7 @@ impl Cloth {
                 share: net.share[i],
                 arm: net.arm[i],
                 leg: net.turn[i][1],
+                deep: 0.0,
                 pull: net.skin[i].iter().filter(|e| e.1 > 0.0).map(|e| (e.0, f64::from(e.1))).collect(),
                 flat: [[0.0; 2]; PANELS],
             })
@@ -387,6 +459,109 @@ impl Cloth {
         }
         for p in &mut self.points { p.at = p.skin }
         self.outwards();
+    }
+
+    /// Spans hollows where `soft` says so, 0 to 1: cloth that is pulled goes straight from one rise to the next and
+    /// never deeper into the skin. An open edge spans as a cord does, from its own neighbours, and evens out along
+    /// the skin too; the cloth beside it comes along.
+    pub fn taut(&mut self, rounds: usize, soft: impl Fn(&Point) -> f64) {
+        let k: Vec<f64> = self.points.iter().map(|p| if p.at.x > 0.0 { soft(p) } else { 0.0 }).collect();
+        let mut near: Vec<Vec<u32>> = vec![Vec::new(); k.len()];
+        for (a, b) in self.edges().keys() {
+            if k[*a as usize] > 0.0 { near[*a as usize].push(*b) }
+            if k[*b as usize] > 0.0 { near[*b as usize].push(*a) }
+        }
+        let mut rim: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (a, b) in self.rim() {
+            rim.entry(a).or_default().push(b);
+            rim.entry(b).or_default().push(a);
+        }
+        let mut edge = vec![false; k.len()];
+        for (i, n) in rim {
+            edge[i as usize] = true;
+            near[i as usize] = if n.len() == 2 { n } else { Vec::new() };
+        }
+        near.iter_mut().for_each(|n| n.sort_unstable());
+        let from: Vec<Vec3> = self.points.iter().map(|p| p.at).collect();
+        for _ in 0..rounds {
+            let old: Vec<Vec3> = self.points.iter().map(|p| p.at).collect();
+            for (i, n) in near.iter().enumerate().filter(|(i, n)| k[*i] > 0.0 && !n.is_empty()) {
+                let mean = |f: &dyn Fn(usize) -> Vec3| n.iter().fold(Vec3::ZERO, |s, j| s + f(*j as usize)) / n.len() as f64;
+                let (mid, out) = (mean(&|j| old[j]), self.points[i].out);
+                self.points[i].at = if edge[i] {
+                    let q = old[i] + (mid - old[i]) * (0.5 * k[i]);
+                    q - out * (q - from[i]).dot(out).min(0.0)
+                } else {
+                    let come = mean(&|j| old[j] - from[j]) * (0.92 * k[i]);
+                    let up = (old[i] - from[i]).dot(out) + (mid - old[i]).dot(out).max(0.0) * k[i];
+                    from[i] + come - out * come.dot(out) + out * up
+                };
+            }
+        }
+        self.shift_picture(&from);
+    }
+
+    /// Takes the picture along where points were moved over the cloth from these places, or it would be drawn out there.
+    fn shift_picture(&mut self, from: &[Vec3]) {
+        let moved: Vec<bool> = self.points.iter().zip(from).map(|(p, q)| (p.at - *q).len() > 1e-5).collect();
+        let mut near: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (a, b) in self.edges().into_keys() {
+            if moved[a as usize] { near.entry(a).or_default().push(b) }
+            if moved[b as usize] { near.entry(b).or_default().push(a) }
+        }
+        let flat: Vec<[[f64; 2]; PANELS]> = self.points.iter().map(|p| p.flat).collect();
+        for (i, mut n) in near {
+            let i = i as usize;
+            n.sort_unstable();
+            let out = self.points[i].out;
+            let e = out.cross(if out.y.abs() < 0.8 { Vec3::Y } else { Vec3::X }).normalized();
+            let ways = [e, out.cross(e)];
+            let on = |d: Vec3| ways.map(|w| d.dot(w));
+            let go = on(self.points[i].at - from[i]);
+            for k in 0..PANELS {
+                // How the picture runs here, from the points round this one that lie in the same panel.
+                let (mut m, mut r) = ([0.0; 3], [[0.0; 2]; 2]);
+                for j in &n {
+                    let j = *j as usize;
+                    let (d, q) = (on(from[j] - from[i]), [0, 1].map(|c| flat[j][k][c] - flat[i][k][c]));
+                    if q[0].hypot(q[1]) > 3.0 * d[0].hypot(d[1]) + 1e-6 { continue }
+                    m = [m[0] + d[0] * d[0], m[1] + d[0] * d[1], m[2] + d[1] * d[1]];
+                    for c in 0..2 { for w in 0..2 { r[c][w] += q[c] * d[w] } }
+                }
+                let det = m[0] * m[2] - m[1] * m[1];
+                if det < 1e-3 * (m[0] + m[2]).powi(2) || det <= 0.0 { continue }
+                for c in 0..2 {
+                    let (a, b) = ((r[c][0] * m[2] - r[c][1] * m[1]) / det, (r[c][1] * m[0] - r[c][0] * m[1]) / det);
+                    self.points[i].flat[k][c] = flat[i][k][c] + a * go[0] + b * go[1];
+                }
+            }
+        }
+    }
+
+    /// Notes how far from the open edge points lie now, as far as `soft` says, 0 to 1.
+    pub fn deepen(&mut self, soft: impl Fn(&Point) -> f64) {
+        let k: Vec<f64> = self.points.iter().map(soft).collect();
+        let edge: Vec<[Vec3; 2]> = self.rim().into_iter().filter(|(a, b)| k[*a as usize].max(k[*b as usize]) > 0.0).map(|(a, b)| [self.points[a as usize].at, self.points[b as usize].at]).collect();
+        for (p, k) in self.points.iter_mut().zip(k).filter(|(_, k)| *k > 0.0) {
+            let far = edge.iter().map(|[a, b]| { let d = *b - *a; let t = ((p.at - *a).dot(d) / d.dot(d).max(1e-12)).clamp(0.0, 1.0); (p.at - *a - d * t).len() }).fold(f64::MAX, f64::min);
+            // Further in than a hand's breadth it does not matter.
+            if far < 0.05 { p.deep += (far - p.deep) * k }
+        }
+    }
+
+    /// Gives every point the bones of the skin it lies on now, as far as `soft` says, 0 to 1. A point that was moved
+    /// along the skin would go on with the place it came from, and under an arm that turns a finger's breadth is much.
+    pub fn follow(&mut self, net: &Net, soft: impl Fn(&Point) -> f64) {
+        let own: Vec<f64> = self.points.iter().map(|p| if p.at.x > 0.0 { soft(p).clamp(0.0, 1.0) } else { 0.0 }).collect();
+        let places: Vec<Vec3> = self.points.iter().zip(&own).filter(|(_, k)| **k > 0.0).map(|(p, _)| p.at).collect();
+        let ground = Ground::new(&net.pos, net.faces.iter().flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]), &places);
+        for (p, k) in self.points.iter_mut().zip(own).filter(|(_, k)| *k > 0.0) {
+            if let Some((_, pull)) = ground.under(p.at, &net.skin) {
+                p.pull.iter_mut().for_each(|e| e.1 *= 1.0 - k);
+                p.pull.extend(pull.into_iter().map(|e| (e.0, e.1 * k)));
+                p.gather();
+            }
+        }
     }
 
     /// Lays the picture smoothly over the cloth where `there` says so, from the way it lies all round:

@@ -458,7 +458,7 @@ impl Sheet {
 }
 
 /// Shares of the corners of a triangle in its place closest to `p`.
-fn closest(p: Vec3, [a, b, c]: [Vec3; 3]) -> [f64; 3] {
+pub(crate) fn closest(p: Vec3, [a, b, c]: [Vec3; 3]) -> [f64; 3] {
     let (ab, ac, ap) = (b - a, c - a, p - a);
     let (d1, d2) = (ab.dot(ap), ac.dot(ap));
     if d1 <= 0.0 && d2 <= 0.0 {

@@ -588,6 +588,7 @@ impl<'a> Tailor<'a> {
                 let inner = [[0.0, 0.852], [14.0, 0.868], [30.0, 0.897], [50.0, 0.946], [78.0, 0.962], [105.0, 0.965], [122.0, 0.965], [138.0, 0.963], [152.0, 0.956], [166.0, 0.946], [180.0, 0.940]];
                 let mut collar = self.strip(&form, &SAILOR, &inner, 34, |i, j| 0.0030 + 0.003 * (PI * j).sin() + 0.0040 * (PI * i).sin().powi(2) * (1.0 - 0.6 * j));
                 collar.smooth_normals();
+                if let Some(top) = out.iter().find(|p| p.name == "swim_top") { crate::garment::ride(&mut collar, &top.mesh) }
                 out.push(Piece { name: "collar", mesh: collar, image: Image::paint(64, 256, |_, w| [0.13, 0.22].iter().fold(s.trim, |p, k| mix3(p, [1.0; 3], edge((w - k).abs() - 0.016, 0.012)))), double_sided: true });
                 self.bow_on(out, &g, [0.0, 0.840], [0.036, 0.0095, 0.052], 0.014, hex(0xdd3f4d));
             }

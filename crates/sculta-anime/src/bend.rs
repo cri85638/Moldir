@@ -109,14 +109,23 @@ impl Bend {
         d
     }
 
+    /// Which way the tip of the chin goes when it is rounded off: out to both sides, and nothing further along the
+    /// jaw. The face stays as long as it was.
+    fn blunt(&self, p: Vec3) -> Vec3 {
+        let q = v(p.x.abs(), p.y, p.z);
+        let lips = 1.0 - 0.9 * pull(q, [0.0, self.lip, 0.090], 0.060, 0.120);
+        let beside = pull(v(0.50 * q.x, q.y, 0.7 * q.z), [0.0, 0.034, -0.010], 0.010, 0.165);
+        v(0.60 * p.x * beside * lips, 0.0, 0.0)
+    }
+
     /// Where a place of the skin goes, and with it all that lies on it.
     pub fn skin(&self, p: Vec3) -> Vec3 {
-        if self.still {
-            return p;
-        }
         // The neck stays where the body holds it.
         let free = ramp(-0.060, 0.045, p.y).max(ramp(-0.150, -0.060, p.z));
-        p + (self.other(p) + self.skull(p) + self.features(p)) * free
+        let q = if self.still { p } else { p + (self.other(p) + self.skull(p) + self.features(p)) * free };
+        // A chin that is broad already has little to be rounded off.
+        let tip = self.f.tip * (1.0 - 1.4 * (0.5 - self.f.point).max(0.0));
+        if tip > 0.0 { q + self.blunt(p) * (tip * free) } else { q }
     }
 
     /// Where a place in the hair goes. What stands or hangs off the head goes along with the place
@@ -201,9 +210,9 @@ impl Face {
         hollow(&edge.iter().map(|p| b.skin(*p)).collect::<Vec<_>>())
     }
 
-    /// The head it comes from, with its look and no measure of its own.
+    /// The head it comes from, with its look and no measure of its own but how round its chin is.
     fn bare(&self) -> Self {
-        Self { kin: self.kin, look: self.look, much: self.much, ..Self::default() }
+        Self { kin: self.kin, look: self.look, much: self.much, tip: self.tip, ..Self::default() }
     }
 
     /// What of a face its pictures show: without its look and the measures that bend skin and
@@ -229,6 +238,7 @@ impl Face {
             jaw: p.jaw,
             chin: p.chin,
             point: p.point,
+            tip: 0.0,
             ears: p.ears,
             elf: p.elf,
             nose_y: p.nose_y,
@@ -261,7 +271,7 @@ impl Face {
 
     /// Every measure with its limits. Those of the head lie around the finished heads; eyes and
     /// brows may go a way from the shape that was chosen.
-    pub fn limits(&self) -> [Limit; 42] {
+    pub fn limits(&self) -> [Limit; 43] {
         let h = &self.home;
         let at = |part, key, home: f64, low: f64, high: f64| Limit { part, key, home: home.clamp(low, high), low, high };
         // A share of the chosen shape, or a way from it, but never past what suits any eye.
@@ -311,11 +321,12 @@ impl Face {
             off("brows", "inner", b.inner, [-0.45, 0.45], [0.0, 2.0]),
             off("brows", "outer", b.outer, [-0.45, 0.45], [0.0, 1.4]),
             at("brows", "corner", b.corner, 0.0, 1.0),
+            at("head", "tip", 0.5, 0.0, 1.0),
         ]
     }
 
     /// The same measures, to be set.
-    fn slots(&mut self) -> [&mut f64; 42] {
+    fn slots(&mut self) -> [&mut f64; 43] {
         let [band, wing, long, lower] = &mut self.lash_cut;
         let (c, b) = (&mut self.cut, &mut self.brow_cut);
         [
@@ -323,12 +334,12 @@ impl Face {
             &mut self.nose, &mut self.nose_y, &mut self.mouth, &mut self.mouth_y, &mut self.eye_gap, &mut self.eye_y,
             &mut self.eye_width, &mut self.eye_height, &mut self.eye_tilt, &mut self.lid, &mut c.peak, &mut c.top, &mut c.bottom, &mut c.inner, &mut c.outer,
             &mut self.iris_size, &mut self.pupil, &mut self.shine, &mut self.fold, &mut self.lash_size, &mut self.flick, band, wing, long, lower,
-            &mut self.brow_size, &mut self.brow_y, &mut self.brow_tilt, &mut b.arch, &mut b.peak, &mut b.length, &mut b.inner, &mut b.outer, &mut b.corner,
+            &mut self.brow_size, &mut self.brow_y, &mut self.brow_tilt, &mut b.arch, &mut b.peak, &mut b.length, &mut b.inner, &mut b.outer, &mut b.corner, &mut self.tip,
         ]
     }
 
     /// The measures in the order of their limits.
-    pub fn values(&self) -> [f64; 42] {
+    pub fn values(&self) -> [f64; 43] {
         let mut f = *self;
         f.slots().map(|x| *x)
     }
@@ -416,7 +427,7 @@ mod tests {
 
     #[test]
     fn a_plain_face_is_left_alone_and_the_neck_always() {
-        let plain = Bend::new(&Face::default());
+        let plain = Bend::new(&Face { tip: 0.0, ..Default::default() });
         let odd = Bend::new(&Face { width: 1.08, depth: 0.9, crown: 1.09, jaw: 1.14, chin: 1.2, point: 0.0, mouth: 1.3, ..Default::default() });
         for i in 0..60 {
             let a = f64::from(i) / 60.0 * std::f64::consts::TAU;
@@ -432,7 +443,7 @@ mod tests {
     fn no_measure_folds_the_skin() {
         // Neighbouring places keep their order: the field never squeezes a stretch to nothing.
         let all = Face::default().limits();
-        for (i, l) in all.iter().enumerate().take(14) {
+        for (i, l) in all.iter().enumerate().filter(|(i, _)| *i < 14 || *i == 42) {
             for x in [l.low, l.high] {
                 let mut f = Face::default();
                 *f.slots()[i] = x;

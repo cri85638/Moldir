@@ -60,7 +60,7 @@ export class Live {
     if (dancing) dance(vrm, t - this.since);
     if (hiding && this.joints) shy(vrm, this.joints, t - this.since);
     if (!busy) { const down = Math.min(1.16, this.arms); this.bone('leftUpperArm', 0.05, 0, -down - a * 0.02); this.bone('rightUpperArm', 0.05, 0, down + a * 0.02); this.bone('leftLowerArm', 0, -0.25, -0.08); this.bone('rightLowerArm', 0, 0.25, 0.08); this.bone('spine', 0.008 * a, 0, 0); }
-    if (!this.film) rig.apply(busy, this.hands()); if (!busy) rig.ground(); this.shaken(dt); if (this.wish.firm && !this.film) this.solid?.solve(Math.max(dt, 1 / 240));
+    if (!this.film) rig.apply(busy, this.hands()); if (!busy) rig.ground(); this.shaken(dt); if (this.wish.firm && !this.film && this.solid) { this.solid.posed = !this.move; this.solid.solve(Math.max(dt, 1 / 240)); }
     const [ax, ay, az] = this.air, blowing = w || Math.hypot(ax, ay, az); if (blowing || this.wind) blow(vrm, w || blowing, t, w ? null : [ax, ay, az]); this.wind = blowing;
     // The face: what a movement brings, unless one was chosen.
     const e = vrm.expressionManager, mine = Object.entries(this.faces).filter(([, k]) => k > 0.004), own = Object.fromEntries(mine), brings = mine.length ? null : film ?? (dancing ? mood(t - this.since) : null);

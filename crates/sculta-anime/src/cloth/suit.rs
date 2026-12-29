@@ -491,7 +491,8 @@ impl<'a> Tailor<'a> {
         let fit = self.fit(s.cut);
         let (low, arms) = (fit.low, fit.arm.map_or(0.30, |a| a + 0.16));
         let thick = matches!(s.fabric, Fabric::Neoprene);
-        let mut m = Cloth::new(&self.net(), |p| p.share > fit.end - 0.060 && p.arm < arms);
+        let net = self.net();
+        let mut m = Cloth::new(&net, |p| p.share > fit.end - 0.060 && p.arm < arms);
         // Over the chest cloth lies evenly, whatever the net of the skin under it is like.
         let chest = |p: &Point| ramp(1.95, 1.60, p.way) * ramp(0.735, 0.765, p.share) * ramp(0.930, 0.905, p.share) * ramp(-0.01, -0.09, p.arm);
         m.untie(f.g(0.0150), |p| chest(p) > 0.05);
@@ -577,11 +578,17 @@ impl<'a> Tailor<'a> {
             let mut m = m.clone();
             m.denser(|p| far(p).abs() < 0.012);
             m.cut(far);
+            for p in &mut m.points { p.deep = far(p) }
             m.even_edge(6, |p| p.skin.x > 0.002);
+            // In front of the armpit is a hollow, and an edge that followed it would lie in a wave.
+            let hollow = |p: &Point| ramp(0.76, 0.86, p.skin.x / joint.x) * ramp(0.835, 0.850, p.share) * ramp(0.915, 0.895, p.share) * ramp(0.08, 0.04, p.arm) * ramp(-0.010, 0.005, p.skin.z);
+            m.taut(90, hollow);
+            m.deepen(|p| ramp(0.44, 0.56, p.skin.x / joint.x) * ramp(0.800, 0.825, p.share) * ramp(0.945, 0.925, p.share) * ramp(0.08, 0.04, p.arm));
+            m.follow(&net, |p| if p.arm < -5.0 { 0.0 } else { ramp(0.55, 0.72, p.skin.x / joint.x) * ramp(0.790, 0.815, p.share) });
             // What is worn above lies over what is worn below, and an edge a little higher than the rest.
             let over = if name == "swim_top" && fit.end < 0.76 { if matches!(self.outfit.bottom, Bottom::Skirt | Bottom::Sarong) { 0.0105 } else { 0.0042 } } else { 0.0 };
 
-            m.raise_as(|p| (if thick { 0.0046 } else { mix(OFF, OFF.min(0.0014), hid(p.share)) }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
+            m.raise_as(|p| (if thick { 0.0046 } else { mix(OFF, OFF.min(0.0014), hid(p.share)) }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, p.deep) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
             m.hem(if thick { 0.0030 } else { THICK }, |p| if p.share < low + 0.020 && p.share > low - 0.010 && p.skin.x < 0.02 { 0.0010 } else { 0.0035 });
             let kind = |p: &[&Point], lining: bool| panel(p) as u8 + if lining { 8 } else { 0 };
             let told = |uv: &dyn Fn(u8, &Point) -> [f64; 2]| m.mesh(kind, |k, p| uv(k, p).map(|v| v as f32));
@@ -592,7 +599,7 @@ impl<'a> Tailor<'a> {
                 let up = f.share(p.at.y) - neck_line(round_neck(f, p.at)) - 0.0035;
                 if p.arm > 0.02 && up < 0.0 { p.arm } else { (-5.0 - 260.0 * up).clamp(-10.0, -0.05) }
             };
-            let more = [told(&|_, p| [far(p), p.share]).uv, told(&|_, p| [p.skin.x * side / joint.x, collar(p)]).uv, told(&|_, p| [{ let z = p.leg; if p.arm > 0.0 || p.skin.x < 0.5 * joint.x || (p.share < low && p.skin.x < f.leg(f.y(p.share), 3.0, 0.0).x) { if z < 0.0 { -0.5 } else { 0.5 } } else { z } }, 0.0]).uv, told(&|k, p| [f64::from(k), if fit.bands[0].is_empty() { 1.0 } else { fit.read(p.at.x * side, p.share, p.at.z, p.arm, true) }]).uv];
+            let more = [told(&|_, p| [p.deep, p.share]).uv, told(&|_, p| [p.skin.x * side / joint.x, collar(p)]).uv, told(&|_, p| [{ let z = p.leg; if p.arm > 0.0 || p.skin.x < 0.5 * joint.x || (p.share < low && p.skin.x < f.leg(f.y(p.share), 3.0, 0.0).x) { if z < 0.0 { -0.5 } else { 0.5 } } else { z } }, 0.0]).uv, told(&|k, p| [f64::from(k), if fit.bands[0].is_empty() { 1.0 } else { fit.read(p.at.x * side, p.share, p.at.z, p.arm, true) }]).uv];
             (mesh, more)
         };
         let (left, a) = half(1.0);

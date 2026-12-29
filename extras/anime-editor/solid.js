@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 
 const V = THREE.Vector3, Q = THREE.Quaternion, SIDES = [['left', 1], ['right', -1]];
+/** The most an arm turns about its own length for the sake of its elbow. */
+const WRING = 30 * Math.PI / 180;
 export const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
 /** The bones of a figure, named, with their places and turns in the world. */
 export class Rig {
@@ -25,7 +27,11 @@ export class Rig {
     const u = k.clone().sub(a).normalize(), v = e.sub(k).normalize(), h = u.clone().cross(v); if (h.lengthSq() < 1e-6) h.copy(p).cross(d).negate(); h.normalize();
     // Every bone from the way it runs at rest.
     const q = (w, from, to) => { const ax = this.rest[to].clone().sub(this.rest[from]).normalize(), b = bend.clone().addScaledVector(ax, -bend.dot(ax)).normalize(), k = h.clone().addScaledVector(w, -h.dot(w)).normalize(); return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(w, k, w.clone().cross(k)).multiply(new THREE.Matrix4().makeBasis(ax, b, ax.clone().cross(b)).transpose())); };
-    this.set(up, q(u, up, low)); this.set(low, q(v, low, end));
+    if (!/Arm$/.test(up)) { this.set(up, q(u, up, low)); this.set(low, q(v, low, end)); return; }
+    // An arm goes the shortest way from where it is at rest, and turns about itself only a little towards what its elbow
+    // asks for: wrung skin tears at the shoulder. The engine does the same when a hand is dragged (reach.rs).
+    const run = (from, to, turn) => this.rest[to].clone().sub(this.rest[from]).normalize().applyQuaternion(turn), P = this.n(up).parent.getWorldQuaternion(new Q()), straight = new Q().setFromUnitVectors(run(up, low, P), u).multiply(P), asked = q(u, up, low).multiply(straight.clone().invert()), wrung = 2 * Math.atan2(asked.x * u.x + asked.y * u.y + asked.z * u.z, asked.w), x = Math.min(1, Math.max(0, (u.angleTo(v) - 0.21) / 0.84));
+    const first = new Q().setFromAxisAngle(u, WRING * Math.sin(wrung) * x * x * (3 - 2 * x)).multiply(straight); this.set(up, first); this.set(low, new Q().setFromUnitVectors(run(low, end, first), v).multiply(first));
   }
   hand(side, goal, pole, turn, give = 0) {
     const f = side === 'left' ? 1 : -1; this.reach(`${side}UpperArm`, `${side}LowerArm`, `${side}Hand`, goal, pole, new V(0, -f, 0), this.arm, give);
@@ -39,7 +45,7 @@ export class Rig {
 
 const TRUNK = ['hips', 'spine', 'chest', 'upperChest'], ROUND = 40, UP = 9;
 export class Solid {
-  constructor(vrm, rig = new Rig(vrm)) { this.rig = rig; this.vrm = vrm; this.held = {}; this.on = true; this.measure(); this.combed(); }
+  constructor(vrm, rig = new Rig(vrm)) { this.rig = rig; this.vrm = vrm; this.held = {}; this.on = true; this.measure(); rig.refresh(); this.legs(1 / 60); this.combed(); }
   /** The outline of trunk and head as distances from inside, and the thickness of the limbs. */
   measure() {
     const { vrm, rig } = this, inv = vrm.scene.matrixWorld.clone().invert(), raw = new Map(); vrm.update(0); vrm.scene.updateMatrixWorld(true);
@@ -64,7 +70,10 @@ export class Solid {
     this.head = { c: c.sub(R.head), map: hm, hair, HU, HR };
     { const u = R.head.clone().sub(R.neck), L = u.length(); u.divideScalar(L); const l = (pts.neck ?? []).map((p) => { v.copy(p).sub(R.neck); const t = v.dot(u); return t < 0.35 * L || t > 0.9 * L ? 0 : v.addScaledVector(u, -t).length(); }).filter(Boolean).sort((a, b) => a - b); this.neck = l[Math.floor(l.length * 0.6)] ?? 0.045; }
     // Limbs: thickness at five places from joint to joint.
-    const limb = (b, to) => { const a = R[b], d = R[to].clone().sub(a), L = d.length(); d.divideScalar(L); const bins = [[], [], [], [], []]; for (const p of pts[b] ?? []) { const q = p.clone().sub(a), t = q.dot(d); if (t < -0.02 || t > L + 0.02) continue; bins[Math.min(4, Math.max(0, Math.round(t / L * 4)))].push(q.addScaledVector(d, -t).length()); } const r = bins.map((x) => x.length ? x.sort((m, n) => m - n)[Math.floor(x.length * 0.8)] : 0), any = Math.max(...r, 0.02); return { b, to, r: r.map((x) => x || any) }; };
+    const limb = (b, to) => { const a = R[b], d = R[to].clone().sub(a), L = d.length(); d.divideScalar(L); const bins = [[], [], [], [], []]; for (const p of pts[b] ?? []) { const q = p.clone().sub(a), t = q.dot(d); if (t < -0.02 || t > L + 0.02) continue; bins[Math.min(4, Math.max(0, Math.round(t / L * 4)))].push(q.addScaledVector(d, -t).length()); } const r = bins.map((x) => x.length ? x.sort((m, n) => m - n)[Math.floor(x.length * 0.8)] : 0), any = Math.max(...r, 0.02);
+      // Towards the other leg a calf is far thinner than it is deep.
+      const f = /^left/.test(b) ? -1 : 1, near = [[], [], [], [], []]; if (/Leg$/.test(b)) for (const p of pts[b] ?? []) { const q = p.clone().sub(a), t = q.dot(d); if (t < -0.02 || t > L + 0.02) continue; q.addScaledVector(d, -t); if (f * q.x > 0) near[Math.min(4, Math.max(0, Math.round(t / L * 4)))].push(f * q.x); }
+      return { b, to, r: r.map((x) => x || any), side: near.map((x, i) => x.length ? x.sort((m, n) => m - n)[Math.floor(x.length * 0.92)] : r[i] || any) }; };
     this.limbs = {}; for (const [s] of SIDES) for (const [b, to] of [['UpperArm', 'LowerArm'], ['LowerArm', 'Hand'], ['UpperLeg', 'LowerLeg'], ['LowerLeg', 'Foot']]) this.limbs[s + b] = limb(s + b, s + to);
     this.size = R.leftHand.distanceTo(R.leftMiddleProximal) / 0.0865;
   }
@@ -129,6 +138,9 @@ export class Solid {
         const sum = new V(), up = new V(); let most = 0, high = 0; const shift = (d, v) => { if (d > most) { most = d; sum.copy(v); } }, lift = (d, v) => { if (d > high) { high = d; up.copy(v); } };
         for (const [p, r, n] of this.balls(side)) if (n < 0 || n === 1 || n === 4) shift(...this.push(p, r, own));
         const lo = g.at(`${side}LowerArm`), hi = g.at(`${side}Hand`); for (const t of [0.12, 0.3, 0.45, 0.6]) lift(...this.push(lo.clone().lerp(hi, t), this.limbs[`${side}LowerArm`].r[Math.round(t * 4)] * 0.92, own)); for (const t of [0.6, 0.78, 0.97]) shift(...this.push(lo.clone().lerp(hi, t), this.limbs[`${side}LowerArm`].r[Math.round(t * 4)] * 0.92, own));
+        // An arm somebody poses lies on the ribs and presses into them, but its middle does not go through the chest to
+        // reach the other side. The movements know their way.
+        const root = g.at(`${side}UpperArm`), wide = this.limbs[`${side}UpperArm`].r; if (this.posed) for (const t of [0.5, 0.68, 0.86]) { const [d, v] = this.push(root.clone().lerp(lo, t), wide[Math.round(t * 4)] * 0.35, own); if (d > 0.008) lift(d, v); }
         if (side === order[1][0]) { const theirs = this.balls(other); for (const [p, r, n] of this.balls(side)) for (const [q, s, m] of theirs) if (n < 0 || m < 0) { o.subVectors(p, q); const d = (r + s) * 0.92 - o.length(); if (d > most) { most = d; sum.copy(o.normalize().multiplyScalar(d)); } } }
         if (Math.max(most, high) < 0.0008) break; keep(sum); keep(up); want.addScaledVector(sum, 1.02); if (high > most * 0.5) { bent.addScaledVector(up, 1.8); want.addScaledVector(up, 0.35); } g.hand(side, from.clone().add(want), this.elbow(side, elbow).clone().add(bent), turn);
       }
@@ -177,8 +189,11 @@ export class Solid {
   legs(dt) {
     const g = this.rig, P = {}; for (const [s] of SIDES) P[s] = ['UpperLeg', 'LowerLeg', 'Foot'].map((b) => g.at(s + b)); let most = 0; const way = new V(), p = new V(), q = new V();
     // From the middle of the thigh down; high up the thighs always touch.
-    const spot = (s, i, out) => { const k = i < 5 ? 0 : 1, t = k ? (i - 5) / 6 : 0.45 + i * 0.11; out.lerpVectors(P[s][k], P[s][k + 1], t); const r = this.limbs[s + (k ? 'LowerLeg' : 'UpperLeg')].r, x = t * 4, j = Math.min(3, Math.floor(x)); return (r[j] + (r[j + 1] - r[j]) * (x - j)) * (k ? 0.96 : 0.90); };
-    for (let i = 0; i <= 11; i++) for (let j = 0; j <= 11; j++) { const a = spot('left', i, p), b = spot('right', j, q), l = p.distanceTo(q); if (a + b - l > most) { most = a + b - l; way.subVectors(p, q); if (way.lengthSq() < 1e-6) way.set(1, 0, 0); } }
+    const spot = (s, i, out) => { const k = i < 5 ? 0 : 1, t = k ? (i - 5) / 6 : 0.45 + i * 0.11; out.lerpVectors(P[s][k], P[s][k + 1], t); const m = this.limbs[s + (k ? 'LowerLeg' : 'UpperLeg')], x = t * 4, j = Math.min(3, Math.floor(x)), at = (r) => r[j] + (r[j + 1] - r[j]) * (x - j); return [at(m.side), at(m.r) * (k ? 0.96 : 0.90)]; }, d = new V();
+    // By the way they stand to each other: side by side they are thin, one before the other deep.
+    for (let i = 0; i <= 11; i++) for (let j = 0; j <= 11; j++) { const a = spot('left', i, p), b = spot('right', j, q), l = d.subVectors(p, q).length(), x = Math.abs(d.x) / Math.max(l, 1e-6), z = Math.sqrt(1 - x * x), over = Math.hypot(a[0] * x, a[1] * z) + Math.hypot(b[0] * x, b[1] * z) - l; if (over > most) { most = over; way.copy(d); if (way.lengthSq() < 1e-6) way.set(1, 0, 0); } }
+    // What touches at rest may touch.
+    this.touch ??= most; most = Math.max(0, most - this.touch);
     const h = this.held.legs ??= new V(); way.y = 0; if (most) { if (way.dot(h) < 0) way.negate(); way.normalize().multiplyScalar(Math.min(0.070, most * 0.56)); } h.lerp(way, 1 - 0.84 ** (dt * 60)); if (h.lengthSq() < 1e-7) return;
     for (const [s, f] of SIDES) { const at = g.at(`${s}Foot`).addScaledVector(h, f), knee = g.at(`${s}LowerLeg`).addScaledVector(h, f * 1.3), t = g.turn(`${s}Foot`); g.foot(s, at, knee, t); }
   }

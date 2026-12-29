@@ -332,6 +332,25 @@ fn chins_of_women_are_round() {
     }
 }
 
+/// `tip` rounds off the tip of the chin of every face, and nothing else: the face stays as long as it is, and
+/// from the mouth up as wide.
+#[test]
+fn any_chin_can_be_rounded_off() {
+    for (who, look) in [("girl", "soft"), ("girl", "elegant"), ("woman", "sharp"), ("man", "mature"), ("boy", "keen")] {
+        let [low, usual, high] = ["tip=0", "", "tip=1"].map(|t| {
+            let c = design(who, &[&format!("head {look} {t}")]);
+            let unit = c.shape.height / c.shape.heads;
+            let m = c.build();
+            let face = &piece(&m, "face").pos;
+            let tip = face.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+            let wide = |a: f64, b: f64| face.iter().filter(|p| (a..b).contains(&((p.y - tip) / unit))).map(|p| p.x).fold(0.0, f64::max) / unit;
+            [wide(-0.001, 0.025), wide(0.24, 0.30), tip / unit]
+        });
+        assert!(usual[0] > low[0] * 1.10 && high[0] > usual[0] * 1.10, "{who} {look}: the chin is {:.3}, {:.3} and {:.3} wide", low[0], usual[0], high[0]);
+        assert!((low[1] - high[1]).abs() < 0.004 && (low[2] - high[2]).abs() < 0.004, "{who} {look}: {low:?} became {high:?}");
+    }
+}
+
 /// Eyes stay a modest share of the face: about a fifth of its width each.
 #[test]
 fn eyes_are_not_oversized() {

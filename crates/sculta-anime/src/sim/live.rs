@@ -29,6 +29,151 @@ struct Piece {
     way: Vec<F>,
 }
 
+/// The face on the other side of each edge of each face; `same` gives corners in one place one number.
+fn joins(tris: &[[u32; 3]], same: impl Fn(u32) -> u32) -> Vec<[u32; 3]> {
+    let mut sides: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
+    for (n, t) in tris.iter().enumerate() { for k in 0..3 { sides.insert((same(t[k]), same(t[(k + 1) % 3])), n as u32); } }
+    tris.iter().map(|t| std::array::from_fn(|k| sides.get(&(same(t[(k + 1) % 3]), same(t[k]))).copied().unwrap_or(super::NONE))).collect()
+}
+
+/// Goes on from the face a place was over the last time to the one it is over now. None beyond an edge.
+fn walk(x: &[F], tris: &[[u32; 3]], beside: &[[u32; 3]], t: &mut u32, p: F) -> Option<()> {
+    for _ in 0..12 {
+        let q = tris[*t as usize].map(|j| x[j as usize]);
+        let n = (q[1] - q[0]).cross(q[2] - q[0]);
+        // Beyond which side it lies the furthest.
+        let far: [f32; 3] = std::array::from_fn(|k| { let (a, b) = (q[k], q[(k + 1) % 3]); (b - a).cross(p - a).dot(n) });
+        let k = (0..3).min_by(|a, b| far[*a].total_cmp(&far[*b])).unwrap_or(0);
+        if far[k] >= 0.0 { return Some(()) }
+        let next = beside[*t as usize][k];
+        if next == super::NONE { return None }
+        *t = next;
+    }
+    Some(())
+}
+
+/// The skin that each point of a garment lies over, looked for from the last one on: a light net keeps out of the
+/// body, but folds between its points may not.
+struct Over {
+    sheet: usize,
+    points: Vec<(u32, u32, f32)>,
+}
+
+impl Over {
+    /// Only below `high`: in an armpit cloth lies in folds that nothing should be pushed out of.
+    fn all(sim: &Sim, high: f32) -> Vec<Self> {
+        let w = &sim.wall;
+        let boxes = Boxes::new(&w.now, &w.tris, 0.045);
+        sim.sheets.iter().enumerate().filter(|(_, c)| !c.hangs()).map(|(sheet, c)| {
+            // A broad face lies deeper in its middle than at its corners, where there is something round below.
+            let mut long = vec![0.0_f32; c.rest.len()];
+            for t in &c.outer { for k in 0..3 { let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize); let l = (c.rest[a] - c.rest[b]).len().min(0.035); long[a] = long[a].max(l); long[b] = long[b].max(l) } }
+            let points = (0..c.rest.len()).filter(|i| c.room[*i] > 0.0015 && c.rest[*i].0[1] < high).filter_map(|i| {
+                let super::Hit(t) = c.look(w, &boxes, i, c.rest[i]);
+                (t != super::NONE).then(|| (i as u32, t, off(&w.now, &w.nrm, w.tris[t as usize], c.rest[i]).2))
+            // What is cut a hair too deep comes out as well.
+            }).filter(|p| p.2 > -0.0040).map(|(i, t, d)| (i, t, d.clamp(0.0016, 0.0032 + 2.5 * long[i as usize].powi(2)))).collect();
+            Self { sheet, points }
+        }).collect()
+    }
+
+    fn keep_out(&mut self, sim: &mut Sim, light: &Sim, beside: &[[u32; 3]]) {
+        let (c, w) = (&mut sim.sheets[self.sheet], &light.wall);
+        for (i, t, least) in &mut self.points {
+            let p = c.x[*i as usize];
+            if walk(&w.now, &w.tris, beside, t, p).is_none() { continue }
+            let (_, n, d) = off(&w.now, &w.nrm, w.tris[*t as usize], p);
+            let push = *least - d;
+            if push > 0.0 && push < 0.030 { c.x[*i as usize] += n * push }
+        }
+    }
+}
+
+/// As far off as cloth may hang at rest from what it covers.
+const WIDE: f32 = 0.070;
+
+/// What one garment covers of another that is worn below it, and where the faces of the upper one join.
+struct Cover {
+    under: usize,
+    over: usize,
+    /// The points below, each with the face over it, which is looked for from the last one on, how deep they lie, and
+    /// how much room there is from there to what lies below.
+    points: Vec<(u32, u32, [f32; 2])>,
+    beside: Vec<[u32; 3]>,
+    /// The points of the upper one near its edge, each with the face under it, and where the faces of the lower one join.
+    edge: Vec<(u32, u32, f32)>,
+    below: Vec<[u32; 3]>,
+}
+
+impl Cover {
+    /// All of them for a figure at rest, below `high`.
+    fn all(sim: &Sim, high: f32) -> Vec<Self> {
+        let mut out = Vec::new();
+        // How many points of the first lie under the second.
+        let below = |u: &super::Sheet, c: &super::Sheet| {
+            let (nrm, boxes) = (ways(&c.rest, &c.outer), Boxes::new(&c.rest, &c.outer, 0.045));
+            u.rest.iter().filter(|p| near_cloth(&boxes, &c.rest, &c.outer, **p, 0.030).is_some_and(|t| off(&c.rest, &nrm, c.outer[t as usize], **p).2 < -0.0004)).count()
+        };
+        for (over, c) in sim.sheets.iter().enumerate() {
+            let (nrm, boxes) = (ways(&c.rest, &c.outer), Boxes::new(&c.rest, &c.outer, 0.045));
+            // Either may be the one that is tucked into the other.
+            for (under, u) in sim.sheets.iter().enumerate().filter(|(k, u)| *k != over && u.name != "sleeves" && c.name != "sleeves") {
+                // Where two of them cross at rest, one is over the other all the same, unless that one is tucked in.
+                let plain = under < over && below(u, c) > 3 * below(c, u);
+                // What is free below moves by itself; what is held there is what the upper one lies on.
+                let points: Vec<(u32, u32, [f32; 2])> = (0..u.rest.len()).filter(|i| (u.room[*i] <= 0.0016 || !u.hangs()) && u.rest[*i].0[1] < high).filter_map(|i| {
+                    let t = near_cloth(&boxes, &c.rest, &c.outer, u.rest[i], WIDE)?;
+                    let d = off(&c.rest, &nrm, c.outer[t as usize], u.rest[i]).2;
+                    let bare = u.gap[i].into_iter().fold(f32::MAX, f32::min);
+                    (d < if plain { 0.0030 } else { -0.0004 }).then_some((i as u32, t, [(-d).clamp(0.0008, 0.0030), if bare < 0.1 { (bare - 0.0012).max(0.0) } else { 0.1 }]))
+                }).collect();
+                if points.is_empty() { continue }
+                let (turn, boxes) = (ways(&u.rest, &u.outer), Boxes::new(&u.rest, &u.outer, 0.045));
+                let edge = c.rim.iter().map(|r| r.0).filter(|i| c.rest[*i as usize].0[1] < high).filter_map(|i| {
+                    let t = near_cloth(&boxes, &u.rest, &u.outer, c.rest[i as usize], WIDE)?;
+                    let d = off(&u.rest, &turn, u.outer[t as usize], c.rest[i as usize]).2;
+                    (d > if plain { -0.0030 } else { 0.0004 }).then_some((i, t, d.clamp(0.0014, 0.0024)))
+                }).collect();
+                out.push(Self { under, over, points, beside: joins(&c.outer, |i| i), edge, below: joins(&u.outer, |i| i) });
+            }
+        }
+        out
+    }
+
+    /// Draws in what looks out through the garment over it, for nobody sees it there, and lifts that one where there
+    /// is no room for it.
+    fn draw_in(&mut self, sim: &mut Sim) {
+        let (low, high) = sim.sheets.split_at_mut(self.over.max(self.under));
+        let (u, c) = if self.under < self.over { (&mut low[self.under], &mut high[0]) } else { (&mut high[0], &mut low[self.over]) };
+        let mut lift: Vec<(u32, F)> = Vec::new();
+        let nrm = ways(&c.x, &c.outer);
+        for (i, t, [deep, room]) in &mut self.points {
+            let p = u.x[*i as usize];
+            // Beyond the edge nothing covers it any more.
+            if walk(&c.x, &c.outer, &self.beside, t, p).is_none() { continue }
+            let (_, n, d) = off(&c.x, &nrm, c.outer[*t as usize], p);
+            let out = d + *deep;
+            if out <= 0.0 || out > 0.040 { continue }
+            u.x[*i as usize] -= n * out.min(*room);
+            if out > *room { lift.extend(c.outer[*t as usize].map(|j| (j, n * (out - *room)))) }
+        }
+        // Each corner as far as the one that needs the most.
+        lift.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.dot(b.1).total_cmp(&a.1.dot(a.1))));
+        lift.dedup_by_key(|l| l.0);
+        for (j, d) in lift { c.x[j as usize] += d }
+        // The edge lies on what comes out from under it.
+        if self.edge.is_empty() { return }
+        let nrm = ways(&u.x, &u.outer);
+        for (i, t, least) in &mut self.edge {
+            let p = c.x[*i as usize];
+            if walk(&u.x, &u.outer, &self.below, t, p).is_none() { continue }
+            let (_, n, d) = off(&u.x, &nrm, u.outer[*t as usize], p);
+            let push = *least - d;
+            if push > 0.0 && push < 0.030 { c.x[*i as usize] += n * push }
+        }
+    }
+}
+
 pub struct Live {
     /// The garments as they are cut, which follow, and the light nets that fall.
     sim: Sim,
@@ -39,6 +184,9 @@ pub struct Live {
     was: Vec<[f32; 12]>,
     /// The garment whose lower end is tucked into a skirt, and which of its points and how far.
     tucked: Option<(usize, Vec<(usize, f32)>)>,
+    covers: Vec<Cover>,
+    overs: Vec<Over>,
+    skin: Vec<[u32; 3]>,
 }
 
 fn sums(x: &[F], tris: &[[u32; 3]], twin: &[u32]) -> Vec<F> {
@@ -114,7 +262,13 @@ impl Live {
         let (light, holds) = sim.lighter(LIGHT);
         let pieces = sim.sheets.iter().map(|c| c.part).chain(sim.riders.iter().map(|r| r.part)).map(|p| Piece::new(p, &rest.parts[p].mesh)).collect();
         let tucked = Self::tucked(&sim);
-        Some(Self { sim, light, holds, pieces, was: Vec::new(), tucked })
+        let high = rest.bones.iter().find(|b| b.name == "leftUpperArm").map_or(f32::MAX, |b| F::of(b.at).0[1] - 0.080);
+        let covers = Cover::all(&sim, high);
+        let overs = Over::all(&sim, high);
+        // Corners of the skin in one place, as the light net has them too.
+        let twin = joined(&sim.wall.rest, |_| 0);
+        let skin = joins(&sim.wall.tris, |i| twin[i as usize]);
+        Some(Self { sim, light, holds, pieces, was: Vec::new(), tucked, covers, overs, skin })
     }
 
     /// What of a top lies inside of a skirt at rest. No one sees it, so it can keep well away from it.
@@ -141,6 +295,7 @@ impl Live {
         if self.was.len() != bones.len() || far {
             self.light.start(bones);
             self.light.gather();
+            self.light.wall.face(&self.light.same);
         } else if dt > 0.0 {
             let dt = dt.min(1.0 / 20.0);
             self.light.world = World { wind: F(wind), floor };
@@ -167,6 +322,8 @@ impl Live {
             let out = ways(&c.x, &c.outer);
             for (i, d) in all { c.x[*i] -= out[*i] * *d }
         }
+        for o in &mut self.overs { o.keep_out(&mut self.sim, &self.light, &self.skin) }
+        for c in &mut self.covers { c.draw_in(&mut self.sim) }
         let mut out = Vec::with_capacity(6 * self.pieces.iter().map(|p| p.rest.len()).sum::<usize>());
         for ((_, x), p) in self.sim.placed(false).into_iter().zip(&self.pieces) { p.told(&x, bones, &mut out) }
         out

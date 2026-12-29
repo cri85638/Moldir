@@ -1244,16 +1244,14 @@ impl Sheet {
     fn beside(&mut self, l: &Sheet, h: &Hold, w: &Wall) {
         for i in 0..self.x.len() {
             if self.room[i] <= 0.0015 { continue }
-            let Some(j) = h.most(i) else { continue };
             // What is worn under it, and then the skin.
             for kind in [2, 0] {
-                let Hit(t) = l.hits[j][kind];
-                if t == NONE { continue }
-                let t = w.tris[t as usize];
-                let (k, n, _) = off(&w.now, &w.nrm, t, self.x[i]);
+                // Of all that the net has found round here, what lies nearest.
+                let near = h.shares_of(i).filter_map(|j| { let Hit(t) = l.hits[j][kind]; (t != NONE).then(|| { let t = w.tris[t as usize]; let (k, n, d) = off(&w.now, &w.nrm, t, self.x[i]); (d.abs(), t, k, n) }) }).min_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((_, t, k, n)) = near else { continue };
                 let q = t.map(|j| w.now[j as usize]);
                 // A little more than the net keeps, for faces lie lower than their corners.
-                let least = self.gap[i][kind] + if self.gap[i][kind] > 0.0029 { 0.0020 } else { 0.0 };
+                let least = self.gap[i][kind] + if self.gap[i][kind] > 0.0029 { 0.0020 } else if kind == 2 { 0.0022 } else { 0.0 };
                 let push = least - (self.x[i] - (q[0] * k[0] + q[1] * k[1] + q[2] * k[2])).dot(n);
                 if push > 0.0 && push < 0.05 { self.x[i] += n * push }
             }

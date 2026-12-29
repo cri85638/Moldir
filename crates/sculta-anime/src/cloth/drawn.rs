@@ -89,11 +89,13 @@ impl<'a> Tailor<'a> {
 
     pub(super) fn cut_neck(&self, m: &mut crate::garment::Cloth, n: &Neckline) {
         let joint = self.fig.shoulder();
+        // Without sleeves the strap goes over the shoulder, which rises higher there than where the neck ends.
+        let strap = if self.outfit.sleeve > 0.0 { f64::MAX } else { n.0.last().map_or(f64::MAX, |p| p[0]) };
         // Where the cloth lies now, not the skin below it: seen from the front the edge is one line.
         m.cut(|p: &Point| {
             let share = self.fig.share(p.at.y);
             // It ends below the neck, not on its slope, and the two edges meet in a curve, not in a tip.
-            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), self.neck_top() - share + 0.4 * ramp(0.0, 0.05, p.arm)); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
+            if share < 0.80 { 1.0 } else { let (a, b) = (n.cloth(p.at, share, joint), self.neck_top() - share + 0.4 * ramp(0.0, 0.05, p.arm).max(ramp(strap - 0.14, strap - 0.02, p.at.x / joint.x))); a.min(b) - (0.013 - (a - b).abs()).max(0.0).powi(2) / 0.052 }
         });
         m.even_edge(10, |p| p.arm < 0.03 && self.fig.share(p.at.y) > 0.82);
     }
@@ -103,7 +105,7 @@ impl<'a> Tailor<'a> {
     pub(super) fn armhole(&self, y: f64) -> f64 {
         let joint = self.fig.shoulder();
         let up = (y - joint.y) / self.fig.g(0.030);
-        mix(0.040, -0.085, ramp(-2.2, 1.0, up)) + 0.6 * ramp(0.850, 0.825, self.fig.share(y))
+        mix(0.010, -0.085, ramp(-2.2, 1.0, up)) + 0.6 * ramp(0.850, 0.825, self.fig.share(y))
     }
 
     /// How much the skin gives way under the cloth beside an armhole: little by little, or it would

@@ -197,6 +197,8 @@ pub struct Face {
     /// Length of the chin and how pointed it is, 0 round to 1 sharp.
     pub chin: f64,
     pub point: f64,
+    /// How far the tip of the chin alone is rounded off, 0 as the face was drawn to 1 blunt.
+    pub tip: f64,
     pub ears: f64,
     /// Ears drawn out to a point, 0 not at all.
     pub elf: f64,
@@ -262,6 +264,7 @@ impl Default for Face {
             jaw: 1.0,
             chin: 1.0,
             point: 0.5,
+            tip: 0.5,
             ears: 1.0,
             elf: 0.0,
             cut: Default::default(),

@@ -1,0 +1,12 @@
+// piernas.mjs pagina.html : ángulos de las piernas cuando está quieta (grados): lo que pide la postura y lo que deja solid.js, con cuánto se separan rodillas y tobillos (cm). Solo números.
+import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright');
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 700, height: 500 }, deviceScaleFactor: 1 });
+await p.goto(`file://${process.argv[2]}`); await p.waitForFunction(() => window.editor); await p.evaluate(() => window.editor.ready);
+for (const [base, state] of [['girl', {}], ['boy', {}], ['woman', {}], ['man', {}], ['woman', { bottom: { word: 'pants' } }], ['woman', { top: { word: 'swimsuit' } }]]) {
+  await p.evaluate(async ([base, state]) => { const e = window.editor; e.open({ v: 2, name: 'x', base, bare: false, state }); await e.settled(); await e.chain; }, [base, state]); for (let i = 0; i < 40; i++) { await p.waitForTimeout(150); if (await p.evaluate(() => window.editor.live.solid && window.editor.live.vrm !== window.last)) break; } await p.waitForTimeout(900); await p.evaluate(() => { window.last = window.editor.live.vrm; });
+  console.log(base.padEnd(6), JSON.stringify(state).padEnd(34), await p.evaluate(() => { const l = window.editor.live, g = l.solid.rig, R = g.rest, d = 180 / Math.PI, n = (x) => +x.toFixed(1);
+    const read = () => { g.refresh(); const out = {}; for (const s of ['left', 'right']) { const a = g.at(`${s}UpperLeg`), k = g.at(`${s}LowerLeg`), f = g.at(`${s}Foot`), m = s === 'left' ? 1 : -1; out[s] = [n(Math.atan2(m * (k.x - a.x), a.y - k.y) * d), n(Math.atan2(m * (f.x - k.x), k.y - f.y) * d)]; } out.rodillas = n(100 * (g.at('leftLowerLeg').x - g.at('rightLowerLeg').x)); out.tobillos = n(100 * (g.at('leftFoot').x - g.at('rightFoot').x)); return out; };
+    const now = read(); const rest = [n(Math.atan2(R.leftLowerLeg.x - R.leftUpperLeg.x, R.leftUpperLeg.y - R.leftLowerLeg.y) * d), n(Math.atan2(R.leftFoot.x - R.leftLowerLeg.x, R.leftLowerLeg.y - R.leftFoot.y) * d), n(200 * R.leftUpperLeg.x), n(200 * R.leftLowerLeg.x), n(200 * R.leftFoot.x)];
+    return JSON.stringify({ ahora: now, reposo_muslo_pierna_caderas_rodillas_tobillos: rest, grueso: ['leftUpperLeg', 'leftLowerLeg'].map((k) => l.solid.limbs[k].r.map((x) => n(100 * x))), lado: ["leftUpperLeg", "leftLowerLeg"].map((k) => l.solid.limbs[k].side?.map((x) => n(100 * x))) }); }));
+}
+await b.close();

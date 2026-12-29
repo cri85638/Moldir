@@ -526,3 +526,134 @@ fn close_clothes_span_hollows() {
         assert!(told.iter().any(|f| f.tight > 0.2 && f.map.len() == cloth.mesh.pos.len()), "{parts:?}: {told:?}");
     }
 }
+
+/// Cloth worn on the skin goes where the skin under it goes when an arm is taken aside, forward or down: a point
+/// that was moved along the skin while it was cut must not go on with the bones of the place it came from.
+#[test]
+fn suits_go_with_the_skin_beside_an_arm() {
+    for (who, word, kind, name) in [("woman", "bikini_top", "sport_top", "swim_top"), ("woman", "swimsuit", "sport", "swimsuit"), ("woman", "bikini_top", "square", "swim_top")] {
+        let mut c = design(who, &[]);
+        c.apply(&Part::new("wear", Some(word.into()), vec![("kind".into(), Arg::Text(kind.into()))]).expect("a part")).expect("wears it");
+        let m = c.without_hair().build();
+        let (cloth, body) = (piece(&m, name), piece(&m, "body"));
+        let joint = m.bones.iter().find(|b| b.name == "leftUpperArm").expect("an arm").at;
+        let tris: Vec<[usize; 3]> = body.triangles().map(|t| t.map(|i| i as usize)).filter(|t| (body.pos[t[0]] - joint).len() < 0.16).collect();
+        let out = |pos: &[Vec3], t: [usize; 3]| (pos[t[1]] - pos[t[0]]).cross(pos[t[2]] - pos[t[0]]).normalized();
+        // Every place of the cloth round the armhole with the skin it lies on.
+        let on: Vec<(usize, [usize; 3], [f64; 3], f64)> = (0..cloth.pos.len()).filter(|i| { let p = cloth.pos[*i]; p.x > 0.60 * joint.x && (p - joint).len() < 0.11 }).filter_map(|i| {
+            let p = cloth.pos[i];
+            tris.iter().filter_map(|t| {
+                let (a, u, w) = (body.pos[t[0]], body.pos[t[1]] - body.pos[t[0]], body.pos[t[2]] - body.pos[t[0]]);
+                let n = out(&body.pos, *t);
+                let far = (p - a).dot(n);
+                let q = p - a - n * far;
+                let (uu, uw, ww, qu, qw) = (u.dot(u), u.dot(w), w.dot(w), q.dot(u), q.dot(w));
+                let d = uu * ww - uw * uw;
+                let (s, r) = ((qu * ww - qw * uw) / d, (qw * uu - qu * uw) / d);
+                (far.abs() < 0.007 && s > -0.02 && r > -0.02 && s + r < 1.02).then_some((i, *t, [1.0 - s - r, s, r], far))
+            }).min_by(|a, b| a.3.abs().total_cmp(&b.3.abs()))
+        }).collect();
+        assert!(on.len() > 150, "{word} {kind}: only {} places lie on the skin", on.len());
+        for turn in [[0.0, 0.0, -68.0], [0.0, -60.0, -20.0], [0.0, 0.0, 30.0], [20.0, -45.0, -50.0]] {
+            let p = m.posed(&vec![("leftUpperArm".to_string(), turn)], &[]);
+            let (cloth, body) = (piece(&p, name), piece(&p, "body"));
+            let mut off: Vec<f64> = on.iter().map(|(i, t, k, far)| {
+                let foot = (0..3).fold(Vec3::ZERO, |s, j| s + body.pos[t[j]] * k[j]);
+                (cloth.pos[*i] - foot - out(&body.pos, *t) * *far).len()
+            }).collect();
+            off.sort_by(f64::total_cmp);
+            let (most, usual) = (off[off.len() * 97 / 100], off[off.len() / 2]);
+            assert!(most < 0.0045, "{word} {kind}, arm {turn:?}: the cloth goes {:.1} mm off its place on the skin, {:.1} usually", 1000.0 * most, 1000.0 * usual);
+        }
+    }
+}
+
+/// The straps of a top without sleeves go over the shoulders from front to back.
+#[test]
+fn straps_go_over_the_shoulder() {
+    for (who, word) in [("woman", "tank"), ("man", "tank"), ("woman", "maxi_dress")] {
+        let m = design(who, &[&format!("wear {word}")]).without_hair().build();
+        let joint = m.bones.iter().find(|b| b.name == "leftUpperArm").expect("an arm").at;
+        let cloth: Vec<&Mesh> = m.parts.iter().filter(|p| matches!(p.name, "top" | "dress" | "kaftan" | "coat")).map(|p| &p.mesh).collect();
+        assert!(!cloth.is_empty(), "{word}: {:?}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>());
+        // From a hand's breadth before the joint to behind it there is cloth all the way.
+        for k in -4..=3 {
+            let z = joint.z - 0.010 + 0.008 * f64::from(k);
+            let there = cloth.iter().flat_map(|m| &m.pos).any(|p| (p.z - z).abs() < 0.006 && p.y > joint.y && (0.45..0.90).contains(&(p.x / joint.x)));
+            assert!(there, "{who}, {word}: no strap at {z:.3} beside the joint at {:.3}", joint.z);
+        }
+    }
+}
+
+/// How many cells of a net seen from four sides show the second mesh in front of the first, and how many the first
+/// covers, between two heights.
+fn looks_out(over: (&Mesh, &[Vec3]), under: (&Mesh, &[Vec3]), [low, high]: [f64; 2]) -> [usize; 2] {
+    const N: usize = 260;
+    let mut out = [0, 0];
+    for side in 0..4 {
+        let see = |p: Vec3| match side { 0 => [p.x, p.y, p.z], 1 => [-p.x, p.y, -p.z], 2 => [p.z, p.y, -p.x], _ => [-p.z, p.y, p.x] };
+        let deep = |(m, pos): (&Mesh, &[Vec3])| {
+            let mut z = vec![f64::MIN; N * N];
+            for t in m.triangles() {
+                let q = t.map(|i| { let [x, y, z] = see(pos[i as usize]); [(x / 0.5 + 0.5) * N as f64, (y - low) / (high - low) * N as f64, z] });
+                let d = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+                // Only what faces us, and below nothing far behind: through an open jacket its back is seen from inside.
+                if d < 1e-12 { continue }
+                let ends = |k: usize| { let (a, b) = q.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[k]), b.max(p[k]))); (a.floor().clamp(0.0, N as f64) as usize, b.ceil().clamp(0.0, N as f64) as usize) };
+                let ((x0, x1), (y0, y1)) = (ends(0), ends(1));
+                for y in y0..y1 { for x in x0..x1 {
+                    let (a, b) = (x as f64 + 0.5 - q[0][0], y as f64 + 0.5 - q[0][1]);
+                    let (s, r) = ((a * (q[2][1] - q[0][1]) - b * (q[2][0] - q[0][0])) / d, ((q[1][0] - q[0][0]) * b - (q[1][1] - q[0][1]) * a) / d);
+                    if s >= 0.0 && r >= 0.0 && s + r <= 1.0 { let v = q[0][2] + s * (q[1][2] - q[0][2]) + r * (q[2][2] - q[0][2]); let c = &mut z[y * N + x]; *c = c.max(v) }
+                } }
+            }
+            z
+        };
+        for (a, b) in deep(over).iter().zip(deep(under)) { if *a > -1.0 { out[1] += 1; out[0] += usize::from(b > a + 0.0002 && b < a + 0.040) } }
+    }
+    out
+}
+
+/// What is worn under a shirt or a jacket does not look out through it on the page either, nor a shirt through the
+/// trousers it is tucked into, standing or walking.
+#[test]
+fn layers_in_motion_keep_their_order() {
+    for (who, parts, over, under) in [("woman", &["wear tshirt", "wear shorts"][..], "top", "trousers"), ("man", &["wear hoodie", "wear pants"], "top", "trousers"), ("girl", &["wear tshirt", "wear shorts", "wear cardigan"], "jacket", "trousers"), ("boy", &["wear shirt", "wear pants"], "trousers", "top")] {
+        let c = design(who, parts);
+        let m = c.build();
+        let mut live = sim::live::Live::new(&m, &c.wall(), &c.feels()).expect("clothes");
+        let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no {n} in {:?}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>()));
+        let (over, under) = (part(over), part(under));
+        let walk = sculta_anime::pose::named("walk").expect("walk");
+        for f in 0..75 {
+            let k = if f < 40 { 0.0 } else { (0.2 * f64::from(f - 40)).sin() };
+            let all = live.step(&sim::live::bones(&m, &walk.iter().filter(|(n, _)| n.ends_with("Leg")).map(|(n, r)| (n.clone(), r.map(|a| a * k))).collect()), 1.0 / 30.0, [0.0; 3], -1.0);
+            if f != 39 && f != 74 { continue }
+            // At rest, for legs and what covers them go the same way.
+            let at = |k: usize| -> Vec<Vec3> { let from = 6 * live.pieces().iter().take_while(|p| p.0 != k).map(|p| p.1).sum::<usize>(); all[from..from + 3 * m.parts[k].mesh.pos.len()].chunks_exact(3).map(|p| Vec3::new(p[0].into(), p[1].into(), p[2].into())).collect() };
+            let (a, b) = (at(over), at(under));
+            let hip = m.bones.iter().find(|b| b.name == "hips").expect("hips").at.y;
+            let ends = if over < under { [hip - 0.10, a.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 0.004] } else { [a.iter().map(|p| p.y).fold(f64::MAX, f64::min) + 0.008, hip + 0.12] };
+            let [out, covers] = looks_out((&m.parts[over].mesh, &a), (&m.parts[under].mesh, &b), ends);
+            assert!(covers > 4000 && out * 1500 < covers, "{who} {parts:?}, moment {f}: {out} of {covers} cells show the {}", m.parts[under].name);
+        }
+    }
+}
+
+/// A suit worn under shorts or trousers does not come through them.
+#[test]
+fn shorts_hide_the_suit_below() {
+    for (word, kind) in [("bikini_bottom", "classic"), ("bikini_bottom", "side_tie"), ("bikini_bottom", "frill"), ("swimsuit", "sport")] {
+        let mut c = design("woman", &["wear bikini_top"]);
+        if word == "swimsuit" { c = design("woman", &[]) }
+        c.apply(&Part::new("wear", Some(word.into()), vec![("kind".into(), Arg::Text(kind.into()))]).expect("a part")).expect("wears it");
+        c.apply(&part("wear shorts")).expect("wears it");
+        let m = c.without_hair().build();
+        let shorts = piece(&m, "trousers");
+        let ends = [shorts.pos.iter().map(|p| p.y).fold(f64::MAX, f64::min) + 0.01, shorts.pos.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 0.004];
+        for p in m.parts.iter().filter(|p| !matches!(p.name, "trousers" | "body")) {
+            let [out, covers] = looks_out((shorts, &shorts.pos), (&p.mesh, &p.mesh.pos), ends);
+            assert!(covers > 4000 && out * 1500 < covers, "{word} {kind}: {out} of {covers} cells show the {}", p.name);
+        }
+    }
+}

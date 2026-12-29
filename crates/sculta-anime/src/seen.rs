@@ -231,18 +231,18 @@ fn reach(lines: &[[[f64; 2]; 2]], v: f64, side: f64) -> Option<f64> {
         .map(|u| u * side)
 }
 
-const HEAD_KEYS: [&str; 5] = ["width", "cheeks", "jaw", "chin", "point"];
+const HEAD_KEYS: [&str; 6] = ["width", "cheeks", "jaw", "chin", "point", "tip"];
 
 fn with_head(face: &Face, x: &[f64]) -> Face {
     let mut f = *face;
-    (f.width, f.cheeks, f.jaw, f.chin, f.point) = (x[0], x[1], x[2], x[3], x[4]);
-    (f.nose_y, f.mouth_y, f.mouth, f.eye_gap, f.eye_y) = (x[5], x[6], x[7], x[8], x[9]);
+    (f.width, f.cheeks, f.jaw, f.chin, f.point, f.tip) = (x[0], x[1], x[2], x[3], x[4], x[5]);
+    (f.nose_y, f.mouth_y, f.mouth, f.eye_gap, f.eye_y) = (x[6], x[7], x[8], x[9], x[10]);
     f
 }
 
 /// Form of the head, places of nose, mouth and eyes, and how it is turned and set.
 fn fit_head(seen: &Seen, face: &Face, relief: &Relief) -> (Face, [f64; 2]) {
-    const ALL: usize = 10;
+    const ALL: usize = 11;
     let shell = Shell::new(&Face { kin: face.kin, ..Face::default() });
     let limits = face.limits();
     let l = |part: &str, key: &str| *limits.iter().find(|l| l.part == part && l.key == key).expect("limit");
@@ -308,11 +308,11 @@ fn fit_head(seen: &Seen, face: &Face, relief: &Relief) -> (Face, [f64; 2]) {
         x.push(turn);
         let mut steps: Vec<f64> = step.iter().map(|s| 0.5 * s).collect();
         steps.push(3.0);
-        search(&mut x, &steps, 5, &mut |x| cost(&x[..=ALL], x[ALL + 1].clamp(-50.0, 50.0), false) + 0.02 * (x[ALL + 1] / 20.0).powi(2));
+        search(&mut x, &steps, 9, &mut |x| cost(&x[..=ALL], x[ALL + 1].clamp(-50.0, 50.0), false) + 0.02 * (x[ALL + 1] / 20.0).powi(2));
         turn = x.pop().unwrap_or(0.0).clamp(-50.0, 50.0);
     } else {
         let steps: Vec<f64> = step.iter().map(|s| 0.5 * s).collect();
-        search(&mut x, &steps, 5, &mut |x| cost(x, turn, false));
+        search(&mut x, &steps, 9, &mut |x| cost(x, turn, false));
     }
     (with_head(face, &x).settled(), [turn, x[ALL]])
 }
