@@ -66,7 +66,7 @@ impl<'a> Tailor<'a> {
     pub(super) fn worn_neck(&self) -> Option<Neckline> {
         // The round neck of every T-shirt.
         let usual = (self.outfit.top == Top::TShirt).then(|| Neckline(vec![[0.0, 0.931], [0.20, 0.934], [0.36, 0.943], [0.47, 0.958], [0.51, 0.985]]));
-        let n = self.outfit.neckline.as_ref().filter(|n| n.0.len() > 1 && self.outfit.top == Top::Plain).or(usual.as_ref())?;
+        let n = self.outfit.neckline.as_ref().filter(|n| n.0.len() > 1 && matches!(self.outfit.top, Top::Plain | Top::TShirt)).or(usual.as_ref())?;
         let low = if self.fig.whole() { 0.845 } else { 0.885 };
         // A strap is left on the shoulder.
         let end = n.0[n.0.len() - 1][0];
@@ -84,7 +84,7 @@ impl<'a> Tailor<'a> {
     /// Cuts the neckline into a top.
     /// How high a top with a neckline goes up the slope of the neck; a T-shirt lies closer to it.
     pub(super) fn neck_top(&self) -> f64 {
-        if self.outfit.top == Top::TShirt { 0.964 } else { 0.956 }
+        if self.outfit.top == Top::TShirt && self.outfit.neckline.is_none() { 0.964 } else { 0.956 }
     }
 
     pub(super) fn cut_neck(&self, m: &mut crate::garment::Cloth, n: &Neckline) {

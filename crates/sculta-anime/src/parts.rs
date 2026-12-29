@@ -7,7 +7,7 @@ use crate::finish::{Finish, Tone};
 use crate::stickers::{self, Shape, SHAPES};
 use crate::eyes::{self, BrowCut, Gaze, LIGHTS, PUPILS, STYLES};
 use crate::worn::{Place, Worn, OLDER, THINGS};
-use crate::cloth::{Finish as Ends, beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top, Trim, PLACES};
+use crate::cloth::{Finish as Ends, Long, beside, Apron, Bottom, Cape, Coat, Kind, Layer, Over, Weave, WEAVES, Neck, Neckline, On, Pattern, Print, Shoes, Swim, SwimCut, Top, Trim, PLACES};
 use crate::hair::free::{self, COMBS, SECTIONS, ZONES};
 use crate::hair::{Bangs, Bounce, Comb, Cut, Drawn, Extra, Form, Plait, Strand, Tails, Tress};
 use crate::lashes;
@@ -162,10 +162,10 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 73] = [
+const GARMENTS: [&str; 81] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
-    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo",
+    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo", "camp_shirt", "beach_shirt", "tank", "kaftan", "beach_robe", "towel_poncho", "maxi_dress", "crochet_dress",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -206,6 +206,9 @@ pub const SHOWS: [&str; 5] = ["all", "body", "bald", "head", "clothes"];
 pub fn kind(name: &str) -> Option<&'static (&'static str, &'static [&'static str], &'static [&'static str])> {
     KINDS.iter().find(|k| k.0 == name)
 }
+
+/// The round low neck of a shirt without sleeves.
+fn tank_neck() -> Neckline { Neckline(vec![[0.0, 0.898], [0.20, 0.901], [0.38, 0.912], [0.48, 0.934], [0.53, 0.975]]) }
 
 /// Suits that bring a skirt of their own.
 fn skirted(cut: &str) -> bool { matches!(cut, "skirted" | "skirt_bottom" | "pleated" | "tiers" | "sarong") }
@@ -1251,23 +1254,24 @@ impl Character {
         Some(match name {
             "top" | "dress" | "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "kimono" | "tunic" | "gown" | "tabard" => 0,
             "skirt" | "shorts" | "pants" | "hose" => 1,
-            "jacket" | "cardigan" | "vest" => 2,
-            "coat" | "cape" | "apron" => 3,
+            "jacket" | "cardigan" | "vest" | "camp_shirt" | "beach_shirt" => 2,
+            "coat" | "cape" | "apron" | "kaftan" | "beach_robe" | "towel_poncho" => 3,
+            "tank" | "maxi_dress" => 0,
             _ => return None,
         })
     }
 
     fn dress(&mut self, name: &str, part: &Part) -> Result<(), String> {
         let (cloth, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| a.0 == "fabric");
-        let kind = |o: &crate::cloth::Outfit| (o.top, o.bottom, o.layer.map(|l| l.kind));
-        let was = kind(&self.outfit);
+        let kind = |o: &crate::cloth::Outfit| (o.top, o.bottom, o.layer.map(|l| l.kind), o.coat.map(|c| c.kind));
+        let (was, had) = (kind(&self.outfit), self.outfit.fabric);
         self.put_on(name, &Part { args: rest, ..part.clone() })?;
         // Another garment brings its own cloth.
         let now = kind(&self.outfit);
         let f = &mut self.outfit.fabric;
-        if was.0 != now.0 { f[0] = None }
-        if was.1 != now.1 { f[1] = None }
-        if was.2 != now.2 { f[2] = None }
+        for (k, other) in [was.0 != now.0, was.1 != now.1, was.2 != now.2, was.3 != now.3].into_iter().enumerate() {
+            if other && f[k] == had[k] { f[k] = None }
+        }
         let Some((_, a)) = cloth.first() else { return Ok(()) };
         let Some(which) = Self::cloth_of(name) else { return Err(format!("\"{name}\" takes no fabric=")) };
         f[which] = Some(word("fabric", a, &crate::fabric::FABRICS)?);
@@ -1452,7 +1456,7 @@ impl Character {
                     _ => Top::Blazer,
                 };
                 // A new garment brings its own colours and neck; the same one is only adjusted.
-                if top != o.top {
+                if top != o.top || (name == "tshirt" && o.neckline.is_some()) {
                     (o.top, o.fit, o.top_hem, o.sleeve, o.puff) = (top, 1.0, 0.0, 0.97, 0.0);
                     (o.weave, o.ink[0]) = (Weave::Plain, None);
                     (o.top_color, o.trim, o.neck) = match top {
@@ -1559,13 +1563,130 @@ impl Character {
             }
             "coat" => {
                 only(&["color", "trim", "fit", "hem", "flare", "pattern"])?;
-                let c = o.coat.get_or_insert(Coat { color: hex(0x6f7486), trim: hex(0x2b2927), fit: 1.0, hem: 0.20, flare: 1.0, flap: false });
+                let usual = Coat { kind: Long::Hooded, color: hex(0x6f7486), trim: hex(0x2b2927), weave: Weave::Plain, ink: None, fit: 1.0, hem: 0.20, flare: 1.0, flap: false };
+                let c = o.coat.get_or_insert(usual);
+                if c.kind != Long::Hooded { *c = usual }
                 if let Some(a) = get("pattern") {
                     c.flap = word("pattern", a, &[("plain", false), ("flap", true)])?;
                 }
                 numbers(part, &mut [("fit", &mut c.fit, 0.7, 1.6), ("hem", &mut c.hem, 0.12, 0.50), ("flare", &mut c.flare, 0.3, 2.0)])?;
                 paint("trim", &mut c.trim)?;
                 paint("color", &mut c.color)
+            }
+            "kaftan" | "beach_robe" | "towel_poncho" => {
+                only(&["color", "trim", "fit", "hem", "flare", "pattern", "ink"])?;
+                let kind = match name { "kaftan" => Long::Kaftan, "beach_robe" => Long::Robe, _ => Long::Poncho };
+                if o.coat.is_none_or(|c| c.kind != kind) {
+                    let (color, trim, hem, flare, weave, ink) = match kind {
+                        Long::Kaftan => (0xfbfaf6, 0x2f4178, 0.360, 0.75, Weave::Plain, None),
+                        Long::Robe => (0xf9c3d0, 0xfbfcff, 0.330, 0.90, Weave::Leaves, None),
+                        _ => (0xfbfcff, 0xff7566, 0.500, 0.55, Weave::Stripes, Some(hex(0xff7566))),
+                    };
+                    o.coat = Some(Coat { kind, color: hex(color), trim: hex(trim), weave, ink, fit: if kind == Long::Robe { 0.95 } else { 1.10 }, hem, flare, flap: false });
+                    // What shows in the neck of a closed one is plain, and the neck is free.
+                    if kind != Long::Robe && o.top != Top::None {
+                        (o.top, o.top_color, o.trim, o.weave, o.sleeve, o.puff, o.neckline, o.fit, o.dress) = (Top::Plain, hex(color), hex(color), Weave::Plain, 0.32, 0.0, Some(tank_neck()), 1.0, false);
+                        o.trims.retain(|t| t.below(o.bottom == Bottom::Skirt));
+                        o.prints.retain(|p| p.on == On::Bottom);
+                    }
+                    (o.neck, o.layer, o.cape, o.apron) = (Neck::None, None, None, None);
+                }
+                let c = o.coat.as_mut().expect("put on");
+                numbers(part, &mut [("fit", &mut c.fit, 0.7, 1.6), ("hem", &mut c.hem, 0.12, 0.52), ("flare", &mut c.flare, 0.3, 2.0)])?;
+                if let Some(a) = get("pattern") { c.weave = word("pattern", a, &WEAVES)? }
+                if let Some(a) = get("ink") { c.ink = Some(color("ink", a)?) }
+                paint("trim", &mut c.trim)?;
+                paint("color", &mut c.color)
+            }
+            "camp_shirt" | "beach_shirt" => {
+                only(&["color", "trim", "fit", "hem", "sleeves", "pattern", "ink", "kind"])?;
+                let linen = name == "beach_shirt";
+                let was = o.layer.filter(|l| matches!(l.kind, Over::Camp | Over::CampShut));
+                let kind = match get("kind") { Some(a) => word("kind", a, &[("open", Over::Camp), ("closed", Over::CampShut)])?, None => was.map_or(if linen { Over::Camp } else { Over::CampShut }, |l| l.kind) };
+                // The two are one garment: told apart by their sleeves.
+                let mut l = was.filter(|l| (l.sleeve > 0.7) == linen || get("sleeves").is_some()).unwrap_or_else(|| {
+                    o.fabric[2] = Some(if linen { crate::fabric::Fabric::Linen } else { crate::fabric::Fabric::Cotton });
+                    if linen { Layer { kind, color: hex(0xfbfbf8), trim: hex(0xe9e4d8), fit: 1.15, hem: 0.605, sleeve: 0.78, weave: Weave::Plain, ink: None } } else { Layer { kind, color: hex(0x2c7fa8), trim: hex(0xfbfcff), fit: 1.15, hem: 0.625, sleeve: 0.40, weave: Weave::Hawaiian, ink: None } }
+                });
+                l.kind = kind;
+                match get("sleeves") {
+                    None => {}
+                    Some(Arg::Text(t)) if t == "long" => l.sleeve = 0.78,
+                    Some(Arg::Text(t)) if t == "short" => l.sleeve = 0.40,
+                    Some(a) => l.sleeve = number("sleeves", a, 0.3, 1.0)?,
+                }
+                numbers(part, &mut [("fit", &mut l.fit, 0.6, 2.0), ("hem", &mut l.hem, 0.52, 0.72)])?;
+                if let Some(a) = get("pattern") { l.weave = word("pattern", a, &WEAVES)? }
+                if let Some(a) = get("ink") { l.ink = Some(color("ink", a)?) }
+                paint("color", &mut l.color)?;
+                paint("trim", &mut l.trim)?;
+                // Under it a collar or a bow has no room.
+                if was.is_none() {
+                    if !matches!(o.top, Top::None | Top::TShirt | Top::Plain) { (o.top, o.top_color, o.trim, o.sleeve, o.neckline, o.weave, o.puff, o.dress) = (Top::TShirt, hex(0xfbfcff), hex(0xfbfcff), 0.30, Some(tank_neck()), Weave::Plain, 0.0, false); o.trims.retain(|t| t.below(o.bottom == Bottom::Skirt)) }
+                    (o.neck, o.coat) = (Neck::None, None);
+                }
+                o.layer = Some(l);
+                Ok(())
+            }
+            "tank" => {
+                only(&["color", "trim", "fit", "hem", "pattern", "ink"])?;
+                let mine = o.top == Top::TShirt && o.sleeve <= 0.0 && o.neckline.is_some();
+                if !mine {
+                    let shirt = Part { args: Vec::new(), ..part.clone() };
+                    self.put_on("tshirt", &shirt)?;
+                    let o = &mut self.outfit;
+                    (o.sleeve, o.neckline, o.fit, o.top_color, o.trim, o.weave, o.top_hem) = (-0.02, Some(tank_neck()), 1.15, hex(0xffca52), hex(0xfbfcff), Weave::Plain, 0.640);
+                    // The sun going down over the sea.
+                    let wave = |x: f64, y: f64| y + 0.0045 * (x * 150.0).sin();
+                    let sun: Vec<[f64; 2]> = (0..=26).map(|i| { let (s, c) = (f64::from(i) / 26.0 * 3.70 - 0.28).sin_cos(); [0.032 * c, 0.834 + 0.024 * s] }).collect();
+                    let sea = |y: f64, half: f64| -> Vec<[f64; 2]> { let line = |k: f64| (0..=20).map(move |i| { let x = (f64::from(i) / 10.0 - 1.0) * half; [x, wave(x, y) + k] }).collect::<Vec<_>>(); let mut p = line(0.0014); p.extend(line(-0.0014).into_iter().rev()); p };
+                    o.prints.retain(|p| p.on == On::Bottom);
+                    for (outline, c) in [(sun, 0xff7566), (sea(0.823, 0.048), 0x2f4178), (sea(0.814, 0.036), 0x2f4178)] {
+                        // Places on a top are told in degrees round the body.
+                        o.prints.push(Print { on: On::Top, outline: outline.into_iter().map(|p| [(p[0] / 0.155).to_degrees(), p[1]]).collect(), color: hex(c) });
+                    }
+                }
+                let o = &mut self.outfit;
+                numbers(part, &mut [("fit", &mut o.fit, 0.6, 1.8), ("hem", &mut o.top_hem, 0.55, 0.70)])?;
+                if let Some(a) = part.args.iter().find(|a| a.0 == "pattern") { o.weave = word("pattern", &a.1, &WEAVES)? }
+                if let Some(a) = part.args.iter().find(|a| a.0 == "ink") { o.ink[0] = Some(color("ink", &a.1)?) }
+                if let Some(a) = part.args.iter().find(|a| a.0 == "color") { o.top_color = color("color", &a.1)? }
+                if let Some(a) = part.args.iter().find(|a| a.0 == "trim") { o.trim = color("trim", &a.1)? }
+                Ok(())
+            }
+            "maxi_dress" | "crochet_dress" => {
+                only(&["color", "trim", "hem", "flare", "pattern", "ink"])?;
+                let lace = name == "crochet_dress";
+                if lace { self.grown(name)? }
+                let given = |k: &str, or: Option<Arg>| get(k).cloned().or(or).map(|a| (k.to_string(), a));
+                let word = |w: &'static str| Some(Arg::Text(w.into()));
+                let mine = self.outfit.dress && self.outfit.top == Top::Plain && (self.outfit.fabric[0] == Some(crate::fabric::Fabric::Crochet)) == lace;
+                let or = |a: Option<Arg>| if mine { None } else { a };
+                let args: Vec<(String, Arg)> = [given("color", or(word(if lace { "#f3e6cb" } else { "#86c9ef" }))), given("trim", None), given("hem", or(Some(Arg::Num(if lace { 0.42 } else { 0.10 })))), given("flare", or(Some(Arg::Num(if lace { 0.7 } else { 1.15 })))), given("pattern", or(word(if lace { "plain" } else { "dots" }))), given("ink", None)].into_iter().flatten().collect();
+                let mut args = args;
+                if !mine {
+                    args.push(("neckline".into(), Arg::Text(if lace { "scoop" } else { "straps" }.into())));
+                    args.push(("sleeves".into(), if lace { Arg::Num(0.52) } else { Arg::Text("none".into()) }));
+                    args.push(("fit".into(), Arg::Num(if lace { 1.35 } else { 1.0 })));
+                    self.outfit.trims.clear();
+                }
+                self.put_on("dress", &Part { args, ..part.clone() })?;
+                let o = &mut self.outfit;
+                if !mine {
+                    let cloth = if lace { crate::fabric::Fabric::Crochet } else { crate::fabric::Fabric::Cotton };
+                    o.fabric[0] = Some(cloth);
+                    o.fabric[1] = Some(cloth);
+                    if !lace {
+                        o.trims.push(Trim { kind: Kind::Ruffles, at: crate::cloth::Place::Hem, color: o.bottom_color, size: 2.4 });
+                        o.trims.push(Trim { kind: Kind::Sash, at: crate::cloth::Place::Plain, color: hex(0xfbfcff), size: 0.5 });
+                        o.hem = o.hem.max(0.115);
+                    } else if o.swim.is_none() && o.suits.iter().all(Option::is_none) {
+                        // It is worn over a swimsuit, and one can be seen through it.
+                        let white = |cut| crate::cloth::Suit { cut, color: hex(0xfbfcff), trim: hex(0xfbfcff), weave: Weave::Plain, ink: None, fabric: crate::fabric::Fabric::Lycra };
+                        o.suits = [Some(white("strapless")), None];
+                    }
+                }
+                Ok(())
             }
             "no_coat" => {
                 only(&[])?;
@@ -1605,9 +1726,9 @@ impl Character {
                     Over::Varsity => (hex(0x2f4a8a), hex(0xf4f1ea), 0.640),
                     Over::Denim => (hex(0x4a6a94), hex(0xd9a558), 0.655),
                     Over::Cardigan => (hex(0xd9c3a0), hex(0xd9c3a0), 0.610),
-                    Over::Vest => (hex(0x33363f), hex(0xd8c27a), 0.678),
+                    _ => (hex(0x33363f), hex(0xd8c27a), 0.678),
                 };
-                let usual = Layer { kind, color, trim, fit: 1.0, hem, sleeve: 0.965 };
+                let usual = Layer { kind, color, trim, fit: 1.0, hem, sleeve: 0.965, weave: Weave::Plain, ink: None };
                 let l = o.layer.get_or_insert(usual);
                 if was != Some(kind) {
                     *l = usual;

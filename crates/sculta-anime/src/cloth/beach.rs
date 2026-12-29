@@ -301,13 +301,17 @@ impl<'a> Tailor<'a> {
         self.drawstring(out, &g, band - 0.022, white, 0.0010);
     }
 
+    pub(super) fn sarong_cover(&self) -> crate::drape::Cover {
+        let open = 0.06 + 0.10 * self.outfit.flare;
+        self.fig.skirt_cover(self.band(), 0.0060, [0.7 * open, open, 0.6 * open])
+    }
+
     /// A cloth wound once and a half round the hips, held by a knot at the left. Its edge falls from there.
     pub(super) fn sarong(&self, out: &mut Vec<Piece>) {
         let (f, o) = (self.fig, self.outfit);
         let band = self.band();
         let tall = band - o.hem;
-        let open = 0.06 + 0.10 * o.flare;
-        let cover = f.skirt_cover(band, 0.0060, [0.7 * open, open, 0.6 * open]);
+        let cover = self.sarong_cover();
         const KNOT: f64 = 0.98;
         let (nj, ni) = (((tall / 0.022).ceil() as usize).clamp(8, 26), 110);
         let all = 2.0 * PI + 0.95;
@@ -349,6 +353,8 @@ impl<'a> Tailor<'a> {
             super::seam(cloth.on(p), d - 0.0070, u * round + w * high, true)
         });
         out.push(Piece { name: "skirt", mesh: m, image: image.clone(), double_sided: true });
+        // A top that hangs over it hides the knot.
+        if o.top != super::Top::None && !self.tucked() || o.layer.is_some() { return }
         // The knot, and the two ends that hang from it.
         let place = |a: f64, s: f64, off: f64| cover.at(a, f.y(s)) + v(a.sin(), 0.0, a.cos()) * off;
         let at = place(KNOT, band - 0.006, 0.013);

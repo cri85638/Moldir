@@ -216,13 +216,13 @@ impl Outfit {
             shoe_color: GREY,
             neck_color: GREY,
             boot_straps: self.boot_straps.map(|_| GREY),
-            coat: self.coat.map(|c| Coat { color: GREY, trim: GREY, ..c }),
+            coat: self.coat.map(|c| Coat { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..c }),
             belt: self.belt.map(|_| GREY),
             sole_color: GREY,
             swim: self.swim.map(|s| Swim { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..s }),
             suits: self.suits.map(|s| s.map(|s| Suit { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..s })),
             trims: self.trims.iter().map(|t| Trim { color: GREY, ..*t }).collect(),
-            layer: self.layer.map(|l| Layer { color: GREY, trim: GREY, ..l }),
+            layer: self.layer.map(|l| Layer { color: GREY, trim: GREY, weave: Weave::Plain, ink: None, ..l }),
             apron: self.apron.map(|a| Apron { color: GREY, trim: GREY, ..a }),
             cape: self.cape.map(|c| Cape { color: GREY, trim: GREY, ..c }),
             ..self.clone()
@@ -244,13 +244,13 @@ impl Outfit {
             neck_color: NO,
             under: NO,
             boot_straps: self.boot_straps.map(|_| NO),
-            coat: self.coat.map(|c| Coat { color: NO, trim: NO, ..c }),
+            coat: self.coat.map(|c| Coat { color: NO, trim: NO, ink: None, ..c }),
             belt: self.belt.map(|_| NO),
             sole_color: NO,
             swim: self.swim.map(|s| Swim { color: NO, trim: NO, ink: None, ..s }),
             suits: self.suits.map(|s| s.map(|s| Suit { color: NO, trim: NO, ink: None, ..s })),
             trims: self.trims.iter().map(|t| Trim { color: NO, ..*t }).collect(),
-            layer: self.layer.map(|l| Layer { color: NO, trim: NO, ..l }),
+            layer: self.layer.map(|l| Layer { color: NO, trim: NO, ink: None, ..l }),
             apron: self.apron.map(|a| Apron { color: NO, trim: NO, ..a }),
             cape: self.cape.map(|c| Cape { color: NO, trim: NO, ..c }),
             ..self.clone()
@@ -261,7 +261,11 @@ impl Outfit {
 /// A long hooded coat worn open over everything else.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coat {
+    pub kind: Long,
     pub color: Rgb,
+    /// What is printed on it.
+    pub weave: Weave,
+    pub ink: Option<Rgb>,
     /// Front edges, cuffs and hood lining.
     pub trim: Rgb,
     pub fit: f64,
@@ -269,6 +273,19 @@ pub struct Coat {
     pub flare: f64,
     /// A buttoned flap across the chest.
     pub flap: bool,
+}
+
+/// What falls from the shoulders over everything else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Long {
+    /// A coat with a hood and turned-back cuffs.
+    Hooded,
+    /// A light robe, open in front, with wide sleeves.
+    Robe,
+    /// Closed, with a deep neck and borders of the second colour.
+    Kaftan,
+    /// Closed, of towelling, with a hood and short sleeves.
+    Poncho,
 }
 
 /// Where the skirts of coat and tabard leave the body and start to fall.
@@ -466,8 +483,8 @@ impl Outfit {
         o.fabric[which].unwrap_or(match which {
             0 => usual(o.top),
             1 => match o.bottom { Bottom::Hose => Fabric::Linen, Bottom::Wrap => self.fabric_of(0), Bottom::Skirt if o.dress => self.fabric_of(0), _ => Fabric::Twill },
-            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Wool, Some(Over::Denim) => Fabric::Denim, _ => Fabric::Wool },
-            _ => if o.apron.is_some() { Fabric::Cotton } else { Fabric::Wool },
+            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Wool, Some(Over::Denim) => Fabric::Denim, Some(Over::Camp | Over::CampShut) => Fabric::Cotton, _ => Fabric::Wool },
+            _ => if o.apron.is_some() { Fabric::Cotton } else { match o.coat.map(|c| c.kind) { Some(Long::Robe) => Fabric::Silk, Some(Long::Kaftan) => Fabric::Linen, Some(Long::Poncho) => Fabric::Terry, _ => Fabric::Wool } },
         })
     }
 }
@@ -609,6 +626,7 @@ impl Tailor<'_> {
                 }
                 m = self.hanging(m, low).over(&under, |y| (y < f.y(band + 0.030)).then(|| mix(0.0085, -0.0010, ramp(f.y(band + 0.008), f.y(band + 0.030), y))));
             }
+            Bottom::Sarong => m = self.hanging(m, low).over(&self.sarong_cover(), |y| (y < f.y(band + 0.014)).then(|| mix(0.0150, 0.0, ramp(f.y(band), f.y(band + 0.014), y)))),
             Bottom::Skirt => m = self.hanging(m, low).over(&self.pleated(), |y| (y < f.y(band + 0.012)).then(|| mix(0.0065, 0.0, ramp(f.y(band), f.y(band + 0.012), y)))),
             _ => {}
         }
@@ -966,6 +984,19 @@ impl Tailor<'_> {
         step("layers", format!("{:?}", (o.layer, o.apron, o.cape)), &|out| self.layered(out));
         step("coat", format!("{:?} {:?}", o.coat, o.belt), &|out| { self.coat(out); self.hip_belt(out) });
         step("threads", format!("{o:?}"), &|out| self.threads(out));
+        // Crocheted cloth lets through what is under it; that of teenagers is lined.
+        if self.fig.whole() && o.fabric.contains(&Some(Fabric::Crochet)) && !crate::paint::raised() {
+            for p in out.iter_mut().filter(|p| matches!(p.name, "top" | "skirt")) {
+                let Some(l) = p.image.laid.clone().filter(|l| l.fabric == Fabric::Crochet) else { continue };
+                let (w, h) = (p.image.w, p.image.h);
+                let px = p.image.pixels().into_iter().enumerate().map(|(i, c)| {
+                    let at = l.at(((i % w) as f64 + 0.5) / w as f64, 1.0 - ((i / w) as f64 + 0.5) / h as f64);
+                    [c[0], c[1], c[2], if at.is_some_and(|q| weave::crocheted(q) > 0.0004) { 0 } else { 255 }]
+                }).collect();
+                p.image = Image::from_rgba(w, h, px);
+                p.image.laid = Some(l);
+            }
+        }
         out
     }
 
@@ -997,7 +1028,7 @@ impl Tailor<'_> {
         }
         if share > 0.80 && p.x.abs() > f.g(0.09) {
             let t = (p.x.abs() - f.shoulder().x) / f.arm_length();
-            return if o.coat.is_none() && o.sleeve <= 0.0 { self.past_the_armhole(p) > 0.0 } else { t > if o.coat.is_some() { 0.90 } else { o.sleeve - 0.06 } };
+            return if o.coat.is_none() && o.sleeve <= 0.0 { self.past_the_armhole(p) > 0.0 } else { t > if o.coat.is_some_and(|c| c.kind == Long::Hooded) { 0.90 } else { o.sleeve - 0.06 } };
         }
         if share > 0.6 {
             // Only the neck, and the throat in a sailor's V.
@@ -1163,7 +1194,7 @@ impl Tailor<'_> {
                         let (point, notch) = ([0.029, 0.0], [0.0118 * (PI * 0.2).cos(), 0.0118 * (PI * 0.2).sin()]);
                         let (dx, dy) = (notch[0] - point[0], notch[1] - point[1]);
                         let side = ((r * t.cos() - point[0]) * dy - (r * t.sin() - point[1]) * dx) / dx.far(dy);
-                        if o.weave == Weave::Plain {
+                        if o.weave == Weave::Plain && o.neckline.is_none() {
                             p = mix3(p, o.trim, edge(side, 0.0012));
                         }
                     }
@@ -1666,7 +1697,7 @@ impl Tailor<'_> {
                 Finish::Board => {
                     // Two stripes that run down from one hip over both thighs.
                     let x = (0.5 - u).signum() * if k < 0.42 { k } else { (0.84 - k).max(0.0) };
-                    let line = band - 0.085 + 0.030 * x.clamp(-0.45, 0.45) * 2.0;
+                    let line = band - 0.056 + 0.017 * x.clamp(-0.45, 0.45) * 2.0;
                     p = mix3(p, hex(0xffca52), edge((s - line).abs() - 0.0085, 0.0008));
                     p = mix3(p, o.bottom_trim, edge((s - line + 0.0215).abs() - 0.0055, 0.0008));
                 }
@@ -1718,7 +1749,7 @@ impl Tailor<'_> {
         });
         out.push(Piece { name: "trousers", mesh: m, image, double_sided: true });
         out.extend(strands);
-        if matches!(o.finish, Finish::Drawn | Finish::Retro | Finish::Board) { self.laced(out, band) }
+        if matches!(o.finish, Finish::Drawn | Finish::Retro | Finish::Board) && (o.top == Top::None || self.tucked()) && o.coat.is_none() { self.laced(out, band) }
     }
 
     /// Knife pleats: flat faces with a sharp step between them.
