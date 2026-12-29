@@ -1,10 +1,34 @@
 // What was chosen, and the recipe it makes: a list of parts for the engine and the same as text.
-import { FORM, LIGHT, OVER, PARTS, SWING, THINGS, TONE, TOON } from './catalog.js';
+import { BEACH, FORM, LIGHT, OVER, PARTS, PLACES, SWING, THINGS, TONE, TOON, WHOLE } from './catalog.js';
 
 /** A copy that shares its texts, so that long strokes are kept only once however many steps back there are. */
 export const copy = (x) => Array.isArray(x) ? x.map(copy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, copy(v)])) : x;
 export const fresh = (base = 'girl') => ({ v: 2, name: '', base, state: {}, bare: false, assets: {}, pose: { turns: {}, faces: {} }, shot: {} });
 export const adult = (doc) => MEASURES[doc.base].adult;
+
+/** Who may wear a garment for the beach, and which of its kinds: suits are for grown-ups. */
+export function wears(base, word, kind) {
+  const [, , who] = BEACH[word] ?? [, , 'nobody'], grown = MEASURES[base].adult, her = ['girl', 'woman'].includes(base);
+  if (!({ woman: base === 'woman', grown, her }[who] ?? who === null)) return false;
+  if (word === 'trunks' && ['brief', 'boxer', 'jammer'].includes(kind)) return base === 'man';
+  return !(word === 'pareo' && kind === 'dress') || grown;
+}
+/** What a garment for the beach is like until it is changed. */
+export const usually = (word, kind) => { const all = MEASURES.all.beach[word]; return all[kind] ?? all[Object.keys(BEACH[word][1] ?? {})[0]] ?? Object.values(all)[0]; };
+/** Which measures it has: those the engine takes and that change something. */
+export const takes = (o) => { const skirt = ['skirt', 'pleated', 'tiers', 'sarong'].includes(o.kind), u = usually(o.word, o.kind); return u.takes.filter((k) => (['hem', 'flare'].includes(k) ? !(o.word === 'bikini_bottom' && !skirt) && !(o.word === 'trunks' && ['brief', 'boxer', 'jammer'].includes(o.kind)) : k !== 'ink' || !['plain', 'plaid'].includes(o.pattern ?? u.pattern))); };
+/** Puts one on; what it cannot be worn with goes. */
+export function put(s, o) {
+  const b = (s.beach ??= {}), place = BEACH[o.word][3], off = (...all) => all.forEach((p) => delete b[p]), dress = o.word === 'pareo' && o.kind === 'dress';
+  b[place] = o;
+  if (place === 'suit') { if (b.top?.word !== 'crochet_dress') off('top'); if (WHOLE.includes(o.word)) off('low'); if (b.wrap?.kind === 'dress') off('wrap'); }
+  if (place === 'low' && WHOLE.includes(b.suit?.word)) off('suit');
+  if (place === 'low' && ['maxi_dress', 'crochet_dress'].includes(b.top?.word)) off('top');
+  if (place === 'top') { off('wrap'); if (o.word !== 'crochet_dress') off('suit'); if (o.word === 'maxi_dress') off('low'); }
+  if (dress) off('suit', 'top', 'low');
+  if (place === 'layer') for (const x of ['jacket', 'cardigan', 'vest']) delete s.over?.[x];
+  if (place === 'coat') delete s.over?.coat;
+}
 
 /** What only grown-ups wear, or go without. */
 export const GROWN = ['none', 'swimsuit'];
@@ -12,6 +36,9 @@ export const GROWN = ['none', 'swimsuit'];
 export function decent(doc) {
   // The face of a child is for the bases that are not grown up.
   if (doc.state.head?.word && !MEASURES[doc.base].head[doc.state.head.word]) { delete doc.state.head.word; delete doc.state.head.much; }
+  // Nor does everybody wear everything at the beach.
+  for (const [p, o] of Object.entries(doc.state.beach ?? {})) if (!(BEACH[o.word]?.[3] === p) || !wears(doc.base, o.word, o.kind)) delete doc.state.beach[p];
+  if (doc.state.beach && !Object.keys(doc.state.beach).length) delete doc.state.beach;
   if (adult(doc)) return doc;
   doc.bare = false; for (const p of ['top', 'bottom']) if (GROWN.includes(doc.state[p]?.word)) delete doc.state[p]; delete doc.state.tan_lines;
   return doc;
@@ -118,11 +145,12 @@ export function calls(doc, lifted) {
     put('wear', w, keys);
   }
   if (Object.keys(s.socks ?? {}).length) put('wear', 'socks', s.socks);
+  for (const p of Object.keys(PLACES)) { const o = s.beach?.[p]; if (o) put('wear', o.word, only(o, ['kind', ...takes(o)])); }
   for (const [w, keys] of Object.entries(s.over ?? {})) put('wear', w, w === 'belt' ? only(keys, ['color']) : keys);
   for (const t of s.trims ?? []) put('wear', t.word, only(t, ['at', 'color', 'size']));
   for (const [w, k] of Object.entries(s.worn ?? {})) {
     if (!THINGS[w]) continue; const [, kinds, second, more] = THINGS[w], old = ['glasses', 'hair_bow', 'cat_ears'].includes(w);
-    put('wear', w, only(k, [...(kinds ? ['kind'] : []), ...(w === 'cat_ears' ? [] : ['color']), ...(second ? ['trim'] : []), 'size', ...(more === 'side' ? ['at'] : more === 'height' ? ['height'] : []), ...(w === 'gloves' ? [] : ['move', 'turn', 'bone'])].filter((x) => !(old && x === 'kind'))));
+    put('wear', w, only(k, [...(kinds ? ['kind'] : []), ...(w === 'cat_ears' ? [] : ['color']), ...(second ? ['trim'] : []), 'size', ...(['side', 'brow'].includes(more) ? ['at'] : more === 'height' ? ['height'] : []), ...(w === 'gloves' ? [] : ['move', 'turn', 'bone'])].filter((x) => !(old && x === 'kind'))));
   }
   if (doc.bare && adult(doc)) for (const w of ['no_top', 'no_bottom', 'barefoot']) put('wear', w);
   for (const p of s.props ?? []) if (!p.off) put('prop', p.bone, only(p, ['file', 'at', 'turn', 'size']));

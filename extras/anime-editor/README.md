@@ -15,14 +15,14 @@ EDITOR_DEPS=/tmp/editor-deps node extras/anime-editor/build.mjs editor.html
 | Cara | head, eyes, iris, lashes, brows, marks, and an editor for every expression and for new ones |
 | Pelo | styles and their measures; locks drawn on the head, reshaped, moved by their points; groups that grow from a few measures; a whole style taken apart into locks; dye; how each zone swings |
 | Cuerpo | build and measures, varnished nails, tan lines for grown-ups, and every bone |
-| Ropa | garments, seventeen fabrics from scans, patterns, what goes over them, ruffles, buttons, ribbons, and how everything fits: a map of the tension in the cloth, live |
+| Ropa | garments, twenty fabrics from scans, twenty-five patterns, what goes over them, a page for the beach with ready outfits and thirty bikinis put together, ruffles, buttons, ribbons, and how everything fits: a map of the tension in the cloth, live |
 | Accesorios | hats, ears, wings and the rest, put anywhere and on any bone, and `.glb` objects of one's own |
 | Look | ink line, shade, light along the edge and glow, and the colours of a whole piece at once |
 | Texturas | layers with sixteen ways to blend, brush, eraser, bucket, blur, stickers and pictures, on the figure or on the flat piece |
 | Fotos | hands and feet that are pulled into place, faces mixed, light, shadows, how deep light goes into skin, background, wind, glow, pictures, video, movements as `.vrma`, and a final picture by the engine: cloth that falls on the figure in its pose, and the light of a studio |
 | Archivo | `.vrm` 1.0 and 0.0 or `.glb`, lighter files, terms of use, projects, a closet, and the recipe |
 
-Everything can be undone, is kept in the browser and ends up in the recipe, a `character(...)` call that gives the same figure on the command line or to an AI. Measures end where a character stops looking good, and those that do nothing for what is worn are not offered. Teenagers are never undressed, a swimsuit is offered to grown-ups only, and cutting holes into cloth is for grown-ups only.
+Everything can be undone, is kept in the browser and ends up in the recipe, a `character(...)` call that gives the same figure on the command line or to an AI. Measures end where a character stops looking good, and those that do nothing for what is worn are not offered. Teenagers are never undressed, swimsuits and whatever else is worn on the skin are offered to grown-ups only, and cutting holes into cloth is for grown-ups only.
 
 It does not open or write `.vroid` or XWear files, whose formats are closed, and it does not follow a camera; the `.vrm` holds the 52 movements that programs need for that.
 

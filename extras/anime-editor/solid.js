@@ -46,8 +46,8 @@ export class Solid {
     for (const b of Object.keys(vrm.humanoid.humanBones)) raw.set(vrm.humanoid.getRawBoneNode(b), b);
     const own = (o) => { while (o && !raw.has(o)) o = o.parent; return raw.get(o); }, pts = {}, v = new V();
     vrm.scene.traverse((o) => {
-      if (!o.isSkinnedMesh || /hair|eye|iris|lash|brow|lid|mouth|glasses/.test([o.material].flat()[0].name)) return; const g = o.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, seen = new Set(g.index.array), names = o.skeleton.bones.map(own);
-      for (const i of seen) { let k = 0; for (let e = 1; e < 4; e++) if (W.getComponent(i, e) > W.getComponent(i, k)) k = e; const b = names[J.getComponent(i, k)]; if (!b) continue; o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv); (pts[b] ??= []).push(v.clone()); }
+      if (!o.isSkinnedMesh || /hair|eye|iris|lash|brow|lid|mouth|glasses/.test([o.material].flat()[0].name)) return; /* What hangs before a leg does not make it thicker. */ const loose = /^(skirt|coat|apron|cape|flounce|fringe|ribbon|cords|ruffles|sash|belt|towel|bag|jacket|top)/.test([o.material].flat()[0].name), g = o.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, seen = new Set(g.index.array), names = o.skeleton.bones.map(own);
+      for (const i of seen) { let k = 0; for (let e = 1; e < 4; e++) if (W.getComponent(i, e) > W.getComponent(i, k)) k = e; const b = names[J.getComponent(i, k)]; if (!b || (loose && /Leg$/.test(b))) continue; o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv); (pts[b] ??= []).push(v.clone()); }
     });
     // The trunk, by the height over each of its bones and the way round.
     const R = rig.rest, trunk = [...TRUNK, 'leftShoulder', 'rightShoulder', 'neck', 'leftUpperLeg', 'rightUpperLeg'].flatMap((b) => pts[b] ?? []); this.trunk = TRUNK.map((b, i) => {

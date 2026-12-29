@@ -105,6 +105,55 @@ fn every_word_gives_sound_meshes() {
     });
 }
 
+/// What is worn on the head and the body at the beach, in all its kinds.
+#[test]
+fn things_for_the_beach_are_sound() {
+    let mut calls: Vec<String> = ["sun", "bucket", "panama", "visor", "bandana", "swim_cap", "swim_hood"].iter().map(|k| format!("wear hat kind={k}")).collect();
+    for at in ["eyes", "head"] {
+        calls.extend(["classic", "round", "heart", "cat"].iter().map(|k| format!("wear sunglasses kind={k} at={at}")));
+        calls.extend(["goggles", "snorkel"].iter().map(|w| format!("wear {w} at={at}")));
+    }
+    for (i, call) in calls.iter().enumerate() {
+        let m = design(["girl", "man"][i % 2], &[call]).build();
+        sound(&m, call);
+        assert!(m.parts.iter().any(|p| p.name.starts_with("hat") || p.name == "lenses"), "{call}: nothing is worn");
+        // No hair is seen under a cap for swimming.
+        assert_eq!(m.parts.iter().any(|p| p.name == "hair"), !call.contains("swim_"), "{call}");
+    }
+    let all = ["wear necklace kind=lei", "wear bracelets", "wear anklet", "wear beach_bag", "wear towel", "wear waist_bag", "wear flip_flops"];
+    for who in BASES {
+        let m = design(who, &all).build();
+        check(&m, who);
+        for name in ["flower", "necklace", "bag", "towel", "straps"] { assert!(!piece(&m, name).pos.is_empty(), "{who}: no {name}") }
+    }
+    // Only one thing is worn before the eyes.
+    let m = design("girl", &["wear glasses", "wear goggles", "wear sunglasses"]).build();
+    assert_eq!(m.parts.iter().filter(|p| p.name == "glasses").count(), 1);
+}
+
+/// Suits are for grown-ups alone, whatever they are called; loose clothes for the beach are for everybody.
+#[test]
+fn beach_clothes_know_who_wears_them() {
+    let grown = ["wear bikini_top", "wear bikini_bottom", "wear rash_guard", "wear wetsuit", "wear burkini", "wear crochet_dress", "wear pareo kind=dress", "wear swimsuit kind=sport"];
+    let all = ["wear trunks kind=board", "wear camp_shirt", "wear beach_shirt", "wear tank", "wear towel_poncho", "wear life_vest", "wear pareo", "wear shorts kind=cutoff", "wear pants kind=linen", "wear kaftan", "wear beach_robe", "wear maxi_dress"];
+    for who in ["girl", "boy"] {
+        for call in grown { assert!(base(who).expect("base").apply(&part(call)).is_err(), "{who}: {call}") }
+        for call in all {
+            let m = design(who, &[call]).build();
+            assert!(m.parts.iter().any(|p| matches!(p.name, "top" | "shirt" | "coat" | "jacket")), "{who} stays dressed: {call}");
+            assert!(design(who, &[call]).uncovered(&m).is_empty(), "{who}: {call}");
+        }
+        assert!(base(who).expect("base").apply(&part("wear trunks kind=brief")).is_err());
+    }
+    // Put on a grown-up who is then made younger, they go.
+    let mut c = design("woman", &["wear bikini_top", "wear bikini_bottom kind=pleated"]);
+    c.shape = base("girl").expect("base").shape;
+    let m = c.build();
+    assert!(!m.parts.iter().any(|p| p.name.starts_with("swim")) && c.uncovered(&m).is_empty(), "{:?}", m.parts.iter().map(|p| p.name).collect::<Vec<_>>());
+    // A man wears trunks.
+    assert!(base("man").expect("base").apply(&part("wear bikini_top")).is_err());
+}
+
 /// A swimsuit and the light skin under one are for grown-ups alone, in whatever order it is asked.
 #[test]
 fn swimwear_is_for_grown_ups() {

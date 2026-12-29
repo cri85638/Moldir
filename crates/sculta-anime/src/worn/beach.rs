@@ -2,7 +2,7 @@
 //! goggles and a mask; and on the body flowers, shells, bags and a towel.
 
 use super::limbs::hit;
-use super::{ball, bow, brim, cord, flower, leaf, mid, petal, round, same, seat, shell, sphere, tower, turns, Bend, Bit, Head, Thing, Worn, HALF, MID, ROUND};
+use super::{ball, bow, brim, cord, leaf, mid, petal, round, same, seat, shell, sphere, tower, turns, Bend, Bit, Head, Thing, Worn, HALF, MID, ROUND};
 use crate::body::{pack, Figure, LIMB};
 use crate::character::Character;
 use crate::cloth::{printed, Weave};
@@ -370,9 +370,9 @@ impl Character {
                     // They look out to both sides in turn.
                     let lean = if i % 2 == 0 { 0.45 } else { -0.45 };
                     let face = (n + side * lean).normalized();
-                    let (f, g) = flower(p + n * (0.0060 * tall) + side * (0.004 * tall * lean.signum()), face, (0.0165 + 0.0030 * h(1)) * tall * e.size, 5, 6.0 * h(2));
-                    petals[(i % 4) as usize].append(&f);
-                    hearts.append(&g);
+                    let (at, r) = (p + n * (0.0060 * tall) + side * (0.004 * tall * lean.signum()), (0.0205 + 0.0030 * h(1)) * tall * e.size);
+                    petals[(i % 4) as usize].append(&blossom(at, face, r, 6.0 * h(2)));
+                    hearts.append(&bead(at + face * (0.22 * r), 0.17 * r));
                     leaves.append(&leaf(p + n * 0.002, n, side * -lean.signum() + along * (h(3) - 0.5), 0.026 * tall, 0.0));
                 }
                 let white = hex(0xfbfbff);
@@ -393,7 +393,7 @@ impl Character {
                         let d = middle + s * f64::from(i) * 0.0185 * tall;
                         let p = at(d);
                         let n = out_of(p);
-                        if i == 0 { if s > 0.0 { big = scallop(p - Vec3::Y * 0.004, n, 0.0175 * tall * e.size) } } else if i % 2 == 1 { beads.append(&sphere(p + n * 0.0015, 0.0042 * tall, 0.0)) } else if i < 9 { shells.append(&scallop(p, n, 0.0105 * tall * e.size)) }
+                        if i == 0 { if s > 0.0 { big = scallop(p - Vec3::Y * 0.004, n, 0.0175 * tall * e.size) } } else if i % 2 == 1 { beads.append(&bead(p + n * 0.0015, 0.0042 * tall)) } else if i < 9 { shells.append(&scallop(p, n, 0.0105 * tall * e.size)) }
                     }
                 }
                 let ribs = |c: Rgb| Image::paint(128, 64, move |u, w| mix3(c, times(c, 0.80), 0.8 * edge(((u * 9.0).fract() - 0.5).abs() - 0.10, 0.08) * ramp(0.05, 0.3, w)));
@@ -417,7 +417,7 @@ impl Character {
                 let y = fig.y(0.066);
                 let ring: Vec<Vec3> = (0..=LIMB).map(|k| { let mut p = fig.stocking(y, (k % LIMB) as f64, 0.0030); p.y -= 0.004 * ((k as f64 / LIMB as f64 * 360.0 - 54.0).to_radians()).sin(); p }).collect();
                 let mut beads = Mesh::default();
-                for k in 0..LIMB { beads.append(&sphere(ring[k], 0.0030 * e.size * tall, 0.0)); beads.append(&sphere(ring[k].lerp(ring[k + 1], 0.5), 0.0022 * e.size * tall, 0.0)) }
+                for k in 0..LIMB { beads.append(&bead(ring[k], 0.0030 * e.size * tall)); beads.append(&bead(ring[k].lerp(ring[k + 1], 0.5), 0.0022 * e.size * tall)) }
                 loose.push(("cords", cord(&ring, |_| 0.0012), Image::flat(hex(0xb98a58))));
                 loose.push(("necklace", beads, Image::flat(c)));
                 let front = ring[..LIMB].iter().copied().max_by(|a, b| (a.z + 0.4 * a.x).total_cmp(&(b.z + 0.4 * b.x))).unwrap_or(ring[0]);
@@ -555,6 +555,38 @@ impl Character {
             self.sewn(m, name, g, image, 0.7 * line);
         }
     }
+}
+
+/// A small ball, of which there are many.
+fn bead(at: Vec3, r: f64) -> Mesh {
+    let rings: Vec<Vec<Vec3>> = (1..4).map(|j| { let (s, c) = (PI * f64::from(j) / 4.0).sin_cos(); (0..7).map(|i| { let (u, w) = (2.0 * PI * f64::from(i) / 7.0).sin_cos(); at + v(r * s * w, -r * c, r * s * u) }).collect() }).collect();
+    let mut m = crate::mesh::tube(&rings, |_, _| [0.5, 0.5], true, true);
+    turn_out(&mut m, at);
+    m
+}
+
+/// A blossom of five petals that opens towards `n`, light enough for a whole garland of them.
+fn blossom(at: Vec3, n: Vec3, r: f64, turn: f64) -> Mesh {
+    let x = n.cross(if n.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }).normalized();
+    let y = n.cross(x);
+    let mut m = Mesh::default();
+    for k in 0..5 {
+        let mid = turn + 2.0 * PI * f64::from(k) / 5.0;
+        let rows: Vec<Vec<Vec3>> = [0.10, 0.45, 0.80, 1.0].iter().map(|t| (0..=4).map(|i| {
+            let q = f64::from(i) / 2.0 - 1.0;
+            // Narrow at the heart, widest before the end, and drawn in a little at its middle there.
+            let (s, c) = (mid + q * 0.68 * (PI * (0.16 + 0.62 * t)).sin()).sin_cos();
+            let long = r * t * (1.0 - 0.20 * q * q * t - 0.06 * (1.0 - q * q) * ramp(0.7, 1.0, *t));
+            at + (x * c + y * s) * long + n * (r * (0.34 * t * t - 0.10 * q * q * t + 0.05))
+        }).collect()).collect();
+        m.append(&Mesh::grid(&rows, |j, i| [i as f32 / 4.0, j as f32 / 3.0]));
+    }
+    // Seen from both sides.
+    let mut back = m.clone();
+    back.quads.iter_mut().for_each(|q| q.reverse());
+    back.pos.iter_mut().for_each(|p| *p = *p - n * (0.03 * r));
+    m.append(&back);
+    m
 }
 
 /// Turns faces so that they look away from a place.

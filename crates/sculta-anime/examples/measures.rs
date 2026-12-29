@@ -65,6 +65,7 @@ fn common() -> Value {
         "glasses": [hex(usual("glasses", &[]).glasses.expect("glasses")), null],
         "over": { "coat": { "plain": over("coat", "") }, "jacket": { "bomber": over("jacket", "bomber"), "varsity": over("jacket", "varsity"), "denim": over("jacket", "denim") }, "cardigan": { "plain": over("cardigan", "") }, "vest": { "plain": over("vest", "") }, "cape": { "plain": over("cape", "") }, "apron": { "plain": over("apron", "") }, "belt": { "plain": over("belt", "") } },
         "trims": trims,
+        "beach": beach(),
         "stickers": stickers::SHAPES.iter().map(|s| json!([s.0, format!("#{:06x}", s.2), format!("#{:06x}", s.3)])).collect::<Vec<_>>(),
         "marks": marks::WORDS.iter().map(|m| (m.0.to_string(), json!({ "x": m.1[0], "y": m.1[1], "turn": m.1[2], "both": m.2, "size": 1 }))).collect::<Map<_, _>>(),
         "form": form(&Form::default()),
@@ -72,6 +73,41 @@ fn common() -> Value {
         "zones": ZONES.iter().map(|z| z.0).collect::<Vec<_>>(),
         "looks": looks,
     })
+}
+
+/// What is worn at the beach, by word and kind: its usual colours and measures, and which it takes.
+fn beach() -> Value {
+    use sculta_anime::cloth::{RASH, SWIM_BOTTOMS, SWIM_TOPS, TRUNKS, WETSUITS, WHOLE};
+    let hex = |c: [f64; 3]| format!("#{}", c.map(|v| format!("{:02x}", (v * 255.0).round() as u8)).concat());
+    let bare = |all: &[&'static str], end: &str| all.iter().map(|k| k.strip_suffix(end).unwrap_or(k).to_string()).collect::<Vec<_>>();
+    let words: Vec<(&str, Vec<String>)> = vec![
+        ("swimsuit", bare(&WHOLE, "").into_iter().filter(|k| k != "deep").collect()), ("bikini_top", bare(&SWIM_TOPS, "_top")), ("bikini_bottom", bare(&SWIM_BOTTOMS, "_bottom")), ("rash_guard", bare(&RASH, "_rash")), ("wetsuit", bare(&WETSUITS, "_wetsuit")), ("burkini", vec![]),
+        ("trunks", ["swim", "board", "retro"].iter().map(|k| (*k).to_string()).chain(bare(&TRUNKS, "")).collect()), ("pareo", vec!["skirt".into(), "dress".into()]), ("shorts", vec!["cutoff".into()]), ("pants", vec!["linen".into()]),
+        ("tank", vec![]), ("maxi_dress", vec![]), ("crochet_dress", vec![]), ("camp_shirt", vec!["open".into(), "closed".into()]), ("beach_shirt", vec![]), ("kaftan", vec![]), ("beach_robe", vec![]), ("towel_poncho", vec![]), ("life_vest", vec![]),
+    ];
+    Value::Object(words.into_iter().map(|(w, kinds)| {
+        let who = if w == "trunks" { "man" } else { "woman" };
+        let wear = |args: Vec<(String, Arg)>| { let mut c = base(who).expect("base"); Part::new("wear", Some(w.into()), args).and_then(|p| c.apply(&p)).map(|()| c) };
+        let one = |kind: &str| {
+            let with = |more: Option<(&str, Arg)>| wear((!kind.is_empty()).then(|| ("kind".to_string(), Arg::Text(kind.into()))).into_iter().chain(more.map(|(k, a)| (k.to_string(), a))).collect());
+            let c = with(None).unwrap_or_else(|e| panic!("{w} {kind}: {e}"));
+            let o = &c.outfit;
+            let text = |t: &str| Arg::Text(t.into());
+            let takes: Vec<&str> = [("color", text("#808080")), ("trim", text("#808080")), ("pattern", text("dots")), ("ink", text("#808080")), ("fabric", text("cotton")), ("hem", Arg::Num(if o.layer.is_some() { 0.62 } else if w == "tank" { 0.62 } else { 0.42 })), ("flare", Arg::Num(1.0)), ("fit", Arg::Num(1.0))]
+                .into_iter().filter(|(k, a)| with(Some((k, a.clone()))).is_ok()).map(|a| a.0).collect();
+            let suit = o.suits.iter().flatten().next().filter(|_| !matches!(w, "crochet_dress"));
+            let (color, trim, pattern, fabric, hem, flare, fit) = match (suit, o.layer, o.coat) {
+                (Some(s), ..) => (s.color, s.trim, weave(s.weave), FABRICS.iter().find(|f| f.1 == s.fabric).map_or("lycra", |f| f.0), o.hem, o.flare, 1.0),
+                (_, Some(l), _) => (l.color, l.trim, weave(l.weave), cloth(o, 2), l.hem, 1.0, l.fit),
+                (_, _, Some(l)) => (l.color, l.trim, weave(l.weave), cloth(o, 3), l.hem, l.flare, l.fit),
+                _ if w == "tank" => (o.top_color, o.trim, weave(o.weave), cloth(o, 0), o.top_hem, 1.0, o.fit),
+                _ => (o.bottom_color, if matches!(w, "maxi_dress" | "crochet_dress") { o.trim } else { o.bottom_trim }, match o.pattern { Pattern::Woven(w) => weave(w), _ => "plain" }, cloth(o, 1), o.hem, o.flare, o.fit),
+            };
+            json!({ "color": hex(color), "trim": hex(trim), "pattern": pattern, "fabric": fabric, "hem": hem, "flare": flare, "fit": fit, "takes": takes })
+        };
+        let all: Map<_, _> = if kinds.is_empty() { std::iter::once(("plain".to_string(), one(""))).collect() } else { kinds.iter().map(|k| (k.clone(), one(k))).collect() };
+        (w.to_string(), all.into())
+    }).collect())
 }
 
 fn values(c: &Character) -> Value {
@@ -97,7 +133,7 @@ fn values(c: &Character) -> Value {
         "top": { "word": if o.top == Top::Plain { if o.dress { "dress".into() } else { "top".into() } } else { format!("{:?}", o.top).to_lowercase() }, "color": hex(o.top_color), "trim": hex(o.trim), "sleeves": o.sleeve, "fit": o.fit, "hem": if o.top_hem > 0.0 { o.top_hem } else { match o.top { Top::Tunic => 0.43, Top::Gown => 0.04, Top::Kimono => 0.085, Top::Tabard => 0.42, _ => 0.66 } }, "puff": o.puff, "pattern": weave(o.weave), "ink": hex(o.ink[0].unwrap_or(o.trim)), "neckline": "crew" },
         "bottom": { "word": format!("{:?}", o.bottom).to_lowercase(), "color": hex(o.bottom_color), "pattern": match o.pattern { Pattern::Woven(w) => weave(w).to_string(), p => format!("{p:?}").to_lowercase() }, "hem": o.hem, "flare": o.flare, "pleats": !o.smooth, "ink": hex(o.ink[1].unwrap_or([1.0; 3])) },
         "socks": { "height": o.socks, "color": hex(o.sock_color) },
-        "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else if o.shoes == Shoes::Rubber { "rubber_boots".to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color), "trim": hex(if o.shoes == Shoes::Rubber { o.sole_color } else { o.boot_straps.unwrap_or([0.81, 0.66, 0.47]) }), "height": if o.boot_straps.is_some() { "knee" } else { "usual" } },
+        "shoes": { "word": if o.shoes == Shoes::Riding { "riding_boots".to_string() } else if o.shoes == Shoes::Rubber { "rubber_boots".to_string() } else if let Some(n) = [(Shoes::Flops, "flip_flops"), (Shoes::Strapped, "strap_sandals"), (Shoes::Water, "water_shoes")].iter().find(|x| x.0 == o.shoes) { n.1.to_string() } else { format!("{:?}", o.shoes).to_lowercase() }, "color": hex(o.shoe_color), "trim": hex(if o.shoes == Shoes::Rubber { o.sole_color } else { o.boot_straps.unwrap_or([0.81, 0.66, 0.47]) }), "height": if o.boot_straps.is_some() { "knee" } else { "usual" } },
         "neckwear": { "word": format!("{:?}", o.neck).to_lowercase(), "color": hex(o.neck_color), "size": o.neck_size }
     });
     out["top"]["fabric"] = json!(cloth(o, 0));
@@ -178,7 +214,9 @@ fn main() {
                 }
                 Some(((*w).to_string(), own.into()))
             };
-            Value::Object(kind(name).expect("kind").1.iter().filter_map(one).collect())
+            // Clothes for the beach have a page and a list of their own.
+            const BEACH: [&str; 17] = ["bikini_top", "bikini_bottom", "rash_guard", "wetsuit", "burkini", "trunks", "pareo", "tank", "maxi_dress", "crochet_dress", "camp_shirt", "beach_shirt", "kaftan", "beach_robe", "towel_poncho", "life_vest", "waist_bag"];
+            Value::Object(kind(name).expect("kind").1.iter().filter(|w| !BEACH.contains(w)).filter_map(one).collect())
         };
         out.insert(b.into(), json!({
             "start": values(&base(b).expect("base")),

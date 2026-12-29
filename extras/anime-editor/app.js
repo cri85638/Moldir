@@ -11,6 +11,7 @@ import { hairPages, HairDesk } from './hair.js';
 import { paintPages, PaintDesk } from './paint.js';
 import { photoPages, PhotoDesk } from './photo.js';
 import { extraPages } from './extra.js';
+import { beachPages } from './beach.js';
 import { filePages } from './files.js';
 
 const mobile = () => matchMedia('(max-width:820px)').matches;
@@ -21,7 +22,7 @@ class App {
     this.rig = skeleton(this.stage.scene, this.stage.cam, this.stage.canvas, this.stage.orbit, (what) => this.photo.rigged(what)); ends(MEASURES.man.hands.fist);
     this.stage.engine = this.engine; this.live = new Live(this.stage, this.rig, () => MEASURES[this.doc.base].hands.relaxed);
     this.hair = new HairDesk(this); this.paint = new PaintDesk(this); this.photo = new PhotoDesk(this);
-    this.draws = { ...hairPages, ...paintPages, ...photoPages, ...extraPages, ...filePages, dressing: () => this.dressing() };
+    this.draws = { ...hairPages, ...paintPages, ...photoPages, ...extraPages, ...beachPages, ...filePages, dressing: () => this.dressing() };
     this.ready = new Promise((yes) => { this.isReady = yes; });
   }
   async start() {
@@ -132,7 +133,7 @@ class App {
   choose(p, w) {
     if (p === 'head' && w in PEOPLE) return this.person(w);
     const drop = { hair: ['bangs', 'sidelocks', 'hairback', 'tails', 'braids', 'dye', 'locks'], top: w === 'swimsuit' ? ['neckwear', 'bottom', 'socks'] : ['neckwear'], eyes: ['lashes'] }[p] ?? [], kept = { body: ['skin'], head: ['width', 'depth', 'crown', 'cheeks', 'jaw', 'chin', 'point', 'ears', 'elf', 'blush', 'hatch'], hair: ['color', 'tips', 'metal', 'ahoge', 'seed'], eyes: ['gap', 'y'], lashes: ['color'], brows: ['color'], iris: ['left', 'pupil', 'light'] }[p] ?? [];
-    this.edit((s) => { if (p === 'head') this.unfreckled(s); const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
+    this.edit((s) => { if (p === 'head') this.unfreckled(s); const keep = Object.fromEntries(Object.entries(s[p] ?? {}).filter(([k]) => kept.includes(k))); drop.forEach((d) => delete s[d]); for (const place of { top: ['suit', 'top', ...(s.beach?.wrap?.kind === 'dress' ? ['wrap'] : [])], bottom: ['low', 'wrap'] }[p] ?? []) delete s.beach?.[place]; if (s.beach && !Object.keys(s.beach).length) delete s.beach; s[p] = w ? { ...keep, word: w } : keep; }, { done: true });
   }
   /** The freckles that came with a face go with it, unless they were changed. */
   unfreckled(s) {

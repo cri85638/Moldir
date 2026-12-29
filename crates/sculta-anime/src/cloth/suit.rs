@@ -720,7 +720,7 @@ impl<'a> Tailor<'a> {
         let mut p = if s.weave == Weave::Plain { s.color } else { weave::woven(s.weave, at.q, s.color, ink) };
         let net = (s.fabric == Fabric::Crochet).then(|| edge(weave::crocheted(at.q), 0.0008));
         // Lined with cloth a shade darker.
-        if let Some(k) = net { p = mix3(super::times(p, 0.66), p, k) }
+        if let Some(k) = net { p = mix3(super::times(p, 0.80), p, k) }
         let line = |p: Rgb, d: f64, c: Rgb| mix3(p, c, edge(d, 0.0008));
         let plain = s.trim == s.color || (at.share < 0.735 && matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted"));
         // Where the sleeve begins: in front of the shoulder, and further out under the arm.

@@ -497,7 +497,7 @@ impl Outfit {
         o.fabric[which].unwrap_or(match which {
             0 => usual(o.top),
             1 => match o.bottom { Bottom::Hose => Fabric::Linen, Bottom::Wrap => self.fabric_of(0), Bottom::Skirt if o.dress => self.fabric_of(0), _ => Fabric::Twill },
-            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Varsity) => Fabric::Wool, Some(Over::Denim) => Fabric::Denim, Some(Over::Camp | Over::CampShut) => Fabric::Cotton, _ => Fabric::Wool },
+            2 => match o.layer.map(|l| l.kind) { Some(Over::Cardigan) => Fabric::Knit, Some(Over::Bomber) => Fabric::Satin, Some(Over::Life) => Fabric::Twill, Some(Over::Varsity) => Fabric::Wool, Some(Over::Denim) => Fabric::Denim, Some(Over::Camp | Over::CampShut) => Fabric::Cotton, _ => Fabric::Wool },
             _ => if o.apron.is_some() { Fabric::Cotton } else { match o.coat.map(|c| c.kind) { Some(Long::Robe) => Fabric::Silk, Some(Long::Kaftan) => Fabric::Linen, Some(Long::Poncho) => Fabric::Terry, _ => Fabric::Wool } },
         })
     }

@@ -30,14 +30,33 @@ Write them from the inside out; each line needs the one above it.
 
 | Layer | Parts |
 | --- | --- |
-| 1 Garment | tops `shirt tshirt sweater hoodie blazer sailor`, `top` (no collar, `neckline=`), `dress`, `kimono`, medieval `tunic gown tabard`; below `skirt pants shorts`; `socks`, shoes `loafers sneakers boots sandals riding_boots` |
-| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts"` in the colour `ink=`; own shapes with `print(...)`; `fabric="cotton|jersey|sweat|linen|denim|twill|wool|tweed|knit|corduroy|fleece|silk|satin|velvet|leather|suede|lycra"` for its threads, its shine, its weight and how it falls; without it a T-shirt is of jersey, a hoodie of sweat, a sweater knitted |
+| 1 Garment | tops `shirt tshirt sweater hoodie blazer sailor`, `top` (no collar, `neckline=`), `dress`, `kimono`, medieval `tunic gown tabard`; below `skirt pants shorts`; `socks`, shoes `loafers sneakers boots sandals riding_boots`; for the beach see [its own table](#at-the-beach) |
+| 2 Cloth | `pattern="stripes|dots|flowers|gingham|plaid|argyle|stars|hearts|hawaiian|palms|leaves|waves|fruits|tie_dye|strawberries|lemons|daisies|sakura|scales|leopard|bandana|sunset|rainbow|seeds"` in the colour `ink=`; own shapes with `print(...)`; `fabric="cotton|jersey|sweat|linen|denim|twill|wool|tweed|knit|corduroy|fleece|silk|satin|velvet|leather|suede|lycra|neoprene|terry|crochet"` for its threads, its shine, its weight and how it falls; without it a T-shirt is of jersey, a hoodie of sweat, a sweater knitted |
 | 3 Sleeves | `sleeves="short|long|puff"`, `puff=0.4` to `1.6` for full ones |
 | 4 Sewn on | `ruffles` (`at="hem|tiers|neck|cuffs|front"`), `sash`, `ribbon`, `buttons`, `pockets`; as many as you like, each with `color=`, `size=` |
 | 5 Over it | `jacket` (`kind="bomber|varsity|denim"`), `cardigan`, `vest`, `apron`, `cape`, `coat` |
-| 6 Neck | `bow tie scarf`, `choker` (`kind="plain|bell|bow|wide"`), `necklace` (`kind="pendant|pearls"`) |
-| 7 Head | `hat` (`kind="cap|witch|beret|beanie|straw|top|crown|santa"`), `headband` (`kind="plain|maid|flowers|bow"`), `headphones`, `flower`, `hairpins`, `hair_bow`, `glasses`, `eyepatch`, `earrings` |
+| 6 Neck | `bow tie scarf`, `choker` (`kind="plain|bell|bow|wide"`), `necklace` (`kind="pendant|pearls|lei|shells"`) |
+| 7 Head | `hat` (`kind="cap|witch|beret|beanie|straw|top|crown|santa|sun|bucket|panama|visor|bandana|swim_cap|swim_hood"`), `headband` (`kind="plain|maid|flowers|bow"`), `headphones`, `flower`, `hairpins`, `hair_bow`, `glasses`, `eyepatch`, `earrings` |
 | 8 Not of this world | `ears` (`kind="fox|cat|bunny|bear"`), `horns` (`kind="demon|oni|ram|dragon|unicorn"`), `halo`, `wings` (`kind="angel|bat|fairy"`), `tail` (`kind="cat|fox|devil|dragon"`), `gloves` (`height="wrist|elbow|long"`) |
+
+### At the beach
+
+Suits are cut from the skin of the figure and pulled over it like elastic cloth: they lie on what stands out and go straight across the rest. Each of these takes `color=`, `trim=`, `pattern=`, `ink=` and `fabric=`.
+
+| For | Parts |
+| --- | --- |
+| Everybody | `camp_shirt` (`kind="open|closed"`, over a T-shirt), `beach_shirt` of linen, `tank`, `maxi_dress`, `kaftan`, `beach_robe`, `towel_poncho`, `pareo`, `trunks` (`kind="swim|board|retro"`), `shorts` (`kind="cutoff"`), `pants` (`kind="linen"`), `life_vest` over anything |
+| Shoes | `flip_flops slides strap_sandals huaraches espadrilles water_shoes` |
+| On the head and beside it | `hat` (`kind="sun|bucket|panama|visor|bandana|swim_cap|swim_hood"`), `sunglasses` (`kind="classic|round|heart|cat"`), `goggles`, `snorkel`, these three also `at="head"`; `necklace` (`kind="lei|shells"`), `bracelets`, `anklet`, `beach_bag`, `towel`, `waist_bag` |
+| `"woman"` and `"man"` | `swimsuit` (`kind="deep|sport|halter|strapless|one_shoulder|skirted"`), `rash_guard` and `wetsuit` (`kind="long|short"`), `burkini`, `crochet_dress`, `pareo` with `kind="dress"` |
+| `"man"` | `trunks` with `kind="brief|boxer|jammer"` |
+| `"woman"`, above | `bikini_top` with `kind="triangle|string|wrap|bandeau|sport|flounce|tankini|high_neck|one_shoulder|cup|tie|cross_back|square|short_sleeve|long_sleeve|zip|off_shoulder|frill_straps|two_tier|peplum|gathered|big_bow|ring|fringe|sailor|buttons|one_frill|crochet"` |
+| `"woman"`, below | `bikini_bottom` with `kind="classic|string|high|shorty|side_tie|skirt|bike|frill|wrap|rings|belted|ruched|drawstring|bow|fringe|tiers|pleated|sarong|runner"` |
+
+```sculta
+_sea = [wear("bikini_top", kind="ring", color="#23a8a2", trim="#ffca52", pattern="scales"), wear("bikini_bottom", kind="sarong", color="#23a8a2", trim="#ffca52", pattern="scales"), wear("slides"), wear("sunglasses", at="head")]
+sea = character("woman", _sea, pose="hips", face="smile")
+```
 
 One or two pieces from the lower rows say more than five. Hats press the hair down, so tall styles such as `buns` or `ponytail` lose what makes them special: take loose or short hair. A small crown is `wear("hat", kind="crown", size=0.6)`.
 
@@ -122,7 +141,7 @@ Measured on finished avatars; the bases follow it. A `WARN` in the reply names t
 | Medieval clothes | `wear("tunic")`, `wear("gown")` with `color=`, `trim=` (embroidery), `hem=`; they bring linen, belt, `hose` and `turnshoes`; `riding_boots` for travellers. They go with the medieval hair styles |
 | Traveller or mage | `wear("tabard")`, `wear("coat", pattern="flap")`, `wear("belt")`, `wear("boots", height="knee")`, `pose="hip"` |
 | Clothes that come off | `"woman"` and `"man"` have a whole body under them, smooth as a doll and of one plain colour: `wear("no_top")`, `wear("no_bottom")`. Teenagers stay dressed |
-| Swimsuit, diver, beach | `wear("swimsuit", color=, pattern="window")` for `"woman"` and `"man"`, with `tan_lines("bikini", color="#f9dab5")` for the skin that saw no sun, `wear("choker", kind="wide")`, `wear("rubber_boots")` |
+| Swimsuit with a window, diver | `wear("swimsuit", color=, pattern="window")` for `"woman"` and `"man"`, with `tan_lines("bikini", color="#f9dab5")` for the skin that saw no sun, `wear("choker", kind="wide")`, `wear("rubber_boots")` |
 | Another cut of the swimsuit | `wear("swimsuit", neck=0.4, back=0.5, straps=1.3, legs=0.3, window_width=0.8, window_height=0.7, window_drop=0.5, seam=1.5, trim="#ffffff")`; every measure ends where the suit would stop covering. With a page: [`extras/swimsuit-editor`](../../../extras/swimsuit-editor/README.md) |
 | A pose of its own | `pose="t; leftUpperArm 0 0 -70; leftLowerArm 0 -20 0"`: a ready pose, then bones with degrees about X, Y and Z |
 | A measure seems to stop | It does: every one is kept within what finished characters have, and several extreme ones at once are eased, so no face or body comes out odd |

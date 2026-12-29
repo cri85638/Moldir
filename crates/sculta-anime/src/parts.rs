@@ -1263,7 +1263,9 @@ impl Character {
     }
 
     fn dress(&mut self, name: &str, part: &Part) -> Result<(), String> {
-        let (cloth, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| a.0 == "fabric");
+        // Suits see to their cloth themselves.
+        let own = matches!(name, "swimsuit" | "bikini_top" | "bikini_bottom" | "trunks" | "rash_guard" | "wetsuit" | "burkini" | "pareo");
+        let (cloth, rest): (Vec<_>, Vec<_>) = part.args.iter().cloned().partition(|a| a.0 == "fabric" && !own);
         let kind = |o: &crate::cloth::Outfit| (o.top, o.bottom, o.layer.map(|l| l.kind), o.coat.map(|c| c.kind));
         let (was, had) = (kind(&self.outfit), self.outfit.fabric);
         self.put_on(name, &Part { args: rest, ..part.clone() })?;

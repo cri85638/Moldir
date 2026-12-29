@@ -60,7 +60,7 @@ Its menus are in Spanish for now. [The editor guide](extras/anime-editor/README.
   <img src="assets/moldir/clothes.webp" alt="The same dress in silk, cotton, wool, denim and leather, each falling its own way, and beside them a figure painted from green, where the cloth sits easily, to red, where it is too tight" width="100%" />
 </p>
 
-Clothes really fall on the body, in whatever pose it takes. There are 17 fabrics, each with its own weight, stiffness and weave, made from free scans by [Poly Haven](https://polyhaven.com/textures/fabric): silk hangs in many small waves, leather hardly folds. What is worn on top rests on what is under it, and a map of colours shows where a garment is loose and where it is tight.
+Clothes really fall on the body, in whatever pose it takes. There is everyday, period and beach wear, from T-shirts and pleated skirts to kimonos and swimsuits. There are 20 fabrics, each with its own weight, stiffness and weave, made from free scans by [Poly Haven](https://polyhaven.com/textures/fabric): silk hangs in many small waves, leather hardly folds. What is worn on top rests on what is under it, and a map of colours shows where a garment is loose and where it is tight.
 
 ## Faces and expressions
 
