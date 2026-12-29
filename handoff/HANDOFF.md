@@ -22,6 +22,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 - **La ronda 27 está dentro de `god`** (28 de diciembre de 2026): el dueño dijo «Agrégala».
 - **La ronda 31 (la ropa) también:** a «¿Quieres que junte esta ronda con la rama `god`?» el dueño dijo «Si».
 - **La ronda 32 (ropa de playa y lo que faltaba de la ropa) también** (29 de diciembre de 2026): a «¿Quieres que junte esta ronda con la rama `god`?» el dueño dijo «Si».
+- **La ronda 33 (barbilla, piernas y hombro) también** (29 de diciembre de 2026): a «¿Quieres que junte esta ronda con la rama `god`?» el dueño dijo «Si».
 - **Las rondas 28 a 30 (las caras) también** (28 de diciembre de 2026, desde `claude/focused-volta-2ijzbb`): a «¿Quieres que pase estos cambios a la rama `god`?» el dueño dijo «Si». En los mensajes de los commits de esa rama las doce caras son la ronda 27 y las de Karindou la 28: allí se numeraron aparte.
 - **Será un programa open source** (palabras del dueño: «un programa de modelado estilo anime open source»). Solo entra lo que se pueda publicar sin condiciones; la norma de pixiv está en la ronda 29.
 - La rama vieja `claude/zen-darwin-hyude6` ya no está; todo lo suyo está en `god`. Desde la sesión no se pueden borrar ramas: lo hace el dueño.
@@ -50,7 +51,7 @@ Si no ves un contador exacto, calcula por lo alto y haz el relevo antes, nunca d
 | Esqueleto y pestaña «Huesos» (ronda 15) | **Aprobado** |
 | Ropa medieval (ronda 16) | Primera parte **aprobada** |
 
-### Ronda 33: barbilla, piernas y hombro (rama `claude/determined-meitner-mrw6jw`, sale de `god`). SIN REVISAR por el dueño
+### Ronda 33: barbilla, piernas y hombro (rama `claude/determined-meitner-mrw6jw`). La entrega ya está en `god`, pero el dueño no ha dicho si aprueba cómo quedó
 
 El dueño probó la página en su iPhone (la publicó él) y mandó tres capturas marcadas en rojo: «De momento encontré esos problemas, la barbilla está muy puntiaguda en todos los modelos de cara, pon un ajuste para eso, las piernas se abren de forma extraña siempre y el hombro se deforma».
 
