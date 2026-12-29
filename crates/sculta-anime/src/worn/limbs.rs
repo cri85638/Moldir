@@ -24,6 +24,7 @@ impl Character {
             Thing::Pendant | Thing::Pearls => self.necklace(m, fig, line_, e, [c, trim]),
             Thing::Angel | Thing::Bat | Thing::Fairy => self.wings(m, fig, line_, e, [c, trim]),
             Thing::CatTail | Thing::FoxTail | Thing::DevilTail | Thing::DragonTail => self.tail(m, fig, line_, e, [c, trim]),
+            Thing::Lei | Thing::Shells | Thing::Bracelets | Thing::Anklet | Thing::Tote | Thing::Towel | Thing::Bag => self.at_the_beach(m, fig, line_, e, [c, trim]),
             _ => {}
         }
     }
@@ -517,7 +518,7 @@ fn pearl(at: Vec3, r: f64) -> Mesh {
 }
 
 /// How far along a ray a triangle is hit.
-fn hit(from: Vec3, d: Vec3, t: [Vec3; 3]) -> Option<f64> {
+pub(crate) fn hit(from: Vec3, d: Vec3, t: [Vec3; 3]) -> Option<f64> {
     let (a, b) = (t[1] - t[0], t[2] - t[0]);
     let p = d.cross(b);
     let det = a.dot(p);

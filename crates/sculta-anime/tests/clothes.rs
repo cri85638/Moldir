@@ -326,7 +326,8 @@ fn every_fabric_is_another_one() {
     for (i, a) in seen.iter().enumerate() {
         assert!(seen[..i].iter().all(|b| (a.1, &a.2) != (b.1, &b.2)), "{} is like another one of {seen:?}", a.0);
     }
-    assert!(seen.iter().map(|s| s.1).collect::<std::collections::HashSet<_>>().len() >= FABRICS.len() - 1);
+    // Three have no scan of their own: neoprene is faced with jersey, terry is a fleece, and crochet is knitted.
+    assert!(seen.iter().map(|s| s.1).collect::<std::collections::HashSet<_>>().len() >= FABRICS.len() - 4);
     let feel = |f: &str| design("woman", &[&format!("wear skirt fabric={f}")]).feels()("skirt");
     let (silk, leather) = (feel("silk"), feel("leather"));
     assert!(silk.bend < leather.bend && silk.weight < leather.weight, "silk is softer and lighter than leather");
@@ -370,5 +371,86 @@ fn pictures_are_written_without_loss() {
         }).collect();
         let p = sculta_core::picture::read_png(Image::from_rgba(w, h, px.clone()).png()).expect("a png");
         assert!((p.w, p.h) == (w, h) && p.px == px, "kind {kind}");
+    }
+}
+
+/// Every cut of a suit covers what it is there to cover, seen from in front and from behind: checked by
+/// numbers, for each of these words and kinds.
+fn suits_cover(who: &str, with: &[&str], word: &str, kinds: &[&str]) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..2 {
+            s.spawn(|| while let Some(kind) = kinds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                let mut c = design(who, with);
+                c.apply(&Part::new("wear", Some(word.into()), vec![("kind".into(), Arg::Text((*kind).into()))]).expect("a part")).unwrap_or_else(|e| panic!("{word} {kind}: {e}"));
+                let c = c.without_hair();
+                let m = c.build();
+                assert!(c.uncovered(&m).is_empty(), "{who}, {word} kind={kind} leaves open: {:?}", c.uncovered(&m));
+            });
+        }
+    });
+}
+
+#[test]
+fn whole_suits_cover() {
+    suits_cover("woman", &[], "swimsuit", &["deep", "sport", "halter", "strapless", "one_shoulder", "skirted"]);
+    suits_cover("woman", &[], "wetsuit", &["long", "short"]);
+    suits_cover("woman", &["wear bikini_bottom"], "rash_guard", &["long", "short"]);
+}
+
+#[test]
+fn bikini_tops_cover() {
+    suits_cover("woman", &["wear bikini_bottom"], "bikini_top", &[
+        "triangle", "string", "wrap", "bandeau", "sport", "flounce", "tankini", "high_neck", "one_shoulder", "cup", "tie", "cross_back", "square", "short_sleeve", "long_sleeve", "zip", "off_shoulder", "frill_straps", "two_tier", "peplum", "gathered", "big_bow", "ring", "fringe", "sailor", "buttons",
+        "one_frill", "crochet",
+    ]);
+}
+
+#[test]
+fn bikini_bottoms_cover() {
+    suits_cover("woman", &["wear bikini_top"], "bikini_bottom", &["classic", "string", "high", "shorty", "side_tie", "skirt", "bike", "frill", "wrap", "rings", "belted", "ruched", "drawstring", "bow", "fringe", "tiers", "pleated", "sarong", "runner"]);
+}
+
+#[test]
+fn suits_for_men_cover() {
+    suits_cover("man", &[], "trunks", &["brief", "boxer", "jammer"]);
+    suits_cover("man", &[], "wetsuit", &["long", "short"]);
+}
+
+/// What is not there is told, or the four above would say nothing.
+#[test]
+fn what_is_left_open_is_told() {
+    let c = design("woman", &["wear swimsuit kind=sport"]);
+    let mut m = c.build();
+    assert!(c.uncovered(&m).is_empty());
+    m.parts.retain(|p| p.name != "swimsuit");
+    assert_eq!(c.uncovered(&m), ["bust", "crotch", "seat"]);
+}
+
+/// Close clothes are pulled over the body, not painted on it: they lie on what stands out and go straight
+/// across what lies between. How tightly they are held is told like that of any other cloth.
+#[test]
+fn close_clothes_span_hollows() {
+    for parts in [&["wear swimsuit kind=sport"][..], &["wear bikini_bottom", "wear bikini_top kind=bandeau"]] {
+        let c = design("woman", parts);
+        let (m, wall) = (c.build(), c.wall());
+        let cloth = m.parts.iter().find(|p| matches!(p.name, "swimsuit" | "swim_top")).expect("a suit");
+        let tip = wall.pos.iter().filter(|p| p.x > 0.0 && p.y > 0.76 * c.shape.height * 0.9).max_by(|a, b| a.z.total_cmp(&b.z)).copied().expect("skin");
+        // The foremost place at a height and a distance from the middle.
+        let front = |g: &Mesh, x: f64| {
+            g.triangles().filter_map(|t| {
+                let p = t.map(|i| g.pos[i as usize]);
+                let (a, b) = (p[1] - p[0], p[2] - p[0]);
+                let all = a.x * b.y - b.x * a.y;
+                let (dx, dy) = (x - p[0].x, tip.y - p[0].y);
+                let (u, w) = ((dx * b.y - b.x * dy) / all, (a.x * dy - dx * a.y) / all);
+                (all.abs() > 1e-12 && u >= 0.0 && w >= 0.0 && u + w <= 1.0).then(|| p[0].z + a.z * u + b.z * w)
+            }).fold(f64::MIN, f64::max)
+        };
+        let gap = |x: f64| front(&cloth.mesh, x) - front(&wall, x);
+        assert!(gap(tip.x) < 0.008, "{parts:?} stands {:.1} mm off where it is held", 1000.0 * gap(tip.x));
+        assert!(gap(1e-4) > 0.012, "{parts:?} goes in between: {:.1} mm", 1000.0 * gap(1e-4));
+        let told = c.pressed(&m);
+        assert!(told.iter().any(|f| f.tight > 0.2 && f.map.len() == cloth.mesh.pos.len()), "{parts:?}: {told:?}");
     }
 }

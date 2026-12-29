@@ -76,15 +76,24 @@ impl Outline {
 
     /// Distance from the outline, above zero inside.
     pub(super) fn inside(&self, q: [f64; 2]) -> f64 {
+        // Squares until the end, and only of edges that may be nearer than the nearest so far.
         let (mut far, mut within) = (f64::MAX, false);
-        for (a, b) in self.0.iter().zip(self.0.iter().cycle().skip(1)) {
-            let (d, e) = ([b[0] - a[0], b[1] - a[1]], [q[0] - a[0], q[1] - a[1]]);
-            let t = ((d[0] * e[0] + d[1] * e[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-12)).clamp(0.0, 1.0);
-            far = far.min((e[0] - t * d[0]).hypot(e[1] - t * d[1]));
+        let mut a = self.0[self.0.len() - 1];
+        for b in self.0.iter().copied() {
+            let off = |k: usize| (a[k].min(b[k]) - q[k]).max(q[k] - a[k].max(b[k])).max(0.0);
+            let (x, y) = (off(0), off(1));
+            if x * x + y * y < far {
+                let (d, e) = ([b[0] - a[0], b[1] - a[1]], [q[0] - a[0], q[1] - a[1]]);
+                let t = ((d[0] * e[0] + d[1] * e[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-12)).clamp(0.0, 1.0);
+                let (x, y) = (e[0] - t * d[0], e[1] - t * d[1]);
+                far = far.min(x * x + y * y);
+            }
             if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < a[0] + (q[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) {
                 within = !within;
             }
+            a = b;
         }
+        let far = far.sqrt();
         if within { far } else { -far }
     }
 }

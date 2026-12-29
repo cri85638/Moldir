@@ -64,7 +64,7 @@ pub fn told(c: &Character, m: &Model, fits: &[Fit]) -> String {
     let made = c.made_of();
     let mut out = Vec::new();
     for (k, p) in m.parts.iter().enumerate() {
-        let Some(fabric) = made(p.name).filter(|_| crate::sim::falls(p.name)) else { continue };
+        let Some(fabric) = made(p.name).filter(|_| crate::sim::falls(p.name) || p.name.starts_with("swim")) else { continue };
         let mut one = format!("{}={} {:.0}g/m2", p.name, Fabric::name(fabric), 1000.0 * fabric.feel().weight);
         if let Some(f) = fits.iter().find(|f| f.part == k) {
             one += &format!(" {}", how(f.tight));

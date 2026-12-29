@@ -62,7 +62,7 @@ impl Stuff {
             n if crate::character::DYED.contains(&n) => Self::HAIR,
             "shoes" | "soles" | "belt" | "belt_end" | "straps" | "feet" | "boots" => Self::LEATHER,
             "buckle" | "hair_gold" | "clasp" | "earrings" | "hat_buckle" | "necklace" => Self::METAL,
-            "buttons" | "glasses" | "hair_pearls" | "horns" | "hairpins" => Self::GLOSS,
+            "buttons" | "glasses" | "lenses" | "hair_pearls" | "horns" | "hairpins" => Self::GLOSS,
             _ => Self::CLOTH,
         }
     }

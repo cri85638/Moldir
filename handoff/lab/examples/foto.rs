@@ -5,9 +5,10 @@ use sculta_core::math::Vec3;
 fn part(call: &str) -> Part {
     let mut w = call.split_whitespace(); let name = w.next().unwrap();
     let (k, word): (Vec<&str>, Vec<&str>) = w.partition(|w| w.contains('='));
-    let args = k.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| (k.to_string(), match v { "true" => Arg::Flag(true), "false" => Arg::Flag(false), t if t.contains(',') => { let p: Vec<f64> = t.split(',').map(|c| c.parse().unwrap()).collect(); Arg::Points(vec![[p[0], p[1], p.get(2).copied().unwrap_or(0.0)]]) } t => t.parse().map_or_else(|_| Arg::Text(t.replace('_', " ").into()), Arg::Num) })).collect();
+    let args = k.iter().filter_map(|k| k.split_once('=')).map(|(k, v)| (k.to_string(), match v { "true" => Arg::Flag(true), "false" => Arg::Flag(false), t if t.contains(',') => { let p: Vec<f64> = t.split(',').map(|c| c.parse().unwrap()).collect(); Arg::Points(vec![[p[0], p[1], p.get(2).copied().unwrap_or(0.0)]]) } t => t.parse().map_or_else(|_| Arg::Text(if k == "kind" || k == "pattern" { t.into() } else { t.replace('_', " ").into() }), Arg::Num) })).collect();
     Part::new(name, word.first().map(|w| w.to_string()), args).unwrap_or_else(|e| panic!("{call}: {e}"))
 }
+fn v3(x: f64, y: f64, z: f64) -> Vec3 { Vec3::new(x, y, z) }
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let size: usize = a[2].parse().unwrap(); let views: Vec<&str> = a[3].split(',').collect();
@@ -20,14 +21,14 @@ fn main() {
         calls.extend(it.map(String::from));
         let mut c = base(&sex).unwrap(); for p in &calls { c.apply(&part(p)).unwrap_or_else(|e| panic!("{p}: {e}")); }
         assert!(calls.iter().all(|p| !p.contains("no_top") && !p.contains("no_bottom")), "siempre vestidos");
-        let m = c.build(); let built = t.elapsed().as_secs_f64();
+        let m = c.build(); let built = t.elapsed().as_secs_f64(); let falta = c.uncovered(&m); assert!(falta.is_empty(), "NO CUBRE: {falta:?} en {l}: no se dibuja nada");
         let get = |k: &str, d: &str| opt.iter().find(|o| o.0 == k).map_or(d.to_string(), |o| o.1.clone());
         let (mut p, stand) = standing(&m, &Stand { pose: &get("pose", "relaxed"), face: &get("face", "calm"), grips: &[], hands: [&get("hands", ""), &get("hands", "")], look: [0.0, 0.0], joints: &c.joints, taken: &c.grips }).unwrap();
         if get("tela", "si") == "si" { let t = std::time::Instant::now(); let how = sculta_anime::sim::Drape { wind: c.drape.wind,  edge: get("arista", "0.0135").parse().unwrap(), iron: get("plancha", "1").parse().unwrap(), ..Default::default() }; let r = sculta_anime::sim::drape(&m, &c.wall(), &stand, &mut p, &how, &|n| { let mut f = c.feels()(n); if let Ok(t) = std::env::var("TACTO") { let v: Vec<f32> = t.split(',').map(|x| x.parse().unwrap()).collect(); f.bend = v[0]; f.mold = v[1]; } f }); eprintln!("  {who} tela {:.2}s {}", t.elapsed().as_secs_f64(), r.iter().map(|r| format!("{} {}pt dentro {} max {:.1}mm hilo x{:.2}", r.0, r.1, r.2, r.3 * 1000.0, r.4)).collect::<Vec<_>>().join(" | ")); }
         let hb = p.bones.iter().find(|b| b.name == "head").unwrap().at; let hh = c.shape.height / c.shape.heads; let [lo, hi] = p.bounds(); let at = |n: &str| p.bones.iter().find(|b| b.name == n).unwrap().at;
         let mut out = Vec::new(); let t = std::time::Instant::now();
         for v in views.iter() { let (kind, ang) = v.split_once(':').unwrap_or((v, "0")); let (around, up) = ang.split_once('^').unwrap_or((ang, "0")); let (around, up): (f64, f64) = (around.parse().unwrap(), up.parse().unwrap());
-            let (mid, tall, w) = match kind { "full" => (Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), (hi.y - lo.y) * 1.08, size * 5 / 8), "bust" => (hb + Vec3::Y * (-0.55 * hh), 3.1 * hh, size), "face" => (hb + Vec3::Y * (0.33 * hh), 1.62 * hh, size), "hand" => (at("leftMiddleProximal"), 1.0 * hh, size), "knee" => (at("leftLowerLeg"), 2.2 * hh, size), "hip" => (at("hips") - Vec3::Y * (0.4 * hh), 2.8 * hh, size), "legs" => (at("hips") - Vec3::Y * (1.6 * hh), 4.2 * hh, size), "cuello" => (hb - Vec3::Y * (0.35 * hh), 1.1 * hh, size), "falda" => (at("hips") - Vec3::Y * (0.75 * hh), 1.9 * hh, size), "ear" => (hb + Vec3::new(0.0, 0.3 * hh, 0.0), 0.8 * hh, size), "arm" => (at("leftUpperArm") - Vec3::Y * (0.4 * hh), 1.6 * hh, size), _ => panic!("{kind}") };
+            let (mid, tall, w) = match kind { "full" => (Vec3::new(0.0, 0.5 * (lo.y + hi.y), hb.z), (hi.y - lo.y) * 1.08, size * 5 / 8), "bust" => (hb + Vec3::Y * (-0.55 * hh), 3.1 * hh, size), "face" => (hb + Vec3::Y * (0.33 * hh), 1.62 * hh, size), "hand" => (at("leftMiddleProximal"), 1.0 * hh, size), "knee" => (at("leftLowerLeg"), 2.2 * hh, size), "pies" => (v3((at("leftFoot").x + at("rightFoot").x) * 0.5, at("leftFoot").y - 0.18 * hh, at("leftFoot").z + 0.2 * hh), 1.45 * hh, size), "hip" => (at("hips") - Vec3::Y * (0.4 * hh), 2.8 * hh, size), "legs" => (at("hips") - Vec3::Y * (1.6 * hh), 4.2 * hh, size), "cuello" => (hb - Vec3::Y * (0.35 * hh), 1.1 * hh, size), "falda" => (at("hips") - Vec3::Y * (0.75 * hh), 1.9 * hh, size), "ear" => (hb + Vec3::new(0.0, 0.3 * hh, 0.0), 0.8 * hh, size), "arm" => (at("leftUpperArm") - Vec3::Y * (0.4 * hh), 1.6 * hh, size), _ => panic!("{kind}") };
             let px = draw_in(&p, &c.photo, &Shot { around, up, at: mid, tall }, w, size); out.push((px.iter().map(|(c, a)| { let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8; [b(c[0]), b(c[1]), b(c[2]), b(*a)] }).collect(), w, size)); }
         eprintln!("{who}: malla {built:.2}s, {} vistas {:.2}s", views.len(), t.elapsed().as_secs_f64()); out }) }).collect(); hs.into_iter().map(|h| h.join().unwrap()).collect() });
     // una fila por vista, una columna por figura

@@ -437,7 +437,7 @@ impl Cloth {
             for f in self.faces.iter().zip(&sorted).filter(|(_, p)| **p == k).map(|(f, _)| f) {
                 for i in 1..f.len() - 1 {
                     let n = [f[0], f[i], f[i + 1]].map(|i| i as usize);
-                    let p = n.map(|i| self.points[i].skin);
+                    let p = n.map(|i| self.points[i].at);
                     let (a, b) = (p[1] - p[0], p[2] - p[0]);
                     let (l, area) = (a.len(), a.cross(b).len());
                     if l < 1e-7 || area < 1e-10 { continue }

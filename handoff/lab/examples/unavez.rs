@@ -1,0 +1,3 @@
+// unavez palabra corte : cuanto tarda en construirse
+use sculta_anime::parts::{base, Arg, Part};
+fn main() { let a: Vec<String> = std::env::args().collect(); let mut c = base("woman").unwrap(); if a.len() > 2 { c.apply(&Part::new("wear", Some(a[1].clone().into()), vec![("kind".into(), Arg::Text(a[2].clone().into()))]).unwrap()).unwrap(); } for _ in 0..2 { let t = std::time::Instant::now(); let m = c.build(); let b = t.elapsed().as_secs_f64(); let t = std::time::Instant::now(); let u = c.uncovered(&m); println!("{a:?} construir {b:.2}s medir {:.2}s {u:?}", t.elapsed().as_secs_f64()); let mut k = m.clone(); k.parts.retain(|p| !p.name.starts_with("swim")); println!("   sin traje: {:?}", c.uncovered(&k)); } }

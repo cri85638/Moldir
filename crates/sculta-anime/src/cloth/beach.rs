@@ -68,7 +68,7 @@ impl<'a> Ground<'a> {
         let (o, d) = (v(0.0, y, self.fit.mid(share, -1.0)), v(a.sin(), 0.0, a.cos()));
         let plain = self.form.at(a, y);
         let own = v(plain.x, 0.0, plain.z - o.z).len();
-        let far = self.hit(o, d).unwrap_or(own).clamp(0.8 * own, 1.12 * own + 0.010);
+        let far = self.hit(o, d).unwrap_or(own).clamp(0.8 * own, 1.12 * own + 0.010 + 0.060 * ramp(2.0, 1.4, a.abs()));
         o + d * (far + off)
     }
 
@@ -148,6 +148,34 @@ impl<'a> Tailor<'a> {
         m
     }
 
+    /// Straps over both shoulders, from the edge in front to the one behind. They are drawn tight: they lie
+    /// on what stands out and go straight across what does not.
+    fn shoulder_straps(&self, out: &mut Vec<Piece>, g: &Ground, x: f64, ends: [f64; 2], half: f64, c: Rgb) {
+        const N: usize = 44;
+        let f = self.fig;
+        let joint = f.shoulder();
+        let o = v(x * joint.x, f.y(0.885), joint.z);
+        let off = 0.0016;
+        let ends = [g.facing(x, ends[0], off + 0.0012, false), g.facing(x, ends[1], off + 0.0012, true)];
+        let turn = ends.map(|p| { let t = (p.y - o.y).atan2(p.z - o.z); if t < -0.5 * PI { t + 2.0 * PI } else { t } });
+        let way: Vec<f64> = (0..=N).map(|i| mix(turn[0], turn[1], i as f64 / N as f64)).collect();
+        let place = |a: f64, r: f64| o + v(0.0, a.sin(), a.cos()) * r;
+        let own: Vec<f64> = way.iter().map(|a| g.hit(o, v(0.0, a.sin(), a.cos())).unwrap_or(0.04) + off).collect();
+        let mut r = own.clone();
+        (r[0], r[N]) = ((ends[0] - o).len(), (ends[1] - o).len());
+        let step = (way[1] - way[0]).cos();
+        for _ in 0..500 { for i in 1..N { r[i] = (2.0 * r[i - 1] * r[i + 1] * step / (r[i - 1] + r[i + 1])).max(own[i]) } }
+        let path = eased(way.iter().zip(&r).map(|(a, r)| place(*a, *r)).collect(), 2);
+        // Its face looks out of the shoulder, square to its way.
+        let up: Vec<Vec3> = (0..=N).map(|i| { let along = (path[(i + 1).min(N)] - path[i.max(1) - 1]).normalized(); let n = Vec3::X.cross(along).normalized(); let n = if n.dot(path[i] - o) < 0.0 { n * -1.0 } else { n }; (n + v(0.30 * ramp(0.0, 0.10, path[i].y - o.y), 0.0, 0.0)).normalized() }).collect();
+        let one = Self::tape(&path, |i| up[i], |_| half, 0.0012);
+        let mut m = one.clone();
+        m.append(&one.mirrored());
+        m.smooth_normals();
+        let long: f64 = path.windows(2).map(|w| (w[1] - w[0]).len()).sum();
+        self.sewn(out, "straps", m, Image::paint(512, 32, move |u, w| super::seam(super::seam(c, (w - 0.14) * 2.0 * half, u * long, true), (0.86 - w) * 2.0 * half, u * long, true)));
+    }
+
     /// A bow on the trunk with ends that hang down over it.
     fn bow_on(&self, out: &mut Vec<Piece>, g: &Ground, [a, share]: [f64; 2], [r, wide, long]: [f64; 3], off: f64, c: Rgb) {
         let f = self.fig;
@@ -171,7 +199,7 @@ impl<'a> Tailor<'a> {
     /// A cord from the top of a cup up round the neck, tied there.
     fn round_the_neck(&self, out: &mut Vec<Piece>, g: &Ground, [x, share]: [f64; 2], r: f64, c: Rgb, bow: bool) {
         let half = |side: f64| -> Vec<Vec3> {
-            let mut p: Vec<Vec3> = (0..=10).map(|i| { let t = f64::from(i) / 10.0; g.facing(side * mix(x, 0.40, smooth(t)), mix(share, 0.956, t), r + 0.0012, false) }).collect();
+            let mut p: Vec<Vec3> = (0..=16).map(|i| { let t = f64::from(i) / 16.0; g.facing(side * mix(x, 0.40, smooth(t)), mix(share, 0.956, t), r + 0.0012 + 0.0016 * (PI * t).sin(), false) }).collect();
             p.extend((0..=10).map(|i| { let t = f64::from(i) / 10.0; g.neck(side * mix(1.15, PI, t), mix(0.968, 0.984, smooth(t * 1.4)), r + 0.0030) }));
             p
         };
@@ -214,7 +242,9 @@ impl<'a> Tailor<'a> {
                 let t = j as f64 / ROWS as f64;
                 let y = f.y(high) - deep * t;
                 let share = f.share(y);
-                let body = far(g.round(a, share, off), share);
+                // An edge that lies between two rows holds out both.
+                let row = deep / ROWS as f64;
+                let body = [-1.0, -0.5, 0.0, 0.5, 1.0].iter().map(|k| { let s = f.share(y + k * row); far(g.round(a, s, off), s) }).fold(0.0, f64::max);
                 let r = (first + 0.20 * deep * t).max(body) + deep * 0.36 * t.powf(0.8) * (0.5 + 0.5 * turn.cos());
                 v(0.0, y, g.fit.mid(share, -1.0)) + d * r
             }).collect()
@@ -369,6 +399,49 @@ impl<'a> Tailor<'a> {
 
     /// Everything sewn on one suit.
     pub(super) fn sew_on(&self, s: &Suit, out: &mut Vec<Piece>) {
+        let first = out.len();
+        self.sew(s, out);
+        if !super::SWIM_TOPS.contains(&s.cut) || out.len() == first { return }
+        // What is sewn on goes with what is below it, whatever the arms do: each place takes the bones of the
+        // nearest places of the suit and the skin.
+        let net = self.net();
+        let mut below: Vec<(Vec3, crate::mesh::Skin)> = out[first - 1].mesh.pos.iter().copied().zip(out[first - 1].mesh.skin.iter().copied()).collect();
+        for (p, k) in net.pos.iter().zip(&net.skin).filter(|(p, _)| f64::abs(p.y - self.fig.y(0.88)) < 0.20 && p.x < 1.4 * self.fig.shoulder().x) {
+            let mut other = *k;
+            other.iter_mut().for_each(|e| e.0 = self.pair(e.0));
+            below.extend([(*p, *k), (v(-p.x, p.y, p.z), other)]);
+        }
+        const CELL: f64 = 0.02;
+        let cell = |p: Vec3| [p.x, p.y, p.z].map(|x| (x / CELL).floor() as i32);
+        let mut cells: std::collections::HashMap<[i32; 3], Vec<u32>> = std::collections::HashMap::new();
+        for (i, (p, _)) in below.iter().enumerate() { cells.entry(cell(*p)).or_default().push(i as u32) }
+        for piece in out[first..].iter_mut().filter(|p| matches!(p.name, "straps" | "cords" | "flounce" | "ruffles" | "buckle" | "buttons")) {
+            for (p, skin) in piece.mesh.pos.iter().zip(&mut piece.mesh.skin) {
+                let c = cell(*p);
+                let mut near: Vec<(f64, u32)> = Vec::new();
+                for r in 1..=4 {
+                    near.clear();
+                    for x in -r..=r { for y in -r..=r { for z in -r..=r {
+                        if let Some(all) = cells.get(&[c[0] + x, c[1] + y, c[2] + z]) { near.extend(all.iter().map(|i| ((below[*i as usize].0 - *p).len(), *i))) }
+                    } } }
+                    if near.len() >= 4 { break }
+                }
+                near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                near.truncate(4);
+                if near.is_empty() { continue }
+                let mut sum: Vec<(u8, f64)> = Vec::new();
+                for (d, i) in &near {
+                    for (b, w) in below[*i as usize].1 {
+                        let w = f64::from(w) / (d * d + 1e-6);
+                        match sum.iter_mut().find(|e| e.0 == b) { Some(e) => e.1 += w, None => sum.push((b, w)) }
+                    }
+                }
+                *skin = crate::body::pack(sum);
+            }
+        }
+    }
+
+    fn sew(&self, s: &Suit, out: &mut Vec<Piece>) {
         let f = self.fig;
         let fit = self.fit(s.cut);
         let g = Ground::new(self, &fit, &out.last().expect("the suit").mesh);
@@ -378,10 +451,19 @@ impl<'a> Tailor<'a> {
         const WAIST: [f64; 3] = [0.084, 0.094, 0.098];
         // Off what is worn already.
         let on = 0.0006;
+        // Straps that are not of one piece with it.
+        match s.cut {
+            "flounce" | "two_tier" | "fringe_top" => self.shoulder_straps(out, &g, 0.62, [0.866, 0.827], 0.0036, s.trim),
+            "cup" => self.shoulder_straps(out, &g, 0.66, [0.862, 0.826], 0.0058, s.trim),
+            "buttons" => self.shoulder_straps(out, &g, 0.66, [0.862, 0.826], 0.0066, s.trim),
+            "tie" => self.shoulder_straps(out, &g, 0.66, [0.862, 0.826], 0.0050, s.trim),
+            "gathered" => self.shoulder_straps(out, &g, 0.66, [0.862, 0.826], 0.0040, s.trim),
+            _ => {}
+        }
         match s.cut {
             "triangle" | "string" | "crochet" => {
                 let r = match s.cut { "string" => 0.00115, "crochet" => 0.0015, _ => 0.0018 };
-                self.round_the_neck(out, &g, [0.52, 0.913], r, s.trim, true);
+                self.round_the_neck(out, &g, if s.cut == "string" { [0.505, 0.879] } else { [0.515, 0.883] }, r, s.trim, true);
                 // Through the hem of both cups and round the back.
                 let start = (0.90_f64).asin();
                 for side in [1.0, -1.0] {
@@ -393,7 +475,7 @@ impl<'a> Tailor<'a> {
                 self.bow_on(out, &g, [PI, 0.8045], [0.024, 1.5 * r, 0.075], 0.0020, s.trim);
                 if s.cut == "string" {
                     for side in [1.0, -1.0] {
-                        let at = g.facing(side * 0.52, 0.9125, 0.0040, false);
+                        let at = g.facing(side * 0.505, 0.8785, 0.0040, false);
                         self.sewn(out, "buckle", Self::button(at, v(0.0, 0.35, 0.94).normalized(), 0.0042), Image::flat(hex(METAL)));
                     }
                 }
@@ -402,7 +484,7 @@ impl<'a> Tailor<'a> {
                 // Both fronts go on as a band round the neck.
                 let mut p: Vec<Vec3> = Vec::new();
                 let half = |side: f64| -> Vec<Vec3> {
-                    let mut p: Vec<Vec3> = (0..=4).map(|i| { let t = f64::from(i) / 4.0; g.facing(side * mix(0.445, 0.42, t), mix(0.940, 0.957, t), on, false) }).collect();
+                    let mut p: Vec<Vec3> = (0..=4).map(|i| { let t = f64::from(i) / 4.0; g.facing(side * mix(0.460, 0.42, t), mix(0.936, 0.957, t), on, false) }).collect();
                     p.extend((0..=12).map(|i| { let t = f64::from(i) / 12.0; g.neck(side * mix(1.10, PI, t), mix(0.970, 0.986, smooth(t * 1.3)), 0.0040) }));
                     p
                 };
@@ -419,28 +501,28 @@ impl<'a> Tailor<'a> {
             }
             "bandeau" => {
                 // Drawn together by a loop in the middle.
-                let rows: Vec<Vec<Vec3>> = (0..=8).map(|j| { let s = mix(0.7915, 0.8735, f64::from(j) / 8.0); (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; g.facing(0.085 * x, s, on + 0.0050 * (1.0 - x * x) + 0.0015, false) }).collect() }).collect();
+                let rows: Vec<Vec<Vec3>> = (0..=8).map(|j| { let s = mix(0.7915, 0.8620, f64::from(j) / 8.0); (0..=6).map(|i| { let x = f64::from(i) / 3.0 - 1.0; g.facing(0.085 * x, s, on + 0.0050 * (1.0 - x * x) + 0.0015, false) }).collect() }).collect();
                 let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 6.0, j as f32 / 8.0]);
                 m.thicken(0.0020);
                 self.sewn(out, "straps", m, Image::paint(64, 64, |u, w| mix3(s.trim, times(s.trim, 0.80), 0.7 * edge(((u + 0.35 * w) * 5.0).fract() - 0.18, 0.12))));
             }
-            "cup" => self.bow_on(out, &g, [0.0, 0.838], [0.0135, 0.0032, 0.026], 0.012, s.trim),
-            "tie" => self.bow_on(out, &g, [0.0, 0.826], [0.052, 0.0125, 0.070], 0.014, s.trim),
-            "big_bow" => self.bow_on(out, &g, [0.0, 0.834], [0.088, 0.0200, 0.090], 0.020, s.trim),
-            "gathered" => self.bow_on(out, &g, [0.0, 0.846], [0.018, 0.0030, 0.062], 0.012, s.trim),
+            "cup" => self.bow_on(out, &g, [0.0, 0.816], [0.0135, 0.0032, 0.026], 0.012, s.trim),
+            "tie" => self.bow_on(out, &g, [0.0, 0.812], [0.052, 0.0125, 0.070], 0.014, s.trim),
+            "big_bow" => self.bow_on(out, &g, [0.0, 0.828], [0.088, 0.0200, 0.090], 0.020, s.trim),
+            "gathered" => self.bow_on(out, &g, [0.0, 0.822], [0.018, 0.0030, 0.062], 0.012, s.trim),
             "ring" => {
                 let at = g.facing(0.0, 0.832, 0.0, false);
                 let at = v(0.0, at.y, g.facing(0.105, 0.832, on + 0.0010, false).z);
                 self.sewn(out, "buckle", torus(at, v(0.0, 0.0, 1.0), [0.0150, 0.0150], 0.0024, 1.0), Image::flat(s.trim));
-                self.round_the_neck(out, &g, [0.56, 0.884], 0.0026, s.color, true);
+                self.round_the_neck(out, &g, [0.56, 0.868], 0.0026, s.color, true);
             }
-            "flounce" => self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.882, 0.862, smooth(a.abs() / (0.5 * PI))) } else { mix(0.862, 0.843, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.078, s, [s.color, s.trim], on),
+            "flounce" => self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.877, 0.853, smooth(a.abs() / (0.5 * PI))) } else { mix(0.853, 0.837, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.080, s, [s.color, s.trim], 0.0042),
             "two_tier" => {
-                self.flounce(out, &g, &|a| mix(0.842, 0.826, ramp(0.6, 2.2, a.abs())), 0.068, s, [s.trim, s.trim], on);
-                self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.884, 0.863, smooth(a.abs() / (0.5 * PI))) } else { mix(0.863, 0.850, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.060, s, [s.color, s.color], on + 0.002);
+                self.flounce(out, &g, &|a| mix(0.832, 0.818, ramp(0.6, 2.2, a.abs())), 0.068, s, [s.trim, s.trim], 0.0040);
+                self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.877, 0.853, smooth(a.abs() / (0.5 * PI))) } else { mix(0.853, 0.839, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.060, s, [s.color, s.color], 0.0058);
             }
             "off_shoulder" => {
-                self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.890, 0.862, smooth(a.abs() / (0.5 * PI)).powi(2)) } else { mix(0.862, 0.874, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.086, s, [s.color, s.trim], on);
+                self.flounce(out, &g, &|a| if a.abs() < 0.5 * PI { mix(0.878, 0.856, smooth(a.abs() / (0.5 * PI)).powi(2)) } else { mix(0.856, 0.872, smooth(a.abs() / (0.5 * PI) - 1.0)) }, 0.086, s, [s.color, s.trim], 0.0046);
                 // Over the arms it goes on as a sleeve of its own.
                 let path = |t: f64, grow: f64| -> Vec<Seam> {
                     (0..=2 * crate::body::LIMB).map(|i| {
@@ -452,15 +534,15 @@ impl<'a> Tailor<'a> {
                 };
                 self.arm_frill(out, &path(0.045, 0.0030), 0.075, s);
             }
-            "peplum" => self.flounce(out, &g, &|_| 0.7985, 0.070, s, [s.trim, s.trim], on),
+            "peplum" => self.flounce(out, &g, &|_| 0.7985, 0.070, s, [s.trim, s.trim], 0.0024),
             "fringe_top" => self.fringe(out, &g, &|_| 0.7980, 0.085, s.trim, on),
             "fringe_bottom" => self.fringe(out, &g, &|a| hip(a, WAIST) - 0.010, 0.078, s.trim, on + 0.001),
-            "frill" => self.flounce(out, &g, &|a| hip(a, WAIST) - 0.002, 0.060, s, [s.color, s.trim], on),
+            "frill" => self.flounce(out, &g, &|a| hip(a, WAIST) - 0.002, 0.060, s, [s.color, s.trim], 0.0026),
             "frill_straps" => {
                 let path: Vec<Seam> = (0..=30).map(|i| {
                     let t = f64::from(i) / 30.0;
                     let x = 0.755;
-                    let p = if t < 0.2 { g.facing(x, mix(0.876, 0.905, t / 0.2), on, false) } else if t > 0.8 { g.facing(x, mix(0.905, 0.880, (t - 0.8) / 0.2), on, true) } else { g.across(x, mix(0.06, 0.94, (t - 0.2) / 0.6), on) };
+                    let p = if t < 0.2 { g.facing(x, mix(0.866, 0.905, t / 0.2), on, false) } else if t > 0.8 { g.facing(x, mix(0.905, 0.870, (t - 0.8) / 0.2), on, true) } else { g.across(x, mix(0.06, 0.94, (t - 0.2) / 0.6), on) };
                     let n = (p - v(0.6 * x * joint.x, f.y(0.885), joint.z)).normalized();
                     [p, (Vec3::X - n * n.x).normalized(), n]
                 }).collect();
@@ -471,19 +553,20 @@ impl<'a> Tailor<'a> {
             "one_frill" => {
                 // Along the edge that runs over the chest, and along the one behind.
                 for back in [false, true] {
-                    let line = |x: f64| lookup(&[[-1.20, 0.858], [-1.00, 0.866], [-0.60, 0.880], [-0.10, 0.895], [0.28, 0.916], [0.46, 0.950], [0.52, 0.975]], x)[1] - if back { 0.010 } else { 0.0 };
+                    let line = |x: f64| lookup(&[[-1.20, 0.846], [-1.00, 0.852], [-0.60, 0.864], [-0.10, 0.878], [0.28, 0.901], [0.46, 0.944], [0.52, 0.975]], x)[1] - if back { 0.010 } else { 0.0 };
                     let (n, wide) = (96, 0.048);
                     let rows: Vec<Vec<Vec3>> = (0..=6).rev().map(|j| {
                         let t = f64::from(j) / 6.0;
                         (0..=n).map(|i| {
                             let along = f64::from(i) / f64::from(n);
-                            let x = mix(-1.0, 0.45, along);
+                            let x = mix(-1.0, 0.455, along);
+                            let wide = wide * mix(1.0, 0.16, smooth(ramp(0.72, 1.0, along)));
                             let (dx, dy) = (0.02 * joint.x, (line(x + 0.01) - line(x - 0.01)) * metre);
                             let l = dx.hypot(dy);
                             let turn = 9.5 * 2.0 * PI * (along + 0.02 * (along * 19.0).sin());
                             // Down across the edge, laid on what is below, with folds that open towards the end.
                             let (px, py) = (x + dy / l * wide * t / joint.x, line(x) - 0.002 - dx / l * wide * t / metre);
-                            g.facing(px, py, 0.0030 + wide * t.powf(0.8) * 0.26 * (0.5 + 0.5 * turn.cos()) * ramp(0.0, 0.05, along) * ramp(1.0, 0.95, along), back)
+                            g.facing(px, py, 0.0052 + wide * t.powf(0.8) * 0.26 * (0.5 + 0.5 * turn.cos()) * ramp(0.0, 0.05, along) * ramp(1.0, 0.95, along), back)
                         }).collect()
                     }).collect();
                     let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 96.0, j as f32 / 6.0]);
@@ -493,7 +576,7 @@ impl<'a> Tailor<'a> {
                     self.sewn(out, "flounce", m, Image::paint(512, 64, |_, w| mix3(c, times(c, 0.86), edge((w - 0.10).abs() - 0.012, 0.02))));
                 }
             }
-            "buttons" => for share in [0.834, 0.820, 0.806] { self.sewn(out, "buttons", Self::button(g.facing(0.0, share, on + 0.0075, false), v(0.0, 0.0, 1.0), 0.0052), Image::flat(s.trim)) },
+            "buttons" => for share in [0.8145, 0.8035] { self.sewn(out, "buttons", Self::button(g.facing(0.0, share, on + 0.0075, false), v(0.0, 0.0, 1.0), 0.0052), Image::flat(s.trim)) },
             "high" => for (x, over) in [(0.24, 0.138), (-0.24, 0.138), (0.24, 0.108), (-0.24, 0.108)] {
                 let at = g.facing(x, low + over, on + 0.0010, false);
                 self.sewn(out, "buttons", Self::button(at, v(0.5 * x, 0.0, 1.0).normalized(), 0.0066), Image::flat(s.trim));
@@ -502,11 +585,11 @@ impl<'a> Tailor<'a> {
             "long_wetsuit" | "short_wetsuit" => self.zip(out, &g, 0.978, 0.745, 0.0070),
             "sailor_top" => {
                 let form = f.torso(on + 0.0010);
-                let inner = [[0.0, 0.872], [14.0, 0.884], [30.0, 0.908], [50.0, 0.946], [78.0, 0.962], [105.0, 0.965], [122.0, 0.965], [138.0, 0.963], [152.0, 0.956], [166.0, 0.946], [180.0, 0.940]];
+                let inner = [[0.0, 0.852], [14.0, 0.868], [30.0, 0.897], [50.0, 0.946], [78.0, 0.962], [105.0, 0.965], [122.0, 0.965], [138.0, 0.963], [152.0, 0.956], [166.0, 0.946], [180.0, 0.940]];
                 let mut collar = self.strip(&form, &SAILOR, &inner, 34, |i, j| 0.0030 + 0.003 * (PI * j).sin() + 0.0040 * (PI * i).sin().powi(2) * (1.0 - 0.6 * j));
                 collar.smooth_normals();
                 out.push(Piece { name: "collar", mesh: collar, image: Image::paint(64, 256, |_, w| [0.13, 0.22].iter().fold(s.trim, |p, k| mix3(p, [1.0; 3], edge((w - k).abs() - 0.016, 0.012)))), double_sided: true });
-                self.bow_on(out, &g, [0.0, 0.860], [0.036, 0.0095, 0.052], 0.014, hex(0xdd3f4d));
+                self.bow_on(out, &g, [0.0, 0.840], [0.036, 0.0095, 0.052], 0.014, hex(0xdd3f4d));
             }
             "side_tie" | "string_bottom" => {
                 let string = s.cut == "string_bottom";

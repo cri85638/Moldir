@@ -302,7 +302,8 @@ impl Mesh {
                 *sum.entry(key(*corner)).or_insert(Vec3::ZERO) += n;
             }
         }
-        self.nrm = self.pos.iter().map(|p| sum.get(&key(*p)).map_or(Vec3::Y, |n| n.normalized())).collect();
+        // Where two sides of a sheet lie on each other they cancel out.
+        self.nrm = self.pos.iter().map(|p| sum.get(&key(*p)).map(|n| n.normalized()).filter(|n| n.len() > 0.5).unwrap_or(Vec3::Y)).collect();
     }
 
     /// Move every vertex `rounds` times towards the middle of its neighbours, as far as `soft` says

@@ -162,10 +162,11 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 87] = [
+const GARMENTS: [&str; 95] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
     "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo", "camp_shirt", "beach_shirt", "tank", "kaftan", "beach_robe", "towel_poncho", "maxi_dress", "crochet_dress", "flip_flops", "slides", "strap_sandals", "huaraches", "espadrilles", "water_shoes",
+    "sunglasses", "goggles", "snorkel", "bracelets", "anklet", "beach_bag", "towel", "waist_bag",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -1956,7 +1957,7 @@ impl Character {
                 if kinds.len() > 1 {
                     keys.push("kind");
                 }
-                if matches!(name, "flower" | "hairpins" | "eyepatch") {
+                if matches!(name, "flower" | "hairpins" | "eyepatch" | "sunglasses" | "goggles" | "snorkel") {
                     keys.push("at");
                 }
                 if name == "gloves" {
@@ -1969,14 +1970,17 @@ impl Character {
                     None => was.map_or(kinds[0].1, |i| self.extras[i].what),
                 };
                 // Another kind brings its own colours; the same one is only adjusted.
-                let mut e = was.map(|i| self.extras[i]).filter(|e| e.what == what).unwrap_or(Worn { what, color: None, trim: None, size: 1.0, height: 0.90, right: false });
+                let mut e = was.map(|i| self.extras[i]).filter(|e| e.what == what).unwrap_or(Worn { what, color: None, trim: None, size: 1.0, height: 0.90, right: false, up: false });
                 for (k, slot) in [("color", &mut e.color), ("trim", &mut e.trim)] {
                     if let Some(a) = get(k) {
                         *slot = Some(color(k, a)?);
                     }
                 }
                 numbers(part, &mut [("size", &mut e.size, 0.5, 1.6)])?;
-                if let Some(a) = get("at") {
+                if let Some(a) = get("at").filter(|_| matches!(name, "sunglasses" | "goggles" | "snorkel")) {
+                    e.up = word("at", a, &[("eyes", false), ("head", true)])?;
+                    // Only one thing is worn before the eyes.
+                } else if let Some(a) = get("at") {
                     e.right = word("at", a, &[("left", false), ("right", true)])?;
                 }
                 match get("height") {
@@ -1987,6 +1991,12 @@ impl Character {
                 match was {
                     Some(i) => self.extras[i] = e,
                     None => self.extras.push(e),
+                }
+                // Only one pair is worn before the eyes.
+                const PAIRS: [&str; 3] = ["sunglasses", "goggles", "snorkel"];
+                if PAIRS.contains(&name) {
+                    self.glasses = None;
+                    self.extras.retain(|e| THINGS[e.slot()].0 == name || !PAIRS.contains(&THINGS[e.slot()].0));
                 }
                 Ok(())
             }

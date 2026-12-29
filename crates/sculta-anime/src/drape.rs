@@ -71,6 +71,11 @@ impl Cover {
         ramp(self.neck[0], self.neck[1], y)
     }
 
+    /// Where the line stands from which it is measured.
+    pub fn middle(&self) -> f64 {
+        self.mid
+    }
+
     /// The way round of a place.
     pub fn way(&self, p: Vec3) -> f64 {
         p.x.atan2(p.z - self.mid)
@@ -167,6 +172,59 @@ impl Cover {
             }
         }
         self
+    }
+
+    /// Elastic cloth pulled over it, `off` metres thick: a sheet in balance between its own pull, round the
+    /// body and up and down, and what holds it out. It lies on what stands out and goes straight across
+    /// what does not, and where it ends nothing pulls. `there` says where there is cloth, by the way round
+    /// and the height in metres. The second is how hard it presses, by the same places: nothing where it
+    /// is free of the skin.
+    pub fn stretched(&self, there: impl Fn(f64, f64) -> bool, pull: [f64; 2], off: f64) -> (Self, Self) {
+        let on: Vec<[bool; ROUND + 1]> = (0..ROWS).map(|j| { let y = self.y(j); std::array::from_fn(|i| there(way(i), y)) }).collect();
+        let floor = |j: usize, i: usize| self.far[j][i] + off;
+        let mut out = self.clone().grown(off);
+        let tall = self.y(1) - self.y(0);
+        let (turn, up) = ((PI / ROUND as f64).cos(), pull[1] / (tall * tall));
+        let step = PI / ROUND as f64;
+        // Where the pull of the four neighbours would take it, and how strongly.
+        let goal = |far: &[[f64; ROUND + 1]], j: usize, i: usize| -> [f64; 2] {
+            let (l, r) = (if i == 0 { 1 } else { i - 1 }, if i == ROUND { ROUND - 1 } else { i + 1 });
+            let (mut sum, mut all) = (0.0, 0.0);
+            if on[j][l] && on[j][r] {
+                let (a, b) = (far[j][l], far[j][r]);
+                let k = pull[0] / (far[j][i] * step).powi(2);
+                sum += k * 2.0 * a * b * turn / (a + b);
+                all += k;
+            }
+            if j > 0 && j + 1 < ROWS && on[j - 1][i] && on[j + 1][i] {
+                sum += up * 0.5 * (far[j - 1][i] + far[j + 1][i]);
+                all += up;
+            }
+            [sum, all]
+        };
+        for round in 0..260 {
+            let mut most = 0.0_f64;
+            for k in 0..ROWS * (ROUND + 1) {
+                let k = if round % 2 == 0 { k } else { ROWS * (ROUND + 1) - 1 - k };
+                let (j, i) = (k / (ROUND + 1), k % (ROUND + 1));
+                if !on[j][i] { continue }
+                let [sum, all] = goal(&out.far, j, i);
+                if all == 0.0 { continue }
+                let old = out.far[j][i];
+                let new = (old + 1.72 * (sum / all - old)).max(floor(j, i));
+                most = most.max((new - old).abs());
+                out.far[j][i] = new;
+            }
+            if most < 2e-6 { break }
+        }
+        let mut press = self.clone();
+        for j in 0..ROWS {
+            for i in 0..=ROUND {
+                let [sum, all] = if on[j][i] { goal(&out.far, j, i) } else { [0.0; 2] };
+                press.far[j][i] = if out.far[j][i] <= floor(j, i) + 1e-5 { (all * out.far[j][i] - sum).max(0.0) } else { 0.0 };
+            }
+        }
+        (out, press)
     }
 
     /// Down from the height `from` it falls: it never comes back in below what holds it out, and

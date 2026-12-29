@@ -236,6 +236,12 @@ impl Character {
         let (body, patches) = made_once(format!("skin {:?} {:?} {collar:?}", self.shape, self.outfit.in_form()), || {
             let suits = tailor.fits();
             let (mut body, patches) = fig.skin(&m.bones, whole || tailor.barefoot() || tailor.own_feet(), &collar, |p| if whole { !tailor.suited(&suits, p) } else { tailor.shows_skin(p) });
+            // Beside the edge of what is worn close the skin gives way a little, as flesh does under elastic.
+            if whole && !suits.is_empty() {
+                body.smooth_normals();
+                let push: Vec<Vec3> = body.pos.iter().zip(&body.nrm).map(|(p, n)| *n * (-0.0045 * ramp(0.003, 0.014, tailor.under_suits(&suits, *p)))).collect();
+                body.pos.iter_mut().zip(push).for_each(|(p, d)| *p += d);
+            }
             if tailor.own_feet() {
                 tailor.into_shoes(&mut body);
             }
@@ -309,7 +315,8 @@ impl Character {
 
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, ink);
-        self.hair(&mut m, &fig, line);
+        // Under a swimming cap no hair is seen.
+        if !self.extras.iter().any(|e| e.what == crate::worn::Thing::SwimCap) { self.hair(&mut m, &fig, line) }
         self.extras(&mut m, &fig, line);
         for (k, Piece { name, mesh, image, double_sided }) in clothes.into_iter().enumerate() {
             let ink = times(image.average(), 0.38);
@@ -385,6 +392,44 @@ impl Character {
         let mut m = fig.skin(&bones, true, &c.collar(&fig), |_| true).0;
         m.smooth_normals();
         m
+    }
+
+    /// How what is worn close fits: it was pulled on when it was made, see [`crate::cloth::Tailor::fits`].
+    pub fn pressed(&self, m: &Model) -> Vec<crate::sim::Fit> {
+        let c = self.settled();
+        let fig = Figure::new(c.shape);
+        let tailor = Tailor { fig: &fig, skin: c.face.skin, bones: &m.bones, outfit: &c.outfit, bench: Default::default() };
+        let suits = tailor.fits();
+        if suits.is_empty() { return Vec::new() }
+        m.parts.iter().enumerate().filter(|(_, p)| matches!(p.name, "swimsuit" | "swim_top" | "swim_bottom")).filter_map(|(part, p)| {
+            let all: Vec<[f64; 2]> = p.mesh.pos.iter().map(|q| tailor.pressed(&suits, *q)).collect();
+            let top = (0..all.len()).max_by(|a, b| all[*a][0].total_cmp(&all[*b][0]))?;
+            let mut off: Vec<f64> = all.iter().map(|a| a[1]).collect();
+            off.sort_by(f64::total_cmp);
+            // Cut a little smaller than the body, more so round it than along it.
+            let feel = tailor.made_of(p.name)?.feel();
+            let drawn = [0.16_f32, 0.09];
+            Some(crate::sim::Fit { name: p.name, part, drawn, pull: feel.weft * drawn[0], at: p.mesh.skin[top][0].0, tight: 0.85 * all[top][0] as f32, off: off[off.len() / 2] as f32, map: all.iter().map(|a| 0.85 * a[0] as f32).collect() })
+        }).collect()
+    }
+
+    /// Which of the places that whoever is dressed keeps covered are not, in a figure at rest: seen from
+    /// straight in front or behind, cloth has to lie before the skin there.
+    pub fn uncovered(&self, m: &Model) -> Vec<&'static str> {
+        let fig = Figure::new(self.settled().shape);
+        let wall = self.wall();
+        let cloth: Vec<[Vec3; 3]> = m.parts.iter().filter(|p| crate::finish::belongs(p.name, "clothes") && p.name != "tan_lines").flat_map(|p| p.mesh.triangles().map(|t| t.map(|i| p.mesh.pos[i as usize]))).collect();
+        let (low, wide) = (wall.pos.iter().filter(|p| p.x.abs() < 0.004 && fig.share(p.y) > 0.40).map(|p| p.y).fold(f64::MAX, f64::min), fig.shoulder().x);
+        let all = |of: &dyn Fn(&Vec3) -> bool| -> Vec<Vec3> { wall.pos.iter().zip(&wall.nrm).filter(|(p, _)| of(p)).map(|(p, _)| *p).collect() };
+        let tip = all(&|p| p.x > 0.20 * wide && p.x < 0.80 * wide && (0.78..0.90).contains(&fig.share(p.y))).into_iter().max_by(|a, b| a.z.total_cmp(&b.z)).unwrap_or(Vec3::ZERO);
+        let seat = all(&|p| p.x > 0.20 * wide && p.x < 0.60 * wide && (0.015..0.09).contains(&(p.y - low))).into_iter().min_by(|a, b| a.z.total_cmp(&b.z)).unwrap_or(Vec3::ZERO);
+        let near = |c: Vec3, r: f64, z: f64| all(&|p| v(p.x.abs() - c.x, p.y - c.y, p.z - c.z).len() < r && p.z * z > 0.0);
+        let covered = |p: &Vec3, z: f64| cloth.iter().any(|t| crate::worn::hit(v(p.x + 1e-5, p.y + 1e-5, p.z + 0.4 * z), v(0.0, 0.0, -z), *t).is_some_and(|r| r < 0.4015));
+        let mut out = Vec::new();
+        for (name, places, z) in [("bust", if fig.male < 0.5 { near(tip, 0.030, 1.0) } else { Vec::new() }, 1.0), ("crotch", all(&|p| p.x.abs() < 0.10 * wide && p.z > 0.0 && (0.004..0.035).contains(&(p.y - low))), 1.0), ("seat", near(seat, 0.030, -1.0), -1.0)] {
+            if !places.iter().all(|p| covered(p, z)) { out.push(name) }
+        }
+        out
     }
 
     pub(crate) fn add(&self, m: &mut Model, name: &'static str, mut mesh: Mesh, toon: Toon) {

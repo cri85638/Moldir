@@ -4,11 +4,13 @@
 //! hip as on the chest. Only grown-ups wear them, and every cut covers bust, seat and crotch.
 
 use super::relief::{Flat, Lay};
-use super::swim::{soft, Outline};
+use super::swim::{soft, Outline, Swim};
 use super::{edge, mix, mix3, ramp, seam, weave, Fabric, Image, Piece, Rgb, Tailor, Weave};
+use crate::drape::Cover;
 use crate::garment::{Cloth, Point, PANELS};
-use crate::mesh::{lookup, v, Mesh};
+use crate::mesh::{lookup, v, Mesh, Far};
 use sculta_core::math::Vec3;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Suit {
@@ -51,6 +53,16 @@ pub fn suit_colors(cut: &str) -> [u32; 2] {
 const COLLARED: [&str; 7] = ["high_neck", "zip", "long_sleeve", "long_rash", "short_rash", "long_wetsuit", "short_wetsuit"];
 /// Where that collar ends.
 const COLLAR: f64 = 0.982;
+
+/// The way round the neck of a place, from the front to the back.
+fn round_neck(f: &crate::body::Figure, p: Vec3) -> f64 {
+    if p.x == 0.0 { if p.z > f.g(-0.030) { 0.0 } else { std::f64::consts::PI } } else { p.x.atan2(p.z - f.g(-0.030)) }
+}
+
+/// How high cloth goes up to the neck in one piece with the rest, by the way round.
+fn neck_line(a: f64) -> f64 {
+    lookup(&[[0.0, 0.9425], [0.60, 0.9430], [1.10, 0.9445], [1.66, 0.9530], [2.20, 0.9510], [std::f64::consts::PI, 0.9450]], a)[1]
+}
 
 /// How far off the skin it lies, in metres, and how thick it is.
 const OFF: f64 = 0.0030;
@@ -102,6 +114,8 @@ fn upper(neck: &[[f64; 2]], arm: &[[f64; 2]], low: f64) -> Line {
 }
 
 const ARM: [[f64; 2]; 7] = [[0.79, 0.990], [0.77, 0.955], [0.785, 0.925], [0.84, 0.900], [0.94, 0.880], [1.05, 0.868], [1.20, 0.862]];
+/// The same for bikini tops, which end lower under the arm.
+const SLIM: [[f64; 2]; 7] = [[0.77, 0.990], [0.74, 0.955], [0.745, 0.925], [0.79, 0.896], [0.89, 0.870], [1.02, 0.855], [1.20, 0.849]];
 const RACER: [[f64; 2]; 7] = [[0.79, 0.990], [0.62, 0.945], [0.50, 0.912], [0.52, 0.888], [0.72, 0.868], [1.00, 0.860], [1.20, 0.862]];
 /// The leg from the hip to the crotch, in front and behind; behind it covers the seat.
 const LEG: [[f64; 2]; 7] = [[0.86, 0.076], [0.70, 0.070], [0.52, 0.054], [0.38, 0.034], [0.26, 0.017], [0.17, 0.010], [0.09, 0.006]];
@@ -128,10 +142,13 @@ fn plan(cut: &str, male: bool) -> Plan {
         p.bands[1].push((vec![[x, from[1]], [x, 0.992]], wide));
         p
     };
+    // A bikini leaves the upper part of the chest free, up to the collar bones, and covers a hand's breadth round the
+    // tip of the bust: 30 mm at least to every side, see `Character::uncovered`.
+    let round = [[0.0, 0.878], [0.24, 0.882], [0.42, 0.898], [0.52, 0.935], [0.56, 0.990]];
     let scoop = [[0.0, 0.900], [0.24, 0.903], [0.42, 0.916], [0.52, 0.945], [0.56, 0.990]];
     let nape = [[0.0, 0.926], [0.20, 0.931], [0.36, 0.948], [0.50, 0.975], [0.56, 0.990]];
-    let square = [[0.0, 0.8745], [0.25, 0.8745], [0.475, 0.876], [0.525, 0.886], [0.545, 0.920], [0.555, 0.990]];
-    let heart = [[0.0, 0.846], [0.10, 0.860], [0.26, 0.878], [0.50, 0.886], [0.76, 0.880], [1.00, 0.866], [1.20, 0.862]];
+    let square = [[0.0, 0.8625], [0.25, 0.8625], [0.475, 0.864], [0.525, 0.876], [0.545, 0.920], [0.555, 0.990]];
+    let heart = [[0.0, 0.822], [0.10, 0.841], [0.26, 0.861], [0.50, 0.870], [0.76, 0.864], [1.00, 0.850], [1.20, 0.846]];
     let level = |s: f64| [[0.0, s], [0.40, s], [0.80, s], [1.20, s]];
     // Along the ribs, without a neckline.
     let band = |top: &[[f64; 2]], low: f64| { let mut o = soft(top); let side = top[top.len() - 1][1]; o.extend([[2.3, side], [2.3, low], [0.0, low]]); o };
@@ -139,38 +156,39 @@ fn plan(cut: &str, male: bool) -> Plan {
     let mut p = match cut {
         "sport" | "skirted" | "sport_top" | "tankini" => {
             let end = if cut == "sport_top" { low } else if cut == "tankini" { 0.664 } else { 0.72 };
-            two(upper(&scoop, &ARM, end), upper(&nape, if cut == "sport" || cut == "sport_top" { &RACER } else { &ARM }, end))
+            let (neck, arm) = if cut == "sport_top" || cut == "tankini" { (&round, &SLIM) } else { (&scoop, &ARM) };
+            two(upper(neck, arm, end), upper(&nape, if cut == "sport" || cut == "sport_top" { &RACER } else { arm }, end))
         }
-        "peplum" | "sailor_top" => two(upper(&[[0.0, 0.868], [0.16, 0.880], [0.34, 0.908], [0.50, 0.950], [0.56, 0.990]], &ARM, low), upper(&nape, &ARM, low)),
+        "peplum" | "sailor_top" => two(upper(&[[0.0, 0.848], [0.16, 0.864], [0.34, 0.896], [0.50, 0.945], [0.56, 0.990]], &SLIM, low), upper(&nape, &SLIM, low)),
         "halter" | "tied_dress" => {
             let front: Line = upper(&[[0.0, 0.846], [0.09, 0.866], [0.18, 0.905], [0.26, 0.945], [0.30, 0.990]], &[[0.56, 0.990], [0.60, 0.950], [0.70, 0.918], [0.84, 0.892], [0.97, 0.874], [1.08, 0.862], [1.20, 0.856]], 0.72);
             two(front, band(&[[0.0, 0.790], [0.40, 0.792], [0.80, 0.812], [1.20, 0.840]], 0.72))
         }
         "wrap" => {
-            let front: Line = upper(&[[0.0, 0.850], [0.09, 0.868], [0.18, 0.906], [0.26, 0.945], [0.30, 0.990]], &[[0.56, 0.990], [0.60, 0.950], [0.70, 0.918], [0.84, 0.892], [0.97, 0.874], [1.08, 0.862], [1.20, 0.856]], 0.784);
+            let front: Line = upper(&[[0.0, 0.828], [0.10, 0.848], [0.20, 0.876], [0.31, 0.915], [0.36, 0.950], [0.38, 0.990]], &[[0.53, 0.990], [0.55, 0.950], [0.61, 0.912], [0.74, 0.882], [0.90, 0.862], [1.04, 0.850], [1.20, 0.844]], 0.784);
             two(front, band(&level(0.828), 0.784))
         }
         "strapless" => two(band(&heart, 0.72), band(&[[0.0, 0.838], [0.40, 0.840], [0.80, 0.850], [1.20, 0.862]], 0.72)),
         "bandeau" | "big_bow" | "fringe_top" | "ring" | "two_tier" | "flounce" | "off_shoulder" => {
-            let mut p = two(band(&[[0.0, 0.868], [0.20, 0.872], [0.50, 0.884], [0.80, 0.878], [1.00, 0.866], [1.20, 0.860]], 0.794), band(&level(0.842), 0.794));
+            let mut p = two(band(&[[0.0, 0.857], [0.20, 0.861], [0.50, 0.870], [0.80, 0.864], [1.00, 0.851], [1.20, 0.846]], 0.794), band(&level(0.832), 0.794));
             if cut == "ring" {
                 // Drawn together in the middle, where the ring is.
-                p.open[0].push(vec![[0.0, 0.92], [0.20, 0.92], [0.085, 0.846], [0.0, 0.846]]);
-                p.open[0].push(vec![[0.0, 0.816], [0.085, 0.816], [0.17, 0.780], [0.0, 0.780]]);
+                p.open[0].push(vec![[0.0, 0.92], [0.20, 0.92], [0.085, 0.842], [0.0, 0.842]]);
+                p.open[0].push(vec![[0.0, 0.818], [0.085, 0.818], [0.17, 0.780], [0.0, 0.780]]);
             }
-            match cut { "flounce" | "two_tier" | "fringe_top" => straps(p, 0.64, 0.030, [0.86, 0.82]), _ => p }
+            p
         }
         "cup" | "tie" | "gathered" | "buttons" | "strapped" => {
-            let deep = if cut == "tie" { -0.010 } else { 0.0 };
+            let deep = if cut == "tie" { -0.008 } else { 0.0 };
             let front: Vec<[f64; 2]> = heart.iter().map(|p| [p[0], p[1] + deep * ramp(0.30, 0.0, p[0])]).collect();
-            straps(two(band(&front, low), band(&level(0.836), low)), 0.68, match cut { "cup" => 0.066, "buttons" => 0.075, "tie" => 0.045, _ => 0.034 }, [0.87, 0.82])
+            two(band(&front, low), band(&level(0.830), low))
         }
-        "square" | "frill_straps" => two(upper(&square, &ARM, low), upper(&[[0.0, 0.884], [0.25, 0.884], [0.475, 0.886], [0.525, 0.896], [0.545, 0.925], [0.555, 0.990]], &ARM, low)),
+        "square" | "frill_straps" => two(upper(&square, &SLIM, low), upper(&[[0.0, 0.868], [0.25, 0.868], [0.475, 0.870], [0.525, 0.882], [0.545, 0.918], [0.555, 0.990]], &SLIM, low)),
         "cross_back" => {
-            let mut p = straps(two(band(&[[0.0, 0.872], [0.25, 0.874], [0.50, 0.884], [0.78, 0.878], [1.00, 0.866], [1.20, 0.860]], low), band(&level(0.834), low)), 0.66, 0.070, [0.87, 0.95]);
+            let mut p = straps(two(band(&[[0.0, 0.858], [0.25, 0.861], [0.50, 0.871], [0.78, 0.864], [1.00, 0.851], [1.20, 0.846]], low), band(&level(0.830), low)), 0.66, 0.056, [0.852, 0.95]);
             // From each shoulder to the other side.
-            p.bands[1] = vec![(vec![[0.66, 0.992], [0.60, 0.950], [0.0, 0.885], [-0.55, 0.828]], 0.070)];
-            p.bands[1].push((vec![[-0.66, 0.992], [-0.60, 0.950], [0.0, 0.885], [0.55, 0.828]], 0.070));
+            p.bands[1] = vec![(vec![[0.66, 0.992], [0.60, 0.950], [0.0, 0.885], [-0.55, 0.826]], 0.056)];
+            p.bands[1].push((vec![[-0.66, 0.992], [-0.60, 0.950], [0.0, 0.885], [0.55, 0.826]], 0.056));
             p
         }
         "high_neck" | "zip" => two(upper(&[[0.0, 0.982], [0.20, 0.982], [0.52, 0.982]], &[[0.62, 0.990], [0.64, 0.955], [0.70, 0.925], [0.82, 0.898], [0.96, 0.878], [1.08, 0.866], [1.20, 0.862]], low), upper(&[[0.0, 0.982], [0.20, 0.982], [0.52, 0.982]], &[[0.62, 0.990], [0.60, 0.950], [0.58, 0.915], [0.66, 0.888], [0.86, 0.870], [1.05, 0.864], [1.20, 0.862]], low)),
@@ -178,24 +196,27 @@ fn plan(cut: &str, male: bool) -> Plan {
             let end = if cut == "one_shoulder" { 0.72 } else { low };
             // Over the left shoulder, down to under the right arm.
             let side = |deep: f64| {
-                let mut o = soft(&[[-1.20, 0.858], [-1.00, 0.866], [-0.60, 0.880 - deep], [-0.10, 0.895 - deep], [0.28, 0.916 - deep], [0.46, 0.950], [0.52, 0.990]]);
-                o.extend(soft(&ARM));
-                o.extend([[2.3, 0.862], [2.3, end], [-2.3, end], [-2.3, 0.858]]);
+                let mut o = soft(&if end == low { [[-1.20, 0.846], [-1.00, 0.852], [-0.60, 0.864 - deep], [-0.10, 0.878 - deep], [0.28, 0.901 - deep], [0.46, 0.944], [0.52, 0.990]] } else { [[-1.20, 0.858], [-1.00, 0.866], [-0.60, 0.880 - deep], [-0.10, 0.895 - deep], [0.28, 0.916 - deep], [0.46, 0.950], [0.52, 0.990]] });
+                let (arm, side) = if end == low { (&SLIM, 0.846) } else { (&ARM, 0.858) };
+                o.extend(soft(arm));
+                o.extend([[2.3, arm[6][1]], [2.3, end], [-2.3, end], [-2.3, side]]);
                 o
             };
             Plan { skew: true, ..two(side(0.0), side(0.010)) }
         }
         "triangle" | "crochet" | "string" => {
             let k = if cut == "string" { 0.0 } else { 1.0 };
-            let cup = soft(&[[0.09 - 0.02 * k, 0.7965], [0.14 - 0.02 * k, 0.826], [0.25 - 0.02 * k, 0.862], [0.38, 0.892 + 0.004 * k], [0.52, 0.915 + 0.006 * k], [0.72 + 0.03 * k, 0.890 + 0.004 * k], [0.90 + 0.05 * k, 0.856], [0.99 + 0.08 * k, 0.826], [1.02 + 0.10 * k, 0.7965]]);
+            // The line towards the other cup; the one towards the arm is a straight cut, see `Fit::cups`.
+            let mut cup = soft(&[[0.15 - 0.03 * k, 0.7965], [0.17 - 0.03 * k, 0.822], [0.23 - 0.03 * k, 0.848], [0.355 - 0.01 * k, 0.871], [0.49, 0.886 + 0.004 * k], [0.62, 0.897 + 0.004 * k]]);
+            cup.extend([[9.0, 0.905], [9.0, 0.7965]]);
             two(cup, Vec::new())
         }
         "short_sleeve" | "long_sleeve" | "short_rash" | "long_rash" | "short_wetsuit" | "long_wetsuit" => {
             let end = match cut { "short_sleeve" | "long_sleeve" => 0.772, "short_rash" | "long_rash" => 0.640, "short_wetsuit" => 0.440, _ => 0.085 };
-            let neck: Line = if cut == "short_sleeve" { vec![[0.0, 0.930], [0.20, 0.933], [0.38, 0.948], [0.50, 0.975], [0.54, 0.982]] } else { vec![[0.0, 0.982], [0.54, 0.982]] };
+            let neck: Line = if cut == "short_sleeve" { vec![[0.0, 0.918], [0.22, 0.921], [0.42, 0.934], [0.55, 0.956], [0.61, 0.990]] } else { vec![[0.0, 0.982], [0.54, 0.982]] };
             let mut o = if neck.len() > 2 { soft(&neck) } else { neck };
             o.extend([[9.0, 0.982], [9.0, end], [0.0, end]]);
-            let mut b: Line = if cut == "short_sleeve" { soft(&[[0.0, 0.950], [0.24, 0.954], [0.42, 0.968], [0.54, 0.982]]) } else { vec![[0.0, 0.982], [0.54, 0.982]] };
+            let mut b: Line = if cut == "short_sleeve" { soft(&[[0.0, 0.940], [0.24, 0.943], [0.44, 0.953], [0.56, 0.970], [0.61, 0.990]]) } else { vec![[0.0, 0.982], [0.54, 0.982]] };
             b.extend([[9.0, 0.982], [9.0, end], [0.0, end]]);
             Plan { arm: Some(match cut { "short_sleeve" => 0.26, "short_rash" => 0.34, "short_wetsuit" => 0.36, _ => 0.955 }), ..two(o, b) }
         }
@@ -265,6 +286,11 @@ pub struct Fit<'a> {
     pub end: f64,
     /// Whether it goes up round the neck.
     high: bool,
+    /// Two cups that nothing but cords holds together, and where a cup ends towards the arm: a straight cut from
+    /// its tip to the side, by a place on it and the way to the inside.
+    cups: Option<[Vec3; 2]>,
+    /// How the cloth lies round the trunk once it is pulled on, and how hard it presses there.
+    pub sheet: Option<Arc<(Cover, Cover)>>,
 }
 
 /// Distance to a line of places, in the unit they are in.
@@ -281,6 +307,38 @@ impl Fit<'_> {
 
     fn metre(&self) -> f64 { self.tailor.fig.y(1.0) - self.tailor.fig.y(0.0) }
 
+    /// Pulls the cloth over the trunk: how it lies comes from its own pull and from what stands out below.
+    fn pull(&mut self, cut: &str) {
+        type Pulled = ((crate::body::Shape, String, Option<Swim>), Arc<(Cover, Cover)>);
+        // It is asked for by everything that has to do with one suit: the last few are kept.
+        thread_local! { static LAST: std::cell::RefCell<Vec<Pulled>> = const { std::cell::RefCell::new(Vec::new()) } }
+        let f = self.tailor.fig;
+        let key = (f.shape.clone(), cut.to_string(), self.tailor.outfit.swim.filter(|_| cut == "deep").map(|s| Swim { color: [0.0; 3], trim: [0.0; 3], ink: None, weave: Weave::Plain, ..s }));
+        let known = LAST.with_borrow(|l| l.iter().find(|e| e.0 == key).map(|e| e.1.clone()));
+        self.sheet = Some(known.unwrap_or_else(|| {
+            let s = f.skinned();
+            let sides: &[f64] = if self.skew { &[1.0, -1.0] } else { &[1.0] };
+            let low = f.y(self.low + 0.004);
+            let (sheet, press) = s.skin.stretched(|a, y| {
+                if y < low || y > f.y(0.945) { return false }
+                let p = s.skin.at(a, y);
+                sides.iter().any(|q| self.at(p.x * q, f.share(y), p.z, -1.0) > -0.0055)
+            }, [1.0, 1.15], OFF);
+            // It presses evenly over a finger's breadth.
+            let new = Arc::new((sheet, press.even(6, [low, f.y(0.945)])));
+            LAST.with_borrow_mut(|l| { if l.len() > 5 { l.remove(0); } l.push((key, new.clone())) });
+            new
+        }));
+    }
+
+    /// How far the cloth stands off the skin at a place of the trunk.
+    fn gap(&self, p: Vec3) -> f64 {
+        let Some(sheet) = self.sheet.as_ref().map(|s| &s.0) else { return 0.0 };
+        let s = self.tailor.fig.skinned();
+        let a = s.skin.way(v(p.x.abs(), p.y, p.z));
+        sheet.far(a, p.y) - s.skin.far(a, p.y) - OFF
+    }
+
     /// Front and back meet at the side, where the seam is.
     pub(super) fn mid(&self, share: f64, arm: f64) -> f64 {
         let (f, joint) = (self.tailor.fig, self.tailor.fig.shoulder());
@@ -293,7 +351,7 @@ impl Fit<'_> {
     }
 
     /// Above zero inside. `side` is -1 for the right half of the body.
-    pub fn far(&self, p: &Point, side: f64) -> f64 { self.at(p.skin.x * side, p.share, p.skin.z, p.arm) }
+    pub fn far(&self, p: &Point, side: f64) -> f64 { self.at(p.at.x * side, p.share, p.at.z, p.arm) }
 
     pub fn at(&self, x: f64, share: f64, z: f64, arm: f64) -> f64 { self.read(x, share, z, arm, false) }
 
@@ -301,14 +359,22 @@ impl Fit<'_> {
     fn read(&self, x: f64, share: f64, z: f64, arm: f64, bare: bool) -> f64 {
         let f = self.tailor.fig;
         let q = [if self.skew { x } else { x.abs() }, f.y(share)];
+
         let one = |k: usize| {
             let mut d = self.faces[k].iter().map(|o| o.inside(q)).fold(-0.08, f64::max);
             if !bare { for (b, wide) in &self.bands[k] { d = d.max(wide - beside(b, q)) } }
             for o in &self.open[k] { d = d.min(-o.inside(q)) }
             d
         };
-        let behind = ramp(0.022, -0.022, z - self.mid(share, arm));
-        let mut d = mix(one(0), one(1), behind);
+        let mut d = match self.cups {
+            Some([on, to]) => {
+                // Where two edges meet the corner is a little round.
+                let (a, b) = (one(0), (v(q[0], q[1], z) - on).dot(to));
+                let near = (0.5 + 0.5 * (b - a) / 0.012).clamp(0.0, 1.0);
+                mix(b, a, near) - 0.012 * near * (1.0 - near)
+            }
+            None => mix(one(0), one(1), ramp(0.022, -0.022, z - self.mid(share, arm))),
+        };
         if let Some(end) = self.arm { d = d.min((end - arm) * f.arm_length()) } else if arm > 0.30 { d = -0.05 }
         // What the line just misses lies on it, or scraps as thin as a hair would be left.
         if d.abs() < 0.0008 { 0.0 } else { d }
@@ -326,13 +392,29 @@ impl<'a> Tailor<'a> {
         let f = self.fig;
         let joint = f.shoulder();
         let [low, hip] = self.hips(&self.net());
-        let mut fit = Fit { tailor: self, faces: Default::default(), open: Default::default(), bands: Default::default(), arm: None, skew: false, form: f.torso(0.0), low, end: low, high: COLLARED.contains(&cut) };
+        let mut fit = Fit { tailor: self, faces: Default::default(), open: Default::default(), bands: Default::default(), arm: None, skew: false, form: f.torso(0.0), low, end: low, high: COLLARED.contains(&cut), cups: None, sheet: None };
+        if let "triangle" | "crochet" | "string" = cut {
+            let s = f.skinned();
+            let string = f64::from(u8::from(cut == "string"));
+            // The tip above, the end of the hem at the side below.
+            let (y, goal) = (f.y(mix(0.888, 0.884, string)), mix(0.575, 0.545, string) * joint.x);
+            let (mut a, mut b) = (0.0, 0.5 * std::f64::consts::PI);
+            for _ in 0..24 { let m = 0.5 * (a + b); if s.skin.at(m, y).x < goal { a = m } else { b = m } }
+            let tip = s.skin.at(a, y);
+            let end = s.skin.at(mix(1.44, 1.26, string), f.y(0.797));
+            let out = v(0.80, 0.10, 0.60);
+            let to = (tip - end).cross(out).normalized();
+            // The inside is where the middle of the chest is.
+            let chest = v(0.0, f.y(0.840), s.skin.at(0.0, f.y(0.840)).z);
+            fit.cups = Some([tip, if (chest - tip).dot(to) < 0.0 { to * -1.0 } else { to }]);
+        }
         if cut == "deep" {
             if let Some(s) = &self.outfit.swim {
                 let [front, back, window] = self.deep(s, low, hip);
                 (fit.faces, fit.end) = ([vec![front], vec![back]], low - 0.004);
                 if s.window { fit.open[0].push(window) }
             }
+            fit.pull(cut);
             return fit;
         }
         let p = plan(cut, f.male > 0.5);
@@ -346,7 +428,21 @@ impl<'a> Tailor<'a> {
         (fit.faces, fit.open, fit.arm, fit.skew) = (lines(&p.faces), lines(&p.open), p.arm, p.skew);
         fit.bands = p.bands.each_ref().map(|v| v.iter().map(|(l, w)| (l.iter().map(to).collect(), w * joint.x)).collect());
         fit.end = p.faces.iter().flatten().flatten().map(|q| if q[1] > 5.0 { low + q[1] - 10.0 } else { q[1] }).fold(f64::MAX, f64::min);
+        if !cut.is_empty() { fit.pull(cut) }
         fit
+    }
+
+    /// How hard what is worn close presses at a place, 0 where it is free of the skin to 1, and how far
+    /// off it lies there, in metres.
+    pub fn pressed(&self, fits: &[Fit], p: Vec3) -> [f64; 2] {
+        let f = self.fig;
+        let s = f.skinned();
+        let a = s.skin.way(v(p.x.abs(), p.y, p.z));
+        let share = f.share(p.y);
+        fits.iter().filter_map(|k| k.sheet.as_ref().map(|s| (k, s))).filter(|(k, _)| share > k.end - 0.02).map(|(k, s)| (k, &s.0, &s.1)).map(|(k, sheet, press)| {
+            if share < k.low + 0.045 || share > 0.80 && p.x.abs() > f.shoulder().x * 1.08 { return [0.30, OFF] }
+            [(press.far(a, p.y) / 62.0).min(1.0).powf(0.7), sheet.far(a, p.y) - s.skin.far(a, p.y)]
+        }).fold([0.0, 0.0], |a, b| [a[0].max(b[0]), a[1].max(b[1])])
     }
 
     /// Everything worn on the skin, with what it is.
@@ -368,7 +464,14 @@ impl<'a> Tailor<'a> {
         // Only one half of the skin is asked for: what goes there has to be covered on both sides. The
         // neck of the head goes on where that of the body ends.
         let arm = if share > 0.80 { arm } else { -1.0 };
-        (share < if fits.iter().any(|k| k.high) { 0.950 } else { 0.935 } || arm > 0.10) && [1.0, -1.0].iter().all(|side| fits.iter().any(|k| k.at(p.x * side, share, p.z, arm) > 0.018))
+        (share < if fits.iter().any(|k| k.high) { 0.950 } else { 0.935 } || arm > 0.10) && [1.0, -1.0].iter().all(|side| fits.iter().any(|k| k.at(p.x * side, share, p.z, arm) > 0.018 && (arm > 0.0 || share < k.low + 0.05 || k.gap(p) < 0.008)))
+    }
+
+    /// How far inside a suit a place of the skin lies, in metres; nothing where none is worn.
+    pub fn under_suits(&self, fits: &[Fit], p: Vec3) -> f64 {
+        let f = self.fig;
+        let (share, arm) = (f.share(p.y), (p.x.abs() - f.shoulder().x) / f.arm_length());
+        fits.iter().map(|k| k.at(p.x, share, p.z, if share > 0.80 { arm } else { -1.0 })).fold(0.0, f64::max)
     }
 
     pub(super) fn suits(&self, out: &mut Vec<Piece>) {
@@ -387,48 +490,71 @@ impl<'a> Tailor<'a> {
         let (low, arms) = (fit.low, fit.arm.map_or(0.30, |a| a + 0.16));
         let thick = matches!(s.fabric, Fabric::Neoprene);
         let mut m = Cloth::new(&self.net(), |p| p.share > fit.end - 0.060 && p.arm < arms);
+        // Over the chest cloth lies evenly, whatever the net of the skin under it is like.
+        let chest = |p: &Point| ramp(1.95, 1.60, p.way) * ramp(0.735, 0.765, p.share) * ramp(0.930, 0.905, p.share) * ramp(-0.01, -0.09, p.arm);
+        m.untie(f.g(0.0150), |p| chest(p) > 0.05);
         m.denser(|_| true);
-        // It is drawn across the hollow of the chest and the seat instead of into them.
-        let cups = matches!(s.cut, "triangle" | "crochet" | "string");
-        m.iron(14, |p| {
-            let (x, front) = (p.skin.x / joint.x, ramp(-0.01, 0.01, p.skin.z));
-            let between = if cups { 0.0 } else { ramp(0.795, 0.815, p.share) * ramp(0.905, 0.885, p.share) * ramp(0.42, 0.20, x) };
-            let below = if cups { 0.0 } else { 0.8 * ramp(0.775, 0.800, p.share) * ramp(0.850, 0.825, p.share) * ramp(1.10, 0.80, x) };
-            let seat = 0.75 * ramp(low - 0.004, low + 0.012, p.share) * ramp(low + 0.125, low + 0.085, p.share) * ramp(0.42, 0.20, x);
-            mix(seat, between.max(below), front)
-        });
-        // Stretched from leg to leg and from the belly down, it follows neither fold.
+        m.spread(50, chest);
+        // Stretched from leg to leg and from the belly down, and across the seat, it follows no fold.
         m.iron(30, |p| {
             let x = p.skin.x / joint.x;
             0.9 * ramp(low - 0.035, low - 0.010, p.share) * ramp(low + 0.135, low + 0.095, p.share) * ramp(0.95, 0.60, x) * if p.skin.z > fit.mid(p.share, p.arm) { ramp(-0.02, 0.01, p.skin.z) } else { ramp(0.55, 0.30, x) }
         });
-        // Only outwards: up and down it stays where the cut will look for it.
-        m.shape(|p| v(p.skin.x, p.skin.y, if p.skin.z > 0.0 { p.at.z.max(p.skin.z) } else { p.at.z.min(p.skin.z) }));
+        let sheet = &fit.sheet.as_ref().expect("pulled on").0;
+        let round = f.skinned();
+        let skin = &round.skin;
+        // On the trunk it lies as it was pulled over it, on limbs and shoulders on the skin.
+        let trunk = |p: &Point| {
+            let x = p.skin.x / joint.x;
+            // Down to where the legs part it spans the front, as far as it is the outside of the body.
+            let out = p.skin.x.far(p.skin.z - sheet.middle()) / skin.far(skin.way(p.skin), p.skin.y).max(1e-6);
+            let from = mix(0.030, 0.006, ramp(0.86, 0.97, out));
+            ramp(low + from, low + from + 0.030, p.share) * (1.0 - (ramp(0.58, 0.88, x) * ramp(0.862, 0.900, p.share)).max(ramp(0.905, 0.940, p.share))) * ramp(0.02, -0.06, p.arm)
+        };
+        m.shape(|p| {
+            let on = v(p.skin.x, p.skin.y, if p.skin.z > 0.0 { p.at.z.max(p.skin.z) } else { p.at.z.min(p.skin.z) });
+            let own = trunk(p);
+            if own <= 0.0 { return on }
+            let y = f.y(p.share);
+            on.lerp(sheet.at(sheet.way(p.skin), y), own)
+        });
+        if COLLARED.contains(&s.cut) {
+            // From the chest to the neck it goes straight, over collar bones and what lies between them.
+            m.iron(40, |p| 0.92 * ramp(0.905, 0.930, p.share) * ramp(0.75, 0.50, p.skin.x / joint.x) * ramp(-0.02, -0.09, p.arm));
+        }
         // Panels: front and back meet at the sides, along the legs and the sleeves.
-        m.slice(|p| p.skin.z - fit.mid(p.share, p.arm));
+        // How far in front of that seam a point lies is kept: later it moves a little.
+        for p in &mut m.points { p.leg = p.at.z - fit.mid(p.share, p.arm) }
+        m.slice(|p| p.leg);
         if fit.arm.is_some() { m.slice(|p| p.arm) }
         let panel = |p: &[&Point]| {
             let n = p.len() as f64;
             let arm = p.iter().map(|p| p.arm).sum::<f64>() / n > 0.0 && fit.arm.is_some();
-            let front = p.iter().map(|p| p.skin.z - fit.mid(p.share, p.arm)).sum::<f64>() > 0.0;
+            let front = p.iter().map(|p| p.leg).sum::<f64>() > 0.0;
             2 * usize::from(arm) + usize::from(!front)
         };
         m.flatten(panel, |k, p| if k < 2 {
-            let wide = (0.5 * (f.girth + joint.x)).max(p.skin.x.abs() + 1e-6);
-            [wide * (p.skin.x / wide).clamp(-1.0, 1.0).asin(), p.skin.y]
-        } else { [p.skin.x, p.skin.y] });
+            let wide = (0.5 * (f.girth + joint.x)).max(p.at.x.abs() + 1e-6);
+            [wide * (p.at.x / wide).clamp(-1.0, 1.0).asin(), p.at.y]
+        } else { [p.at.x, p.at.y] });
         if COLLARED.contains(&s.cut) {
-            // The skin of the body ends at the foot of the neck: from there it goes on up.
-            let foot: Vec<[[f64; 2]; PANELS]> = m.edge(|p| p.share > 0.925 && p.arm < 0.2).iter().map(|i| m.points[*i as usize].flat).collect();
-            let from: Vec<Vec3> = m.edge(|p| p.share > 0.925 && p.arm < 0.2).iter().map(|i| m.points[*i as usize].skin).collect();
+            // The skin of the body ends at the foot of the neck in a ragged line: cloth leaves it in an even
+            // one below that, and goes on up from there.
+            m.cut(|p| if p.arm < 0.2 { (neck_line(round_neck(f, p.at)) - p.share) * (f.y(1.0) - f.y(0.0)) } else { 1.0 });
+            m.even_edge(12, |p| p.share > 0.925 && p.arm < 0.2 && p.skin.x > 0.0);
+            let foot = m.edge(|p| p.share > 0.925 && p.arm < 0.2);
             let first = m.points.len();
-            self.collar_up(&mut m, &f.torso(0.0075), COLLAR, true, &|_| 0.0);
+            self.neck_up(&mut m);
+            // No fold is left where the two meet on the shoulder.
+            m.iron(24, |p| 0.85 * ramp(0.915, 0.940, p.share) * ramp(0.981, 0.972, p.share) * ramp(0.10, 0.02, p.arm));
             for i in first..m.points.len() {
-                let k = (i - first) % foot.len();
+                let below = if i < first + foot.len() { foot[i - first] as usize } else { i - foot.len() };
+                let from = m.points[below].clone();
+                let up = (m.points[i].at - from.at).len();
                 let p = &mut m.points[i];
-                p.flat = foot[k];
-                p.flat.iter_mut().for_each(|q| q[1] += p.at.y - from[k].y);
-                p.skin = from[k] + Vec3::Y * (p.at.y - from[k].y);
+                p.flat = from.flat;
+                p.flat.iter_mut().for_each(|q| q[1] += up);
+                p.skin = from.skin + Vec3::Y * (p.at.y - from.at.y);
                 // So far from any arm that whoever paints it knows it.
                 p.arm = -10.0;
             }
@@ -445,12 +571,18 @@ impl<'a> Tailor<'a> {
             // What is worn above lies over what is worn below, and an edge a little higher than the rest.
             let over = if name == "swim_top" && fit.end < 0.76 { 0.0042 } else { 0.0 };
             let under = matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted") ;
-            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < 0.74 { 0.0014 } else { OFF }) + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
+            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < 0.74 { 0.0014 } else { OFF }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
             m.hem(if thick { 0.0030 } else { THICK }, |p| if p.share < low + 0.020 && p.share > low - 0.010 && p.skin.x < 0.02 { 0.0010 } else { 0.0035 });
             let kind = |p: &[&Point], lining: bool| panel(p) as u8 + if lining { 8 } else { 0 };
             let told = |uv: &dyn Fn(u8, &Point) -> [f64; 2]| m.mesh(kind, |k, p| uv(k, p).map(|v| v as f32));
             let mesh = told(&|k, p| p.flat[usize::from(k % 8)]);
-            let more = [told(&|_, p| [far(p), p.share]).uv, told(&|_, p| [p.skin.x * side / joint.x, p.arm]).uv, told(&|_, p| [{ let z = p.skin.z - fit.mid(p.share, p.arm); if p.arm > 0.0 || p.skin.x < 0.5 * joint.x || (p.share < low && p.skin.x < f.leg(f.y(p.share), 3.0, 0.0).x) { if z < 0.0 { -0.5 } else { 0.5 } } else { z } }, 0.0]).uv, told(&|k, p| [f64::from(k), if fit.bands[0].is_empty() { 1.0 } else { fit.read(p.skin.x * side, p.share, p.skin.z, p.arm, true) }]).uv];
+            // Where a collar begins is seen by its place: a line round the foot of the neck.
+            let collar = |p: &Point| {
+                if !COLLARED.contains(&s.cut) || p.arm > 0.10 || p.share < 0.925 { return p.arm }
+                let up = f.share(p.at.y) - neck_line(round_neck(f, p.at)) - 0.0035;
+                if p.arm > 0.02 && up < 0.0 { p.arm } else { (-5.0 - 260.0 * up).clamp(-10.0, -0.05) }
+            };
+            let more = [told(&|_, p| [far(p), p.share]).uv, told(&|_, p| [p.skin.x * side / joint.x, collar(p)]).uv, told(&|_, p| [{ let z = p.leg; if p.arm > 0.0 || p.skin.x < 0.5 * joint.x || (p.share < low && p.skin.x < f.leg(f.y(p.share), 3.0, 0.0).x) { if z < 0.0 { -0.5 } else { 0.5 } } else { z } }, 0.0]).uv, told(&|k, p| [f64::from(k), if fit.bands[0].is_empty() { 1.0 } else { fit.read(p.at.x * side, p.share, p.at.z, p.arm, true) }]).uv];
             (mesh, more)
         };
         let (left, a) = half(1.0);
@@ -528,6 +660,54 @@ impl<'a> Tailor<'a> {
         Piece { name, mesh, image, double_sided: true }
     }
 
+    /// From an even line at the foot of the neck up round it: it leaves as the cloth arrives and ends upright.
+    fn neck_up(&self, m: &mut Cloth) {
+        const STEPS: usize = 8;
+        let f = self.fig;
+        let [neck, chest] = ["neck", "upperChest"].map(|n| self.bones.iter().position(|b| b.name == n).expect("known bone") as u8);
+        let mut row = m.edge(|p| p.share > 0.925 && p.arm < 0.2);
+        for _ in 0..12 {
+            let old: Vec<Vec3> = row.iter().map(|i| m.points[*i as usize].at).collect();
+            for i in 1..row.len().max(2) - 1 { m.points[row[i] as usize].at = old[i] * 0.5 + (old[i - 1] + old[i + 1]) * 0.25 }
+        }
+        let foot: Vec<Point> = row.iter().map(|i| m.points[*i as usize].clone()).collect();
+        // Its points follow each other round the neck as they do along that line, never one over another.
+        let mut far = vec![0.0];
+        for w in foot.windows(2) { far.push(far[far.len() - 1] + (w[1].at - w[0].at).len()) }
+        let long = far[far.len() - 1].max(1e-6);
+        let mut come = m.arrives(&row);
+        for _ in 0..6 {
+            let old = come.clone();
+            for i in 1..come.len().max(2) - 1 { come[i] = (old[i] * 0.5 + (old[i - 1] + old[i + 1]) * 0.25).normalized() }
+        }
+        // A man's neck is thicker than the form under his shirts.
+        let form = f.torso(0.0035 + 0.0055 * f.male);
+        let ends: Vec<Vec3> = foot.iter().zip(&far).map(|(p, far)| {
+            let goal = mix(round_neck(f, p.at), std::f64::consts::PI * far / long, 0.75);
+            let y = f.y(COLLAR + 0.005 * goal.sin().powi(2) + 0.003 * (0.5 - 0.5 * goal.cos()));
+            let (mut a, mut b) = (0.0, std::f64::consts::PI);
+            for _ in 0..24 { let m = 0.5 * (a + b); if round_neck(f, form.at(m, y)) < goal { a = m } else { b = m } }
+            if p.at.x == 0.0 { let q = form.at(goal, y); v(0.0, q.y, q.z) } else { form.at(0.5 * (a + b), y) }
+        }).collect();
+        for k in 1..=STEPS {
+            let t = k as f64 / STEPS as f64;
+            let (t2, t3) = (t * t, t * t * t);
+            let next = foot.iter().zip(&come).zip(&ends).map(|((p, d), q)| {
+                let far = (*q - p.at).len();
+                let at = p.at * (2.0 * t3 - 3.0 * t2 + 1.0) + *d * (far * (t3 - 2.0 * t2 + t)) + *q * (3.0 * t2 - 2.0 * t3) + Vec3::Y * (far * (t3 - t2));
+                let at = if p.at.x == 0.0 { v(0.0, at.y, at.z) } else { at };
+                // At the foot it goes with the shoulders, above with the neck.
+                let own = ramp(0.0, 0.75, t);
+                let mut p = Point { at, skin: at, share: mix(p.share, COLLAR, t), ..p.clone() };
+                p.pull.iter_mut().for_each(|e| e.1 *= 1.0 - own);
+                p.pull.extend([(neck, 0.90 * own), (chest, 0.10 * own)]);
+                p.gather();
+                p
+            }).collect();
+            row = m.grow(&row, next);
+        }
+    }
+
     /// The colour of a place: the print, what is set off from it, the edges and the threads that hold them.
     fn suit_paint(&self, s: &Suit, fit: &Fit, at: Spot) -> Rgb {
         let ink = s.ink.unwrap_or(weave::ink_for(s.weave, s.color));
@@ -537,16 +717,18 @@ impl<'a> Tailor<'a> {
         if let Some(k) = net { p = mix3(super::times(p, 0.66), p, k) }
         let line = |p: Rgb, d: f64, c: Rgb| mix3(p, c, edge(d, 0.0008));
         let plain = s.trim == s.color || (at.share < 0.735 && matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted"));
+        // Where the sleeve begins: in front of the shoulder, and further out under the arm.
+        let sleeve = 0.4 * (at.arm + 0.02 - 0.12 * ramp(0.892, 0.858, at.share));
         // What is of the second colour.
         match s.cut {
             "sport" if at.share < 0.80 => p = line(p, (at.side - 0.016).abs() - 0.0032, if plain { [1.0; 3] } else { s.trim }),
             "long_rash" => {
                 let yoke = at.share - (0.872 + 0.010 * (at.x * 1.6).cos());
-                p = line(p, -(yoke.max((at.arm + 0.02) * 0.4)) * fit.metre(), s.trim);
+                p = line(p, -(yoke * fit.metre()).max(sleeve), s.trim);
             }
-            "short_rash" => p = line(line(p, -(at.arm + 0.02) * 0.4, s.trim), 0.008 - at.d.max(0.0) - 10.0 * ramp(0.70, 0.60, at.share), s.trim),
-            "long_sleeve" | "short_sleeve" => p = line(p, -(at.arm + 0.02) * 0.4, s.trim),
-            "long_wetsuit" | "short_wetsuit" => p = line(p, at.side.abs() - 0.030 * ramp(0.60, 0.70, at.share) * ramp(0.880, 0.800, at.share), s.trim),
+            "short_rash" => p = line(line(p, -sleeve, s.trim), 0.008 - at.d.max(0.0) - 10.0 * ramp(0.70, 0.60, at.share), s.trim),
+            "long_sleeve" | "short_sleeve" => p = line(p, -sleeve, s.trim),
+            "long_wetsuit" | "short_wetsuit" => p = line(p, at.side.abs() + 0.002 - 0.032 * ramp(0.60, 0.70, at.share) * ramp(0.880, 0.800, at.share), s.trim),
             "boxer" | "jammer" => p = line(p, (at.side - 0.014).abs() - 0.0070, s.trim),
             _ => {}
         }
@@ -569,7 +751,7 @@ impl<'a> Tailor<'a> {
         let p = match s.cut {
             "tankini" => seam(p, (at.share - 0.797) * fit.metre(), at.q[0], true),
             "wrap_bottom" if !at.behind => seam(p, (hips - 0.116 + 0.052 * at.x) * fit.metre(), at.q[0], true),
-            "wrap" if !at.behind && at.share < 0.90 => seam(p, (at.share - 0.850 - 0.075 * at.x) * fit.metre() * 0.8, at.q[0], true),
+            "wrap" if !at.behind && at.share < 0.90 => seam(p, (at.share - 0.828 - 0.075 * at.x) * fit.metre() * 0.8, at.q[0], true),
             "buttons" => seam(p, ((at.x.abs() - 0.42).abs() - 0.0) * 0.11, at.q[1], false),
             _ => p,
         };

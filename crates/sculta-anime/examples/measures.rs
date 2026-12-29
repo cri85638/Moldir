@@ -29,7 +29,7 @@ fn common() -> Value {
     let hair = base("woman").expect("base").hair.color;
     let things: Map<_, _> = worn::THINGS.iter().map(|(name, kinds)| {
         let of: Map<_, _> = kinds.iter().map(|(k, what)| {
-            let e = worn::Worn { what: *what, color: None, trim: None, size: 1.0, height: 0.9, right: false };
+            let e = worn::Worn { what: *what, color: None, trim: None, size: 1.0, height: 0.9, right: false, up: false };
             let [a, b] = [e.colors(hair), e.colors([0.0, 1.0, 0.0])];
             // What goes with the hair has no colour of its own.
             ((*k).to_string(), json!([0, 1].map(|i| (a[i] == b[i]).then(|| hex(a[i])))))

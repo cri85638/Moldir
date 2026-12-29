@@ -123,7 +123,8 @@ impl Figure {
             let c = &self.design.character;
             let mut m = self.bent.clone();
             let how = crate::sim::Drape { edge: if fine { how.edge } else { 0.0 }, ..*how };
-            let fits = crate::sim::fitted(&self.rest, &c.wall(), &self.stand, &mut m, &how, &c.feels());
+            let mut fits = crate::sim::fitted(&self.rest, &c.wall(), &self.stand, &mut m, &how, &c.feels());
+            fits.extend(c.pressed(&self.rest));
             // Before pieces are left out: their numbers are those of the whole figure.
             if c.photo.tension { crate::fits::paint(&mut m, &fits) }
             (put(m, &self.show, self.place).unwrap_or_else(|_| self.shown.clone()), fits)

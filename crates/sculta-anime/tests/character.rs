@@ -89,10 +89,13 @@ fn every_word_gives_sound_meshes() {
         };
         let calls: Vec<String> = KINDS.iter().filter(|k| !k.1.is_empty() && !matches!(k.0, "strand" | "strands" | "print")).map(call).collect();
         let mut calls: Vec<&str> = calls.iter().map(String::as_str).collect();
-        // One build is for grown women only, and taking clothes off for grown-ups.
-        let who = if calls.iter().any(|c| matches!(*c, "body curvy" | "wear no_top" | "wear no_bottom" | "wear swimsuit" | "tan_lines bikini")) { "woman" } else { BASES[i % BASES.len()] };
-        // And one face is that of a child.
-        calls.retain(|c| *c != "head little" || matches!(who, "girl" | "boy"));
+        // Some builds and clothes are for grown-ups, and one of them for women only.
+        let takes = |calls: &[&str]| [BASES[i % BASES.len()], "woman", "man"].into_iter().find(|who| { let mut c = base(who).expect("base"); calls.iter().all(|w| c.apply(&part(w)).is_ok()) });
+        let who = takes(&calls).unwrap_or_else(|| {
+            // And one face is that of a child.
+            calls.retain(|c| *c != "head little");
+            takes(&calls).unwrap_or_else(|| panic!("nobody takes {calls:?}"))
+        });
         check(&design(who, &calls).build(), &format!("{who} {calls:?}"));
     };
     std::thread::scope(|s| {

@@ -13,7 +13,10 @@ use crate::paint::{edge, hash, hex, mix3, noise, times, tint, Image, Rgb};
 use sculta_core::math::Vec3;
 use std::f64::consts::PI;
 
+mod beach;
 mod limbs;
+
+pub(crate) use limbs::hit;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Thing {
@@ -61,11 +64,30 @@ pub enum Thing {
     FoxTail,
     DevilTail,
     DragonTail,
+    Sun,
+    Bucket,
+    Panama,
+    Visor,
+    SwimCap,
+    Bandana,
+    Shades,
+    RoundShades,
+    HeartShades,
+    CatShades,
+    Goggles,
+    Snorkel,
+    Lei,
+    Shells,
+    Bracelets,
+    Anklet,
+    Tote,
+    Towel,
+    Bag,
 }
 
 /// Names of the things, and of the kinds there are of each, the usual one first.
-pub const THINGS: [(&str, &[(&str, Thing)]); 15] = [
-    ("hat", &[("cap", Thing::Cap), ("witch", Thing::Witch), ("beret", Thing::Beret), ("beanie", Thing::Beanie), ("straw", Thing::Straw), ("top", Thing::TopHat), ("crown", Thing::Crown), ("santa", Thing::Santa)]),
+pub const THINGS: [(&str, &[(&str, Thing)]); 23] = [
+    ("hat", &[("cap", Thing::Cap), ("witch", Thing::Witch), ("beret", Thing::Beret), ("beanie", Thing::Beanie), ("straw", Thing::Straw), ("top", Thing::TopHat), ("crown", Thing::Crown), ("santa", Thing::Santa), ("sun", Thing::Sun), ("bucket", Thing::Bucket), ("panama", Thing::Panama), ("visor", Thing::Visor), ("swim_cap", Thing::SwimCap), ("bandana", Thing::Bandana)]),
     ("headband", &[("plain", Thing::Band), ("maid", Thing::Maid), ("flowers", Thing::Wreath), ("bow", Thing::BigBow)]),
     ("ears", &[("fox", Thing::Fox), ("cat", Thing::Cat), ("bunny", Thing::Bunny), ("bear", Thing::Bear)]),
     ("horns", &[("demon", Thing::Demon), ("oni", Thing::Oni), ("ram", Thing::Ram), ("dragon", Thing::Dragon), ("unicorn", Thing::Unicorn)]),
@@ -76,10 +98,18 @@ pub const THINGS: [(&str, &[(&str, Thing)]); 15] = [
     ("earrings", &[("drops", Thing::Drops), ("hoops", Thing::Hoops), ("studs", Thing::Studs)]),
     ("eyepatch", &[("plain", Thing::Eyepatch)]),
     ("choker", &[("plain", Thing::Choker), ("bell", Thing::BellChoker), ("bow", Thing::BowChoker), ("wide", Thing::WideChoker)]),
-    ("necklace", &[("pendant", Thing::Pendant), ("pearls", Thing::Pearls)]),
+    ("necklace", &[("pendant", Thing::Pendant), ("pearls", Thing::Pearls), ("lei", Thing::Lei), ("shells", Thing::Shells)]),
     ("gloves", &[("plain", Thing::Gloves)]),
     ("wings", &[("angel", Thing::Angel), ("bat", Thing::Bat), ("fairy", Thing::Fairy)]),
     ("tail", &[("cat", Thing::CatTail), ("fox", Thing::FoxTail), ("devil", Thing::DevilTail), ("dragon", Thing::DragonTail)]),
+    ("sunglasses", &[("classic", Thing::Shades), ("round", Thing::RoundShades), ("heart", Thing::HeartShades), ("cat", Thing::CatShades)]),
+    ("goggles", &[("plain", Thing::Goggles)]),
+    ("snorkel", &[("plain", Thing::Snorkel)]),
+    ("bracelets", &[("plain", Thing::Bracelets)]),
+    ("anklet", &[("plain", Thing::Anklet)]),
+    ("beach_bag", &[("plain", Thing::Tote)]),
+    ("towel", &[("plain", Thing::Towel)]),
+    ("waist_bag", &[("plain", Thing::Bag)]),
 ];
 
 /// Things worn on the head that are older than [`THINGS`].
@@ -112,6 +142,8 @@ pub struct Worn {
     pub height: f64,
     /// On the character's right instead of the left, for what sits on one side.
     pub right: bool,
+    /// Pushed up from the eyes.
+    pub up: bool,
 }
 
 impl Worn {
@@ -155,6 +187,24 @@ impl Worn {
             Thing::Fairy => [0xa8e0f4, 0xf4c0e8],
             Thing::DevilTail => [0x3a2a36, 0x8a2a3c],
             Thing::DragonTail => [0x4f7a5c, 0xe6d6a0],
+            Thing::Sun => [0xead6ae, 0xff7566],
+            Thing::Bucket => [0x46a06f, 0xfbfcff],
+            Thing::Panama => [0xf4ead2, 0x343849],
+            Thing::Visor => [0xfbfcff, 0xff7566],
+            Thing::SwimCap => [0x86c9ef, 0xfbfcff],
+            Thing::Bandana => [0xdd3f4d, 0xfbfcff],
+            Thing::Shades | Thing::CatShades => [0x23232c, 0x3a3550],
+            Thing::RoundShades => [0xd9b45a, 0x3a3550],
+            Thing::HeartShades => [0xc93a58, 0xe8506a],
+            Thing::Goggles => [0x2f4178, 0x86c9ef],
+            Thing::Snorkel => [0x23a8a2, 0xffca52],
+            Thing::Lei => [0xff7f98, 0xffd45e],
+            Thing::Shells => [0xff9fb8, 0x23a8a2],
+            Thing::Bracelets => [0x23a8a2, 0xffca52],
+            Thing::Anklet => [0x23a8a2, 0xfff4ea],
+            Thing::Tote => [0xead6ae, 0x2f4178],
+            Thing::Towel => [0xfbfcff, 0xff7566],
+            Thing::Bag => [0xff7566, 0x2f4178],
             Thing::Fox | Thing::FoxTail | Thing::Cat | Thing::Bunny | Thing::Bear | Thing::CatTail => {
                 let c = self.color.unwrap_or(hair);
                 let light = matches!(self.what, Thing::Fox | Thing::FoxTail);
@@ -228,6 +278,12 @@ fn seat(what: Thing) -> Option<(Seat, f64)> {
         Thing::Straw => (Seat { y: 0.745, slope: 0.15, tilt: 0.0 }, 1.08),
         Thing::TopHat => (Seat { y: 0.780, slope: 0.13, tilt: 0.0 }, 1.07),
         Thing::Santa => (Seat { y: 0.735, slope: 0.18, tilt: 0.0 }, 1.09),
+        Thing::Sun => (Seat { y: 0.750, slope: 0.17, tilt: 0.0 }, 1.08),
+        Thing::Panama => (Seat { y: 0.745, slope: 0.12, tilt: 0.0 }, 1.08),
+        Thing::Bucket => (Seat { y: 0.720, slope: 0.15, tilt: 0.0 }, 1.09),
+        Thing::Visor => (Seat { y: 0.735, slope: 0.24, tilt: 0.0 }, 1.08),
+        Thing::SwimCap => (Seat { y: 0.545, slope: 0.36, tilt: 0.0 }, 1.0),
+        Thing::Bandana => (Seat { y: 0.690, slope: 0.40, tilt: 0.0 }, 1.08),
         _ => return None,
     })
 }
@@ -261,6 +317,12 @@ impl Press {
                 let to = 0.86 + (most - 0.86) * (1.0 - (-(r - 0.86) / (most - 0.86)).exp());
                 p.lerp(mid() + (p - mid()) * (to / r), own)
             };
+            if *what == Thing::Visor {
+                // Only a band: what is above it stays.
+                let (s, k) = seat(*what).expect("a seat");
+                let up = s.above(p);
+                return under(p, ramp(-0.10, 0.0, up) * ramp(0.30, 0.14, up), k - 0.030);
+            }
             if let Some((s, k)) = seat(*what) {
                 return under(p, ramp(-0.10, 0.0, s.above(p)), k - 0.035);
             }
@@ -578,6 +640,8 @@ impl Character {
             let mut placed: Vec<Bit> = Vec::new();
             match e.what {
                 Thing::Cap | Thing::Witch | Thing::Beret | Thing::Beanie | Thing::Straw | Thing::TopHat | Thing::Santa => bits = hat(e, [c, trim]),
+                Thing::Sun | Thing::Bucket | Thing::Panama | Thing::Visor | Thing::SwimCap | Thing::Bandana => bits = beach::hat(e, [c, trim]),
+                Thing::Shades | Thing::RoundShades | Thing::HeartShades | Thing::CatShades | Thing::Goggles | Thing::Snorkel => placed = self.before_the_eyes(e, [c, trim], &bend, &out),
                 Thing::Crown => {
                     // A small one sits to one side.
                     let small = e.size < 0.8;

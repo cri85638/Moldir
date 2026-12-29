@@ -29,7 +29,7 @@ pub use trims::{beside, Kind, Place, Trim, PLACES};
 pub(crate) use trims::{frilled, ruffle};
 use crate::fabric::Fabric;
 use relief::{Flat, Lay, Relief};
-pub use weave::{Weave, WEAVES};
+pub use weave::{woven as printed, Weave, WEAVES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Top {
@@ -463,6 +463,8 @@ pub struct Bench {
     worn: std::cell::RefCell<Option<crate::fit::Worn>>,
     /// The band knitted round its neck, once it is cut.
     knit: std::cell::RefCell<Option<Mesh>>,
+    /// The skin it cuts from.
+    net: std::cell::OnceCell<std::sync::Arc<crate::body::Net>>,
 }
 
 pub struct Tailor<'a> {
@@ -525,6 +527,7 @@ impl Tailor<'_> {
             "skirt" | "trousers" => if matches!(self.outfit.top, Top::Tunic | Top::Gown | Top::Tabard) && name == "skirt" { self.fabric(0) } else { self.fabric(1) },
             "jacket" | "vest" => self.fabric(2),
             "coat" | "coat_skirt" | "cape" | "cape_yoke" | "apron" | "apron_bib" | "apron_straps" => self.fabric(3),
+            "swimsuit" | "swim_top" | "swim_bottom" | "flounce" => self.outfit.suits.iter().flatten().find(|s| name == "flounce" || (name == "swim_bottom") == (SWIM_BOTTOMS.contains(&s.cut) || TRUNKS.contains(&s.cut))).map_or(Fabric::Lycra, |s| s.fabric),
             "tie" | "bow" | "ribbon" | "sash_bow" => Fabric::Satin,
             "sash" => Fabric::Silk,
             "scarf" | "scarf_end" => Fabric::Knit,
@@ -916,8 +919,8 @@ impl Tailor<'_> {
     }
 
     /// The skin all clothes are cut from.
-    fn net(&self) -> crate::body::Net {
-        self.fig.net(self.bones)
+    fn net(&self) -> std::sync::Arc<crate::body::Net> {
+        self.bench.net.get_or_init(|| std::sync::Arc::new(self.fig.net(self.bones))).clone()
     }
 
     /// The same bone on the other side.
