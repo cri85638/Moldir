@@ -162,11 +162,11 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 95] = [
+const GARMENTS: [&str; 97] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
     "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo", "camp_shirt", "beach_shirt", "tank", "kaftan", "beach_robe", "towel_poncho", "maxi_dress", "crochet_dress", "flip_flops", "slides", "strap_sandals", "huaraches", "espadrilles", "water_shoes",
-    "sunglasses", "goggles", "snorkel", "bracelets", "anklet", "beach_bag", "towel", "waist_bag",
+    "sunglasses", "goggles", "snorkel", "bracelets", "anklet", "beach_bag", "towel", "waist_bag", "life_vest", "burkini",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -212,7 +212,7 @@ pub fn kind(name: &str) -> Option<&'static (&'static str, &'static [&'static str
 fn tank_neck() -> Neckline { Neckline(vec![[0.0, 0.898], [0.20, 0.901], [0.38, 0.912], [0.48, 0.934], [0.53, 0.975]]) }
 
 /// Suits that bring a skirt of their own.
-fn skirted(cut: &str) -> bool { matches!(cut, "skirted" | "skirt_bottom" | "pleated" | "tiers" | "sarong") }
+fn skirted(cut: &str) -> bool { matches!(cut, "skirted" | "burkini" | "skirt_bottom" | "pleated" | "tiers" | "sarong") }
 
 impl Part {
     /// Check a call. The word may be left out.
@@ -1255,7 +1255,7 @@ impl Character {
         Some(match name {
             "top" | "dress" | "sailor" | "shirt" | "tshirt" | "sweater" | "hoodie" | "blazer" | "kimono" | "tunic" | "gown" | "tabard" => 0,
             "skirt" | "shorts" | "pants" | "hose" => 1,
-            "jacket" | "cardigan" | "vest" | "camp_shirt" | "beach_shirt" => 2,
+            "jacket" | "cardigan" | "vest" | "life_vest" | "camp_shirt" | "beach_shirt" => 2,
             "coat" | "cape" | "apron" | "kaftan" | "beach_robe" | "towel_poncho" => 3,
             "tank" | "maxi_dress" => 0,
             _ => return None,
@@ -1363,7 +1363,7 @@ impl Character {
         let keys: &[&str] = if lower { &["kind", "color", "trim", "pattern", "ink", "fabric", "hem", "flare"] } else { &["kind", "color", "trim", "pattern", "ink", "fabric"] };
         if let Some((k, _)) = part.args.iter().find(|a| !keys.contains(&a.0.as_str())) { return Err(format!("\"{name}\" takes no {k}= (valid: {})", keys.join(", "))) }
         if name.starts_with("bikini") && self.shape.male > 0.5 { return Err(format!("\"{name}\" is for \"woman\"; a man has \"trunks\", \"rash_guard\" and \"wetsuit\"")) }
-        let (all, end): (&[&'static str], &str) = match name { "swimsuit" => (&WHOLE, ""), "bikini_top" => (&SWIM_TOPS, "_top"), "bikini_bottom" => (&SWIM_BOTTOMS, "_bottom"), "trunks" => (&TRUNKS, ""), "rash_guard" => (&RASH, "_rash"), _ => (&WETSUITS, "_wetsuit") };
+        let (all, end): (&[&'static str], &str) = match name { "swimsuit" => (&WHOLE, ""), "burkini" => (&["burkini"], ""), "bikini_top" => (&SWIM_TOPS, "_top"), "bikini_bottom" => (&SWIM_BOTTOMS, "_bottom"), "trunks" => (&TRUNKS, ""), "rash_guard" => (&RASH, "_rash"), _ => (&WETSUITS, "_wetsuit") };
         let o = &mut self.outfit;
         let slot = usize::from(lower);
         let old = o.suits[slot].filter(|s| all.contains(&s.cut));
@@ -1382,7 +1382,7 @@ impl Character {
         if let Some(a) = get("pattern") { s.weave = word("pattern", a, &WEAVES)? }
         if let Some(a) = get("ink") { s.ink = Some(color("ink", a)?) }
         if let Some(a) = get("fabric") { s.fabric = word("fabric", a, &crate::fabric::FABRICS)? }
-        let whole = matches!(name, "swimsuit" | "wetsuit");
+        let whole = matches!(name, "swimsuit" | "wetsuit" | "burkini");
         if old.is_none() {
             if !lower { (o.top, o.neck) = (Top::None, Neck::None); o.trims.retain(|t| t.below(true)) }
             if lower || whole { (o.bottom, o.socks) = (Bottom::None, 0.0); o.trims.retain(|t| !t.below(true)) }
@@ -1390,8 +1390,15 @@ impl Character {
         o.swim = None;
         if whole { o.suits = [None; 2] }
         // A bikini goes with a bikini, not with half a suit.
-        if o.suits[0].is_some_and(|s| WHOLE.contains(&s.cut) || WETSUITS.contains(&s.cut)) { o.suits[0] = None }
+        if o.suits[0].is_some_and(|s| crate::cloth::one_piece(s.cut)) { o.suits[0] = None }
         o.suits[slot] = Some(s);
+        if name == "burkini" {
+            // With a hood of its own.
+            let e = Worn { what: crate::worn::Thing::SwimHood, color: Some(s.trim), trim: Some(s.color), size: 1.0, height: 0.90, right: false, up: false };
+            self.extras.retain(|x| x.slot() != e.slot());
+            self.extras.push(e);
+        }
+        let o = &mut self.outfit;
         // Some have a skirt of their own.
         let had = old.is_some_and(|s| skirted(s.cut));
         if skirted(cut) {
@@ -1400,6 +1407,7 @@ impl Character {
                 o.trims.retain(|t| !t.below(true));
                 (o.bottom, o.smooth, o.rise, o.hem, o.flare, o.finish, o.dress) = match cut {
                     "skirted" => (Bottom::Skirt, true, 0.738, 0.520, 1.35, Ends::Tailored, false),
+                    "burkini" => (Bottom::Skirt, true, 0.742, 0.420, 1.15, Ends::Tailored, false),
                     "pleated" => (Bottom::Skirt, false, 0.678, 0.500, 1.10, Ends::Tailored, false),
                     "sarong" => (Bottom::Sarong, false, 0.680, 0.505, 1.0, Ends::Tailored, false),
                     "tiers" => (Bottom::Skirt, true, 0.678, 0.510, 1.25, Ends::Tailored, false),
@@ -1411,7 +1419,7 @@ impl Character {
             o.pattern = match s.weave { Weave::Plain if cut == "pleated" => Pattern::Hem, Weave::Plain => Pattern::Plain, w => Pattern::Woven(w) };
             if o.pattern == Pattern::Hem && s.ink.is_none() { o.ink[1] = Some(s.trim) }
             if cut == "tiers" { o.trims.retain(|t| !t.below(true)); o.trims.push(Trim { kind: Kind::Ruffles, at: crate::cloth::Place::Tiers, color: s.trim, size: 1.9 }) }
-            if let Some(a) = get("hem") { o.hem = number("hem", a, 0.42, 0.53)? }
+            if let Some(a) = get("hem") { o.hem = number("hem", a, if cut == "burkini" { 0.30 } else { 0.42 }, 0.53)? }
             if let Some(a) = get("flare") { o.flare = number("flare", a, 0.4, 2.0)? }
         } else if had && matches!(o.bottom, Bottom::Skirt | Bottom::Sarong) {
             (o.bottom, o.rise) = (Bottom::None, 0.0);
@@ -1713,12 +1721,13 @@ impl Character {
                 o.trims.push(t);
                 Ok(())
             }
-            "jacket" | "cardigan" | "vest" => {
+            "jacket" | "cardigan" | "vest" | "life_vest" => {
                 only(if name == "jacket" { &["color", "trim", "fit", "hem", "sleeves", "kind"] } else if name == "cardigan" { &["color", "trim", "fit", "hem", "sleeves"] } else { &["color", "trim", "fit", "hem"] })?;
                 let was = o.layer.map(|l| l.kind);
                 let kind = match (name, get("kind")) {
                     ("cardigan", _) => Over::Cardigan,
                     ("vest", _) => Over::Vest,
+                    ("life_vest", _) => Over::Life,
                     (_, Some(a)) => word("kind", a, &[("bomber", Over::Bomber), ("varsity", Over::Varsity), ("denim", Over::Denim)])?,
                     (_, None) => was.filter(|k| matches!(k, Over::Bomber | Over::Varsity | Over::Denim)).unwrap_or(Over::Bomber),
                 };
@@ -1727,6 +1736,7 @@ impl Character {
                     Over::Varsity => (hex(0x2f4a8a), hex(0xf4f1ea), 0.640),
                     Over::Denim => (hex(0x4a6a94), hex(0xd9a558), 0.655),
                     Over::Cardigan => (hex(0xd9c3a0), hex(0xd9c3a0), 0.610),
+                    Over::Life => (hex(0xff7b34), hex(0x2f4178), 0.668),
                     _ => (hex(0x33363f), hex(0xd8c27a), 0.678),
                 };
                 let usual = Layer { kind, color, trim, fit: 1.0, hem, sleeve: 0.965, weave: Weave::Plain, ink: None };
@@ -1860,11 +1870,11 @@ impl Character {
             }
             "trunks" if !matches!(get("kind"), Some(Arg::Text(k)) if crate::cloth::TRUNKS.contains(&&**k)) && !(get("kind").is_none() && o.suits[1].is_some_and(|s| crate::cloth::TRUNKS.contains(&s.cut))) => self.loose_trunks(part),
             "pareo" => self.pareo(part),
-            "swimsuit" | "bikini_top" | "bikini_bottom" | "trunks" | "rash_guard" | "wetsuit" => self.close(name, part),
+            "swimsuit" | "bikini_top" | "bikini_bottom" | "trunks" | "rash_guard" | "wetsuit" | "burkini" => self.close(name, part),
             "no_swimsuit" => {
                 only(&[])?;
                 let bare = [o.swim.take().is_some() || o.suits[0].is_some_and(|s| !crate::cloth::SWIM_BOTTOMS.contains(&s.cut)), o.suits[1].is_some()];
-                let whole = o.suits[0].is_none_or(|s| crate::cloth::WHOLE.contains(&s.cut) || crate::cloth::WETSUITS.contains(&s.cut));
+                let whole = o.suits[0].is_none_or(|s| crate::cloth::one_piece(s.cut));
                 o.suits = [None; 2];
                 if bare[0] && o.top == Top::None { (o.top, o.top_color) = (Top::Shirt, hex(0xfbfbfd)) }
                 if (bare[1] || bare[0] && whole) && o.bottom == Bottom::None { (o.bottom, o.hem) = (Bottom::Shorts, 0.50) }

@@ -23,7 +23,7 @@ mod trims;
 mod weave;
 pub use drawn::{Cloth as On, Neckline, Print};
 pub use layers::{Apron, Cape, Layer, Over};
-pub use suit::{suit_colors, Suit, BOTTOMS as SWIM_BOTTOMS, RASH, TOPS as SWIM_TOPS, TRUNKS, WETSUITS, WHOLE};
+pub use suit::{one_piece, suit_colors, Suit, BOTTOMS as SWIM_BOTTOMS, RASH, TOPS as SWIM_TOPS, TRUNKS, WETSUITS, WHOLE};
 pub use swim::{Swim, SwimCut};
 pub use trims::{beside, Kind, Place, Trim, PLACES};
 pub(crate) use trims::{frilled, ruffle};

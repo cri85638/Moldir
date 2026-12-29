@@ -69,6 +69,7 @@ pub enum Thing {
     Panama,
     Visor,
     SwimCap,
+    SwimHood,
     Bandana,
     Shades,
     RoundShades,
@@ -87,7 +88,7 @@ pub enum Thing {
 
 /// Names of the things, and of the kinds there are of each, the usual one first.
 pub const THINGS: [(&str, &[(&str, Thing)]); 23] = [
-    ("hat", &[("cap", Thing::Cap), ("witch", Thing::Witch), ("beret", Thing::Beret), ("beanie", Thing::Beanie), ("straw", Thing::Straw), ("top", Thing::TopHat), ("crown", Thing::Crown), ("santa", Thing::Santa), ("sun", Thing::Sun), ("bucket", Thing::Bucket), ("panama", Thing::Panama), ("visor", Thing::Visor), ("swim_cap", Thing::SwimCap), ("bandana", Thing::Bandana)]),
+    ("hat", &[("cap", Thing::Cap), ("witch", Thing::Witch), ("beret", Thing::Beret), ("beanie", Thing::Beanie), ("straw", Thing::Straw), ("top", Thing::TopHat), ("crown", Thing::Crown), ("santa", Thing::Santa), ("sun", Thing::Sun), ("bucket", Thing::Bucket), ("panama", Thing::Panama), ("visor", Thing::Visor), ("swim_cap", Thing::SwimCap), ("swim_hood", Thing::SwimHood), ("bandana", Thing::Bandana)]),
     ("headband", &[("plain", Thing::Band), ("maid", Thing::Maid), ("flowers", Thing::Wreath), ("bow", Thing::BigBow)]),
     ("ears", &[("fox", Thing::Fox), ("cat", Thing::Cat), ("bunny", Thing::Bunny), ("bear", Thing::Bear)]),
     ("horns", &[("demon", Thing::Demon), ("oni", Thing::Oni), ("ram", Thing::Ram), ("dragon", Thing::Dragon), ("unicorn", Thing::Unicorn)]),
@@ -192,6 +193,7 @@ impl Worn {
             Thing::Panama => [0xf4ead2, 0x343849],
             Thing::Visor => [0xfbfcff, 0xff7566],
             Thing::SwimCap => [0x86c9ef, 0xfbfcff],
+            Thing::SwimHood => [0x2f4178, 0xa997e0],
             Thing::Bandana => [0xdd3f4d, 0xfbfcff],
             Thing::Shades | Thing::CatShades => [0x23232c, 0x3a3550],
             Thing::RoundShades => [0xd9b45a, 0x3a3550],
@@ -282,6 +284,7 @@ fn seat(what: Thing) -> Option<(Seat, f64)> {
         Thing::Panama => (Seat { y: 0.745, slope: 0.12, tilt: 0.0 }, 1.08),
         Thing::Bucket => (Seat { y: 0.720, slope: 0.15, tilt: 0.0 }, 1.09),
         Thing::Visor => (Seat { y: 0.735, slope: 0.24, tilt: 0.0 }, 1.08),
+        Thing::SwimHood => (Seat { y: 0.545, slope: 0.36, tilt: 0.0 }, 1.0),
         Thing::SwimCap => (Seat { y: 0.545, slope: 0.36, tilt: 0.0 }, 1.0),
         Thing::Bandana => (Seat { y: 0.690, slope: 0.40, tilt: 0.0 }, 1.08),
         _ => return None,
@@ -640,7 +643,7 @@ impl Character {
             let mut placed: Vec<Bit> = Vec::new();
             match e.what {
                 Thing::Cap | Thing::Witch | Thing::Beret | Thing::Beanie | Thing::Straw | Thing::TopHat | Thing::Santa => bits = hat(e, [c, trim]),
-                Thing::Sun | Thing::Bucket | Thing::Panama | Thing::Visor | Thing::SwimCap | Thing::Bandana => bits = beach::hat(e, [c, trim]),
+                Thing::Sun | Thing::Bucket | Thing::Panama | Thing::Visor | Thing::SwimCap | Thing::SwimHood | Thing::Bandana => bits = beach::hat(e, [c, trim]),
                 Thing::Shades | Thing::RoundShades | Thing::HeartShades | Thing::CatShades | Thing::Goggles | Thing::Snorkel => placed = self.before_the_eyes(e, [c, trim], &bend, &out),
                 Thing::Crown => {
                     // A small one sits to one side.

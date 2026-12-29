@@ -79,7 +79,7 @@ impl Marks {
 /// Pieces that hang and fold by themselves, from the inside out.
 const FREE: [&str; 17] = ["trousers", "skirt", "top", "flounce", "vest", "jacket", "coat", "coat_skirt", "apron", "cape", "tie", "scarf", "scarf_end", "belt_end", "ribbon", "sash_bow", "sleeves"];
 /// Pieces that go with the bones alone and keep others out.
-const STILL: [&str; 11] = ["swimsuit", "swim_top", "swim_bottom", "shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
+const STILL: [&str; 12] = ["life_vest", "swimsuit", "swim_top", "swim_bottom", "shirt", "socks", "undershorts", "shoes", "feet", "soles", "shoe_tops", "dickey"];
 /// Pieces that are sewn to another one.
 const SEWN: [&str; 23] = ["apron_bib", "hood", "lapel", "collar", "flaps", "flap", "flap_tab", "flap_strap", "buttons", "pocket", "cuffs", "border", "belt", "belt_knot", "belt_stud", "buckle", "clasp", "cape_yoke", "cords", "cord", "ruffles", "bow", "sash"];
 

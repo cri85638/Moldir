@@ -394,6 +394,7 @@ fn suits_cover(who: &str, with: &[&str], word: &str, kinds: &[&str]) {
 #[test]
 fn whole_suits_cover() {
     suits_cover("woman", &[], "swimsuit", &["deep", "sport", "halter", "strapless", "one_shoulder", "skirted"]);
+    suits_cover("woman", &[], "burkini", &["burkini"]);
     suits_cover("woman", &[], "wetsuit", &["long", "short"]);
     suits_cover("woman", &["wear bikini_bottom"], "rash_guard", &["long", "short"]);
 }

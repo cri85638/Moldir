@@ -5,7 +5,7 @@
 
 use super::relief::{Flat, Lay};
 use super::swim::{soft, Outline, Swim};
-use super::{edge, mix, mix3, ramp, seam, weave, Fabric, Image, Piece, Rgb, Tailor, Weave};
+use super::{edge, Bottom, mix, mix3, ramp, seam, weave, Fabric, Image, Piece, Rgb, Tailor, Weave};
 use crate::drape::Cover;
 use crate::garment::{Cloth, Point, PANELS};
 use crate::mesh::{lookup, v, Mesh, Far};
@@ -27,6 +27,8 @@ pub struct Suit {
 /// Cuts from shoulders to legs; the first is the older one with measures of its own.
 pub const WHOLE: [&str; 6] = ["deep", "sport", "halter", "strapless", "one_shoulder", "skirted"];
 pub const WETSUITS: [&str; 2] = ["long_wetsuit", "short_wetsuit"];
+/// Whether a cut is one piece from the chest over the hips.
+pub fn one_piece(cut: &str) -> bool { matches!(cut, "deep" | "burkini") || WHOLE.contains(&cut) || WETSUITS.contains(&cut) }
 pub const RASH: [&str; 2] = ["long_rash", "short_rash"];
 pub const TOPS: [&str; 28] = [
     "triangle", "string", "wrap", "bandeau", "sport_top", "flounce", "tankini", "high_neck", "one_shoulder_top", "cup", "tie", "cross_back", "square", "short_sleeve", "long_sleeve", "zip", "off_shoulder", "frill_straps", "two_tier", "peplum",
@@ -39,7 +41,7 @@ pub const TRUNKS: [&str; 3] = ["brief", "boxer", "jammer"];
 pub fn suit_colors(cut: &str) -> [u32; 2] {
     match cut {
         "sport" => [0x2f4178, 0xffffff], "halter" => [0xff7566, 0xff7566], "strapless" => [0x23a8a2, 0xffffff], "one_shoulder" => [0xa997e0, 0xa997e0], "skirted" => [0xdd3f4d, 0xffffff],
-        "long_wetsuit" => [0x2c2f3c, 0x23a8a2], "short_wetsuit" => [0x2f4178, 0xff7566], "long_rash" => [0xfbfcff, 0x23a8a2], "short_rash" => [0x2f4178, 0xff7566],
+        "long_wetsuit" => [0x2c2f3c, 0x23a8a2], "burkini" => [0xa997e0, 0x2f4178], "short_wetsuit" => [0x2f4178, 0xff7566], "long_rash" => [0xfbfcff, 0x23a8a2], "short_rash" => [0x2f4178, 0xff7566],
         "triangle" | "string" | "tie" | "side_tie" | "string_bottom" => [0xff7566, 0xff7566], "wrap" | "wrap_bottom" | "shorty" => [0x23a8a2, 0x23a8a2], "bandeau" | "classic" | "big_bow" => [0xff7566, 0xff7566],
         "sport_top" => [0x86c9ef, 0x2f4178], "flounce" | "frill" | "off_shoulder" => [0xff9fb8, 0xffffff], "tankini" => [0x46a06f, 0xffffff], "high_neck" => [0x23a8a2, 0x2f4178], "one_shoulder_top" => [0xa997e0, 0xffffff],
         "cup" | "bow_bottom" => [0xff7566, 0xffffff], "cross_back" => [0x2f4178, 0x86c9ef], "square" => [0x46a06f, 0xffffff], "short_sleeve" => [0xfbfcff, 0xff7566], "long_sleeve" => [0x86c9ef, 0x2f4178], "zip" => [0x343849, 0xff7566],
@@ -50,7 +52,7 @@ pub fn suit_colors(cut: &str) -> [u32; 2] {
 }
 
 /// Those that go up round the neck.
-const COLLARED: [&str; 7] = ["high_neck", "zip", "long_sleeve", "long_rash", "short_rash", "long_wetsuit", "short_wetsuit"];
+const COLLARED: [&str; 8] = ["burkini", "high_neck", "zip", "long_sleeve", "long_rash", "short_rash", "long_wetsuit", "short_wetsuit"];
 /// Where that collar ends.
 const COLLAR: f64 = 0.982;
 
@@ -211,7 +213,7 @@ fn plan(cut: &str, male: bool) -> Plan {
             cup.extend([[9.0, 0.905], [9.0, 0.7965]]);
             two(cup, Vec::new())
         }
-        "short_sleeve" | "long_sleeve" | "short_rash" | "long_rash" | "short_wetsuit" | "long_wetsuit" => {
+        "short_sleeve" | "long_sleeve" | "short_rash" | "long_rash" | "short_wetsuit" | "long_wetsuit" | "burkini" => {
             let end = match cut { "short_sleeve" | "long_sleeve" => 0.772, "short_rash" | "long_rash" => 0.640, "short_wetsuit" => 0.440, _ => 0.085 };
             let neck: Line = if cut == "short_sleeve" { vec![[0.0, 0.918], [0.22, 0.921], [0.42, 0.934], [0.55, 0.956], [0.61, 0.990]] } else { vec![[0.0, 0.982], [0.54, 0.982]] };
             let mut o = if neck.len() > 2 { soft(&neck) } else { neck };
@@ -476,7 +478,7 @@ impl<'a> Tailor<'a> {
 
     pub(super) fn suits(&self, out: &mut Vec<Piece>) {
         for s in self.worn_close() {
-            let name = if s.cut == "deep" || WHOLE.contains(&s.cut) || WETSUITS.contains(&s.cut) { "swimsuit" } else if BOTTOMS.contains(&s.cut) || TRUNKS.contains(&s.cut) { "swim_bottom" } else { "swim_top" };
+            let name = if one_piece(s.cut) { "swimsuit" } else if BOTTOMS.contains(&s.cut) || TRUNKS.contains(&s.cut) { "swim_bottom" } else { "swim_top" };
             out.push(self.suit(&s, name));
             self.sew_on(&s, out);
         }
@@ -503,13 +505,17 @@ impl<'a> Tailor<'a> {
         let sheet = &fit.sheet.as_ref().expect("pulled on").0;
         let round = f.skinned();
         let skin = &round.skin;
-        // On the trunk it lies as it was pulled over it, on limbs and shoulders on the skin.
+        // On the trunk it lies as it was pulled over it, on limbs and shoulders on the skin. Below the band of a skirt
+        // nothing is seen of it, and it leaves the room to that.
+        let under = matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted" | "burkini");
+        let band = self.band();
         let trunk = |p: &Point| {
             let x = p.skin.x / joint.x;
             // Down to where the legs part it spans the front, as far as it is the outside of the body.
             let out = p.skin.x.far(p.skin.z - sheet.middle()) / skin.far(skin.way(p.skin), p.skin.y).max(1e-6);
             let from = mix(0.030, 0.006, ramp(0.86, 0.97, out));
-            ramp(low + from, low + from + 0.030, p.share) * (1.0 - (ramp(0.58, 0.88, x) * ramp(0.862, 0.900, p.share)).max(ramp(0.905, 0.940, p.share))) * ramp(0.02, -0.06, p.arm)
+            let seen = if under { ramp(band - 0.004, band + 0.028, p.share) } else { 1.0 };
+            seen * ramp(low + from, low + from + 0.030, p.share) * (1.0 - (ramp(0.58, 0.88, x) * ramp(0.862, 0.900, p.share)).max(ramp(0.905, 0.940, p.share))) * ramp(0.02, -0.06, p.arm)
         };
         m.shape(|p| {
             let on = v(p.skin.x, p.skin.y, if p.skin.z > 0.0 { p.at.z.max(p.skin.z) } else { p.at.z.min(p.skin.z) });
@@ -569,9 +575,9 @@ impl<'a> Tailor<'a> {
             m.cut(far);
             m.even_edge(6, |p| p.skin.x > 0.002);
             // What is worn above lies over what is worn below, and an edge a little higher than the rest.
-            let over = if name == "swim_top" && fit.end < 0.76 { 0.0042 } else { 0.0 };
-            let under = matches!(s.cut, "skirt_bottom" | "pleated" | "tiers" | "sarong" | "skirted") ;
-            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < 0.74 { 0.0014 } else { OFF }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
+            let over = if name == "swim_top" && fit.end < 0.76 { if matches!(self.outfit.bottom, Bottom::Skirt | Bottom::Sarong) { 0.0105 } else { 0.0042 } } else { 0.0 };
+
+            m.raise_as(|p| (if thick { 0.0046 } else if under && p.share < band + 0.004 { 0.0014 } else { OFF }) * (1.0 - trunk(p)) + if thick { 0.0016 } else { 0.0 } + over * ramp(0.79, 0.74, p.share) + 0.0010 * ramp(0.012, 0.0, far(p)) + if necked { 0.0065 * if p.arm < -5.0 { ramp(0.976, 0.955, p.share) } else { 1.0 } * ramp(0.926, 0.952, p.share) * ramp(0.95, 0.60, p.skin.x / joint.x) } else { 0.0 });
             m.hem(if thick { 0.0030 } else { THICK }, |p| if p.share < low + 0.020 && p.share > low - 0.010 && p.skin.x < 0.02 { 0.0010 } else { 0.0035 });
             let kind = |p: &[&Point], lining: bool| panel(p) as u8 + if lining { 8 } else { 0 };
             let told = |uv: &dyn Fn(u8, &Point) -> [f64; 2]| m.mesh(kind, |k, p| uv(k, p).map(|v| v as f32));
@@ -729,6 +735,8 @@ impl<'a> Tailor<'a> {
             "short_rash" => p = line(line(p, -sleeve, s.trim), 0.008 - at.d.max(0.0) - 10.0 * ramp(0.70, 0.60, at.share), s.trim),
             "long_sleeve" | "short_sleeve" => p = line(p, -sleeve, s.trim),
             "long_wetsuit" | "short_wetsuit" => p = line(p, at.side.abs() + 0.002 - 0.032 * ramp(0.60, 0.70, at.share) * ramp(0.880, 0.800, at.share), s.trim),
+            // The hood goes on over the shoulders; the legs are of its colour too.
+            "burkini" => p = line(p, ((0.888 + 0.045 * at.x * at.x - at.share).max((at.arm + 0.02) * 0.4) * fit.metre()).min((at.share - fit.low + 0.012) * fit.metre()), s.trim),
             "boxer" | "jammer" => p = line(p, (at.side - 0.014).abs() - 0.0070, s.trim),
             _ => {}
         }
@@ -747,7 +755,7 @@ impl<'a> Tailor<'a> {
         if crate::paint::raised() { p = [0.5 + lift; 3] }
         // The edge is turned in and sewn down.
         let wide = if matches!(s.cut, "string" | "string_bottom") { 0.0034 } else { 0.0052 } * self.outfit.swim.filter(|_| s.cut == "deep").map_or(1.0, |s| s.cut.seam);
-        if !plain && !at.strap && !matches!(s.cut, "long_rash" | "short_rash" | "long_wetsuit" | "short_wetsuit" | "boxer" | "jammer" | "long_sleeve" | "short_sleeve") { p = line(p, at.d - wide, s.trim) }
+        if !plain && !at.strap && !matches!(s.cut, "long_rash" | "short_rash" | "long_wetsuit" | "short_wetsuit" | "burkini" | "boxer" | "jammer" | "long_sleeve" | "short_sleeve") { p = line(p, at.d - wide, s.trim) }
         let p = match s.cut {
             "tankini" => seam(p, (at.share - 0.797) * fit.metre(), at.q[0], true),
             "wrap_bottom" if !at.behind => seam(p, (hips - 0.116 + 0.052 * at.x) * fit.metre(), at.q[0], true),

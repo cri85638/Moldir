@@ -316,7 +316,7 @@ impl Character {
         self.bust(&mut m, &fig);
         self.head(&mut m, &fig, line, ink);
         // Under a swimming cap no hair is seen.
-        if !self.extras.iter().any(|e| e.what == crate::worn::Thing::SwimCap) { self.hair(&mut m, &fig, line) }
+        if !self.extras.iter().any(|e| matches!(e.what, crate::worn::Thing::SwimCap | crate::worn::Thing::SwimHood)) { self.hair(&mut m, &fig, line) }
         self.extras(&mut m, &fig, line);
         for (k, Piece { name, mesh, image, double_sided }) in clothes.into_iter().enumerate() {
             let ink = times(image.average(), 0.38);

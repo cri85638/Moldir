@@ -23,7 +23,13 @@ pub enum Over {
     /// A light shirt with an open collar, worn open, and buttoned.
     Camp,
     CampShut,
+    /// A vest of foam that keeps its wearer afloat: thick, closed in front, with two straps round it.
+    Life,
 }
+
+/// Heights on the body at which the foam of a life vest is sewn through, and those of its straps.
+const BLOCKS: [f64; 4] = [0.846, 0.796, 0.746, 0.699];
+const STRAPS: [f64; 2] = [0.772, 0.722];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layer {
@@ -86,20 +92,22 @@ impl Tailor<'_> {
         let c = self.cut();
         let joint = f.shoulder();
         let ribbed = matches!(k.kind, Over::Bomber | Over::Varsity | Over::Cardigan);
-        let vest = k.kind == Over::Vest;
+        let life = k.kind == Over::Life;
+        let vest = life || k.kind == Over::Vest;
         let camp = matches!(k.kind, Over::Camp | Over::CampShut);
-        let ease = c.ease.max(0.006) + if vest { 0.0050 } else { 0.0085 } * k.fit;
+        let ease = c.ease.max(0.006) + if life { 0.0160 } else if vest { 0.0050 } else { 0.0085 } * k.fit;
         let loose = match k.kind { Over::Vest => 0.35, Over::Cardigan => 0.70, _ => 0.80 };
         let low = k.hem;
         // How far each side stands open: angle from the middle by height.
         let open = move |s: f64| match k.kind {
             Over::Vest => super::Tailor::v_open(s, 0.812, 0.950, 34.0),
+            Over::Life => if s > 0.868 { super::Tailor::v_open(s, 0.868, 0.952, 30.0) } else { 0.0 },
             Over::CampShut => if s > 0.860 { super::Tailor::v_open(s, 0.872, 0.952, 33.0) } else { 0.0 },
             Over::Cardigan => if s > 0.850 { 0.30 + 0.26 * ramp(0.850, 0.950, s) } else { mix(0.42, 0.30, ramp(low, 0.850, s)) },
             _ => if s > 0.900 { 0.36 + 0.08 * ramp(0.900, 0.950, s) } else { mix(0.46, 0.36, ramp(low, 0.900, s)) },
         };
         // The front of a waistcoat ends in two points.
-        let hem = move |a: f64| if vest { low - 0.026 * (-((a.abs() - 0.22) / 0.20).powi(2)).exp() + 0.010 * ramp(0.10, 0.0, a.abs()) } else { low };
+        let hem = move |a: f64| if vest && !life { low - 0.026 * (-((a.abs() - 0.22) / 0.20).powi(2)).exp() + 0.010 * ramp(0.10, 0.0, a.abs()) } else { low };
         let mut form = self.hung(ease, loose);
         if let Some(cover) = form.4.take() {
             // It lies over the top and over what is worn round the hips, and ribs hold its end.
@@ -107,9 +115,11 @@ impl Tailor<'_> {
             let cover = (*cover).clone().each(|a, y, r| {
                 let s = f.share(y);
                 let r = r + if ribbed { 0.0060 * k.fit * (-((s - low - 0.060) / 0.030).powi(2)).exp() - 0.0040 * ramp(low + 0.030, low + 0.018, s) } else { 0.0 };
-                r.max(mix(0.0, under(a, s) + 0.0062, ramp(0.915, 0.885, s)))
+                // Blocks of foam, drawn in where they are sewn.
+                let r = if life { r - 0.0050 * BLOCKS.iter().map(|b| (-((s - b) / 0.0055).powi(2)).exp()).sum::<f64>() } else { r };
+                r.max(mix(0.0, under(a, s) + if life { 0.0110 } else { 0.0062 }, ramp(0.915, 0.885, s)))
             });
-            form = form.covered(cover.even(3, [f.y(low - 0.02), f.y(0.90)]));
+            form = form.covered(cover.even(if life { 1 } else { 3 }, [f.y(low - 0.02), f.y(0.90)]));
         }
         let end = k.sleeve;
         let long = c.sleeve > 0.75 && o.top != Top::Blazer;
@@ -120,10 +130,11 @@ impl Tailor<'_> {
             let free = own.max(inner + 0.0055);
             if ribbed { mix(free, 0.0060, ramp(end - 0.075, end - 0.045, t)) } else if camp && end < 0.7 { free + 0.012 * ramp(0.05, end, t) * k.fit } else { free }
         };
-        let mut m = self.lifted(hem(0.22).min(low), ease * 0.80, if vest { 0.0 } else { end }, &form, &match k.kind { Over::Varsity => vec![0.015, end - 0.050], Over::Bomber | Over::Cardigan => vec![end - 0.050], _ => Vec::new() }, false, room);
+        let mut m = self.lifted(hem(0.22).min(low), ease * if life { 1.20 } else { 0.80 }, if vest { 0.0 } else { end }, &form, &match k.kind { Over::Varsity => vec![0.015, end - 0.050], Over::Bomber | Over::Cardigan => vec![end - 0.050], _ => Vec::new() }, false, room);
         m.cut(|p| (p.share - hem(p.way)) * 1.5);
+        if life { m.denser(|_| true) }
         if vest {
-            m.cut(|p| self.armhole(p.skin.y) + 0.016 - p.arm);
+            m.cut(|p| self.armhole(p.skin.y) + if life { 0.004 } else { 0.016 } - p.arm);
         } else {
             m.cut(|p| end - p.arm);
         }
@@ -131,7 +142,7 @@ impl Tailor<'_> {
         m.cut(|p| if open(p.share) <= 0.0 || p.skin.x > 0.62 * joint.x { 1.0 } else { p.way - open(p.share) });
         m.even_edge(6, |p| p.arm < 0.02 && p.share > 0.80);
         let brim: Vec<Vec3> = m.edge(|p| p.arm < 0.1 && self.neckline(p.at, 0.0540, 0.9400, 0.9530, 2.2).abs() < f.g(0.007)).iter().map(|i| m.points[*i as usize].at).collect();
-        m.hem(0.0042, |p| if p.arm > 0.05 { 0.024 } else { 0.012 });
+        m.hem(if life { 0.0120 } else { 0.0042 }, |p| if p.arm > 0.05 { 0.024 } else { 0.012 });
         let (base, trim) = (k.color, k.trim);
         let (dark, ink) = (shade_of(base), times(base, 0.45));
         let sleeves = if k.kind == Over::Varsity { trim } else { base };
@@ -219,6 +230,13 @@ impl Tailor<'_> {
                             let q = [(a.abs() - 0.80) * 0.115, y - 0.722 + 0.05 * (a.abs() - 0.80)];
                             p = mix3(p, ink, 0.85 * edge((q[1].abs() - 0.0036).abs().max(q[0].abs() - 0.024) - 0.0006, 0.0011));
                         }
+                        Over::Life => {
+                            for b in BLOCKS { p = super::seam(p, (y - b) * 1.6, a * 0.12, true) }
+                            for d in [to_edge - 0.0080, (y - low) * 1.6 - 0.0080] { p = super::seam(p, d, if d == to_edge - 0.0080 { y } else { a * 0.12 }, true) }
+                            // Bands that shine in a light, and the zip.
+                            p = mix3(p, hex(0xf6f8fb), edge((y - 0.893).abs() * 1.6 - 0.0085, 0.0010) * edge(((a.abs() - 0.78) * 0.115).abs() - 0.026, 0.0010));
+                            if y < 0.868 { p = mix3(p, mix3(trim, [1.0; 3], 0.25 * f64::from(u8::from((y * 260.0).fract() < 0.5))), edge(a.abs() * 0.12 - 0.0042, 0.0008)) }
+                        }
                         Over::Camp | Over::CampShut => {}
                     }
                     if !vest && k.kind != Over::Cardigan {
@@ -275,7 +293,7 @@ impl Tailor<'_> {
         for p in out.iter_mut().filter(|p| p.name == "pocket") {
             Self::tuck(&mut p.mesh, &form, |p| ramp(-0.06, 0.03, form.angle(p.x, p.y).abs() - open(f.share(p.y))));
         }
-        out.push(Piece { name: if vest { "vest" } else { "jacket" }, mesh, image, double_sided: true });
+        out.push(Piece { name: if life { "life_vest" } else if vest { "vest" } else { "jacket" }, mesh, image, double_sided: true });
         self.over_trims(out, k, &form, &open, &brim);
     }
 
@@ -396,6 +414,20 @@ impl Tailor<'_> {
                 out.push(Piece { name: "pocket", mesh: m, image: sewn(base), double_sided: true });
             }
             _ => {}
+        }
+        if k.kind == Over::Life {
+            // Two straps go all the way round, each with a buckle in front.
+            let (mut straps, mut buckles) = (Mesh::default(), Mesh::default());
+            for s in STRAPS {
+                let rows: Vec<Vec<[f64; 2]>> = [-1.0, 0.0, 1.0].iter().map(|j| (0..=72).map(|i| [PI * (f64::from(i) / 36.0 - 1.0), s + 0.0072 * j]).collect()).collect();
+                straps.append(&self.drape(form, &rows, |_, _| 0.0052));
+                let rows: Vec<Vec<[f64; 2]>> = (0..=6).map(|j| (0..=8).map(|i| [0.135 * (f64::from(i) / 4.0 - 1.0), s + 0.0112 * (f64::from(j) / 3.0 - 1.0)]).collect()).collect();
+                buckles.append(&self.drape(form, &rows, |i, j| 0.0050 + 0.0085 * ((1.0 - (2.0 * i - 1.0).abs().powi(6)) * (1.0 - (2.0 * j - 1.0).abs().powi(6))).max(0.0).sqrt()));
+            }
+            for m in [&mut straps, &mut buckles] { m.smooth_normals(); self.weigh(m) }
+            let c = k.trim;
+            out.push(Piece { name: "belt", mesh: straps, image: Image::paint(512, 32, move |u, w| super::seam(super::seam(c, (w - 0.12) * 0.022, u * 0.9, true), (0.88 - w) * 0.022, u * 0.9, true)), double_sided: true });
+            out.push(Piece { name: "buckle", mesh: buckles, image: Image::paint(64, 64, |u, w| mix3(hex(0xf6f8fb), hex(0x9aa3b4), 0.9 * edge(((u - 0.5).abs() - 0.30).abs() - 0.02, 0.02) * edge((w - 0.5).abs() - 0.36, 0.02))), double_sided: true });
         }
         // Buttons run down one edge, or close a waistcoat.
         let (many, r, c) = match k.kind { Over::Denim => (5, 0.0046, hex(0xc8a468)), Over::Cardigan => (5, 0.0058, mix3(k.trim, [1.0; 3], 0.45)), Over::Vest => (4, 0.0050, k.trim), Over::Camp | Over::CampShut => (5, 0.0042, k.trim), _ => return };

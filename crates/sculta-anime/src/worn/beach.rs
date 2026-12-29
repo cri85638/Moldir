@@ -99,6 +99,37 @@ pub(super) fn hat(e: &Worn, [c, trim]: [Rgb; 2]) -> Vec<Bit> {
             m.thicken(0.014);
             out.push(("hat_brim", m, Image::paint(256, 128, |_, w| mix3(trim, times(trim, 0.80), 0.7 * edge((w - 0.90).abs() - 0.012, 0.02)))));
         }
+        Thing::SwimHood => {
+            // Round the head and the neck, with the face left free: at every height it goes from one edge of
+            // the opening round behind to the other. Width, front and back about the middle of the skull.
+            const SHAPE: [[f64; 4]; 9] = [[-0.30, 0.285, 0.290, 0.330], [-0.20, 0.255, 0.290, 0.320], [-0.10, 0.262, 0.330, 0.318], [0.0, 0.305, 0.400, 0.335], [0.12, 0.385, 0.430, 0.400], [0.28, 0.486, 0.455, 0.478], [0.44, 0.492, 0.480, 0.500], [0.60, 0.446, 0.490, 0.494], [0.70, 0.436, 0.480, 0.484]];
+            const LOW: f64 = -0.30;
+            const TOP: f64 = 0.60 + 0.475 * 1.04;
+            let (mid_y, half, wide) = (0.385, 0.400, 1.02);
+            let at = |a: f64, y: f64| {
+                let [_, w, f, b] = if y < 0.60 { lookup(&SHAPE, y) } else { let k = (1.0 - ((y - 0.60) / (TOP - 0.60)).powi(2)).max(0.0).sqrt(); [y, 0.446 * k, 0.490 * k, 0.494 * k] };
+                let (s, c) = a.sin_cos();
+                let z = if c > 0.0 { f } else { b };
+                let r = 1.0 / ((s / w.max(1e-6)).powi(2) + (c / z.max(1e-6)).powi(2)).sqrt();
+                v(r * s, y, MID[2] + r * c)
+            };
+            // The edge of the opening, by height.
+            let edge_of = |y: f64| { let q = (y - mid_y) / half; if q.abs() >= 1.0 { 0.0 } else { wide * (1.0 - q.abs().powf(2.3)).powf(0.55) } };
+            let mut ys: Vec<f64> = (0..=24).map(|i| mix(LOW, mid_y - half, f64::from(i) / 24.0).min(mid_y)).step_by(4).collect();
+            // Close together where the edge turns.
+            ys.extend((1..40).map(|i| mid_y - half * (PI * f64::from(i) / 40.0).cos()));
+            ys.extend((0..=16).map(|i| { let t = f64::from(i) / 16.0; mix(mid_y + half, 0.0, 0.0).max(0.60 + (TOP - 0.60) * (mix(((mid_y + half - 0.60) / (TOP - 0.60)).asin(), 0.5 * PI, t)).sin()) }));
+            let rows: Vec<Vec<Vec3>> = ys.iter().map(|y| { let e = edge_of(*y); (0..=56).map(|i| at(mix(e, 2.0 * PI - e, f64::from(i) / 56.0), *y)).collect() }).collect();
+            let rows: Vec<Vec<Vec3>> = rows.into_iter().map(|mut r| { r.reverse(); r }).collect();
+            let n = rows.len() - 1;
+            let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 56.0, j as f32 / n as f32]);
+            turn_out(&mut m, mid());
+            m.thicken(0.014);
+            out.push(("hat", m, Image::paint(512, 512, |u, _| mix3(c, times(c, 0.80), 0.7 * edge((u - 0.5).abs() * 2.6 - 0.006, 0.006)))));
+            // Its hem, all round the opening.
+            let ring: Vec<Vec3> = (0..=96).map(|i| { let t = 2.0 * PI * f64::from(i) / 96.0; let y = mid_y - 0.995 * half * t.cos(); let e = edge_of(y) * if t < PI { 1.0 } else { -1.0 }; let p = at(e, y); p + v(p.x, 0.0, p.z - MID[2]).normalized() * 0.004 }).collect();
+            out.push(("hat_band", cord(&ring, |_| 0.0125), Image::flat(times(c, 0.86))));
+        }
         Thing::SwimCap => {
             let mut rows: Vec<Vec<Vec3>> = vec![turns().map(|a| dome(a, 0.01, k - 0.030)).collect()];
             rows.extend((0..=14).map(|j| { let t = f64::from(j) / 14.0 * 0.975; turns().map(|a| dome(a, t, k + 0.004 * ramp(0.04, 0.0, t))).collect() }));
