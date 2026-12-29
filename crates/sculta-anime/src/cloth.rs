@@ -97,6 +97,18 @@ pub enum Shoes {
     Riding,
     /// A flat sole held by two straps that meet between the toes.
     Sandals,
+    /// The same of rubber.
+    Flops,
+    /// A sole of rubber with one broad band.
+    Slides,
+    /// Leather bands with buckles on a sole of cork.
+    Strapped,
+    /// Plaited leather.
+    Huaraches,
+    /// Canvas on a sole of twisted straw.
+    Espadrilles,
+    /// Thin and close, for walking into the sea.
+    Water,
     /// Bare feet, or socks alone.
     None,
 }
@@ -1050,7 +1062,7 @@ impl Tailor<'_> {
 
     /// Whether a teenager's own feet, which are not modelled under socks, show in low shoes.
     pub fn own_feet(&self) -> bool {
-        !self.fig.whole() && matches!(self.outfit.shoes, Shoes::Loafers | Shoes::Sneakers | Shoes::Sandals) && self.outfit.socks <= 0.02 && self.outfit.bottom != Bottom::Hose
+        !self.fig.whole() && matches!(self.outfit.shoes, Shoes::Loafers | Shoes::Sneakers | Shoes::Sandals | Shoes::Flops | Shoes::Slides | Shoes::Strapped | Shoes::Huaraches | Shoes::Espadrilles | Shoes::Water) && self.outfit.socks <= 0.02 && self.outfit.bottom != Bottom::Hose
     }
 
     pub fn barefoot(&self) -> bool {
@@ -1942,7 +1954,7 @@ impl Tailor<'_> {
             self.weigh_foot(&mut m);
             m
         };
-        let loafers = o.shoes == Shoes::Loafers;
+        let loafers = matches!(o.shoes, Shoes::Loafers | Shoes::Espadrilles | Shoes::Water);
         // The foot itself, in sock or skin, fills the opening.
         let foot = if o.socks > 0.02 { o.sock_color } else { self.skin };
         let strapped = self.strapped();
@@ -1954,7 +1966,11 @@ impl Tailor<'_> {
         if o.shoes == Shoes::None {
             return;
         }
-        if o.shoes == Shoes::Sandals {
+        if matches!(o.shoes, Shoes::Slides | Shoes::Strapped | Shoes::Huaraches) {
+            self.open_shoes(out, &section, self.slab(&section, f.g(0.0036), sole));
+            return;
+        }
+        if matches!(o.shoes, Shoes::Sandals | Shoes::Flops) {
             // The straps part between the toes and run over the foot to both sides.
             let on = |t: f64, k: f64| {
                 let ring = section(t, f.g(0.0026), None, false);
@@ -1963,6 +1979,7 @@ impl Tailor<'_> {
             };
             let from = on(0.845, 5.3);
             let mut m = cord(&[from, v(from.x, sole, from.z)], |_| f.g(0.0030));
+            let flops = o.shoes == Shoes::Flops;
             for to in [-0.9, 9.9] {
                 let path: Vec<Vec3> = (0..=14).map(|i| { let q = f64::from(i) / 14.0; on(mix(0.845, 0.46, q), mix(5.3, to, q.raised(1.25))) }).collect();
                 m.append(&cord(&path, |q| f.g(mix(0.0034, 0.0046, q))));
@@ -1970,7 +1987,11 @@ impl Tailor<'_> {
             let mut m = m.both_sides();
             self.weigh_foot(&mut m);
             out.push(Piece { name: "straps", mesh: m, image: Image::flat(o.boot_straps.unwrap_or(beside(c))), double_sided: false });
-            out.push(Piece { name: "soles", mesh: build(f.g(0.0040), Some([0.0, sole]), false), image: Image::flat(c), double_sided: false });
+            out.push(Piece { name: "soles", mesh: if flops { self.slab(&section, f.g(0.0036), sole) } else { build(f.g(0.0040), Some([0.0, sole]), false) }, image: if flops {
+                // A lighter line all round the upper side, and rows of small dents.
+                let light = mix3(c, [1.0; 3], 0.45);
+                Image::paint(512, 256, |u, w| { let over = w < 0.5; let p = if over { mix3(c, times(c, 0.90), 0.8 * edge((((u * 34.0).rem_euclid(1.0) - 0.5).abs().max((((w * 28.0).rem_euclid(1.0)) - 0.5).abs())) - 0.24, 0.10)) } else { mix3(times(c, 0.88), light, edge((w - 0.78).abs() - 0.07, 0.03)) }; p })
+            } else { Image::flat(c) }, double_sided: false });
             return;
         }
         let upper = build(0.0, None, loafers);
@@ -2005,7 +2026,18 @@ impl Tailor<'_> {
                         if top < 0.50 { p = mix3(p, white, edge(d, 0.008)); }
                     }
                 }
-                Shoes::None | Shoes::Sandals => {}
+                Shoes::Espadrilles => {
+                    // Striped canvas, bound at the edge, with a seam over the toes.
+                    p = mix3(p, o.boot_straps.unwrap_or(ink), edge(((u * 17.0).rem_euclid(1.0) - 0.5).abs() - 0.24, 0.05));
+                    p = mix3(p, times(c, 0.80), 0.8 * edge((u - 0.60 - 0.03 * (1.0 - top)).abs() - 0.004, 0.005));
+                }
+                Shoes::Water => {
+                    // Bands that hold it, a rubber cap over the toes and round the heel.
+                    let t = o.boot_straps.unwrap_or(ink);
+                    for k in [0.60, 0.72] { p = mix3(p, t, edge((u - k - 0.05 * (1.0 - top)).abs() - 0.016, 0.006)) }
+                    if top < -0.35 + 0.55 * ramp(0.80, 0.97, u) + 0.45 * ramp(0.16, 0.03, u) { p = times(t, 0.80) }
+                }
+                Shoes::None | Shoes::Sandals | Shoes::Flops | Shoes::Slides | Shoes::Strapped | Shoes::Huaraches => {}
                 Shoes::Rubber => {
                     // The rim above the sole and the cap over the heel.
                     p = mix3(p, ink, 0.85 * edge((top + 0.50).abs() - 0.012, 0.022));
@@ -2039,9 +2071,23 @@ impl Tailor<'_> {
             p
         });
         out.push(Piece { name: "shoes", mesh: upper, image, double_sided: false });
-        let slab = build(f.g(0.0022), Some([0.0, sole]), false);
+        let slab = if matches!(o.shoes, Shoes::Espadrilles | Shoes::Water) { self.slab(&section, f.g(0.0026), sole) } else { build(f.g(0.0022), Some([0.0, sole]), false) };
         let sole_color = if rubber { o.sole_color } else if strapped { hex(0x7d5538) } else if sneakers { white } else { times(c, 0.42) };
-        out.push(Piece { name: "soles", mesh: slab, image: Image::flat(sole_color), double_sided: false });
+        let image = match o.shoes {
+            // Twisted straw, wound round.
+            Shoes::Espadrilles => { let j = hex(0xd9bd8a); Image::paint(1024, 128, |u, w| mix3(j, times(j, 0.70), 0.85 * edge(0.30 - (((u * 62.0 + (w * 14.0).fract() * 1.0).rem_euclid(1.0)) - 0.5).abs(), 0.12).max(edge(0.44 - (((w * 14.0).rem_euclid(1.0)) - 0.5).abs(), 0.06)))) }
+            Shoes::Water => Image::flat(times(o.boot_straps.unwrap_or(c), 0.70)),
+            _ => Image::flat(sole_color),
+        };
+        out.push(Piece { name: "soles", mesh: slab, image, double_sided: false });
+        if o.shoes == Shoes::Water {
+            // A tab at the heel to pull it on.
+            let at = section(0.0, 0.0010, None, true)[4];
+            let p: Vec<Vec3> = (0..=6).map(|i| { let a = PI * f64::from(i) / 6.0; at + v(0.0, f.g(0.0090) * a.sin(), -f.g(0.0055) * (1.0 - a.cos()) * 0.5) }).collect();
+            let mut m = cord(&p, |_| f.g(0.0016)).both_sides();
+            self.weigh_foot(&mut m);
+            out.push(Piece { name: "straps", mesh: m, image: Image::flat(hex(0xffca52)), double_sided: false });
+        }
         if loafers {
             return;
         }
@@ -2123,13 +2169,132 @@ impl Tailor<'_> {
         }
     }
 
+    /// A sole with a round outline: its upper side in the lower half of the picture, its edge in the
+    /// upper one.
+    #[allow(clippy::type_complexity)]
+    fn slab(&self, section: &dyn Fn(f64, f64, Option<[f64; 2]>, bool) -> Vec<Vec3>, grow: f64, tall: f64) -> Mesh {
+        const N: usize = 40;
+        // Closer together where it turns.
+        let line = |side: usize| -> Vec<Vec3> { (0..=N).map(|i| { let t = 0.5 - 0.5 * (PI * i as f64 / N as f64).cos(); section(t, grow, Some([0.0, tall]), false)[side] }).collect() };
+        let (mut a, mut b) = (line(0), line(9));
+        for _ in 0..5 {
+            for l in [&mut a, &mut b] {
+                let old = l.clone();
+                for i in 1..N { l[i] = old[i] * 0.4 + (old[i - 1] + old[i + 1]) * 0.3 }
+            }
+            // Both ends are round, not cut off.
+            for i in [0, N] { let (m, k) = ((a[i] + b[i]) * 0.5, if i == 0 { 1 } else { N - 1 }); let half = (a[k] - b[k]) * 0.32; a[i] = v((m + half).x, a[i].y, a[i].z); b[i] = v((m - half).x, b[i].y, b[i].z); }
+        }
+        let mut m = Mesh::default();
+        let top: Vec<Vec<Vec3>> = (0..=6).map(|j| (0..=N).map(|i| { let p = a[i].lerp(b[i], f64::from(j) / 6.0); v(p.x, tall, p.z) }).collect()).collect();
+        let mut face = Mesh::grid(&top, |j, i| [i as f32 / N as f32, 0.02 + 0.45 * j as f32 / 6.0]);
+        let up = |g: &Mesh| { let q = g.quads[N * 3 + N / 2].map(|i| g.pos[i as usize]); (q[1] - q[0]).cross(q[3] - q[0]).y };
+        if up(&face) < 0.0 { face.quads.iter_mut().for_each(|q| q.reverse()) }
+        m.append(&face);
+        let mut under = face.mapped(|p| v(p.x, 0.0, p.z));
+        under.quads.iter_mut().for_each(|q| q.reverse());
+        under.uv.iter_mut().for_each(|u| u[1] = 0.55);
+        m.append(&under);
+        let round: Vec<Vec3> = a.iter().copied().chain(b.iter().rev().copied()).collect();
+        let n = round.len();
+        let wall: Vec<Vec<Vec3>> = [0.0, 0.12, 0.88, 1.0].iter().map(|h| (0..=n).map(|i| { let p = round[i % n]; let mid = v(0.5 * (a[N / 2].x + b[N / 2].x), 0.0, p.z.clamp(b[6].z, b[N - 6].z)); let d = (v(p.x, 0.0, p.z) - mid).normalized(); let q = p + d * if (0.05..0.95).contains(h) { 0.0008 } else { 0.0 }; v(q.x, tall * h, q.z) }).collect()).collect();
+        let mut side = Mesh::grid(&wall, |j, i| [i as f32 / n as f32, 0.56 + 0.42 * j as f32 / 3.0]);
+        let q = side.quads[n + N / 2].map(|i| side.pos[i as usize]);
+        if (q[1] - q[0]).cross(q[3] - q[0]).dot(a[N / 2] - b[N / 2]) < 0.0 { side.quads.iter_mut().for_each(|q| q.reverse()) }
+        m.append(&side);
+        let half = m.clone();
+        m.append(&half.mirrored());
+        m.smooth_normals();
+        self.weigh_foot(&mut m);
+        m
+    }
+
+    /// Shoes that are a sole and what holds it: `section` is the outside of the foot from heel to toe.
+    #[allow(clippy::type_complexity)]
+    fn open_shoes(&self, out: &mut Vec<Piece>, section: &dyn Fn(f64, f64, Option<[f64; 2]>, bool) -> Vec<Vec3>, sole: Mesh) {
+        let (f, o) = (self.fig, self.outfit);
+        let c = o.shoe_color;
+        let strap = o.boot_straps.unwrap_or(beside(c));
+        let on = |t: f64, k: f64, grow: f64| {
+            let ring = section(t, f.g(grow), None, false);
+            let (i, k) = (k.floor().rem_euclid(18.0) as usize, k - k.floor());
+            ring[i].lerp(ring[(i + 1) % 18], k)
+        };
+        let push = |out: &mut Vec<Piece>, name: &'static str, m: Mesh, image: Image| {
+            let mut m = m.both_sides();
+            m.smooth_normals();
+            self.weigh_foot(&mut m);
+            out.push(Piece { name, mesh: m, image, double_sided: true });
+        };
+        // A band across the foot from one edge of the sole to the other, between two places along it.
+        let band = |from: [f64; 2], to: [f64; 2], grow: f64, thick: f64| {
+            let rows: Vec<Vec<Vec3>> = (0..=6).map(|j| { let q = f64::from(j) / 6.0; (0..=26).map(|i| { let x = f64::from(i) / 26.0; let bow = (PI * x).sin(); on(mix(mix(from[0], from[1], bow), mix(to[0], to[1], bow), q), mix(-1.15, 10.15, x), grow + 0.0007 * (PI * q).sin()) }).collect() }).collect();
+            let mut m = Mesh::grid(&rows, |j, i| [i as f32 / 26.0, j as f32 / 6.0]);
+            let q = m.quads[3 * 26 + 13].map(|i| m.pos[i as usize]);
+            if (q[1] - q[0]).cross(q[3] - q[0]).y < 0.0 { m.quads.iter_mut().for_each(|q| q.reverse()) }
+            m.thicken(thick);
+            m
+        };
+        let edged = |c: Rgb| Image::paint(256, 64, move |u, w| mix3(c, times(c, 0.70), 0.75 * edge(((w - 0.10).abs()).min((w - 0.90).abs()) - 0.012, 0.02) * edge((((u * 46.0).fract()) - 0.5).abs() - 0.30, 0.1)));
+        let bed = match o.shoes {
+            Shoes::Slides => {
+                let light = [0.97; 3];
+                push(out, "straps", band([0.52, 0.545], [0.79, 0.77], 0.0036, 0.0032), Image::paint(256, 128, |_, w| [0.40, 0.62].iter().fold(c, |p, k| mix3(p, strap, edge((w - k).abs() - 0.055, 0.01))).map(|v| v.min(light[0]))));
+                Image::paint(256, 256, |u, w| if w < 0.5 { mix3(c, times(c, 0.80), 0.8 * edge(((u * 40.0).fract() - 0.5).abs().min(((w * 26.0).fract() - 0.5).abs()) - 0.10, 0.08)) } else { times(c, 0.85) })
+            }
+            Shoes::Strapped => {
+                push(out, "straps", band([0.655, 0.690], [0.765, 0.800], 0.0030, 0.0024), edged(strap));
+                push(out, "straps", band([0.470, 0.505], [0.580, 0.615], 0.0030, 0.0024), edged(strap));
+                // Round the ankle.
+                let rows: Vec<Vec<Vec3>> = [0.0430, 0.0465, 0.0500, 0.0535].iter().map(|s| (0..=LIMB).map(|k| { let mut p = f.stocking(f.y(*s), (k % LIMB) as f64, 0.0062); p.x = p.x.max(f.g(0.0006)); p }).collect()).collect();
+                let mut m = Mesh::grid(&rows, |j, i| [i as f32 / LIMB as f32, j as f32 / 3.0]);
+                let q = m.quads[LIMB].map(|i| m.pos[i as usize]);
+                let mid = rows[0].iter().fold(Vec3::ZERO, |a, p| a + *p) / rows[0].len() as f64;
+                if (q[1] - q[0]).cross(q[3] - q[0]).dot(q[0] - mid) < 0.0 { m.quads.iter_mut().for_each(|q| q.reverse()) }
+                m.thicken(0.0022);
+                push(out, "straps", m, edged(strap));
+                // A buckle at the outer side of each band.
+                let mut all = Mesh::default();
+                for (t, k) in [(0.722, 1.35), (0.540, 1.55)] {
+                    let (at, a, b) = (on(t, k, 0.0052), on(t, k + 0.2, 0.0052), on(t + 0.02, k, 0.0052));
+                    let (x, z) = ((a - at).normalized(), (b - at).normalized());
+                    let n = z.cross(x);
+                    let n = if n.x < 0.0 { n * -1.0 } else { n };
+                    let ring: Vec<Vec3> = (0..=16).map(|i| { let (s, c) = (f64::from(i) / 16.0 * 2.0 * PI).sin_cos(); let soft = |v: f64| v.signum() * v.abs().raised(0.45); at + n * f.g(0.0010) + x * (f.g(0.0062) * soft(c)) + z * (f.g(0.0082) * soft(s)) }).collect();
+                    all.append(&cord(&ring, |_| f.g(0.0012)));
+                }
+                push(out, "buckle", all, Image::flat(hex(0xd9b45a)));
+                // Cork at the side, and a soft bed.
+                Image::paint(512, 256, |u, w| if w < 0.49 { mix3(c, times(c, 0.88), 0.7 * edge(((u * 90.0 + w * 13.0).sin() * (w * 120.0 + u * 7.0).sin()) * -0.5 + 0.2, 0.3)) } else { let k = hex(0xb98a58); let q = [(u * 170.0).floor(), (w * 70.0).floor()]; mix3(k, times(k, 0.72), 0.8 * f64::from(u8::from(crate::paint::hash((q[0] as i64) * 31 + (q[1] as i64) * 517) > 0.72))) })
+            }
+            _ => {
+                // Strands that run across and over each other, and one behind the heel.
+                let mut m = Mesh::default();
+                for i in 0..6 {
+                    let t = 0.815 - 0.050 * f64::from(i);
+                    for (a, b, high) in [(t, t - 0.085, 0.0024), (t - 0.085, t, 0.0040)] {
+                        let path: Vec<Vec3> = (0..=18).map(|j| { let x = f64::from(j) / 18.0; let over = ((x * 5.0 + f64::from(i)) * PI).sin() * 0.0009 * if high > 0.004 { 1.0 } else { -1.0 }; on(mix(a, b, x), mix(-1.1, 10.1, x), high + over) }).collect();
+                        m.append(&cord(&path, |_| f.g(0.0023)));
+                    }
+                }
+                let back: Vec<Vec3> = (0..=16).map(|i| { let x = f64::from(i) / 16.0; let t = mix(0.53, 0.05, (PI * x).sin().max(0.0).raised(0.55)).max(0.0); let p = on(t, mix(0.6, 8.4, x), 0.0020); v(p.x, p.y + f.g(0.004) * (PI * x).sin(), p.z) }).collect();
+                let mut back = back;
+                for _ in 0..4 { let old = back.clone(); for i in 1..back.len() - 1 { back[i] = old[i] * 0.4 + (old[i - 1] + old[i + 1]) * 0.3 } }
+                m.append(&cord(&back, |_| f.g(0.0024)));
+                push(out, "straps", m, Image::flat(strap));
+                Image::paint(256, 128, |u, w| if w < 0.5 { mix3(c, times(c, 0.88), 0.5 * edge(0.04 - ((u - 0.5) / 0.47).hypot((w - 0.25) / 0.20).mul_add(-1.0, 1.0).abs(), 0.03)) } else { times(c, 0.55) })
+            }
+        };
+        out.push(Piece { name: "soles", mesh: sole, image: bed, double_sided: false });
+    }
+
     /// Middle of a shoe sideways, and the thickness of its sole.
     fn foot_x(&self) -> f64 {
         self.fig.g(FOOT_X + 0.0030) * mix(1.0, 1.06, self.fig.male) + self.fig.stance()
     }
 
     fn sole(&self) -> f64 {
-        self.fig.g(match self.outfit.shoes { Shoes::Sneakers | Shoes::Rubber => 0.0145, Shoes::Sandals => 0.0130, _ => 0.0085 })
+        self.fig.g(match self.outfit.shoes { Shoes::Sneakers | Shoes::Rubber => 0.0145, Shoes::Sandals => 0.0130, Shoes::Flops => 0.0115, Shoes::Slides => 0.0140, Shoes::Strapped => 0.0150, Shoes::Espadrilles => 0.0115, _ => 0.0085 })
     }
 
     /// Puts the bare feet of a body into the shoes or the socks: as long, as wide and as high as

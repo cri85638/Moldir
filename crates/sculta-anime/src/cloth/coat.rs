@@ -270,7 +270,7 @@ impl Tailor<'_> {
             }
         }
         let lining = if kind == Long::Hooded { mix3(times(base, 0.52), trim, 0.10) } else { times(base, 0.86) };
-        let round = 2.0 * PI * f.g(0.150);
+        let round = 2.0 * PI * f.g(0.128);
         let folds = self.flat_of(self.fabric(3), [0.62, (top - hem).max(0.1)]).laid(super::Lay::Halves);
         out.push(Piece {
             name: "coat_skirt",

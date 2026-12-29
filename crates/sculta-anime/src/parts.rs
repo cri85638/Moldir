@@ -162,10 +162,10 @@ const MARK_NAMES: [&str; marks::WORDS.len() + 1] = {
     out
 };
 
-const GARMENTS: [&str; 81] = [
+const GARMENTS: [&str; 87] = [
     "top", "dress", "tabard", "coat", "no_coat", "belt", "tunic", "gown", "hose", "turnshoes", "riding_boots", "sailor", "shirt", "tshirt", "sweater", "hoodie", "blazer", "skirt", "pants", "shorts", "socks", "loafers", "sneakers", "boots", "barefoot", "bow", "tie", "scarf",
     "no_neckwear", "glasses", "cat_ears", "hair_bow", "no_top", "no_bottom", "ruffles", "buttons", "pockets", "ribbon", "sash", "no_trims", "jacket", "cardigan", "vest", "cape", "apron", "no_layers", "kimono", "sandals",
-    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo", "camp_shirt", "beach_shirt", "tank", "kaftan", "beach_robe", "towel_poncho", "maxi_dress", "crochet_dress",
+    "swimsuit", "no_swimsuit", "rubber_boots", "bikini_top", "bikini_bottom", "trunks", "rash_guard", "wetsuit", "pareo", "camp_shirt", "beach_shirt", "tank", "kaftan", "beach_robe", "towel_poncho", "maxi_dress", "crochet_dress", "flip_flops", "slides", "strap_sandals", "huaraches", "espadrilles", "water_shoes",
     "hat", "headband", "ears", "horns", "halo", "headphones", "flower", "hairpins", "earrings", "eyepatch", "choker", "necklace", "gloves", "wings", "tail", "no_extras",
 ];
 
@@ -1875,6 +1875,20 @@ impl Character {
                     (o.shoes, o.shoe_color, o.sole_color, o.socks) = (Shoes::Rubber, hex(0xe0c040), hex(0x26262c), 0.0);
                 }
                 paint("trim", &mut o.sole_color)?;
+                paint("color", &mut o.shoe_color)
+            }
+            "flip_flops" | "slides" | "strap_sandals" | "huaraches" | "espadrilles" | "water_shoes" => {
+                only(&["color", "trim"])?;
+                let (shoes, c, t) = match name {
+                    "flip_flops" => (Shoes::Flops, 0x86c9ef, 0x2f4178),
+                    "slides" => (Shoes::Slides, 0x343849, 0xfbfcff),
+                    "strap_sandals" => (Shoes::Strapped, 0xead6ae, 0xa8744a),
+                    "huaraches" => (Shoes::Huaraches, 0xc99561, 0xa8744a),
+                    "espadrilles" => (Shoes::Espadrilles, 0xfbfcff, 0x2f4178),
+                    _ => (Shoes::Water, 0x23a8a2, 0x2f4178),
+                };
+                if shoes != o.shoes { (o.shoes, o.shoe_color, o.boot_straps, o.socks) = (shoes, hex(c), Some(hex(t)), 0.0) }
+                if let Some(a) = get("trim") { o.boot_straps = Some(color("trim", a)?) }
                 paint("color", &mut o.shoe_color)
             }
             "loafers" | "sneakers" | "boots" | "turnshoes" | "riding_boots" | "sandals" => {
