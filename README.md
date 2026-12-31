@@ -17,9 +17,9 @@ There are three ways to use it: a web editor, a short text recipe, or an AI that
 | --- | --- |
 | Make a character by hand | [The web editor](#the-editor), with a mouse, your fingers or a pen |
 | Describe one in words | [A recipe](#from-recipe-to-character): a list of parts with their sizes and colours |
-| Start from a photo or a drawing | The tools that measure the face, hair and clothes in a picture: [guide](skills/sculta-anime/references/from-picture.md) |
+| Start from a photo or a drawing | The tools that measure the face, hair and clothes in a picture: [guide](skills/moldir/references/from-picture.md) |
 | Be surprised | [Random characters](#random-characters), with 16 themes to choose from |
-| Ask an AI | The [character skill](skills/sculta-anime/SKILL.md), or the MCP server described in [`AGENTS.md`](AGENTS.md) |
+| Ask an AI | The [character skill](skills/moldir/SKILL.md), or the MCP server described in [`AGENTS.md`](AGENTS.md) |
 
 ## From recipe to character
 
@@ -40,11 +40,11 @@ aoi = character("girl", _aoi, pose="peace", face="happy")
   <img src="assets/moldir/sheet.webp" alt="Aoi, the character from the recipe, seen from the front, at three quarters, from the side and from the back" width="100%" />
 </p>
 
-This one is in [`examples/anime/aoi.sculta`](examples/anime/aoi.sculta), next to [the other examples](examples/anime/README.md). Every part is explained in [`parts.md`](skills/sculta-anime/references/parts.md).
+This one is in [`examples/anime/aoi.sculta`](examples/anime/aoi.sculta), next to [the other examples](examples/anime/README.md). Every part is explained in [`parts.md`](skills/moldir/references/parts.md).
 
 ## From a drawing to a 3D model
 
-This is not a one-click conversion. The [picture tools](skills/sculta-anime/references/from-picture.md) measure the face, hair and clothes in a photo or a drawing and write them as parts of a recipe. You, or an AI, then compare the model with the picture and correct it. What the picture does not show is made up.
+This is not a one-click conversion. The [picture tools](skills/moldir/references/from-picture.md) measure the face, hair and clothes in a photo or a drawing and write them as parts of a recipe. You, or an AI, then compare the model with the picture and correct it. What the picture does not show is made up.
 
 The diver in [`caro.sculta`](examples/anime/caro.sculta) was made after this drawing:
 
@@ -95,7 +95,7 @@ Every character carries 23 expressions, including the five vowels for speech, an
 ## Random characters
 
 ```bash
-node skills/sculta-anime/scripts/anime.mjs random --count 6 --seed comet --out cast
+node skills/moldir/scripts/anime.mjs random --count 6 --seed comet --out cast
 ```
 
 <p align="center">
@@ -150,7 +150,7 @@ npm test
 | --- | --- |
 | [`crates/sculta-anime`](crates/sculta-anime) | The character generator |
 | [`extras/anime-editor`](extras/anime-editor) | The web editor |
-| [`skills/sculta-anime`](skills/sculta-anime) | The skill for AIs, with the random characters and the picture reader |
+| [`skills/moldir`](skills/moldir) | The skill for AIs, with the random characters and the picture reader |
 | [`examples/anime`](examples/anime) | Example characters |
 | [`docs`](docs/README.md) | Technical documentation of the engine |
 | [`handoff`](handoff/HANDOFF.md) | Working notes and decisions, in Spanish |

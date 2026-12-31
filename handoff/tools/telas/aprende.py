@@ -7,7 +7,7 @@ El acierto se mide dejando fuera cada vez un escaneo entero: con telas que no ha
 import json, os, sys
 import numpy as np
 from PIL import Image
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../skills/sculta-anime/scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../skills/moldir/scripts"))
 from cloth import features, patch, FABRICS, SIDE
 
 DE = {

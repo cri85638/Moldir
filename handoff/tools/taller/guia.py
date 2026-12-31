@@ -10,7 +10,7 @@ def calls(t):
         out.append(t[m.start():i])
     return out
 seen, bad = [], 0
-for f in ['skills/sculta-anime/references/parts.md', 'skills/sculta-anime/SKILL.md', 'AGENTS.md', 'README.md']:
+for f in ['skills/moldir/references/parts.md', 'skills/moldir/SKILL.md', 'AGENTS.md', 'README.md']:
     for c in calls(open(R + f).read()):
         # An outline of a call, such as `body(...)` or `wear("x", size=)`, is no example.
         if '...' in c or re.search(r'=\s*[,)]|\|', c) or c.endswith('()') or '\n' in c or (f, c) in seen: continue

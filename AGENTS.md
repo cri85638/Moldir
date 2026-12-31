@@ -111,10 +111,10 @@ Open `assembly.glb` in a glTF viewer. The scene tree should contain two independ
 
 1. **Never make a body from scratch.** Take the base body nearest to the character in sex, age and build (`"girl"`, `"boy"`, `"woman"`, `"man"`) and adapt it with `body(...)`: height, heads, shoulders, build. Do not model, trace or rebuild body geometry. In the owner's words: "you take one of the base bodies and adapt it to the character I ask for" (translated from Spanish).
 2. **Use the approved bodies.** They are the ones read from `crates/sculta-anime/data/bodies.bin`. If that file is missing, the branch still has the old bodies: bring the approved ones in from the branch that has the file before making a character. What the owner approved, and what he said, is in `handoff/HANDOFF.md`: read it first.
-3. **Hair is the opposite.** When no style is exactly the hair of the reference, make it from scratch after the picture (`skills/sculta-anime/scripts/picture.py hair`, see the skill) instead of settling for a similar style. The same goes for the clothes (`picture.py clothes`).
+3. **Hair is the opposite.** When no style is exactly the hair of the reference, make it from scratch after the picture (`skills/moldir/scripts/picture.py hair`, see the skill) instead of settling for a similar style. The same goes for the clothes (`picture.py clothes`).
 4. **No pictures of a body without clothes in the chat**, the mesh and the grey mannequin included, unless the owner asks for one. Check bodies with numbers and dressed characters.
 
-`character(base, [parts])` builds a rigged, toon-shaded person and exports `.vrm`. Read `inspect({ topic: "anime" })` and work part by part: body (`show="body"`), face (`show="bald"`), hair (`show="head"`), then clothes, pose and props, with a picture at `size=700` after each. [`skills/sculta-anime/SKILL.md`](skills/sculta-anime/SKILL.md) has the method.
+`character(base, [parts])` builds a rigged, toon-shaded person and exports `.vrm`. Read `inspect({ topic: "anime" })` and work part by part: body (`show="body"`), face (`show="bald"`), hair (`show="head"`), then clothes, pose and props, with a picture at `size=700` after each. [`skills/moldir/SKILL.md`](skills/moldir/SKILL.md) has the method.
 
 ```sculta
 _aoi = [eyes("cat", color="#2fa3a8"), hair("twin_tails", color="#eec05a", tips="#f29a86"), wear("sweater"), wear("skirt", color="#7a3b4a", pattern="plaid")]

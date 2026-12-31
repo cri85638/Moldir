@@ -8,7 +8,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd); R=$(cd "$here/../../.." && pwd); mkdir -p "$1/p"; S=$(cd "$1" && pwd); export R S
 cp "$here"/*.html "$here"/base.css "$here"/fotos.mjs "$S/"
 [ -d "$S/deps/node_modules/@fontsource" ] || npm i --silent --prefix "$S/deps" @fontsource/dela-gothic-one @fontsource/m-plus-1
-node "$R/skills/sculta-anime/scripts/anime.mjs" random --count 6 --seed comet --out "$S/az_comet" >/dev/null
+node "$R/skills/moldir/scripts/anime.mjs" random --count 6 --seed comet --out "$S/az_comet" >/dev/null
 ej="$R/examples/anime"
 # Los demás del reparto, guardados: el sorteo cambia cada vez que hay piezas nuevas y dejaba huecos en la portada.
 el="$here/elenco"

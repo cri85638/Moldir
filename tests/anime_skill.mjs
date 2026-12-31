@@ -6,9 +6,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "no
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { draw, recipe, THEMES, MOOD_NAMES } from "../skills/sculta-anime/scripts/draw.mjs";
+import { draw, recipe, THEMES, MOOD_NAMES } from "../skills/moldir/scripts/draw.mjs";
 
-const SKILL = join(dirname(fileURLToPath(import.meta.url)), "../skills/sculta-anime");
+const SKILL = join(dirname(fileURLToPath(import.meta.url)), "../skills/moldir");
 const tmp = mkdtempSync(join(tmpdir(), "anime-skill-"));
 const anime = (...args) => {
   const r = spawnSync(process.execPath, [join(SKILL, "scripts/anime.mjs"), ...args], { cwd: tmp, encoding: "utf8" });

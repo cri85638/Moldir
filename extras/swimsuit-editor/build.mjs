@@ -13,7 +13,7 @@ const { buildSync } = createRequire(join(deps, 'x.js'))('esbuild');
 const app = buildSync({ entryPoints: [join(here, 'app.js')], bundle: true, minify: true, format: 'iife', write: false, legalComments: 'inline', nodePaths: [join(deps, 'node_modules')] }).outputFiles[0].text;
 const from = join(root, 'examples/anime/caro.sculta');
 const tmp = mkdtempSync(join(tmpdir(), 'swimsuit-'));
-execFileSync(process.execPath, [join(root, 'skills/sculta-anime/scripts/anime.mjs'), 'make', from, '--out', tmp], { stdio: 'inherit' });
+execFileSync(process.execPath, [join(root, 'skills/moldir/scripts/anime.mjs'), 'make', from, '--out', tmp], { stdio: 'inherit' });
 const model = readFileSync(join(tmp, 'caro.vrm')).toString('base64');
 rmSync(tmp, { recursive: true });
 const worker = `let WASM="${readFileSync(join(root, 'wasm/sculta.wasm')).toString('base64')}";\nconst RECIPE=${JSON.stringify(readFileSync(from, 'utf8'))};\n${readFileSync(join(here, 'worker.js'), 'utf8')}`;

@@ -1,6 +1,6 @@
 ---
 name: sculta-organic
-description: Model animals, creatures, statues and other soft or rounded shapes with Sculta as watertight meshes, coloured in .glb and .ply, shape only in .stl, .3mf and .obj. Use for figurines, pets, wildlife, mascots, statues, toys, or any body with limbs, a face, fur markings, hair or clothes. For anime, manga or game people use `sculta-anime`. For brackets, enclosures, gears and other mechanical parts use the `sculta` skill instead.
+description: Model animals, creatures, statues and other soft or rounded shapes with Sculta as watertight meshes, coloured in .glb and .ply, shape only in .stl, .3mf and .obj. Use for figurines, pets, wildlife, mascots, statues, toys, or any body with limbs, a face, fur markings, hair or clothes. For anime, manga or game people use `moldir`. For brackets, enclosures, gears and other mechanical parts use the `sculta` skill instead.
 ---
 
 # Sculta: people, animals and soft shapes

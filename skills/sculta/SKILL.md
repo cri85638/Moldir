@@ -15,7 +15,7 @@ Pure-Rust headless 3D modeling engine (~1.7 MB native / ~0.8 MB WASM). Evaluates
   sculta eval --strict --critique --scene --out scene.glb --render preview.png --draw blueprint.svg < script.sculta
   ```
 
-**Anime and game people**: use the `sculta-anime` skill, or read `inspect({ topic: "anime" })`; one `character()` call gives a rigged `.vrm`.
+**Anime and game people**: use the `moldir` skill, or read `inspect({ topic: "anime" })`; one `character()` call gives a rigged `.vrm`.
 
 **Animals and soft shapes** need a different way of working: use the `sculta-organic` skill, or read `inspect({ topic: "organic" })`. `human()`, `quadruped()`, `bird()`, `fish()` and `sculpt()` build a figure in one pass.
 

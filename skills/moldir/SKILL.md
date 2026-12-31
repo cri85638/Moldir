@@ -1,5 +1,5 @@
 ---
-name: sculta-anime
+name: moldir
 description: Creates finished 3D anime characters as rigged, toon-shaded models (.vrm, with pictures and a page to turn them round), in three ways - random characters with varied, planned designs; a 3D model of a character from a photo, drawing or reference image; or a character from a written idea. Brings its own engine, so it works in any chat with Node and needs no install, network or keys. Use when someone asks for an anime, manga, VTuber, VRChat or game-style character, avatar or OC, for random characters, or to turn a picture of a character into 3D. In Spanish - personaje anime, personajes aleatorios o al azar, avatar, modelo 3D de una foto o imagen, "hazme este personaje en 3D".
 license: GPL-3.0-or-later
 compatibility: Needs Node 18 or newer. Working from a picture also needs Python 3 with pillow, numpy and scikit-image.

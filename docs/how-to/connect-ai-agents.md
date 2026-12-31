@@ -66,7 +66,7 @@ What to set when you call the API yourself:
 - **Send the pictures back.** `eval` and `export` return every `.png` as an image block. Pass it on in the tool result; modelling a face without looking at it does not work. A 768 px close-up is enough.
 - **Keep the conversation append-only.** Its reasoning blocks are tied to the history that produced them, so add messages at the end and do not rewrite earlier ones.
 
-For anime characters give the model [`skills/sculta-anime`](../../skills/sculta-anime/SKILL.md). `node scripts/pack_anime_skill.mjs OUT` packs it with the engine into `OUT/sculta-anime.zip`, which works in any Claude chat by itself. For animals and other soft shapes give the model [`skills/sculta-organic/SKILL.md`](../../skills/sculta-organic/SKILL.md). `bench/eval_mcp_ax.py --suite organic` measures how a model does on four such tasks.
+For anime characters give the model [`skills/moldir`](../../skills/moldir/SKILL.md). `node scripts/pack_anime_skill.mjs OUT` packs it with the engine into `OUT/moldir.zip`, which works in any Claude chat by itself. For animals and other soft shapes give the model [`skills/sculta-organic/SKILL.md`](../../skills/sculta-organic/SKILL.md). `bench/eval_mcp_ax.py --suite organic` measures how a model does on four such tasks.
 
 ## Token-efficient agent sessions (batching, checkpoints, and progressive topic specs)
 

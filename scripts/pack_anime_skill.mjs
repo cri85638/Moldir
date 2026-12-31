@@ -1,7 +1,7 @@
-// Packs skills/sculta-anime into a folder that needs nothing else, and into the zip that Claude takes:
+// Packs skills/moldir into a folder that needs nothing else, and into the zip that Claude takes:
 //   npm run build:wasm
 //   npm --prefix DEPS i three@0.170 @pixiv/three-vrm@3 esbuild
-//   PAGE_DEPS=DEPS node scripts/pack_anime_skill.mjs OUT      ->  OUT/sculta-anime/, OUT/sculta-anime.zip
+//   PAGE_DEPS=DEPS node scripts/pack_anime_skill.mjs OUT      ->  OUT/moldir/, OUT/moldir.zip
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const from = join(root, 'skills/sculta-anime');
+const from = join(root, 'skills/moldir');
 const out = resolve(process.argv[2] ?? join(root, 'dist'));
-const to = join(out, 'sculta-anime');
+const to = join(out, 'moldir');
 rmSync(to, { recursive: true, force: true });
 mkdirSync(join(to, 'engine'), { recursive: true });
 for (const f of ['SKILL.md', 'references', 'scripts']) cpSync(join(from, f), join(to, f), { recursive: true, dereference: true, filter: (p) => !p.includes('__pycache__') });
@@ -54,7 +54,7 @@ end.writeUInt16LE(files.length, 8);
 end.writeUInt16LE(files.length, 10);
 end.writeUInt32LE(list.length, 12);
 end.writeUInt32LE(at, 16);
-writeFileSync(join(out, 'sculta-anime.zip'), Buffer.concat([...body, list, end]));
+writeFileSync(join(out, 'moldir.zip'), Buffer.concat([...body, list, end]));
 const size = files.reduce((s, f) => s + statSync(f).size, 0);
-console.log(`${files.length} files, ${(size / 1e6).toFixed(1)} MB unpacked, zip ${(statSync(join(out, 'sculta-anime.zip')).size / 1e6).toFixed(1)} MB -> ${out}`);
+console.log(`${files.length} files, ${(size / 1e6).toFixed(1)} MB unpacked, zip ${(statSync(join(out, 'moldir.zip')).size / 1e6).toFixed(1)} MB -> ${out}`);
 if (size > 30e6) throw new Error('Claude takes skills of up to 30 MB');
