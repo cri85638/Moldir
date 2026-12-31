@@ -109,7 +109,7 @@ This is what that command draws. The same seed always gives the same group; with
 You need Rust 1.82 or newer. The editor and the random characters also need Node 18 or newer.
 
 ```bash
-git clone https://github.com/lucasliconaguilar-hash/Moldir.git
+git clone https://github.com/cri85638/Moldir.git
 cd Moldir
 cargo build --release
 ```
