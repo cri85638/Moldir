@@ -9,7 +9,7 @@ Moldir makes 3D anime characters out of parts. You choose the body, eyes, hair, 
 There are three ways to use it: a web editor, a short text recipe, or an AI that writes the recipe for you.
 
 > [!NOTE]
-> Moldir is a work in progress. The pictures on this page are placeholders: they are real renders from today's engine and will be replaced as it improves.
+> Moldir is a work in progress. The pictures on this page are placeholders: apart from the reference drawing, they are real renders from today's engine and will be replaced as it improves.
 
 ## What you can do
 
@@ -42,6 +42,22 @@ aoi = character("girl", _aoi, pose="peace", face="happy")
 
 This one is in [`examples/anime/aoi.sculta`](examples/anime/aoi.sculta), next to [the other examples](examples/anime/README.md). Every part is explained in [`parts.md`](skills/sculta-anime/references/parts.md).
 
+## From a drawing to a 3D model
+
+This is not a one-click conversion. The [picture tools](skills/sculta-anime/references/from-picture.md) measure the face, hair and clothes in a photo or a drawing and write them as parts of a recipe. You, or an AI, then compare the model with the picture and correct it. What the picture does not show is made up.
+
+The diver in [`caro.sculta`](examples/anime/caro.sculta) was made after this drawing:
+
+<p align="center">
+  <img src="assets/moldir/reference-sheet.webp" alt="The reference drawing: a diver with a red ponytail, 160 cm tall, seen from five sides, with two facial expressions and the mask and snorkel" width="100%" />
+</p>
+
+This is the model:
+
+<p align="center">
+  <img src="assets/moldir/swimwear.webp" alt="A character with a red ponytail in a blue swimsuit, yellow boots and a snorkel mask: front, three quarters, back and two close ups of the face" width="100%" />
+</p>
+
 ## The editor
 
 <p align="center">
@@ -65,10 +81,6 @@ Its menus are in Spanish for now. [The editor guide](extras/anime-editor/README.
 </p>
 
 Clothes really fall on the body, in whatever pose it takes. There is everyday, period and beach wear, from T-shirts and pleated skirts to kimonos and swimsuits. There are 20 fabrics, each with its own weight, stiffness and weave, made from free scans by [Poly Haven](https://polyhaven.com/textures/fabric): silk hangs in many small waves, leather hardly folds. What is worn on top rests on what is under it, and a map of colours shows where a garment is loose and where it is tight.
-
-<p align="center">
-  <img src="assets/moldir/swimwear.webp" alt="A character with a red ponytail in a blue swimsuit, yellow boots and a snorkel mask: front, three quarters, back and two close ups of the face" width="100%" />
-</p>
 
 ## Faces and expressions
 
