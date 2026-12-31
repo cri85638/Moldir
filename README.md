@@ -45,6 +45,10 @@ This one is in [`examples/anime/aoi.sculta`](examples/anime/aoi.sculta), next to
 ## The editor
 
 <p align="center">
+  <img src="assets/moldir/editor-screen.webp" alt="The editor on a phone: a character with blond twin tails above the nine area tabs and the face settings" width="360" />
+</p>
+
+<p align="center">
   <img src="assets/moldir/editor.webp" alt="Three views of the editor: a lock of hair with the points that bend it, a hoodie being painted, and a figure with handles on its hands, elbows, knees and feet" width="100%" />
 </p>
 
