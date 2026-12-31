@@ -66,6 +66,10 @@ Its menus are in Spanish for now. [The editor guide](extras/anime-editor/README.
 
 Clothes really fall on the body, in whatever pose it takes. There is everyday, period and beach wear, from T-shirts and pleated skirts to kimonos and swimsuits. There are 20 fabrics, each with its own weight, stiffness and weave, made from free scans by [Poly Haven](https://polyhaven.com/textures/fabric): silk hangs in many small waves, leather hardly folds. What is worn on top rests on what is under it, and a map of colours shows where a garment is loose and where it is tight.
 
+<p align="center">
+  <img src="assets/moldir/swimwear.webp" alt="A character with a red ponytail in a blue swimsuit, yellow boots and a snorkel mask: front, three quarters, back and two close ups of the face" width="100%" />
+</p>
+
 ## Faces and expressions
 
 <p align="center">
