@@ -153,7 +153,7 @@ npm test
 | [`skills/moldir`](skills/moldir) | The skill for AIs, with the random characters and the picture reader |
 | [`examples/anime`](examples/anime) | Example characters |
 | [`docs`](docs/README.md) | Technical documentation of the engine |
-| [`handoff`](handoff/HANDOFF.md) | Working notes and decisions, in Spanish |
+| [`handoff`](handoff) | Working tools and test data, in Spanish |
 
 Underneath it all is **Sculta**, the 3D modelling engine, which is why the commands and packages are called `sculta`. It also models [animals and other soft shapes](examples/organic/README.md) and [mechanical parts](docs/tutorials/first-part.md). Its full introduction is in [`docs/sculta-engine.md`](docs/sculta-engine.md).
 

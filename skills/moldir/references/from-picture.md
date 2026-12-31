@@ -67,7 +67,7 @@ picture hair photo.png --eyes 389,318 518,318 --chin 455,462 --face face.sculta 
 3. Hair that fades from one colour to the next comes with `dye(...)` rows by itself, if there is a `--hair` place in every colour. The command prints how far the head is turned: use that number for `picture compare --turn`.
 4. Look at the model from the front, the side and behind. The back and the hidden side are made up in the same spirit; say so. A single lock is changed in `hair.sculta`: `strand(points=[(x,y,half width),...])` runs from the root to the tip.
 
-Braids, buns and shorn sides are styles, not strands: take `tails()`, `braids()` or the style word, and use `strand()` only for the fringe. [`examples/rudeus.sculta`](../examples/rudeus.sculta) has hair made this way.
+Braids, buns and shorn sides are styles, not strands: take `tails()`, `braids()` or the style word, and use `strand()` only for the fringe.
 
 ## 5 Clothes
 

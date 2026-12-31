@@ -110,7 +110,7 @@ Open `assembly.glb` in a glTF viewer. The scene tree should contain two independ
 **Fixed rules of the owner, for every character:**
 
 1. **Never make a body from scratch.** Take the base body nearest to the character in sex, age and build (`"girl"`, `"boy"`, `"woman"`, `"man"`) and adapt it with `body(...)`: height, heads, shoulders, build. Do not model, trace or rebuild body geometry. In the owner's words: "you take one of the base bodies and adapt it to the character I ask for" (translated from Spanish).
-2. **Use the approved bodies.** They are the ones read from `crates/sculta-anime/data/bodies.bin`. If that file is missing, the branch still has the old bodies: bring the approved ones in from the branch that has the file before making a character. What the owner approved, and what he said, is in `handoff/HANDOFF.md`: read it first.
+2. **Use the approved bodies.** They are the ones read from `crates/sculta-anime/data/bodies.bin`. If that file is missing, the branch still has the old bodies: bring the approved ones in from the branch that has the file before making a character.
 3. **Hair is the opposite.** When no style is exactly the hair of the reference, make it from scratch after the picture (`skills/moldir/scripts/picture.py hair`, see the skill) instead of settling for a similar style. The same goes for the clothes (`picture.py clothes`).
 4. **No pictures of a body without clothes in the chat**, the mesh and the grey mannequin included, unless the owner asks for one. Check bodies with numbers and dressed characters.
 

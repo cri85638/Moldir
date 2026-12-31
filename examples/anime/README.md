@@ -17,7 +17,6 @@ sculta eval --strict --size 700 --out aoi.vrm --render aoi.png examples/anime/ao
 | [`rei.sculta`](rei.sculta) | Woman with a fuller figure, long hair, sweater and trousers |
 | [`iris.sculta`](iris.sculta) | Woman drawn by lot: looped braids, shirt, tie and trousers |
 | [`vera.sculta`](vera.sculta) | Woman drawn by lot: bob, blazer and tie, with the face `pout` |
-| [`rudeus.sculta`](rudeus.sculta) | Fan art from a picture: hair made after it with `picture.py hair`, long coat with a flap, tabard, belt, strapped boots, one hand on the hip |
 | [`nova.sculta`](nova.sculta) | Made with the tools for the hand: groups of locks of her own, a hoodie painted in layers with stickers, glasses pushed up into the hair, an expression of her own, a turned head, the light of a studio |
 | [`caro.sculta`](caro.sculta) | Diver after a drawing and a model sheet: tan lines, swimsuit with a window, choker, rubber boots, varnished nails, a mask and a snorkel as props, a pose written bone by bone |
 
